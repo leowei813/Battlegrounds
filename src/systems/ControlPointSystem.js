@@ -768,7 +768,8 @@ export class ControlPointSystem {
       if (!exp.cpListed) {
         // 出發時沒寫成功（例如離線）：抵達前持續重試；抵達時控制點已經不是自己或好友的就撤回
         const r = await this.listGuard(exp, now);
-        if (r && !r.ok && arrived && r.reason !== 'busy') { exp.cpListed = false; g.exploration.recall(exp.id, now); }
+        // v17.4.1：連線或伺服器問題（r.net）不撤回，之後繼續重試；只有被規則拒絕（控制點不能駐防、人數已滿）才撤回
+        if (r && !r.ok && !r.net && arrived && r.reason !== 'busy') { exp.cpListed = false; g.exploration.recall(exp.id, now); }
       } else if (arrived && d && !listed) {
         // 駐防隊被擊退（從共用資料中移除）：受傷回家
         // v15.8：先撤回再標記被擊退（被擊退的隊伍不能再召回，順序相反時隊伍會留在原地直到駐防時間結束）
@@ -779,6 +780,30 @@ export class ControlPointSystem {
         g.log(`🚩 控制點 #${cpById(exp.cpId).no} 的駐防隊被擊退，正在撤回避難所`, 'danger');
       }
     }
+  }
+
+  /**
+   * v17.4.1：清掉自己已經不存在的駐防紀錄（例如撤回時連不上伺服器，隊伍回到家後共用資料仍留著），
+   * 自己的駐防以本機的駐防隊為準。每 30 秒最多檢查一次，讀到控制點資料後才處理。
+   */
+  async pruneMyGuards(now = Date.now()) {
+    const g = this.game;
+    if (!g.shared || !this.ready() || now - (this.pruneAt || 0) < 30000) return 0;
+    this.pruneAt = now;
+    const me = this.myId();
+    if (!me) return 0;
+    const live = new Set(g.state.expeditions.filter((e) => e.kind === 'cpGuard' && !e.recalled && !e.defeated).map((e) => e.id));
+    let n = 0;
+    for (const cp of CONTROL_POINTS) {
+      const stale = (this.data(cp.id)?.guards || []).filter((h) => h.p === me && !live.has(h.e) && !this.busy.has(h.e));
+      for (const h of stale) {
+        // eslint-disable-next-line no-await-in-loop
+        const r = await this.removeGuard(cp.id, h.e).catch(() => null);
+        if (r?.ok) n += 1;
+      }
+    }
+    if (n) g.log(`🧹 清除 ${n} 筆已經不在的駐防紀錄（之前撤回時沒能同步到伺服器）`, 'info');
+    return n;
   }
 
   /** 把駐防隊寫進共用資料（含抵達時間 arr） */
@@ -1481,6 +1506,7 @@ export class ControlPointSystem {
     this.mergeGuards(now);
     this.touchOwned(now).catch(() => {});
     this.syncGuards(now).catch(() => {});
+    this.pruneMyGuards(now).catch(() => {});
     this.checkHostileOwners(now).catch(() => {});
     this.syncBldTech().catch(() => {});
     this.npcTurns(now).catch(() => {});
