@@ -91,6 +91,29 @@ export class SupabaseProvider {
     return body.players || [];
   }
 
+  /**
+   * v17.5：只下載 since 之後更新過的玩家（ids＝範圍內全部玩家的編號）。
+   * 資料庫還沒有這個函式時回傳 null，改用完整查詢。
+   * @returns {Promise<{ids:string[], players:object[]}|null>}
+   */
+  async worldNearbySince(lat, lon, km, excludeId, since) {
+    const { status, body } = await fetchJson(`${this.base}/rest/v1/rpc/jdqs_world_nearby_since`, {
+      method: 'POST',
+      headers: {
+        apikey: this.key,
+        ...(this.key.startsWith('eyJ') ? { Authorization: `Bearer ${this.key}` } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        p_lat: lat, p_lon: lon, p_km: km, p_exclude: excludeId || '', p_since: Math.max(0, Math.floor(since || 0)),
+      }),
+      timeout: 15000,
+    });
+    if (status === 404) return null;
+    if (status !== 200) throw new CloudError('server', `Supabase 錯誤（${status}）：${body?.message || ''}`);
+    return { ids: Array.isArray(body?.ids) ? body.ids : [], players: Array.isArray(body?.players) ? body.players : [] };
+  }
+
   /** 送出事件給其他玩家（攻擊、友好請求…） */
   async worldSend(fromId, token, toId, type, data = {}) {
     await this.rpc('jdqs_world_send', {

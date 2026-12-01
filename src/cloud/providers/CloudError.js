@@ -1,4 +1,4 @@
-import { countNet, byteLen } from '../netStats.js';
+import { countNet, byteLen, netCat } from '../netStats.js';
 /**
  * 雲端操作錯誤。kind：
  *  - conflict  其他裝置已寫入較新版本（附 meta）
@@ -32,7 +32,7 @@ export async function fetchJson(url, { timeout = 8000, ...opts } = {}) {
   try {
     // v17.4：累計下載量（設定頁顯示）
     const text = await res.text();
-    countNet(byteLen(text), byteLen(typeof opts.body === 'string' ? opts.body : ''));
+    countNet(byteLen(text), byteLen(typeof opts.body === 'string' ? opts.body : ''), netCat(url));
     body = text ? JSON.parse(text) : null;
   } catch {
     /* 非 JSON 回應 */

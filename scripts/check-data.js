@@ -8655,6 +8655,72 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(wait.cpListed && (gp.cp.data('cp1')?.guards || []).some((h) => h.e === 'gWait'), '恢復連線後駐防隊自動登記到控制點');
 }
 
+// ---- v17.5：其他玩家的資料只下載有變動的；自己的資料沒變動時不重複上傳（5 分鐘一次心跳） ----
+{
+  const { WorldSync: WS, PRESENCE_HEARTBEAT_MS: HB, WORLD_FULL_MS: WF } = await import('../src/multiplayer/WorldSync.js');
+  const gw = Game.newGame({ playerName: 'WS', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gw.state.map.pois = fillPois([], 25.03, 121.56);
+  gw.shelter.establish(gw.state.map.pois.find((p) => gw.shelter.canEstablish(p).ok));
+  const base = (n) => ({ lat: 25.03, lon: 121.56, name: n, primary: true, size: 'medium' });
+  const now = Date.now();
+  const store = new Map([
+    ['a'.repeat(32), { id: 'a'.repeat(32), name: '甲', bases: [base('甲家')], trips: [], updatedAt: now - 600000 }],
+    ['b'.repeat(32), { id: 'b'.repeat(32), name: '乙', bases: [base('乙家')], trips: [], updatedAt: now - 500000 }],
+  ]);
+  let puts = 0;
+  let fulls = 0;
+  let sinces = 0;
+  let bytes = 0;
+  let lastN = 0;
+  const provider = {
+    worldPut: async () => { puts += 1; },
+    worldDelete: async () => {},
+    worldNearby: async () => { fulls += 1; const r = [...store.values()]; bytes += JSON.stringify(r).length; return r; },
+    worldNearbySince: async (_a, _b, _c, _d, since) => {
+      sinces += 1;
+      const r = { ids: [...store.keys()], players: [...store.values()].filter((x) => x.updatedAt > since) };
+      bytes += JSON.stringify(r).length;
+      lastN = r.players.length;
+      return r;
+    },
+  };
+  const ws = new WS(gw, provider, { cfg: { auth: { id: 'acctW', token: 'tokW' } } });
+  await ws.sync();
+  assert(fulls === 1 && puts === 1 && ws.others.length === 2, '第一次同步：完整下載其他玩家、上傳自己的資料');
+  const full = bytes;
+  bytes = 0;
+  await ws.sync();
+  assert(puts === 1 && sinces === 1 && fulls === 1 && ws.others.length === 2 && lastN <= 1 && bytes < full, `自己的資料沒變動不重複上傳；其他玩家沒變動時只下載編號（重複下載 ${lastN} 位，${bytes} vs ${full}）`);
+  // 乙更新、甲離開、丙加入
+  store.get('b'.repeat(32)).name = '乙改名';
+  store.get('b'.repeat(32)).updatedAt = Date.now();
+  store.delete('a'.repeat(32));
+  store.set('c'.repeat(32), { id: 'c'.repeat(32), name: '丙', bases: [base('丙家')], trips: [], updatedAt: Date.now() });
+  await ws.sync();
+  const names = ws.others.map((x) => x.name).sort().join(',');
+  assert(names === '丙,乙改名', `只下載有變動的玩家：更新的讀到新資料、離開的移除、新加入的出現（${names}）`);
+  // 自己的資料有變動才上傳；超過 5 分鐘一定上傳一次
+  gw.state.player.name = 'WS2';
+  await ws.sync();
+  assert(puts === 2, '自己的資料有變動：上傳');
+  ws.lastPutAt = Date.now() - HB - 1;
+  await ws.sync();
+  assert(puts === 3, '超過 5 分鐘沒上傳：上傳一次讓其他玩家知道還在');
+  // 每小時完整下載一次
+  ws.nearFullAt = Date.now() - WF - 1;
+  await ws.sync();
+  assert(fulls === 2, '超過 1 小時：完整下載一次');
+  // 資料庫還沒有新函式：退回完整下載
+  provider.worldNearbySince = async () => null;
+  await ws.sync();
+  await ws.sync();
+  assert(ws.nearSinceOff && fulls >= 3, '資料庫還沒更新：自動退回完整下載');
+  // 下載量依類別統計
+  const { NET: N0, netCat: NC } = await import('../src/cloud/netStats.js');
+  assert(NC('https://x.supabase.co/rest/v1/rpc/jdqs_world_nearby_since') === 'player' && NC('https://x/rest/v1/rpc/jdqs_obj_list_since') === 'shared'
+    && NC('https://x/rest/v1/rpc/jdqs_save_get') === 'save' && NC('https://x/rest/v1/rpc/jdqs_chat_list') === 'chat' && NC('https://x/other') === 'other' && N0.cat, '下載量依類別統計（玩家資料、共用資料、存檔、聊天、其他）');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 

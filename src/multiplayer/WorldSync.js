@@ -11,6 +11,10 @@ const SYNC_MS = 30000;
 const FAST_SYNC_MS = 10000;
 /** 背景分頁的同步間隔 */
 const HIDDEN_SYNC_MS = 5 * 60000; // v17.4：60 秒 → 5 分鐘（省流量）
+/** v17.5：自己的公開資料沒有變動時，最久多久上傳一次（讓其他玩家知道你還在） */
+export const PRESENCE_HEARTBEAT_MS = 5 * 60000;
+/** v17.5：其他玩家的資料多久完整下載一次（其他時候只下載有變動的） */
+export const WORLD_FULL_MS = 60 * 60000;
 /** 顯示多遠範圍內的其他玩家（公里） */
 export const WORLD_RADIUS_KM = 5;
 export const WORLD_EVT = 'world:updated';
@@ -333,6 +337,34 @@ export class WorldSync {
     });
   }
 
+  /**
+   * v17.5：其他玩家：平常只下載有變動的（伺服器回傳範圍內全部玩家的編號＋有變動的資料），每小時完整下載一次；
+   * 資料庫還沒有新函式時一律完整下載。
+   */
+  async nearby(center, id, now = Date.now()) {
+    const p = this.provider;
+    this.raw = this.raw || new Map();
+    if (p.worldNearbySince && !this.nearSinceOff && this.nearFullAt && now - this.nearFullAt < WORLD_FULL_MS) {
+      const r = await p.worldNearbySince(center.lat, center.lon, WORLD_RADIUS_KM, id, Math.max(0, (this.nearCursor || 0) - 5000));
+      if (r === null) this.nearSinceOff = true;
+      else {
+        const ids = new Set(r.ids.map(String));
+        [...this.raw.keys()].forEach((k) => { if (!ids.has(k)) this.raw.delete(k); });
+        r.players.forEach((x) => {
+          if (!x?.id) return;
+          this.raw.set(String(x.id), x);
+          if (Number(x.updatedAt) > (this.nearCursor || 0)) this.nearCursor = Number(x.updatedAt);
+        });
+        return [...this.raw.values()];
+      }
+    }
+    const list = await p.worldNearby(center.lat, center.lon, WORLD_RADIUS_KM, id);
+    this.raw = new Map((list || []).filter((x) => x?.id).map((x) => [String(x.id), x]));
+    this.nearCursor = Math.max(0, ...(list || []).map((x) => Number(x?.updatedAt) || 0));
+    this.nearFullAt = now;
+    return list || [];
+  }
+
   async sync() {
     const g = this.game;
     if (!this.provider || g.locked) return;
@@ -342,14 +374,22 @@ export class WorldSync {
     this.lastTryAt = Date.now();
     try {
       if (this.sharing && g.state.bases.length) {
-        await this.provider.worldPut(id, token, this.presence());
+        // v17.5：內容有變動、或超過 5 分鐘沒上傳才上傳（沒變動時其他玩家不用重新下載）
+        const pres = this.presence();
+        const sig = JSON.stringify(pres);
+        const now0 = Date.now();
+        if (sig !== this.lastPresence || now0 - (this.lastPutAt || 0) >= PRESENCE_HEARTBEAT_MS || !this.shared) {
+          await this.provider.worldPut(id, token, pres);
+          this.lastPresence = sig;
+          this.lastPutAt = now0;
+        }
         this.shared = true;
       } else if (this.shared !== false) {
         // 沒有據點：從其他玩家的地圖上移除
         await this.provider.worldDelete(id, token).catch(() => {});
         this.shared = false;
       }
-      const list = await this.provider.worldNearby(center.lat, center.lon, WORLD_RADIUS_KM, id);
+      const list = await this.nearby(center, id);
       this.others = list.map(cleanPlayer).filter((p) => p && p.id !== id);
       this.fixRallyTrips(this.others);
       // 對方刪除進度重新開始：解除與舊角色的關係
