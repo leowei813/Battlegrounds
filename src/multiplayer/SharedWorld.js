@@ -270,17 +270,18 @@ export class SharedWorld {
           lat: pos ? (pos.lat ?? null) : (cur?.lat ?? null), lon: pos ? (pos.lon ?? null) : (cur?.lon ?? null), data: out.data, ver: cur?.ver || 0,
         });
       } catch (err) {
-        return { ok: false, reason: err?.kind === 'network' ? '無法連線到伺服器，請稍後再試' : (err?.message || '伺服器錯誤') };
+        // v17.4.1：net＝連線或伺服器問題（不是被規則拒絕），呼叫端不能把它當成「不能做」
+        return { ok: false, net: true, reason: err?.kind === 'network' ? '無法連線到伺服器，請稍後再試' : (err?.message || '伺服器錯誤') };
       }
       if (r?.status === 'ok' && r.obj) {
         this.cache.set(k, r.obj);
         return { ok: true, data: r.obj.data, result: out.result };
       }
-      if (r?.status !== 'conflict') return { ok: false, reason: '伺服器不接受這個操作' };
+      if (r?.status !== 'conflict') return { ok: false, net: r?.status !== 'invalid' && r?.status !== 'forbidden', reason: '伺服器不接受這個操作' };
       cur = r.obj || null;
       if (cur) this.cache.set(k, cur);
       else this.cache.delete(k);
     }
-    return { ok: false, reason: '同時有太多人操作，請再試一次' };
+    return { ok: false, net: true, reason: '同時有太多人操作，請再試一次' };
   }
 }

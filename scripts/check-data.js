@@ -8617,6 +8617,44 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(gc.shared.sinceOff && gc.shared.get('poi', 'z1'), '資料庫還沒更新：自動退回完整同步，資料照樣讀得到');
 }
 
+// ---- v17.4.1：伺服器連不上時駐防隊不會被撤回；撤回時沒同步到的駐防紀錄之後自動清掉 ----
+{
+  const { MemoryObjects: MO } = await import('../src/multiplayer/SharedWorld.js');
+  const CPK = (await import('../src/config/controlPoints.js')).CP_KIND;
+  const gp = Game.newGame({ playerName: 'PG', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gp.state.map.pois = fillPois([], 25.03, 121.56);
+  gp.shelter.establish(gp.state.map.pois.find((p) => gp.shelter.canEstablish(p).ok));
+  const mem = new MO();
+  gp.shared.backend = mem;
+  const me = gp.cp.myId();
+  const sv = gp.survivors.leader();
+  sv.status = 'exploring';
+  const now = Date.now();
+  const live = { id: 'gLive', kind: 'cpGuard', cpKind: CPK, cpId: 'cp1', memberIds: [sv.id], startAt: now - 600000, travelMs: 60000, searchMs: 9e9, endAt: now + 9e9, from: { lat: 25.03, lon: 121.56 }, cpListed: true };
+  gp.state.expeditions.push(live);
+  const unit = { i: 0, name: 'x', hp: 100, maxHp: 100, atk: 10, def: 1 };
+  await gp.shared.update(CPK, 'cp1', () => ({ data: { owners: [{ p: me, n: 'PG' }], faction: null, takenAt: now - 3600e3, guards: [
+    { p: me, n: 'PG', e: 'gLive', units: [unit] }, { p: me, n: 'PG', e: 'gGone', units: [unit] }, { p: 'other', n: '別人', e: 'gOther', units: [unit] },
+  ] } }), { lat: null, lon: null });
+  const n = await gp.cp.pruneMyGuards(now);
+  const es = (gp.cp.data('cp1')?.guards || []).map((h) => h.e).sort().join(',');
+  assert(n === 1 && es === 'gLive,gOther', `清掉自己已經回家的駐防紀錄，保留還在駐防的與別人的（${es}）`);
+  // 連不上伺服器：還沒登記成功的駐防隊抵達後不撤回
+  const cp1 = (await import('../src/config/controlPoints.js')).cpById('cp1');
+  const wait = {
+    id: 'gWait', kind: 'cpGuard', cpKind: CPK, cpId: 'cp1', poiId: 'cpguard:cp1', memberIds: [sv.id], startAt: now - 600000, travelMs: 60000, searchMs: 9e9, endAt: now + 9e9,
+    from: { lat: 25.03, lon: 121.56 }, to: { id: 'cpguard:cp1', name: '控制點', lat: cp1.lat, lon: cp1.lon }, path: [{ lat: 25.03, lon: 121.56 }, { lat: cp1.lat, lon: cp1.lon }], distanceM: 1000, cpListed: false,
+  };
+  gp.state.expeditions = [wait];
+  const realPut = mem.objPut.bind(mem);
+  mem.objPut = async () => { const e = new Error('無法連線'); e.kind = 'network'; throw e; };
+  await gp.cp.syncGuards(now);
+  assert(!wait.recalled && !wait.defeated && gp.state.expeditions.includes(wait), '伺服器連不上時，駐防隊不會被當成不能駐防而撤回');
+  mem.objPut = realPut;
+  await gp.cp.syncGuards(now + 1000);
+  assert(wait.cpListed && (gp.cp.data('cp1')?.guards || []).some((h) => h.e === 'gWait'), '恢復連線後駐防隊自動登記到控制點');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 
