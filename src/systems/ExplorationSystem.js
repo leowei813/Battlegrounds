@@ -124,7 +124,7 @@ export const EXP_PHASES = {
 };
 
 /** 抵達後是交戰的行動（攻打控制點、NPC 據點、玩家、感染據點、攔截、獵殺） */
-const FIGHT_KINDS = ['cp', 'raid', 'pvp', 'infect', 'intercept', 'hunt', 'drop', 'boss'];
+const FIGHT_KINDS = ['cp', 'raid', 'pvp', 'infect', 'intercept', 'hunt', 'drop', 'boss', 'mev'];
 
 /** 隊伍狀態圖示：交戰中改為兩把交叉劍 */
 export function phaseIcon(exp, phase) {
@@ -200,7 +200,7 @@ export class ExplorationSystem {
   poi(id) {
     return this.game.state.map.pois.find((p) => p.id === id) || this.game.npcs?.asPoi(id) || this.game.territory?.asPoi(id)
       || this.game.intercept?.asPoi(id) || this.game.assist?.asPoi(id) || this.game.infected?.asPoi(id) || this.game.rally?.asPoi(id) || this.game.cp?.asPoi(id) || this.huntPoi(id) || this.dropPoi(id)
-      || this.game.worldBoss?.asPoi(id) || this.game.blockade?.asPoi(id) || null;
+      || this.game.worldBoss?.asPoi(id) || this.game.blockade?.asPoi(id) || this.game.mapEvents?.asPoi(id) || null;
   }
 
   /**
@@ -530,7 +530,7 @@ export class ExplorationSystem {
     if (!v.ok) return v;
     if (kind === 'raid' && this.game.npcs.get?.(poiId)?.hq) return { ok: false, reason: '大本營不能攻打' };
     // 搜索時間由地點決定（攻打 NPC 為固定 5 分鐘）
-    durationMin = kind === 'intercept' || kind === 'hunt' || kind === 'drop' || kind === 'boss' || kind === 'bz' || kind === 'assist' || kind === 'rally' || kind === 'cpGuard' ? 0 : kind === 'pvp' || kind === 'infect' ? 2 : kind === 'raid' || kind === 'cp' ? 0 : this.searchMinutes(v.poi); // v15.9.2：攻打 NPC 據點、控制點抵達就交戰（同集結）
+    durationMin = kind === 'intercept' || kind === 'hunt' || kind === 'drop' || kind === 'boss' || kind === 'bz' || kind === 'mev' || kind === 'assist' || kind === 'rally' || kind === 'cpGuard' ? 0 : kind === 'pvp' || kind === 'infect' ? 2 : kind === 'raid' || kind === 'cp' ? 0 : this.searchMinutes(v.poi); // v15.9.2：攻打 NPC 據點、控制點抵達就交戰（同集結）
     const draft = this.plan(v.poi, v.members, durationMin, startAt, [], { avoidHostile, from });
     const car = this.game.vehicles.validate(vehicleIds, v.members, draft.distanceM);
     if (!car.ok) return car;
@@ -620,6 +620,7 @@ export class ExplorationSystem {
     this.checkDrops(now);
     this.game.worldBoss?.check(now);
     this.game.blockade?.check(now);
+    this.game.mapEvents?.check(now);
     this.list.forEach((exp) => this.runCheckpoints(exp, now));
     const out = [];
     const groups = this.game.state.map.zombieGroups;
@@ -818,6 +819,7 @@ export class ExplorationSystem {
     // v17.3：封鎖區內的隊伍：召回＝撤離（要打追擊戰）；屍王還沒交戰就召回：退回出擊次數
     if (exp.kind === 'bz' && exp.bz && now >= exp.startAt + (exp.travelMs || 0)) return this.game.blockade.extract(exp, now);
     if (exp.kind === 'boss') this.game.worldBoss?.refund(exp);
+    if (exp.kind === 'mev') this.game.mapEvents?.refund(exp);
     // 已經到達的檢核點先結算，撤回時帶回已取得的物資
     this.runCheckpoints(exp, now);
     if (!this.turnBack(exp, now)) return { ok: false, reason: '找不到隊伍的位置' };
@@ -1084,6 +1086,7 @@ export class ExplorationSystem {
     // v17.3：屍王交戰、封鎖區輪次（離線回來時依序補算）
     this.game.worldBoss?.check(now);
     this.game.blockade?.check(now);
+    this.game.mapEvents?.check(now);
     // v15.9.1：改道前往佇列下一站的隊伍，這一站的報告
     if (this.pendingReports?.length) reports.push(...this.pendingReports.splice(0));
     let guard = 0;
@@ -1113,6 +1116,7 @@ export class ExplorationSystem {
         this.game.state.expeditions = this.list.filter((e) => e.id !== exp.id);
         const report = this.game.combat.within(exp, () => (exp.kind === 'rally' ? this.game.rally.report(exp)
           : exp.kind === 'bz' && !exp.defeated ? this.game.blockade.report(exp)
+          : exp.kind === 'mev' && !exp.defeated && !(exp.recalled && !exp.mev?.ok) ? this.game.mapEvents.report(exp)
           : exp.kind === 'boss' && !exp.defeated && !(exp.recalled && !exp.bossResult?.dmg) ? this.game.worldBoss.report(exp)
           : exp.kind === 'assist' && !exp.defeated ? this.game.assist.report(exp)
           : exp.kind === 'cpGuard' ? this.game.cp.guardReport(exp)

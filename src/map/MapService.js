@@ -320,6 +320,18 @@ export class MapService {
     this.eventSig = sig;
     this.layers.events.clearLayers();
     list.forEach((d) => {
+      if (d.kind === 'mev' && d.path) {
+        L.polyline(d.path.map((q) => [q.lat, q.lon]), {
+          color: d.color, weight: 3, dashArray: '8 6', opacity: 0.85, interactive: false,
+        }).addTo(this.layers.events);
+      }
+      if (d.kind === 'mev') {
+        L.marker([d.lat, d.lon], {
+          icon: L.divIcon({ className: '', iconSize: [150, 70], iconAnchor: [75, 22], html: `<div class="mev-pin" style="--c:${d.color}"><span class="ic">${d.icon}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          zIndexOffset: 885,
+        }).on('click', () => bus.emit('ui:openMev', { id: d.id })).addTo(this.layers.events);
+        return;
+      }
       if (d.kind === 'bz') {
         L.circle([d.lat, d.lon], {
           radius: d.r, color: '#ff9100', weight: 3, dashArray: '8 6', fillColor: '#ff9100', fillOpacity: 0.12, interactive: false,

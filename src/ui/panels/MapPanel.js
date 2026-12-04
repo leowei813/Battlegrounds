@@ -30,7 +30,7 @@ import { RALLY_DELAYS, RallySystem } from '../../systems/RallySystem.js';
 import { AUTO_HOME_LABEL } from '../../systems/AutoHomeSystem.js';
 import { PLASTIC_SPOTS } from '../../systems/LootStock.js';
 import {
-  eventPins, openBoss, openBz,
+  eventPins, openBoss, openBz, mevListHtml, openMev,
 } from '../EventModeView.js';
 import { openTeamPicker } from '../TeamPicker.js';
 import { openMessages, unreadCount } from '../MessageDialog.js';
@@ -533,6 +533,7 @@ export class MapPanel {
       <div class="map-topleft">${hudHtml(this.game)}${this.siegeBanner()}${this.feedHtml()}</div>
       ${this.scanning ? `<div class="scan-progress">📡 掃描建築中 ${this.scanProgress || ''}</div>` : ''}
       ${this.worldChip()}
+      ${mevListHtml(this)}
       <div class="map-info">建築 ${st.map.pois.length}・殭屍群 ${st.map.zombieGroups.length}・資料：${src}</div>`;
     // 警戒中：地圖外框變紅
     this.overlay.classList.toggle('alerting', has && this.game.shelter.alert);
@@ -826,6 +827,13 @@ export class MapPanel {
       this.renderOverlay();
       return;
     }
+    if (action === 'mevFold') {
+      this.mevOpen = !(this.mevOpen ?? window.innerWidth >= 700);
+      this.lastOverlay = '';
+      this.renderOverlay();
+      return;
+    }
+    if (action === 'openMev') { openMev(this, data.id); return; }
     if (action === 'gotoShelter' && sh) this.service.focus(sh.lat, sh.lon);
     if (action === 'messages') openMessages(this.ui);
     if (action === 'chat') this.ui.chatView.toggle();
@@ -1242,6 +1250,10 @@ export class MapPanel {
 
   openBz(id) {
     openBz(this, id);
+  }
+
+  openMev(id) {
+    openMev(this, id);
   }
 
   openDrop(id) {

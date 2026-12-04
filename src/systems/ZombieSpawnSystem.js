@@ -143,7 +143,9 @@ export class ZombieSpawnSystem {
           // v16.1：三大勢力大本營領地不能進入，殭屍群不出現在那裡（否則攻打路線會繞進領地）
           if (!inWorld(lat, lon) || inNpcHome(lat, lon)) continue;
           const count0 = boss ? 1 : Math.min(NIGHT_GROUP_MAX, Math.max(1, Math.round(randInt(1, 2 + d + 1) * this.encounterMul(lat, lon) * NIGHT_GROUP_COUNT_MUL)));
-          const count = boss ? 1 : Math.min(NIGHT_GROUP_MAX, Math.max(1, Math.round(count0 * wxCount)));
+          // v17.7：沒打掉的變異巢穴附近，夜間殭屍群數量增加
+          const burst = this.game.mapEvents?.burstMul?.(lat, lon, at) || 1;
+          const count = boss ? 1 : Math.min(NIGHT_GROUP_MAX, Math.max(1, Math.round(count0 * wxCount * burst)));
           // v15.11：等級依區域（對齊控制點守軍）
           const [lo0, hi0] = NIGHT_GROUP_LEVEL[zone.id] || [1, 5];
           const level = randInt(lo0, hi0) + wxLevel;

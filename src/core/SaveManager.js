@@ -606,7 +606,7 @@ export class SaveManager {
     // v17.6：本週目標（新的統計項目從 0 開始）
     if (v < 42) {
       data.stats = data.stats || {};
-      ['airdrops', 'bossHits', 'bzExtracts', 'dgBossWins'].forEach((k) => { if (!(Number(data.stats[k]) >= 0)) data.stats[k] = 0; });
+      ['airdrops', 'bossHits', 'bzExtracts', 'dgBossWins', 'mapEvents'].forEach((k) => { if (!(Number(data.stats[k]) >= 0)) data.stats[k] = 0; });
       if (!data.weekly || typeof data.weekly !== 'object') data.weekly = { week: null, baseline: {}, claimed: [], chest: false };
     }
     data.version = SAVE_VERSION;

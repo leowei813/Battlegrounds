@@ -65,6 +65,8 @@ export const WEEK_GOALS = {
   boss: { icon: '💀', name: '屍王出擊', unit: '次', stat: 'bossHits', value: 3 },
   blockade: { icon: '🚧', name: '封鎖區撤離成功', unit: '次', stat: 'bzExtracts', value: 2 },
   dungeon: { icon: '🕳️', name: '地下城打贏首領', unit: '次', stat: 'dgBossWins', value: 1 },
+  // v17.7：地圖限時事件
+  mapEvents: { icon: '⏱️', name: '完成限時事件', unit: '次', stat: 'mapEvents', value: 6 },
 };
 export const WEEK_GOAL_KEYS = Object.keys(WEEK_GOALS);
 /** 每週目標數 */

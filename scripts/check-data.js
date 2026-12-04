@@ -8740,7 +8740,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   WKT.force = null;
   const ids = Array.from({ length: 16 }, (_, i) => WKT.at(mon + i * 7 * 86400000).id);
   assert(new Set(ids.slice(0, 8)).size === 8 && ids.every((x, i) => i === 0 || x !== ids[i - 1]), `主題 8 週內各出現一次、不會連續相同（${ids.slice(0, 8).join(',')}）`);
-  assert(!WGK.includes('research') && !WGK.includes('upgrade') && WGK.length === 10, '目標池 10 項（沒有完成研究、建築升級）');
+  assert(!WGK.includes('research') && !WGK.includes('upgrade') && WGK.length === 11 && WGK.includes('mapEvents'), '目標池 11 項（沒有完成研究、建築升級；有完成限時事件）');
   // 效果和天候疊加
   WKT.force = 'siege';
   WXS.force = 'bloodMoon';
@@ -8794,6 +8794,111 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(mg.weekly && mg.stats.airdrops === 0 && mg.stats.dgBossWins >= 0, `舊存檔加上本週目標與新的統計項目（${JSON.stringify(mg.weekly)} ${mg.stats.airdrops}）`);
   WKT.force = 'none';
   void WKS;
+}
+
+// ---- v17.7：地圖限時事件 ----
+{
+  const { MAP_EVENT: ME, NEST: NS, MAP_EVENT_GUARD: MG } = await import('../src/config/mapEvents.js');
+  const { MemoryObjects: MO } = await import('../src/multiplayer/SharedWorld.js');
+  const { MapEventSystem: MES } = await import('../src/systems/MapEventSystem.js');
+  const mem = new MO();
+  const mk = (name) => {
+    const g = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
+    g.state.map.pois = fillPois([], 25.03, 121.56);
+    g.shelter.establish(g.state.map.pois.find((p) => g.shelter.canEstablish(p).ok));
+    for (let i = 0; i < 3; i += 1) { const c = g.survivors.makeCandidate(30); g.survivors.addSurvivor(c); c.status = 'idle'; }
+    g.shared.backend = mem;
+    g.mapEvents.guards = () => [];
+    return g;
+  };
+  const ga = mk('MA');
+  const gb = mk('MB');
+  const ids = (g) => g.state.survivors.slice(0, 4).map((x) => x.id);
+  const heal = (g) => g.state.survivors.forEach((x) => { x.status = 'idle'; x.severe = false; x.hp = null; });
+  const s0 = MES.slotOf(Date.now()) + 5;
+  // 排程：每輪 2～4 個、種類不重複、45 分鐘、所有玩家相同
+  let okSlots = true;
+  const found = {};
+  for (let k = 0; k < 60; k += 1) {
+    const l = ga.mapEvents.slotEvents(s0 + k);
+    if (l.length < ME.count[0] || l.length > ME.count[1] || new Set(l.map((e) => e.type)).size !== l.length || l.some((e) => e.end - e.start !== ME.lastMs || e.start < (s0 + k) * ME.slotMs || e.end > (s0 + k + 1) * ME.slotMs || !ME.zones[e.zone])) okSlots = false;
+    l.forEach((e) => { found[e.type] = found[e.type] || e; });
+  }
+  assert(okSlots && Object.keys(found).length === 5, '每 2 小時 2～4 個事件、種類不重複、45 分鐘、在警戒區到致死區');
+  assert(JSON.stringify(gb.mapEvents.slotEvents(s0 + 3)) === JSON.stringify(ga.mapEvents.slotEvents(s0 + 3)), '所有玩家看到的事件相同');
+  // 求救訊號：先到先得
+  const sos = found.sos;
+  const t1 = sos.start + 60000;
+  const ra = ga.mapEvents.start(sos.id, ids(ga), {}, t1);
+  const rb = gb.mapEvents.start(sos.id, ids(gb), {}, t1 + 1000);
+  ga.exploration.update(ra.exp.startAt + ra.exp.travelMs + 1, { silent: true });
+  await new Promise((r) => setTimeout(r, 20));
+  await gb.shared.poll();
+  gb.exploration.update(rb.exp.startAt + rb.exp.travelMs + 1, { silent: true });
+  await new Promise((r) => setTimeout(r, 20));
+  assert(ra.exp.mev.ok && !rb.exp.mev.ok && rb.exp.mev.events.some((x) => x.includes('搶先')), '求救訊號先到先得：第一個打贏的玩家拿到，後到的撲空');
+  const n0 = ga.state.survivors.length;
+  ga.exploration.update(ra.exp.endAt + 1, { silent: true });
+  assert(ga.state.survivors.length === n0 + 1 || ga.state.reports[0].events.some((x) => x.includes('人數已滿')), '救出的倖存者加入（人數已滿改給物資）');
+  gb.exploration.update(rb.exp.endAt + 1, { silent: true });
+  // 流浪商隊：出發扣款、召回退款、抵達取貨、每人一次
+  heal(ga);
+  const cv = found.caravan;
+  const offers = ga.mapEvents.offers(cv);
+  ga.state.player.coins = 100000;
+  const rc = ga.mapEvents.start(cv.id, ids(ga), { buy: [offers[0].id] }, cv.start + 60000);
+  assert(rc.ok && ga.state.player.coins === 100000 - offers[0].price && !ga.mapEvents.start(cv.id, ids(ga), { buy: [offers[1].id] }, cv.start + 60000).ok, '商隊：出發時扣款，每人只能交易一次');
+  ga.exploration.update(rc.exp.startAt + rc.exp.travelMs + 1, { silent: true });
+  ga.exploration.update(rc.exp.endAt + 1, { silent: true });
+  assert(ga.state.reports[0].success && ga.state.reports[0].resources[offers[0].key] === offers[0].qty, '商隊：抵達後取貨，帶回避難所');
+  heal(gb);
+  gb.state.player.coins = 100000;
+  const rc2 = gb.mapEvents.start(cv.id, ids(gb), { buy: [offers[1].id] }, cv.start + 60000);
+  gb.exploration.recall(rc2.exp.id, cv.start + 61000);
+  assert(gb.state.player.coins === 100000, '商隊：還沒抵達就召回，貨款全額退回');
+  gb.exploration.update(rc2.exp.endAt + 1, { silent: true });
+  // 變異巢穴：共同耐久、每人 2 次、打掉後依傷害分獎勵
+  heal(ga); heal(gb);
+  const ns = found.nest;
+  const realStatus = ga.mapEvents.status.bind(ga.mapEvents);
+  await ga.shared.update(ME.kind, ns.id, () => ({ data: { hp: 3000, h: {} } }), { lat: null, lon: null });
+  await gb.shared.poll();
+  const na = ga.mapEvents.start(ns.id, ids(ga), {}, ns.start + 60000);
+  assert(na.ok && ga.mapEvents.st.tries[ns.id] === 1, '巢穴：出擊一次');
+  ga.exploration.update(na.exp.startAt + na.exp.travelMs + 1, { silent: true });
+  await new Promise((r) => setTimeout(r, 20));
+  const recN = ga.mapEvents.record(ns);
+  assert(MES.total(recN) > 0, `巢穴：傷害寫入共同耐久（${MES.total(recN)}）`);
+  ga.exploration.update(na.exp.endAt + 1, { silent: true });
+  void realStatus;
+  // 沒打掉的巢穴：附近夜間殭屍群增加
+  const ns2 = Object.values(found).length && (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  assert(ns2 && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.end + 60000) === NS.burst.count && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.start + 60000) === 1, '沒打掉的巢穴結束後，附近夜間殭屍群數量增加');
+  // 打掉的巢穴：結算
+  if (MES.total(ga.mapEvents.record(ns)) >= 3000) {
+    const out = ga.mapEvents.settleNests(ns.end + 10 * 60000);
+    assert(out.length === 1 && out[0].events.some((x) => x.includes('第 1 名')), '打掉的巢穴依傷害分配獎勵（傷害最高另外得到稀有材料）');
+  }
+  // 屍群遷徙：攔截點、越晚越強
+  heal(ga);
+  const mg = found.migrate;
+  const g0 = ga.mapEvents.guardDef(mg, mg.start).power;
+  const g1 = ga.mapEvents.guardDef(mg, mg.end - 1).power;
+  assert(g1 > g0 && Math.abs(g1 / g0 - MG.migrateGrow) < 0.1, `屍群遷徙越晚越強（${g0} → ${g1}）`);
+  const rm = ga.mapEvents.start(mg.id, ids(ga), {}, mg.start + 60000);
+  assert(rm.ok && /@/.test(rm.exp.poiId) && !ga.mapEvents.start(mg.id, ids(ga), {}, mg.start + 60000).ok, '屍群遷徙：自動算出攔截點，每人攔截一次');
+  ga.exploration.update(rm.exp.startAt + rm.exp.travelMs + 1, { silent: true });
+  ga.exploration.update(rm.exp.endAt + 1, { silent: true });
+  assert(ga.state.reports[0].success, '攔截遷徙的屍群，帶回戰利品');
+  // 墜機殘骸：先到先得、可能有設計圖
+  heal(ga);
+  const cr = found.crash;
+  const rr = ga.mapEvents.start(cr.id, ids(ga), {}, cr.start + 60000);
+  ga.exploration.update(rr.exp.startAt + rr.exp.travelMs + 1, { silent: true });
+  await new Promise((r) => setTimeout(r, 20));
+  ga.exploration.update(rr.exp.endAt + 1, { silent: true });
+  assert(ga.state.reports[0].success && Object.keys(ga.state.reports[0].resources).length > 1, '搶到墜機殘骸的物資');
+  assert(ga.state.stats.mapEvents >= 4, `完成限時事件計入本週目標統計（${ga.state.stats.mapEvents}）`);
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

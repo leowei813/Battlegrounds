@@ -8,6 +8,8 @@ import { btn } from './components.js';
 import { openTeamPicker } from './TeamPicker.js';
 import { fmtWan } from '../systems/WorldBossSystem.js';
 import { lootBrief } from '../systems/BlockadeSystem.js';
+import { MAP_EVENT_TYPES, NEST } from '../config/mapEvents.js';
+import { SUPPLIES } from '../config/supplies.js';
 
 const left = (ms) => formatDuration(Math.max(0, ms));
 const zoneTag = (lat, lon) => { const z = zoneAt(lat, lon); return `<span class="zone-tag" style="--zc:${z.color}">${z.name}</span>`; };
@@ -35,7 +37,32 @@ export function eventPins(game, now = Date.now()) {
       team: mine && !mine.bz?.done ? (mine.bz.exitAt != null ? '🚁 撤離中' : now >= mine.startAt + (mine.travelMs || 0) ? `你的隊伍・第 ${mine.bz.round} 輪` : '你的隊伍・前往中') : '',
     });
   }
+  // v17.7：地圖限時事件
+  (game.mapEvents?.list(now) || []).forEach((e) => {
+    const T = MAP_EVENT_TYPES[e.type];
+    const left = `剩 ${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`;
+    let label = `${T.name}・${left}`;
+    let { lat, lon } = e;
+    if (e.type === 'nest') label = `${T.name}・${Math.ceil(game.mapEvents.status(e, now).pct * 100)}%・${left}`;
+    if (e.type === 'crash' || e.type === 'sos') label = `${T.name}・建議 ${fmtWan(game.mapEvents.guardDef(e, now).power)}・${left}`;
+    if (e.type === 'migrate') ({ lat, lon } = game.mapEvents.migratePos(e, now));
+    out.push({
+      kind: 'mev', id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
+    });
+  });
   return out;
+}
+
+/** v17.7：地圖上的限時事件清單（網頁版直接列出，手機版收成小標籤） */
+export function mevListHtml(panel, now = Date.now()) {
+  const list = panel.game.mapEvents?.list(now) || [];
+  if (!list.length) return '';
+  const open = panel.mevOpen ?? (typeof window === 'undefined' || window.innerWidth >= 700);
+  const rows = list.map((e) => {
+    const T = MAP_EVENT_TYPES[e.type];
+    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${T.icon} ${T.name}</span><small>${Math.max(1, Math.ceil((e.end - now) / 60000))} 分</small></button>`;
+  }).join('');
+  return `<div class="mev-list ${open ? 'open' : ''}"><button class="mev-head" data-action="mevFold">⏱️ 限時事件 ${list.length} ${open ? '▴' : '▾'}</button>${open ? rows : ''}</div>`;
 }
 
 // ---------- 屍王降臨 ----------
@@ -223,3 +250,111 @@ export function openBzTeam(panel, exp) {
 }
 
 export { WORLD_BOSS };
+
+// ---------- v17.7：地圖限時事件 ----------
+
+function mevBody(game, e, sel) {
+  const mv = game.mapEvents;
+  const now = Date.now();
+  const st = mv.status(e, now);
+  const T = MAP_EVENT_TYPES[e.type];
+  const live = st.state === 'active';
+  const head = `<p>${live ? '<span class="tag tag-amber">🔥 進行中</span>' : '<span class="tag">已結束</span>'} ${live ? `剩 <b>${left(e.end - now)}</b>・` : ''}${zoneTag(e.lat, e.lon)}・距避難所 ${mv.distanceTo(e).toLocaleString()} 公尺</p>`;
+  const can = mv.canGo(e, now);
+  const team = mv.myTeam(e);
+  const teamLine = team ? `<p class="muted">🚶 你的隊伍正在前往（${left(team.startAt + (team.travelMs || 0) - now)}後抵達）</p>` : '';
+  const card = (title, text) => `<div class="ev-card"><b>${title}</b>${text}</div>`;
+  const go = (label, cls = 'btn-danger') => (live ? `<div class="btn-row">${btn(label, 'mevGo', {}, { cls, disabled: !can.ok })}</div>${can.ok ? '' : `<p class="muted">${escapeHtml(can.reason)}</p>`}` : '');
+  if (e.type === 'sos' || e.type === 'crash') {
+    const gd = mv.guardDef(e, now);
+    const taken = st.state === 'taken' ? `<p class="neg">已經被「${escapeHtml(st.by)}」搶先了</p>` : '';
+    const reward = e.type === 'sos'
+      ? card('🙋 救出一名倖存者', `可以加入避難所（品級保底${e.zone === 'lethal' ? '精良' : '優良'}）；人數已滿時改給物資`)
+      : card('📦 物資', '3～5 階材料、稀有材料、金錢，30% 機率有設計圖');
+    return `${head}${taken}
+      <p>${e.type === 'sos' ? '收到受困倖存者的求救訊號，附近有殭屍守著。' : '一架運輸機墜毀，殘骸附近有強大的殭屍守著。'}<b>先到先得</b>：第一支打贏守衛的隊伍拿走全部。</p>
+      <div class="ev-grid">${card('🧟 守衛殭屍', `建議隊伍總戰力 <b>${fmtWan(gd.power)}</b> 以上`)}${reward}</div>
+      ${teamLine}${go(`${T.icon} 派隊前往`)}`;
+  }
+  if (e.type === 'nest') {
+    const rank = mv.ranking(e);
+    const me = mv.me();
+    const mi = rank.findIndex((x) => x.p === me);
+    const medal = ['🥇', '🥈', '🥉'];
+    const rows = rank.slice(0, 8).map((x, i) => `<div class="ev-row${x.p === me ? ' me' : ''}"><span>${medal[i] || `${i + 1}.`} ${escapeHtml(x.n)}${x.p === me ? '（你）' : ''}</span><b>${fmtWan(x.d)}</b></div>`).join('');
+    const tries = NEST.tries - (mv.st.tries[e.id] || 0);
+    return `${head}
+      <div class="label">巢穴耐久（全服共同）</div>
+      <div class="bar nest"><div class="bar-fill" style="width:${Math.round((st.pct ?? 1) * 1000) / 10}%"></div><span>${fmtWan(st.left ?? NEST.hp)} / ${fmtWan(st.hp ?? NEST.hp)}（${Math.ceil((st.pct ?? 1) * 100)}%）・參與 ${rank.length} 人</span></div>
+      <p class="muted">45 分鐘內打掉：參與的玩家依傷害分獎勵。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）夜間殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。</p>
+      ${rows ? `<div class="ev-sec">參與排行</div>${rows}` : ''}${mi >= 8 ? `<div class="ev-row me"><span>${mi + 1}. 你</span><b>${fmtWan(rank[mi].d)}</b></div>` : ''}
+      <div class="ev-sec">打掉後的獎勵（依傷害比例分配）</div>
+      <div class="ev-grid">${card('🔩 3～5 階材料', '依傷害比例分配')}${card('⚙️ 稀有材料', `傷害最高的人另外 +${NEST.topParts}`)}${card('⭐ 經驗', `參戰隊員各得升級所需的 ${Math.round(NEST.xpPct * 100)}%`)}</div>
+      <p class="muted">每位玩家同一個巢穴最多出擊 ${NEST.tries} 次，每次交戰 ${NEST.fightSec} 秒。建議隊伍總戰力 40 萬以上，一般需要 2～3 位玩家合作。</p>
+      ${teamLine}${go(`⚔️ 派隊攻擊（剩 ${Math.max(0, tries)} 次）`)}`;
+  }
+  if (e.type === 'caravan') {
+    const offers = mv.offers(e);
+    const rows = offers.map((o) => {
+      const sp = SUPPLIES[o.key];
+      const on = sel.has(o.id);
+      return `<div class="tr-row"><span>${sp?.icon || ''} ${sp?.name || o.key} ×${o.qty}</span><span><s>💰 ${o.full.toLocaleString()}</s> <b>💰 ${o.price.toLocaleString()}</b></span>${btn(on ? '✓ 已選' : '選擇', 'mevPick', { id: o.id }, { cls: `btn-xs ${on ? 'btn-primary' : ''}`, disabled: !live || !can.ok })}</div>`;
+    }).join('');
+    const sum = offers.filter((o) => sel.has(o.id)).reduce((s, o) => s + o.price, 0);
+    return `${head}
+      <p>流浪商隊路過，每位玩家可以派一支隊伍去交易一次。<b>先在這裡選好要買的東西</b>，隊伍抵達後取貨，背著回避難所（回程可能被攔截）。</p>
+      <div class="label">今天的貨（價格為黑市的 ${Math.round(CARAVAN_MUL * 10)} 折）</div>${rows}
+      <p>已選合計：<b>💰 ${sum.toLocaleString()}</b>（出發時先扣款；隊伍沒抵達就全額退回）</p>
+      ${teamLine}${live ? `<div class="btn-row">${btn('🚚 派隊交易', 'mevGo', {}, { cls: 'btn-primary', disabled: !can.ok || !sum })}</div>${can.ok ? '' : `<p class="muted">${escapeHtml(can.reason)}</p>`}` : ''}`;
+  }
+  // 屍群遷徙
+  const gd = mv.guardDef(e, now);
+  const f = mv.migratePos(e, now).f;
+  return `${head}
+    <p>一大群殭屍正沿著紅色虛線移動。派隊時會<b>自動算出攔截點</b>（抵達時屍群所在的位置）。每位玩家每次遷徙可以攔截一次，多位玩家可以各自攔截。</p>
+    <div class="ev-grid">${card('🧟 目前強度', `建議隊伍總戰力 <b>${fmtWan(gd.power)}</b> 以上（45 分鐘內增強到 1.5 倍）`)}${card('📦 獎勵', `材料、金錢與稀有材料；越晚攔截越多（目前 ×${(1 + 0.5 * f).toFixed(2)}）`)}</div>
+    ${teamLine}${go('🧟 派隊攔截')}`;
+}
+
+const CARAVAN_MUL = 0.6;
+
+export function openMev(panel, id) {
+  const { game: g, ui } = panel;
+  const e = g.mapEvents?.get(id);
+  if (!e) return;
+  const T = MAP_EVENT_TYPES[e.type];
+  const sel = new Set();
+  const body = () => mevBody(g, e, sel);
+  ui.modal.open({
+    title: `${T.icon} ${T.name}${e.type === 'nest' ? `・Lv${NEST.enemy.level}` : ''}`,
+    body: body(),
+    live: body,
+    wide: true,
+    onAction: (action, data, m) => {
+      if (action === 'mevPick') {
+        if (sel.has(data.id)) sel.delete(data.id); else sel.add(data.id);
+        m.update(body());
+        return;
+      }
+      if (action !== 'mevGo') return;
+      m.close();
+      const sh = g.shelter.primary();
+      const pt = e.type === 'migrate' ? g.mapEvents.migratePos(e) : e;
+      const buy = [...sel];
+      openTeamPicker(ui, {
+        title: `${T.icon} ${T.name}`,
+        intro: `<p class="muted">${e.type === 'caravan' ? '隊伍抵達商隊後取貨，背著回避難所。' : e.type === 'migrate' ? '隊伍前往攔截點，和遷徙的屍群交戰。' : e.type === 'nest' ? `隊伍抵達後攻擊巢穴 ${NEST.fightSec} 秒，傷害計入全服共同耐久。` : '隊伍抵達後和守衛殭屍交戰，先到先得。'}</p>`,
+        vehicles: true,
+        distanceM: sh ? haversine(sh.lat, sh.lon, pt.lat, pt.lon) : 0,
+        trip: { poi: { id: `mev:${e.id}`, lat: pt.lat, lon: pt.lon, type: 'military', mev: true }, searchMin: 0 },
+        routeOption: true,
+        confirmLabel: '出發！',
+        onConfirm: (ids, _dur, _auto, vids, opts) => {
+          const r = ui.result(g.mapEvents.start(e.id, ids, { vehicleIds: vids, ...opts, buy }));
+          if (r.ok) panel.renderMap(true);
+          return r;
+        },
+      });
+    },
+  });
+}

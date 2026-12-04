@@ -18,7 +18,7 @@ export const STAT_KEYS = [
   'researchDone', 'breaches', 'daysSurvived', 'foodCollected', 'peakCivilization',
   'healed', 'ammoCrafted', 'intercepts', 'chestsOpened', 'forestVisits',
   // v17.6：本週目標
-  'airdrops', 'bossHits', 'bzExtracts', 'dgBossWins',
+  'airdrops', 'bossHits', 'bzExtracts', 'dgBossWins', 'mapEvents',
 ];
 
 /**
