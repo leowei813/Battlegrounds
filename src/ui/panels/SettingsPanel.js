@@ -50,10 +50,21 @@ export class SettingsPanel {
     const m = Math.floor((ms % 3600000) / 60000);
     const dur = h ? `${h} 小時 ${m} 分` : `${m} 分`;
     const perH = ms >= 600000 ? `・平均每小時約 ${mb((NET.down * 3600000) / ms)}` : '';
-    const mode = this.game.shared?.sinceOff ? '完整下載（資料庫尚未更新）' : '只下載有變動的資料（每小時完整同步一次）';
+    const full = this.game.shared?.sinceOff || this.game.world?.nearSinceOff;
+    const mode = full ? '完整下載（資料庫尚未更新）' : '只下載有變動的資料（每小時完整同步一次）';
+    // v17.5：依類別
+    const cats = [['player', '👥', '玩家資料'], ['shared', '🗺️', '共用資料'], ['save', '💾', '存檔'], ['chat', '💬', '聊天'], ['other', '🔧', '其他']];
+    const tot = Math.max(1, NET.down);
+    const rows = cats.map(([k, ic, n]) => {
+      const v = NET.cat?.[k] || 0;
+      const pct = Math.round((v / tot) * 100);
+      return `<div class="nu-row"><span class="nu-n">${ic} ${n}</span><span class="nu-bar"><b style="width:${pct}%"></b></span><span class="nu-v">${mb(v)}<small>${pct}%</small></span></div>`;
+    }).join('');
     return `<div class="net-use">
       <div class="row-between"><span>📶 本次連線已下載 <b>約 ${mb(NET.down)}</b></span><small class="muted">開啟 ${dur}${perH}</small></div>
-      <small class="muted block">同步方式：${mode}・背景時每 5 分鐘同步一次</small>
+      <div class="nu-list">${rows}</div>
+      <small class="muted block">玩家資料＝其他玩家的據點與隊伍；共用資料＝建築、NPC、控制點等；存檔＝登入時下載一次</small>
+      <small class="muted block">同步方式：${mode}・目前每 30 秒同步一次（有戰鬥時 10 秒、背景 5 分鐘）</small>
     </div>`;
   }
 

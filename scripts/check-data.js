@@ -8718,7 +8718,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   // 下載量依類別統計
   const { NET: N0, netCat: NC } = await import('../src/cloud/netStats.js');
   assert(NC('https://x.supabase.co/rest/v1/rpc/jdqs_world_nearby_since') === 'player' && NC('https://x/rest/v1/rpc/jdqs_obj_list_since') === 'shared'
-    && NC('https://x/rest/v1/rpc/jdqs_save_get') === 'save' && NC('https://x/rest/v1/rpc/jdqs_chat_list') === 'chat' && NC('https://x/other') === 'other' && N0.cat, '下載量依類別統計（玩家資料、共用資料、存檔、聊天、其他）');
+    && NC('https://x/rest/v1/rpc/jdqs_save_get') === 'save' && NC('https://x/rest/v1/rpc/jdqs_chat_list') === 'chat' && NC('http://h/api/world/chat?after=1') === 'chat' && NC('http://h/api/world/nearby') === 'player' && NC('http://h/api/saves/abc') === 'save' && NC('https://x/other') === 'other' && N0.cat, '下載量依類別統計（玩家資料、共用資料、存檔、聊天、其他）');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

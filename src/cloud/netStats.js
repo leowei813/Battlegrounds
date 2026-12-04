@@ -12,9 +12,9 @@ export const NET = {
 export function netCat(url) {
   const u = String(url || '');
   if (/jdqs_obj_|\/world\/objects/.test(u)) return 'shared';
+  if (/jdqs_chat_|\/chat/.test(u)) return 'chat';
   if (/jdqs_world_|\/world\//.test(u)) return 'player';
   if (/jdqs_save_|\/save|\/saves|\/cloud/.test(u)) return 'save';
-  if (/jdqs_chat_|\/chat/.test(u)) return 'chat';
   return 'other';
 }
 
