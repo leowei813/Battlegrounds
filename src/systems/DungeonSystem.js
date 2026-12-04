@@ -742,6 +742,9 @@ export class DungeonSystem {
       xpGot: Math.round(rw.xp * xpMul), coins: rw.coins, mats: rw.mats, cores: rw.cores, bps: rw.bps.map((b) => b.model),
     });
     const clear = run.result === 'clear';
+    // v17.6：本週目標「地下城打贏首領」：通過的首領層（第 5、10、15、20 層）
+    const bossWon = [5, 10, 15, 20].filter((f) => clear || f < (run.endFloor || 0)).length;
+    g.state.stats.dgBossWins = (g.state.stats.dgBossWins || 0) + bossWon;
     const msg = `🕳️ 「${d.name}」${clear ? '通關！' : `失敗（停在第 ${run.endFloor} 層）`}${rw.bps.length ? '✨ 拿到副本圖紙！' : ''}`;
     g.log(msg, clear ? 'loot' : 'info');
     g.toast?.(msg, rw.bps.length ? 'loot' : 'info');

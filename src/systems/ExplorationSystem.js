@@ -1356,6 +1356,7 @@ export class ExplorationSystem {
     });
     if (o.win) {
       exp.carried = { gained: { ...(o.mats || {}), coins: o.coins || 0 }, items: [], blueprints: (o.bps || []).map((b) => ({ ...b })) };
+      g.state.stats.airdrops = (g.state.stats.airdrops || 0) + 1; // v17.6：本週目標
       exp.memberIds.forEach((id) => g.survivors.pqAdd(g.survivors.get(id), 'hunts')); // v16：個人任務
       events.push('📦 搶到空投！戰利品依人數平分，隊伍正背著物資返回避難所');
       g.log('📦 搶到空投！隊伍正背著物資返回', 'success');
@@ -1397,6 +1398,7 @@ export class ExplorationSystem {
       exp.dropResult.pending = false;
       if (r?.ok) {
         exp.memberIds.forEach((id) => this.game.survivors.pqAdd(this.game.survivors.get(id), 'hunts')); // v16：個人任務
+        this.game.state.stats.airdrops = (this.game.state.stats.airdrops || 0) + 1; // v17.6：本週目標
         exp.dropResult.events.push('📦 搶到空投！隊伍正背著物資返回避難所');
         this.game.log('📦 搶到空投！隊伍正背著物資返回', 'success');
         this.game.toast('📦 搶到空投！', 'success');

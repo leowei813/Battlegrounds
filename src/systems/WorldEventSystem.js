@@ -1,5 +1,7 @@
 import { WORLD_EVENTS, WORLD_EVENT_KEYS } from '../config/worldEvents.js';
 import { DG_TZ_MS } from '../config/dungeons.js';
+import { ADDITIVE_FX } from '../config/weekly.js';
+import { WeekTheme } from './weekTheme.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 /** 台灣日期 YYYYMMDD（與地下城同一天切換） */
@@ -57,8 +59,10 @@ export class WorldEventSystem {
   /** 某項效果的數值（倍率類沒有效果時 1；nightLevel 加值類沒有效果時 0） */
   static fx(key, now = Date.now()) {
     const v = WorldEventSystem.at(now).fx[key];
-    if (v != null) return v;
-    return key === 'nightLevel' ? 0 : 1;
+    // v17.6：疊加每週主題（倍率相乘、加值相加）
+    const w = WeekTheme.fx(key, now);
+    if (ADDITIVE_FX.includes(key)) return (v || 0) + (w || 0);
+    return (v ?? 1) * (w ?? 1);
   }
 
   today(now = Date.now()) {

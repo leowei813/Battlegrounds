@@ -70,7 +70,7 @@ function bossBody(game, b) {
     <div class="ev-ph">${phases}</div>
     <div class="ev-sec">我的挑戰</div>
     <div class="ev-grid">
-      ${card(`剩餘次數 ${tries} / ${WORLD_BOSS.tries}`, `每次派 1 支隊伍、戰鬥 ${WORLD_BOSS.fightSec} 秒`)}
+      ${card(`剩餘次數 ${tries} / ${wb.maxTries(b)}`, `每次派 1 支隊伍、戰鬥 ${WORLD_BOSS.fightSec} 秒`)}
       ${card(`累積傷害 ${fmtWan(myD)}`, mi >= 0 ? `目前第 ${mi + 1} 名（${box}）` : '還沒有出擊')}
       ${card('建議隊伍總戰力', `${fmtWan(WORLD_BOSS.power)} 以上（太弱很快就會倒下）`)}
     </div>

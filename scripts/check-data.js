@@ -63,6 +63,9 @@ const { tripProgress } = await import('../src/systems/ExplorationSystem.js');
 // v15.18：天候事件依真實日期決定；測試一律固定為平靜日，專門的測試再指定其他天候
 const { WorldEventSystem: WXS } = await import('../src/systems/WorldEventSystem.js');
 WXS.force = 'calm';
+// v17.6：每週主題依真實日期決定；測試一律關閉，專門的測試再指定
+const { WeekTheme: WKT } = await import('../src/systems/weekTheme.js');
+WKT.force = 'none';
 // v16：特質會隨機影響數值；既有測試一律關閉特質，專門的測試再打開
 const { SurvivorSystem: SVS } = await import('../src/systems/SurvivorSystem.js');
 SVS.disableTraits = true;
@@ -7928,6 +7931,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   ga.exploration.dropArrive(r0.exp, arrive);
   await new Promise((r) => setTimeout(r, 20));
   assert(r0.exp.dropResult?.win && !r0.exp.dropResult.pending && r0.exp.carried && ad.status(d, arrive).state === 'taken', '打贏守衛後搶下空投，戰利品背在身上');
+  assert(ga.state.stats.airdrops === 1, '搶到空投計入本週目標統計');
   const rep = ga.exploration.dropReport(r0.exp);
   assert(rep.success && ga.state.player.coins > coins0 && Object.keys(rep.resources).some((k) => d.mats[k]), `回到避難所後空投物資入庫（金錢 +${ga.state.player.coins - coins0}）`);
   // 已被搶走：後到的隊伍撲空
@@ -8399,6 +8403,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   await new Promise((r) => setTimeout(r, 20));
   const rec = wb.record(b);
   const dmg = r2.exp.bossResult?.dmg || 0;
+  assert(gw.state.stats.bossHits >= 1, '屍王出擊計入本週目標統計');
   assert(dmg > 0 && rec?.hp === WB.hp0 && rec.h?.local?.[1] === dmg && wb.status(b, t0).dealt === dmg, `造成的傷害寫入全服共用血量（${dmg}）`);
   const coins0 = gw.state.player.coins;
   gw.exploration.update(r2.exp.endAt + 1, { silent: true });
@@ -8462,6 +8467,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   gz.exploration.update(e.endAt + 1, { silent: true });
   const rep = gz.state.reports[0];
   assert(rep.success && rep.poiName.includes('封鎖區') && Object.keys(rep.resources).length > 3 && rep.events.some((x) => x.includes('物資帶回避難所')), '回到避難所：封鎖區的物資入庫');
+  assert(gz.state.stats.bzExtracts === 1, '封鎖區撤離成功計入本週目標統計');
   // 21:00 的封鎖區：手動撤離、追擊戰失敗丟一半
   heal();
   const r2 = bz.start(ids, {}, z21.start + 60000);
@@ -8719,6 +8725,75 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const { NET: N0, netCat: NC } = await import('../src/cloud/netStats.js');
   assert(NC('https://x.supabase.co/rest/v1/rpc/jdqs_world_nearby_since') === 'player' && NC('https://x/rest/v1/rpc/jdqs_obj_list_since') === 'shared'
     && NC('https://x/rest/v1/rpc/jdqs_save_get') === 'save' && NC('https://x/rest/v1/rpc/jdqs_chat_list') === 'chat' && NC('http://h/api/world/chat?after=1') === 'chat' && NC('http://h/api/world/nearby') === 'player' && NC('http://h/api/saves/abc') === 'save' && NC('https://x/other') === 'other' && N0.cat, '下載量依類別統計（玩家資料、共用資料、存檔、聊天、其他）');
+}
+
+// ---- v17.6：每週主題與本週目標 ----
+{
+  const { WEEK_THEMES: WT, WEEK_GOALS: WG, WEEK_GOAL_KEYS: WGK, WEEK_REWARD: WR } = await import('../src/config/weekly.js');
+  const { weekIndex: WI, weekStart: WSt } = await import('../src/systems/weekTheme.js');
+  const { WeeklySystem: WKS } = await import('../src/systems/WeeklySystem.js');
+  const { RARITY_ORDER: RO } = await import('../src/config/equipment.js');
+  // 週次：台灣時間週一 00:00 換週
+  const mon = Date.UTC(2026, 11, 6, 16, 0); // 台灣 2026/12/7（一）00:00
+  assert(WI(mon) === WI(mon - 1) + 1 && WSt(WI(mon)) === mon && WI(mon + 7 * 86400000 - 1) === WI(mon), '每週一 00:00（台灣時間）換週');
+  // 主題輪替：8 週內每種各一次、不會連續兩週相同
+  WKT.force = null;
+  const ids = Array.from({ length: 16 }, (_, i) => WKT.at(mon + i * 7 * 86400000).id);
+  assert(new Set(ids.slice(0, 8)).size === 8 && ids.every((x, i) => i === 0 || x !== ids[i - 1]), `主題 8 週內各出現一次、不會連續相同（${ids.slice(0, 8).join(',')}）`);
+  assert(!WGK.includes('research') && !WGK.includes('upgrade') && WGK.length === 10, '目標池 10 項（沒有完成研究、建築升級）');
+  // 效果和天候疊加
+  WKT.force = 'siege';
+  WXS.force = 'bloodMoon';
+  assert(WXS.fx('variant') === 2 * WT.siege.fx.variant && WXS.fx('killReward') === 1.5 * 1.3, '主題效果和天候相乘（血月變種 ×2 × 屍潮週 ×1.5）');
+  WXS.force = 'calm';
+  WKT.force = 'hunt';
+  assert(WXS.fx('bossTries') === 1 && WXS.fx('nightLevel') === 0, '加值類效果相加（獵王週屍王出擊 +1）');
+  const gw = Game.newGame({ playerName: 'WK', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const b = gw.worldBoss.bossOfDay(Math.floor(Date.UTC(2026, 10, 18) / 86400000));
+  assert(gw.worldBoss.maxTries(b) === 4, '獵王週：屍王每次降臨可出擊 4 次');
+  WKT.force = 'none';
+  assert(gw.worldBoss.maxTries(b) === 3 && WXS.fx('variant') === 1, '沒有主題時效果不變');
+  // 本週 5 個目標：主題目標在第一個、所有玩家相同、不重複
+  WKT.force = 'siege';
+  const wk = gw.weekly;
+  const gs = wk.goals();
+  const gs2 = Game.newGame({ playerName: 'WK2', classId: 'warrior', lat: 25.03, lon: 121.56 }).weekly.goals();
+  assert(gs.length === 5 && gs[0] === 'siegeKills' && new Set(gs).size === 5 && gs.join() === gs2.join(), `本週 5 個目標，主題目標在最前面，所有玩家相同（${gs.join(',')}）`);
+  // 進度＝本週開始後增加的統計；探索與野外擊殺不含屍潮擊殺
+  wk.ensure();
+  const st = gw.state.stats;
+  st.kills += 5000;
+  st.siegeKills += 4000;
+  assert(wk.progress('fieldKills').cur === 1000 && wk.progress('siegeKills').cur === 4000, '探索與野外擊殺＝全部擊殺 − 屍潮擊殺');
+  assert(!wk.claim('siegeKills').ok, '還沒完成不能領取');
+  st.siegeKills += WG.siegeKills.value;
+  const c0 = gw.state.player.coins;
+  const r1 = wk.claim('siegeKills');
+  assert(r1.ok && gw.state.player.coins - c0 === WR.goal.themeCoins && !wk.claim('siegeKills').ok, `完成後領取（主題目標 💰${WR.goal.themeCoins}），不能重複領取`);
+  assert(!wk.openChest().ok, '還沒全部完成不能開每週物資箱');
+  gs.slice(1).forEach((id) => { const d = WG[id]; st[d.stat] = (st[d.stat] || 0) + d.value + (d.minus ? 0 : 0) + (id === 'fieldKills' ? 0 : 0); });
+  if (gs.includes('fieldKills')) st.kills += 100000;
+  gs.slice(1).forEach((id) => wk.claim(id));
+  assert(wk.chestReady() && wk.claimableCount() === 1, '5 項都領取後可以開每週物資箱');
+  const realAdd = gw.equipment.addItem.bind(gw.equipment);
+  const got = [];
+  gw.equipment.addItem = (it, ...a) => { got.push(it); return realAdd(it, ...a); };
+  const rc = wk.openChest();
+  gw.equipment.addItem = realAdd;
+  assert(rc.ok && got.some((it) => RO.indexOf(it.rarity) >= RO.indexOf(WR.chest.floor)) && !wk.openChest().ok, '每週物資箱保底 1 件精良以上裝備，每週只能開一次');
+  // 換週：重置
+  wk.ensure(Date.now() + 7 * 86400000);
+  assert(wk.st.claimed.length === 0 && !wk.st.chest && wk.progress('siegeKills').cur === 0, '換週後目標、物資箱與進度重置');
+  // 存檔遷移
+  const { SaveManager: SM } = await import('../src/core/SaveManager.js');
+  const old = JSON.parse(JSON.stringify(gw.state));
+  old.version = 41;
+  delete old.weekly;
+  delete old.stats.airdrops;
+  const mg = SM.migrate(old);
+  assert(mg.weekly && mg.stats.airdrops === 0 && mg.stats.dgBossWins >= 0, `舊存檔加上本週目標與新的統計項目（${JSON.stringify(mg.weekly)} ${mg.stats.airdrops}）`);
+  WKT.force = 'none';
+  void WKS;
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

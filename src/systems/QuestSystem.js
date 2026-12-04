@@ -95,6 +95,7 @@ export class QuestSystem {
     if (main && this.isDone(main.cond)) n += 1;
     this.dailyDefs().forEach((d) => { if (!d.claimed && this.isDone(d.def.cond, d.baseline)) n += 1; });
     if (this.chestReady()) n += 1;
+    n += this.game.weekly?.claimableCount?.() || 0; // v17.6：本週目標
     ACHIEVEMENTS.forEach((a) => { if (!this.state.achievements[a.id] && this.isDone(a.cond)) n += 1; });
     return n;
   }
@@ -155,6 +156,29 @@ export class QuestSystem {
     const g = this.game;
     this.state.chestDate = this.state.dailyDate;
     const level = (g.survivors.leader()?.level || 1) + 2;
+    const { supplies, items, blueprints, coins } = this.rollChest(level);
+    const got = g.grant({ ...supplies, ...(coins ? { coins } : {}) });
+    const kept = items.filter((it) => g.equipment.addItem(it, '每日物資箱'));
+    g.state.inventory.blueprints.push(...blueprints);
+    g.state.stats.chestsOpened = (g.state.stats.chestsOpened || 0) + 1;
+    const lines = QuestSystem.chestLines(got, kept, blueprints);
+    g.log(`🎁 開啟每日物資箱：${lines.join('、') || '（倉庫已滿，什麼都放不下）'}`, 'loot');
+    return { ok: true, lines, items: kept, msg: '🎁 每日物資箱已開啟' };
+  }
+
+  /** v17.6：物資箱開出的內容文字 */
+  static chestLines(got, kept, blueprints) {
+    return [
+      ...(got.coins > 0 ? [`💰 金錢 ×${Number(fmtQty(got.coins)).toLocaleString()}`] : []),
+      ...Object.entries(got).filter(([k, v]) => v > 0 && SUPPLIES[k]).map(([k, v]) => `${SUPPLIES[k].icon} ${SUPPLIES[k].name} ×${fmtQty(v)}`),
+      ...kept.map((it) => `🎁 ${RARITIES[it.rarity].name}「${it.name}」`),
+      ...blueprints.map(() => '📜 設計圖'),
+    ];
+  }
+
+  /** 每日物資箱的內容（不入庫；每週物資箱也用這個開 3 次） */
+  rollChest(level) {
+    const g = this.game;
     const supplies = {};
     const items = [];
     const blueprints = [];
@@ -181,18 +205,9 @@ export class QuestSystem {
     }
     // v17.0.2：金錢（指揮官等級 × coinsPerLevel）
     const coins = Math.max(0, Math.round((level - 2) * (DAILY_CHEST.coinsPerLevel || 0)));
-    const got = g.grant({ ...supplies, ...(coins ? { coins } : {}) });
-    const kept = items.filter((it) => g.equipment.addItem(it, '每日物資箱'));
-    g.state.inventory.blueprints.push(...blueprints);
-    g.state.stats.chestsOpened = (g.state.stats.chestsOpened || 0) + 1;
-    const lines = [
-      ...(got.coins > 0 ? [`💰 金錢 ×${Number(fmtQty(got.coins)).toLocaleString()}`] : []),
-      ...Object.entries(got).filter(([k, v]) => v > 0 && SUPPLIES[k]).map(([k, v]) => `${SUPPLIES[k].icon} ${SUPPLIES[k].name} ×${fmtQty(v)}`),
-      ...kept.map((it) => `🎁 ${RARITIES[it.rarity].name}「${it.name}」`),
-      ...blueprints.map(() => '📜 設計圖'),
-    ];
-    g.log(`🎁 開啟每日物資箱：${lines.join('、') || '（倉庫已滿，什麼都放不下）'}`, 'loot');
-    return { ok: true, lines, items: kept, msg: '🎁 每日物資箱已開啟' };
+    return {
+      supplies, items, blueprints, coins,
+    };
   }
 
   claimDaily(id) {
@@ -221,6 +236,7 @@ export class QuestSystem {
 
   update() {
     this.ensureDaily();
+    this.game.weekly?.ensure?.();
     this.game.state.stats.daysSurvived = Math.max(this.game.state.stats.daysSurvived, this.game.time.survivalDay() - 1);
   }
 }

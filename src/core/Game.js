@@ -28,6 +28,7 @@ import { WorldEventSystem } from '../systems/WorldEventSystem.js';
 import { AirdropSystem } from '../systems/AirdropSystem.js';
 import { WorldBossSystem } from '../systems/WorldBossSystem.js';
 import { BlockadeSystem } from '../systems/BlockadeSystem.js';
+import { WeeklySystem } from '../systems/WeeklySystem.js';
 import { AutoHomeSystem } from '../systems/AutoHomeSystem.js';
 import { POI_TYPES } from '../config/poiTypes.js';
 import { haversine } from '../utils/math.js';
@@ -90,6 +91,7 @@ export class Game {
     this.airdrop = new AirdropSystem(this);
     this.worldBoss = new WorldBossSystem(this);
     this.blockade = new BlockadeSystem(this);
+    this.weekly = new WeeklySystem(this);
     this.assist = new AssistSystem(this);
     this.rebirth = new RebirthSystem(this);
 

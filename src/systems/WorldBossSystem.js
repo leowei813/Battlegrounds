@@ -8,6 +8,7 @@ import { zoneAt } from '../config/zones.js';
 import { seeded } from '../multiplayer/worldGrid.js';
 import { generateWorldPois } from '../map/WorldGen.js';
 import { AirdropSystem } from './AirdropSystem.js';
+import { WorldEventSystem } from './WorldEventSystem.js';
 import { baseSupplyWeight } from './LootStock.js';
 import { trimReports } from './reportList.js';
 import {
@@ -203,8 +204,13 @@ export class WorldBossSystem {
     return this.game.shared?.store().me || 'local';
   }
 
+  /** 這次降臨的出擊次數（v17.6：獵王週 +1） */
+  maxTries(b) {
+    return WORLD_BOSS.tries + Math.max(0, Math.round(WorldEventSystem.fx('bossTries', b.start) || 0));
+  }
+
   triesLeft(b) {
-    return Math.max(0, WORLD_BOSS.tries - (this.st.tries[b.id] || 0));
+    return Math.max(0, this.maxTries(b) - (this.st.tries[b.id] || 0));
   }
 
   /** 正在前往（或交戰中）這隻屍王的自己的隊伍 */
@@ -232,7 +238,7 @@ export class WorldBossSystem {
   start(memberIds, opts = {}, now = Date.now()) {
     const b = this.active(now);
     if (!b) return { ok: false, reason: '屍王目前不在地圖上' };
-    if (this.triesLeft(b) <= 0) return { ok: false, reason: `這次降臨的 ${WORLD_BOSS.tries} 次出擊已經用完` };
+    if (this.triesLeft(b) <= 0) return { ok: false, reason: `這次降臨的 ${this.maxTries(b)} 次出擊已經用完` };
     if (this.myTeam(b)) return { ok: false, reason: '已經有隊伍前往挑戰屍王，等這次戰鬥結束再出擊' };
     const r = this.game.exploration.start(`boss:${b.id}`, memberIds, 0, false, now, { ...opts, kind: 'boss' });
     if (!r.ok) return r;
@@ -294,6 +300,7 @@ export class WorldBossSystem {
       return res;
     });
     const left = r.foes.find((f) => f.id === boss.id)?.hp ?? boss.maxHp;
+    g.state.stats.bossHits = (g.state.stats.bossHits || 0) + 1; // v17.6：本週目標
     const dmg = Math.max(0, Math.round(boss.maxHp - left));
     exp.travelKills = (exp.travelKills || 0) + r.kills.filter((k) => !k.worldBoss).length;
     exp.travelXp = (exp.travelXp || 0) + r.xp;
@@ -311,7 +318,8 @@ export class WorldBossSystem {
   /** 每場出擊的獎勵（每 100 萬傷害） */
   hitLoot(dmg, seed) {
     const H = WORLD_BOSS_REWARD.hit;
-    const f = dmg / 1e6;
+    // v17.6：獵王週屍王獎勵提高
+    const f = (dmg / 1e6) * (WorldEventSystem.fx('bossReward') || 1);
     return seeded(`wbhit:${seed}`, () => {
       const out = { coins: Math.round(H.coins * f) };
       const add = (tier, n) => {
@@ -413,7 +421,7 @@ export class WorldBossSystem {
   openBox(b, rk, killed) {
     const R = WORLD_BOSS_REWARD;
     const spec = R.box[rk.box];
-    const mul = (killed ? 1 : R.failMul) * (rk.box === 'bronze' ? Math.min(R.bronzeShare[1], Math.max(R.bronzeShare[0], rk.d / Math.max(1, rk.avg))) : 1);
+    const mul = (WorldEventSystem.fx('bossReward', b.start) || 1) * (killed ? 1 : R.failMul) * (rk.box === 'bronze' ? Math.min(R.bronzeShare[1], Math.max(R.bronzeShare[0], rk.d / Math.max(1, rk.avg))) : 1);
     return seeded(`wbbox:${b.id}:${this.me()}`, () => {
       const gained = { ...boxMats(spec, mul), coins: Math.round(spec.coins * mul), parts: Math.max(1, Math.round(spec.parts * mul)) };
       const blueprints = [];
