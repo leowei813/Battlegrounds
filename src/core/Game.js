@@ -41,7 +41,7 @@ import { SharedWorld } from '../multiplayer/SharedWorld.js';
 import { MarketSystem } from '../systems/MarketSystem.js';
 import { InfectedSystem } from '../systems/InfectedSystem.js';
 import { RallySystem } from '../systems/RallySystem.js';
-import { ControlPointSystem } from '../systems/ControlPointSystem.js';
+import { CpRefundSystem } from '../systems/CpRefundSystem.js';
 import { RebirthSystem } from '../systems/RebirthSystem.js';
 import { AssistSystem } from '../systems/AssistSystem.js';
 import { ChatSystem } from '../multiplayer/Chat.js';
@@ -88,7 +88,7 @@ export class Game {
     this.market = new MarketSystem(this);
     this.infected = new InfectedSystem(this);
     this.rally = new RallySystem(this);
-    this.cp = new ControlPointSystem(this);
+    this.cpRefund = new CpRefundSystem(this);
     this.airdrop = new AirdropSystem(this);
     this.worldBoss = new WorldBossSystem(this);
     this.blockade = new BlockadeSystem(this);
@@ -294,7 +294,7 @@ export class Game {
     this.shared.tick(now);
     if (!silent) this.chat.tick(now);
     this.rally.update(now);
-    this.cp.update(now);
+    this.cpRefund.update(now);
     this.worldBoss.update(now);
     this.mapEvents.update(now);
     this.zombies.update(now);

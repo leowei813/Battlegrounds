@@ -13,7 +13,7 @@ export const EV_TZ_MS = 8 * HOUR;
 /**
  * 屍王降臨：每週三、六 20:00 出現，停留 24 小時，所有玩家共用同一條血量（共用資料種類 wb）。
  *  - tries：每次降臨每位玩家可出擊次數；fightSec：每場戰鬥秒數
- *  - hp0：第一次的血量；之後依上一次結果調整（fastMs 內被擊倒 ×fast、較晚擊倒 ×slow、沒擊倒＝總傷害 × fail）
+ *  - hp0：第一次的血量（v18 加強：1800 萬、最低 500 萬、攻擊 ×1.5）；之後依上一次結果調整（fastMs 內被擊倒 ×fast、較晚擊倒 ×slow、沒擊倒＝總傷害 × fail）
  *  - boss：屍王數值（以坦克屍為底，攻擊 × atkMul）；power：建議隊伍總戰力
  */
 export const WORLD_BOSS = {
@@ -23,10 +23,12 @@ export const WORLD_BOSS = {
   stayMs: 24 * HOUR,
   tries: 3,
   fightSec: 60,
-  hp0: 15000000,
-  hpMin: 3000000,
+  hp0: 18000000,
+  /** v18：屍王強度版本（舊版紀錄之後的第一隻至少 hp0） */
+  ver: 18,
+  hpMin: 5000000,
   adjust: { fastMs: 12 * HOUR, fast: 1.3, slow: 1.1, fail: 0.9 },
-  boss: { base: 'tankBoss', level: 60, atkMul: 23 },
+  boss: { base: 'tankBoss', level: 60, atkMul: 34.5 },
   power: 300000,
   /** 地點：落在這些區域的建築附近 */
   zones: ['alert', 'danger'],

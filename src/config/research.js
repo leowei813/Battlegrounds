@@ -88,7 +88,6 @@ export const RESEARCH = {
   d_npc: r('defense', 2, '反掠奪', '對 NPC 掠奪隊的防禦傷害提升', { raidDefensePct: 0.08 }),
   d_flame: r('defense', 2, '燃燒劑', '解鎖火焰塔，並提升火焰塔傷害', { defDmg_flameTower: 0.1 }, { unlock: ['flameTower'], req: [['d_mg', 3]] }),
   d_em: r('defense', 3, '電磁學', '解鎖電磁塔，並提升電磁塔傷害', { defDmg_emTower: 0.1 }, { unlock: ['emTower'], req: [['d_flame', 3]] }),
-  d_cpguard: r('defense', 3, '據點駐防', '自己派出的控制點駐防隊生命與攻擊提升（好友的駐防隊不受影響）', { cpGuardPct: 0.05 }),
   d_offline: r('defense', 3, '夜間自動防禦', '解鎖離線防守收益，並提升離線擊殺數', { offlineDefPct: 0.1 }, { unlock: ['offlineDefense'], req: [['d_tower', 3]] }),
   // ---- 醫療 ----
   m_regen: r('medical', 1, '休養', '生命自然回復加快', { regenPct: 0.08 }),
@@ -129,7 +128,7 @@ export const RESEARCH = {
   s_stealth: r('survival', 2, '潛行', '移動途中遇襲機率降低', { ambushReduce: 0.05 }, { req: [['s_scout', 2]] }),
   s_items: r('survival', 2, '尋寶', '探索時找到裝備的機率提升', { itemFindPct: 0.05 }, { req: [['s_loot', 2]] }),
   s_survivor: r('survival', 2, '搜救', '探索時遇到倖存者的機率提升', { survivorFindPct: 0.08 }),
-  s_recon: r('survival', 1, '偵查', '取得 NPC 勢力情報：Lv1 大約等級、Lv3 確切等級／守軍／傷亡、Lv5 大約物資、Lv7 確切物資與建議戰力、Lv9 下次掠奪時間、Lv11 圍牆與防禦火力、Lv13 所有勢力部隊的人數與戰力、Lv15 NPC 掠奪隊行軍時間 +10%', { intel: 1 }),
+  s_recon: r('survival', 1, '偵查', '取得 NPC 勢力情報：Lv1 大約等級、Lv3 確切等級／守軍／傷亡、Lv5 大約物資、Lv7 確切物資與建議戰力、Lv9 下次掠奪時間、Lv11 圍牆與防禦火力、Lv15 NPC 掠奪隊行軍時間 +10%', { intel: 1 }),
   s_bp: r('survival', 3, '圖紙蒐集', '探索時找到設計圖的機率提升', { blueprintPct: 0.08 }, { req: [['s_items', 3]] }),
   // ---- 載具 ----
   v_wear: r('vehicles', 1, '保養', '載具磨損減少', { vehicleWearReduce: 0.05 }),
@@ -193,7 +192,7 @@ const LABELS = {
   atkSpeedAdd: (v) => `攻速 +${v.toFixed(2)}`, lifeStealAdd: (v) => `吸血 +${pct(v)}`, hpPct: (v) => `生命 +${pct(v)}`,
   defPct: (v) => `防禦 +${pct(v)}`, dodgeAdd: (v) => `閃避 +${pct(v)}`, wallHpPct: (v) => `圍牆耐久 +${pct(v)}`,
   repairPct: (v) => `修繕效率 +${pct(v)}`, towerDmgPct: (v) => `防禦塔傷害 +${pct(v)}`, towerRangePct: (v) => `防禦傷害 +${pct(v)}`,
-  wallReduceAdd: (v) => `圍牆減傷 +${pct(v)}`, wallHardPct: (v) => `圍牆受到傷害 −${pct(v)}`, repairEffPct: (v) => `每單位材料修復量 +${pct(v)}`, guardDmgPct: (v) => `駐守傷害 +${pct(v)}`, raidDefensePct: (v) => `防禦 NPC +${pct(v)}`, cpGuardPct: (v) => `控制點駐防生命與攻擊 +${pct(v)}`,
+  wallReduceAdd: (v) => `圍牆減傷 +${pct(v)}`, wallHardPct: (v) => `圍牆受到傷害 −${pct(v)}`, repairEffPct: (v) => `每單位材料修復量 +${pct(v)}`, guardDmgPct: (v) => `駐守傷害 +${pct(v)}`, raidDefensePct: (v) => `防禦 NPC +${pct(v)}`,
   offlineDefPct: (v) => `離線擊殺 +${pct(v)}`, regenPct: (v) => `回復 +${pct(v)}`, healPct: (v) => `治療量 +${pct(v)}`,
   healCostReduce: (v) => `不消耗藥品機率 ${pct(Math.min(0.5, v))}`, medicinePerHour: (v) => `紗布 +${v.toFixed(1)}/時`, severeRegenPct: (v) => `重傷回復 +${pct(v)}`, severeAvoid: (v) => `倒下只受輕傷 ${pct(Math.min(0.9, v))}`, downXpReduce: (v) => `重傷扣經驗 −${pct(Math.min(0.9, v))}`, battleLootPct: (v) => `戰利品 +${pct(v)}`,
   starveResist: (v) => `飢餓扣血 −${pct(v)}`, foodPct: (v) => `食物 +${pct(v)}`, lumberPct: (v) => `伐木場產量 +${pct(v)}`, lumberFlat: (v) => `每級伐木場木材 +${v.toFixed(1)}/時`,
@@ -231,6 +230,8 @@ export const REMOVED_RESEARCH = {
   e_outpost: r('expansion', 1, '前哨站', '（已移除）', {}, { max: 3, costMul: 2.5 }),
   e_cost: r('expansion', 2, '前哨後勤', '（已移除）', {}, { req: [['e_outpost', 1]] }),
   e_wall: r('expansion', 2, '前哨工事', '（已移除）', {}, { req: [['e_outpost', 1]] }),
+  // v18：移除控制點（據點駐防）
+  d_cpguard: r('defense', 3, '據點駐防', '（已移除）', {}),
 };
 
 export const LEGACY_RESEARCH = {

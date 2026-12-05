@@ -1,68 +1,73 @@
 import { unitPower } from '../utils/math.js';
 import { DUNGEONS, DG_CLEAR_M } from '../config/dungeons.js';
 import { AssistSystem } from './AssistSystem.js';
-import { NPC_ZONE_MAX, NPC_CONFIG, NPC_NAMES, npcAggression, NPC_ASSAULT, NPC_REWARD_MUL, npcQuietSpan, NPC_QUIET, NPC_DAY_SLOW, RALLY_XP, NPC_OFFLINE_RAID } from '../config/npcs.js';
+import { NPC_CONFIG, NPC_BASE, NPC_NAMES, npcAggression, NPC_ASSAULT, NPC_REWARD_MUL, npcQuietSpan, NPC_QUIET, NPC_DAY_SLOW, RALLY_XP, NPC_OFFLINE_RAID } from '../config/npcs.js';
 import { xpToNext } from '../config/survivors.js';
 import {
   RESOURCE_KEYS, RAID_TRAVEL,
 } from '../config/constants.js';
 import { ShelterSystem } from './ShelterSystem.js';
-import { unitWeight } from '../config/supplies.js';
 import { POI_TYPES } from '../config/poiTypes.js';
 import { zoneAt } from '../config/zones.js';
-import { stockOf, dayKey } from './LootStock.js';
+import { stockOf } from './LootStock.js';
 import { tripProgress } from './ExplorationSystem.js';
 import { planRoute, pathLength, crossings } from '../map/routing.js';
 import {
   withSeed,
-  pick, randFloat, randInt, haversine, chance, uid,
+  pick, randFloat, haversine, chance, uid,
 } from '../utils/math.js';
-import { seeded, cellOf as gridCell, cellBox } from '../multiplayer/worldGrid.js';
-import { inWorld } from '../config/world.js';
-import { FACTIONS, FACTION_KEYS, FACTION_BASE, cpById, cpAt, factionHq, CP_KIND } from '../config/controlPoints.js';
+import { seeded } from '../multiplayer/worldGrid.js';
+import { inWorld, randomInWorld } from '../config/world.js';
 
 /**
- * 共用 NPC：位置、名稱、基礎等級由「格子＋世代」決定（所有玩家相同）；
- * 傷亡、等級損失、物資增減、被摧毀等變化寫入共用物件 npc:<格子>:<編號>，大家同步。
+ * v18：共用 NPC 據點。全地圖固定 NPC_BASE.max 個名額（gx:0～gx:2），所有玩家看到的相同。
+ * 位置由第一位讀到空名額的玩家依種子選出（離所有避難所 400 公尺以上、據點之間 600 公尺以上）並寫入共用資料；
+ * 傷亡、物資增減、被摧毀等變化也寫在同一筆共用資料（種類 npc），大家同步。
  */
 export const SHARED_NPC = {
-  /** （舊）每個 NPC 據點存在的時間，之後由新的勢力取代；v10.11 起停止自然換批 */
-  lifeMs: 48 * 3600000,
-  /**
-   * v10.11：停止自然換批的時間點（台灣時間 2026-11-07 00:00）。之後世代固定為這個時間點的世代，
-   * NPC 據點一直存在到被攻陷為止（已經出現的據點原地保留）。
-   */
-  freezeAt: Date.UTC(2026, 10, 6, 16, 0, 0),
-  /** 每隔多久升一級 */
-  levelMs: 2 * 3600000,
-  /** 自然升級的上限：最多比出生時高幾級（停止換批後避免全部長到最高等級） */
-  maxGrowth: 15,
-  /** 同步範圍（公里） */
+  /** 同步範圍（公里）：涵蓋整張世界地圖 */
   km: 5,
+  /** 名額編號前綴 */
+  prefix: 'gx',
+  /** 選位置時最多嘗試幾個候選點 */
+  tries: 400,
 };
 
 const rand = ([a, b]) => randFloat(a, b);
+const DAY = 24 * 3600000;
+
+/** v18：每天累積的金錢 */
+const NPC_COINS_PER_DAY = 1500;
 
 /**
- * NPC 據點：自己升級、外出探索（會搶先搜刮建築），並依玩家文明度積極掠奪玩家據點。
- * 玩家可以派隊攻打 NPC 據點搶奪資源；據點被摧毀後會在別處重新出現。
- * 夜晚屍潮期間 NPC 不會出動掠奪。
+ * 依目標戰力調整單位的生命與攻擊（兩者同倍率），讓 unitPower 約等於 p。
  */
-/** 攻陷 NPC 據點時能搶到的金錢比例 */
-const NPC_COIN_LOOT = 0.35;
-
-/** 下一個中午 12:00（當地時間）：被擊敗的 NPC 據點在這時才重新出現 */
-export function nextNoon(at = Date.now()) {
-  const d = new Date(at);
-  d.setHours(NPC_CONFIG.respawnHour ?? 12, 0, 0, 0);
-  if (d.getTime() <= at) d.setDate(d.getDate() + 1);
-  return d.getTime();
+export function scaleUnitTo(e, p) {
+  const h0 = e.maxHp;
+  const a0 = e.atk;
+  let lo = 0.01;
+  let hi = 1000;
+  for (let i = 0; i < 50; i += 1) {
+    const k = Math.sqrt(lo * hi);
+    e.maxHp = Math.round(h0 * k);
+    e.atk = Math.round(a0 * k);
+    if (unitPower(e) < p) lo = k; else hi = k;
+  }
+  e.hp = e.maxHp;
+  return e;
 }
 
+/**
+ * NPC 據點：外出採集（只在據點附近）、累積資源，並依玩家文明度掠奪玩家據點。
+ * 玩家可以派隊或集結攻打；被消滅後 24 小時在地圖上其他地方重新出現。
+ * 夜晚屍潮期間 NPC 不會出動掠奪。
+ */
 export class NpcSystem {
   constructor(game) {
     this.game = game;
     this.pending = [];
+    this.placing = new Map();
+    this.haulCache = new Map();
     this.createdAt = Date.now();
     game.shared?.watch('npc', SHARED_NPC.km);
     game.bus?.on?.('shared:changed', () => this.applyShared());
@@ -88,9 +93,8 @@ export class NpcSystem {
     };
   }
 
-  /** 滿編時的掠奪者人數（不含首領） */
+  /** 滿編時的掠奪者人數（不含首領）：外出掠奪玩家的隊伍 */
   fullCount(n) {
-    // 後期：Lv28 起每 2 級多 1 人（Lv33 共 11 人、Lv40 共 15 人，另有首領），需要更多人在家才守得住
     const c = NPC_CONFIG.lateGarrison;
     const extra = c && n.level >= c.from ? Math.floor((n.level - c.from) / c.step) + 1 : 0;
     return Math.min(8, 3 + Math.floor(n.level / 4)) + extra;
@@ -102,26 +106,39 @@ export class NpcSystem {
   }
 
   /**
-   * 據點守備：掠奪者人數（扣除傷亡）與等級。
-   * assault：玩家攻打據點時的守軍（人數與強度提高，需要多人集結）；NPC 外出掠奪的隊伍不受影響。
+   * 據點守備。
+   *  - 外出掠奪玩家的隊伍：掠奪者（扣除傷亡）＋首領，一般強度
+   *  - assault（玩家攻打據點）：v18 守軍 NPC_BASE.guards 名掠奪者＋首領，總戰力 NPC_BASE.power（扣除傷亡的比例）
    */
   garrison(n, { assault = false } = {}) {
-    const base = Math.max(0, this.fullCount(n) - (n.wounded || 0));
-    const count = assault ? Math.round(base * NPC_ASSAULT.count) : Math.floor(base);
-    const enemies = Array.from({ length: count }, () => this.game.combat.createEnemy('raider', n.level));
-    enemies.push(this.game.combat.createEnemy('raiderChief', n.level));
-    if (assault) enemies.forEach((e) => { e.maxHp = Math.round(e.maxHp * NPC_ASSAULT.hp); e.atk = Math.round(e.atk * NPC_ASSAULT.atk); });
+    const full = this.fullCount(n);
+    const alive = Math.max(0, full - (n.wounded || 0));
+    const cb = this.game.combat;
+    if (!assault) {
+      const enemies = Array.from({ length: Math.floor(alive) }, () => cb.createEnemy('raider', n.level));
+      enemies.push(cb.createEnemy('raiderChief', n.level));
+      return enemies;
+    }
+    const B = NPC_BASE;
+    const count = Math.round(B.guards * (full ? alive / full : 1));
+    const enemies = Array.from({ length: count }, () => scaleUnitTo(cb.createEnemy('raider', n.level), (B.power * (1 - B.chiefPct)) / B.guards));
+    enemies.push(scaleUnitTo(cb.createEnemy('raiderChief', n.level), B.power * B.chiefPct));
     return enemies;
   }
 
-  /** 攻打這個據點的建議戰力 */
+  /** 攻打時的守軍傷亡人數 */
+  woundedGuards(n) {
+    return Math.round((n.wounded || 0) / NpcSystem.healStep(this.fullCount(n)));
+  }
+
+  /** 攻打這個據點的建議戰力（NPC 行為判斷用） */
   power(n) {
     return this.garrison(n, { assault: true }).reduce((s, e) => s + e.maxHp * 0.1 + e.atk, 0);
   }
 
-  /** 顯示用的守軍戰力（與倖存者戰力同一套公式，方便比較）；NPC 行為判斷仍用 power() */
+  /** 顯示用的守軍戰力（與倖存者戰力同一套公式，方便比較） */
   displayPower(n) {
-    return this.garrison(n, { assault: true }).reduce((s, e) => s + unitPower(e), 0);
+    return Math.round(this.garrison(n, { assault: true }).reduce((s, e) => s + unitPower(e), 0));
   }
 
   aggression() {
@@ -134,315 +151,209 @@ export class NpcSystem {
     return this.game.shelter.primary() || this.game.state.map.center;
   }
 
-  /** 建築所在的 1 公里格子 */
-  cellOf(lat, lon) {
-    return gridCell(lat, lon, NPC_CONFIG.cellKm).key;
+  /** 名額 k 的共用編號 */
+  static sidOf(k) {
+    return `${SHARED_NPC.prefix}:${k}`;
   }
 
-  /** 共用格子中某一格的 NPC（被摧毀等待重生時回傳 null）；由種子決定，所有玩家相同 */
-  slotNpc(cellKey, slot, now = Date.now()) {
-    if (String(cellKey).startsWith('fx:')) return this.factionSlot(cellKey.slice(3), slot, now);
-    const [i, j] = cellKey.split(':').map(Number);
-    const sid = `${cellKey}:${slot}`;
-    // 密度：部分名額固定沒有 NPC（依種子決定，所有玩家相同）
-    if (seeded(`npc-keep:${sid}`, () => randFloat(0, 1)) >= (NPC_CONFIG.keepRatio ?? 1)) return null;
-    const offset = seeded(`npc-off:${sid}`, () => randFloat(0, SHARED_NPC.lifeMs));
-    // 停止自然換批：超過 freezeAt 後世代固定
-    const gen = Math.floor((Math.min(now, SHARED_NPC.freezeAt ?? Infinity) + offset) / SHARED_NPC.lifeMs);
-    const genStart = gen * SHARED_NPC.lifeMs - offset;
-    const d = this.sharedOf(sid, gen);
-    const dc = d?.dc || 0;
-    if (d?.destroyed && now < d.destroyed.respawnAt) return null;
-    const bornAt = dc > 0 && d?.destroyed ? d.destroyed.respawnAt : genStart;
-    const ident = `${sid}:${gen}:${dc}`;
-    const box = cellBox(i, j, NPC_CONFIG.cellKm);
-    const npc = seeded(`npc:${ident}`, () => {
-      const lat = box.lat0 + box.dLat * randFloat(0.1, 0.9);
-      const lon = box.lon0 + box.dLon * randFloat(0.1, 0.9);
-      const zone = zoneAt(lat, lon);
-      const baseLevel = randInt(1, 6) + Math.max(0, zone.danger) * 2;
-      return {
-        sid, ident, gen, dc, cell: cellKey, lat, lon, bornAt, baseLevel,
-        name: pick(NPC_NAMES),
-        resources: {
-          food: randInt(60, 160), wood: randInt(60, 200), fuel: randInt(10, 60), scrap: randInt(10, 40), nail: randInt(10, 40), bandage: randInt(0, 4),
-        },
-        coins: randInt(40, 120),
-      };
-    });
-    // 不會出現在地下感染區（副本）入口附近：推到 DG_CLEAR_M 以外（所有玩家算法相同）
-    Object.values(DUNGEONS).forEach((dg) => {
-      const dist = haversine(npc.lat, npc.lon, dg.lat, dg.lon);
-      if (dist >= DG_CLEAR_M) return;
-      const kLat = 111320;
-      const kLon = 111320 * Math.cos((dg.lat * Math.PI) / 180);
-      let dx = (npc.lon - dg.lon) * kLon;
-      let dy = (npc.lat - dg.lat) * kLat;
-      const len = Math.hypot(dx, dy);
-      if (len < 1) { dx = 0; dy = 1; } else { dx /= len; dy /= len; }
-      npc.lat = dg.lat + (dy * DG_CLEAR_M) / kLat;
-      npc.lon = dg.lon + (dx * DG_CLEAR_M) / kLon;
-    });
-    // 被攻陷後重生的據點：至少 respawnMinLevel 級
-    if (dc > 0) npc.baseLevel = Math.max(npc.baseLevel, this.minLevel(npc));
-    return npc;
+  /** 共用資料（沒有連線時用存檔裡的本機資料） */
+  slotData(sid) {
+    const sh = this.game.shared;
+    if (sh) return sh.get('npc', sid) || null;
+    return this.state.local?.[sid] || null;
   }
 
-  /**
-   * v14：三大勢力的 NPC 據點：每擁有 3 個控制點建 1 座（最多 4 座），起始 Lv35，建在自己最靠前線的控制點附近。
-   * 被摧毀後 36 小時才重建（共用資料 destroyed）。
-   */
-  /**
-   * v15.14：勢力據點清單（共用、全域）：{ list: [{ cp, at }] }。據點建好後固定在那個控制點，
-   * 控制點變少也不會消失，只有被玩家打掉才移除；勢力打下控制點、數量達到門檻時才蓋新的（不再計時重生）。
-   */
-  factionRec(f) {
-    return this.game.shared?.get(CP_KIND, `fbase:${f}`) || null;
-  }
-
-  /** 目前存在的勢力據點（只算勢力還擁有的控制點），依由西到東排序 */
-  factionAlive(f) {
-    const rec = this.factionRec(f);
-    if (!rec) return null;
-    const owned = new Set(this.game.cp?.factionCps(f) || []);
-    // 被打掉（共用資料的 destroyed 晚於建立時間）的不算，等清單更新移除
-    const gone = (b) => (this.sharedOf(`fx:${f}:${b.cp}`, 0)?.destroyed?.at || 0) >= (b.at || 0);
-    return (rec.list || []).filter((b) => owned.has(b.cp) && cpById(b.cp) && !gone(b))
-      .sort((a, b) => cpById(a.cp).lon - cpById(b.cp).lon);
-  }
-
-  /** 舊規則（依控制點數即時算出）的據點：只用來在第一次建立清單時保留已經存在的據點 */
-  legacyFactionList(f, now = Date.now()) {
-    const cps = this.game.cp?.factionCps(f) || [];
-    const count = Math.min(FACTION_BASE.max, Math.floor(cps.length / FACTION_BASE.perCps));
-    return cps.map((id) => cpById(id)).filter(Boolean).sort((a, b) => a.lon - b.lon).slice(0, count)
-      .map((cp) => ({ cp: cp.id, d: this.sharedOf(`fx:${f}:${cp.id}`, 0) }))
-      .filter(({ d }) => !(d?.destroyed && now < d.destroyed.respawnAt))
-      .map(({ cp, d }) => ({ cp, at: d?.destroyed?.respawnAt || SHARED_NPC.freezeAt }));
-  }
-
-  /** 共用清單：第一次建立（保留目前已存在的據點）、移除已不屬於這個勢力的控制點 */
-  async syncFactionRecs(now = Date.now()) {
-    const g = this.game;
-    if (!g.cp?.ready?.() || !g.shared || this.recBusy) return;
-    this.recBusy = true;
-    try {
-      for (const f of FACTION_KEYS) {
-        const rec = this.factionRec(f);
-        const owned = new Set(g.cp.factionCps(f) || []);
-        // 伺服器會清除太久沒更新的共用資料：每天更新一次時間
-        const stale = rec && now - (rec.touchedAt || 0) > 24 * 3600000;
-        if (rec && !stale && !(rec.list || []).some((b) => !owned.has(b.cp))) continue;
-        // eslint-disable-next-line no-await-in-loop
-        await g.shared.update(CP_KIND, `fbase:${f}`, (x) => {
-          if (!x) return { data: { list: this.legacyFactionList(f, now), touchedAt: now } };
-          const list = (x.list || []).filter((b) => owned.has(b.cp));
-          if (list.length === (x.list || []).length && now - (x.touchedAt || 0) <= 24 * 3600000) return { fail: 'same' };
-          return { data: { ...x, list, touchedAt: now } };
-        }, { lat: null, lon: null });
-      }
-    } finally { this.recBusy = false; }
-  }
-
-  /** 勢力打下控制點後：據點數少於「控制點數 ÷ 3」（最多 4 座）時，在最西邊還沒有據點的控制點蓋一座 */
-  async factionBuild(f, now = Date.now()) {
-    const g = this.game;
-    if (!FACTIONS[f] || !g.shared) return null;
-    const cps = (g.cp?.factionCps(f) || []).map((id) => cpById(id)).filter(Boolean).sort((a, b) => a.lon - b.lon);
-    const want = Math.min(FACTION_BASE.max, Math.floor(cps.length / FACTION_BASE.perCps));
-    let built = null;
-    await g.shared.update(CP_KIND, `fbase:${f}`, (x) => {
-      const owned = new Set(cps.map((c) => c.id));
-      const list = (x ? x.list || [] : this.legacyFactionList(f, now)).filter((b) => owned.has(b.cp));
-      if (list.length >= want) return x ? { fail: 'enough' } : { data: { list } };
-      const cp = cps.find((c) => !list.some((b) => b.cp === c.id));
-      if (!cp) return { fail: 'full' };
-      built = cp.id;
-      return { data: { ...(x || {}), list: [...list, { cp: cp.id, at: now }] } };
-    }, { lat: null, lon: null });
-    if (built) g.bus?.emit('npcs:changed');
-    return built;
-  }
-
-  factionSlot(f, slot, now = Date.now()) {
-    if (!FACTIONS[f]) return null;
-    const alive = this.factionAlive(f);
-    // 共用清單還沒建立（剛更新到這一版、或還沒讀到）：沿用舊規則
-    if (!alive) return this.factionSlotLegacy(f, slot, now);
-    if (!alive.length) return slot === 0 ? this.factionHqNpc(f) : null;
-    const b = alive[slot];
-    if (!b) return null;
-    return this.factionNpcAt(f, cpById(b.cp), b.at);
-  }
-
-  /** 在某個控制點的勢力據點（位置、名字依控制點與被打掉次數決定，所有玩家相同） */
-  factionNpcAt(f, cp, bornAt) {
-    const sid = `fx:${f}:${cp.id}`;
-    const gen = 0;
-    const d = this.sharedOf(sid, gen);
-    const dc = d?.dc || 0;
-    const ident = `${sid}:${gen}:${dc}:p3`;
-    const npc = seeded(`npc:${ident}`, () => {
-      const { lat, lon } = this.factionSpot(cp, randFloat(0, Math.PI * 2));
-      return {
-        sid, ident, gen, dc, cell: `fx:${f}`, lat, lon, bornAt, baseLevel: FACTION_BASE.level,
-        faction: f, cp: cp.id, name: pick(NPC_NAMES),
-        resources: {
-          food: randInt(60, 160), wood: randInt(60, 200), fuel: randInt(10, 60), scrap: randInt(10, 40), nail: randInt(10, 40), bandage: randInt(0, 4),
-        },
-        coins: randInt(40, 120),
-      };
-    });
-    npc.baseLevel = Math.max(npc.baseLevel, FACTION_BASE.level);
-    return npc;
-  }
-
-  /** （v15.13 以前）依控制點數即時算出的勢力據點 */
-  factionSlotLegacy(f, slot, now = Date.now()) {
-    const cps = this.game.cp?.factionCps(f) || [];
-    const count = Math.min(FACTION_BASE.max, Math.floor(cps.length / FACTION_BASE.perCps));
-    // 沒有任何據點時，改由大本營出兵（大本營不能攻打、不會探索）
-    if (!count) return slot === 0 ? this.factionHqNpc(f) : null;
-    if (slot >= count) return null;
-    // 最靠近前線（最西邊）的控制點優先
-    const list = cps.map((id) => cpById(id)).sort((a, b) => a.lon - b.lon);
-    const cp = list[slot];
-    if (!cp) return null;
-    // v15.5.2：共用資料（被摧毀、重生時間）綁定在控制點上，不是第幾座：
-    // 勢力的控制點增減讓排序改變時，才不會把「被打下」的紀錄套到另一座據點
-    const sid = `fx:${f}:${cp.id}`;
-    const gen = 0;
-    const d = this.sharedOf(sid, gen);
-    const dc = d?.dc || 0;
-    if (d?.destroyed && now < d.destroyed.respawnAt) return null;
-    const ident = `${sid}:${gen}:${dc}:p3`;
-    const npc = seeded(`npc:${ident}`, () => {
-      const { lat, lon } = this.factionSpot(cp, randFloat(0, Math.PI * 2));
-      return {
-        sid, ident, gen, dc, cell: `fx:${f}`, lat, lon, bornAt: d?.destroyed?.respawnAt || SHARED_NPC.freezeAt, baseLevel: FACTION_BASE.level,
-        faction: f, cp: cp.id, name: pick(NPC_NAMES),
-        resources: {
-          food: randInt(60, 160), wood: randInt(60, 200), fuel: randInt(10, 60), scrap: randInt(10, 40), nail: randInt(10, 40), bandage: randInt(0, 4),
-        },
-        coins: randInt(40, 120),
-      };
-    });
-    npc.baseLevel = Math.max(npc.baseLevel, FACTION_BASE.level);
-    return npc;
-  }
-
-  /**
-   * v15：勢力據點的位置：在自己的控制點裡面，警戒範圍（最大等級時）也不超出這個控制點，並避開控制點圓點。
-   * 只依控制點與起始角度決定（所有玩家相同）。
-   */
-  factionSpot(cp, ang0 = 0) {
-    // 位置計算沿用 Lv40 的警戒範圍（v15.14 上限提高後已經建好的據點位置不變）
-    const R = 60 + 40 + 10;
-    const kLat = 111320;
-    const kLon = 111320 * Math.cos((cp.lat * Math.PI) / 180);
-    const at = (lat, lon, r, a) => ({ lat: lat + (Math.sin(a) * r) / kLat, lon: lon + (Math.cos(a) * r) / kLon });
-    const ring = (p, r) => Array.from({ length: 16 }, (_, i) => at(p.lat, p.lon, r, (i / 16) * Math.PI * 2)).every((q) => cpAt(q.lat, q.lon)?.id === cp.id);
-    // 控制點內所有候選點（20 公尺格線）依「離邊界的距離」分級，快取起來（每個控制點只算一次）
-    this.spotCache = this.spotCache || {};
-    if (!this.spotCache[cp.id]) {
-      const mark = this.game.cp?.markerSpot?.(cp.id);
-      const list = [];
-      for (let dy = -800; dy <= 800; dy += 20) {
-        for (let dx = -800; dx <= 800; dx += 20) {
-          const p = { lat: cp.lat + dy / kLat, lon: cp.lon + dx / kLon };
-          if (cpAt(p.lat, p.lon)?.id !== cp.id) continue;
-          if (mark && haversine(mark.lat, mark.lon, p.lat, p.lon) < 70) continue;
-          let r = 0;
-          for (const t of [R, R * 0.85, R * 0.7, R * 0.55, R * 0.4]) if (ring(p, t)) { r = t; break; }
-          list.push({ ...p, r });
-        }
-      }
-      const best = Math.max(0, ...list.map((x) => x.r));
-      this.spotCache[cp.id] = list.filter((x) => x.r === best);
-    }
-    const pool = this.spotCache[cp.id];
-    if (!pool.length) return at(cp.lat, cp.lon, 80, ang0);
-    const k = Math.floor(((ang0 / (Math.PI * 2)) % 1) * pool.length);
-    const p = pool[Math.max(0, Math.min(pool.length - 1, k))];
-    return { lat: p.lat, lon: p.lon };
-  }
-
-  /** 大本營出兵用的 NPC（地圖上顯示為大本營，不能攻打） */
-  factionHqNpc(f) {
-    const sid = `fx:${f}:hq`;
-    const hq = factionHq(f);
+  /** 名額 k 目前的 NPC 據點（被消滅等待重生、或還沒選好位置時回傳 null） */
+  slotNpc(k, now = Date.now()) {
+    const sid = NpcSystem.sidOf(k);
+    const d = this.slotData(sid);
+    if (!d) return null;
+    if (d.destroyed && now < d.destroyed.respawnAt) return null;
+    const dc = d.dc || 0;
+    const ident = `${sid}:${dc}`;
+    if (d.ident !== ident || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return null;
     return {
-      sid, ident: `${sid}:0:0`, gen: 0, dc: 0, cell: `fx:${f}`, lat: hq.lat, lon: hq.lon, bornAt: SHARED_NPC.freezeAt, baseLevel: FACTION_BASE.hqLevel,
-      faction: f, hq: true, name: `${FACTIONS[f].name}大本營`,
-      resources: { food: 0, wood: 0, fuel: 0 }, coins: 0,
+      sid, ident, dc, slot: k, lat: d.lat, lon: d.lon, bornAt: d.bornAt || now, name: d.name || NPC_NAMES[0],
     };
   }
 
-  /** v15.14：等級上限依所在區域（安全 25、一般 35、警戒 40、危險 45、其他 50） */
-  levelCap(n) {
-    // 勢力大本營在地圖外的勢力領地（區域判斷不適用）
-    if (n?.hq) return NPC_CONFIG.maxLevel;
-    const z = Number.isFinite(n?.lat) ? zoneAt(n.lat, n.lon)?.id : null;
-    return Math.min(NPC_CONFIG.maxLevel, NPC_ZONE_MAX[z] ?? NPC_CONFIG.maxLevel);
+  /** 名額是否需要選位置（第一次、或被消滅後重生時間已到） */
+  needsPlace(k, now = Date.now()) {
+    const d = this.slotData(NpcSystem.sidOf(k));
+    if (!d) return true;
+    if (d.destroyed && now < d.destroyed.respawnAt) return false;
+    return d.ident !== `${NpcSystem.sidOf(k)}:${d.dc || 0}` || !Number.isFinite(d.lat);
   }
 
-  /** 最低等級：被攻陷後重生的據點至少 respawnMinLevel 級，其餘 1 級 */
-  minLevel(n) {
-    if (!((n?.dc || 0) > 0)) return 1;
-    // v15.10：重生最低等級依區域（安全區、一般區、警戒區較低）
-    const z = Number.isFinite(n.lat) ? zoneAt(n.lat, n.lon)?.id : null;
-    return Math.min(this.levelCap(n), NPC_CONFIG.respawnMinByZone?.[z] ?? NPC_CONFIG.respawnMinLevel ?? 1);
+  /** 所有避難所與據點（自己的、其他玩家的）：NPC 據點不會出現在附近 */
+  shelterSpots() {
+    const g = this.game;
+    return [
+      ...g.state.bases.map((b) => ({ lat: b.lat, lon: b.lon })),
+      ...(g.world?.others || []).flatMap((p) => (p.bases || []).map((b) => ({ lat: b.lat, lon: b.lon }))),
+    ].filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   }
 
-  /** 依識別碼找回共用 NPC（不在自己附近時也能重建，例如集結時） */
-  byIdent(ident, now = Date.now()) {
-    if (!ident) return null;
-    const hit = this.list.find((n) => n.ident === ident);
-    if (hit) return hit;
-    const [i, j, slot] = ident.split(':');
-    const s = this.slotNpc(`${i}:${j}`, Number(slot), now);
-    return s && s.ident === ident ? this.materialize(s, now) : null;
+  /**
+   * 依種子選出名額 k 第 dc 次出現的位置（所有玩家算法相同，但避難所位置不同時結果可能不同，所以由第一位玩家寫入共用資料）。
+   * 條件：在世界範圍內、離所有避難所 minFromShelterM 以上、離其他 NPC 據點 apartM 以上、不在地下感染區入口附近。
+   * 找不到時逐步放寬距離。
+   */
+  choosePos(k, dc, now = Date.now()) {
+    const B = NPC_BASE;
+    const shelters = this.shelterSpots();
+    const others = [];
+    for (let i = 0; i < B.max; i += 1) {
+      if (i === k) continue;
+      const s = this.slotNpc(i, now) || this.placing.get(NpcSystem.sidOf(i));
+      if (s) others.push(s);
+    }
+    const cands = seeded(`npcbase:${k}:${dc}`, () => Array.from({ length: SHARED_NPC.tries }, () => randomInWorld(Math.random, B.blockM * 0.5)));
+    for (const relax of [1, 0.8, 0.6, 0.4, 0]) {
+      const hit = cands.find((p) => inWorld(p.lat, p.lon)
+        && shelters.every((s) => haversine(s.lat, s.lon, p.lat, p.lon) >= B.minFromShelterM * relax)
+        && others.every((s) => haversine(s.lat, s.lon, p.lat, p.lon) >= B.apartM * relax)
+        && Object.values(DUNGEONS).every((dg) => haversine(dg.lat, dg.lon, p.lat, p.lon) >= DG_CLEAR_M));
+      if (hit) return hit;
+    }
+    return cands[0];
   }
 
-  /** 連線中、還沒讀到第一次共用 NPC 資料（最多等 30 秒，讀不到就照常產生） */
+  /** 名額 k 的名稱：依種子選，不與其他名額重複 */
+  nameFor(k, dc, now = Date.now()) {
+    const used = new Set();
+    for (let i = 0; i < NPC_BASE.max; i += 1) if (i !== k) { const s = this.slotNpc(i, now); if (s) used.add(s.name); }
+    let idx = seeded(`npcname:${k}:${dc}`, () => Math.floor(Math.random() * NPC_NAMES.length));
+    for (let t = 0; t < NPC_NAMES.length && used.has(NPC_NAMES[idx]); t += 1) idx = (idx + 37) % NPC_NAMES.length;
+    return NPC_NAMES[idx];
+  }
+
+  /** 為空的名額選位置並寫入共用資料（已經有人寫入時改用對方的） */
+  place(k, now = Date.now()) {
+    const sid = NpcSystem.sidOf(k);
+    if (this.placing.has(sid)) return null;
+    const d0 = this.slotData(sid);
+    const dc = d0?.dc || 0;
+    const ident = `${sid}:${dc}`;
+    const pos = this.choosePos(k, dc, now);
+    const data = {
+      ident, dc, lat: pos.lat, lon: pos.lon, bornAt: Math.min(now, d0?.destroyed?.respawnAt || now),
+      name: this.nameFor(k, dc, now), res: {}, coins: 0, wounded: 0, healAt: 0, destroyed: null,
+    };
+    const sh = this.game.shared;
+    if (!sh) {
+      this.state.local = this.state.local || {};
+      this.state.local[sid] = data;
+      return Promise.resolve({ ok: true });
+    }
+    this.placing.set(sid, pos);
+    return sh.update('npc', sid, (cur) => {
+      if ((cur?.dc || 0) > dc) return { fail: 'stale' };
+      if (cur && cur.ident === ident && Number.isFinite(cur.lat)) return { fail: 'have' };
+      if (cur?.destroyed && now < cur.destroyed.respawnAt) return { fail: 'wait' };
+      return { data };
+    }, { lat: null, lon: null }).catch(() => null).finally(() => {
+      this.placing.delete(sid);
+      this.fillSlots(Date.now(), { silent: false });
+    });
+  }
+
+  /** 連線中、還沒讀到第一次共用 NPC 資料（最多等 30 秒） */
   waitingShared() {
     const sh = this.game.shared;
-    // 只在有存檔裡的 NPC 可以先顯示時等待（新遊戲直接產生）
-    return !!(sh?.online && !sh.listedAt?.npc && this.state?.list?.length && Date.now() - (this.createdAt || 0) < 30000);
+    return !!(sh?.online && !sh.listedAt?.npc && Date.now() - (this.createdAt || 0) < 30000);
   }
 
-  /** 共用資料（不是同一世代的舊資料視為沒有） */
-  sharedOf(sid, gen) {
-    const d = this.game.shared?.get('npc', sid);
-    return d && d.gen === gen ? d : null;
+  // ---------- 累積資源 ----------
+
+  /**
+   * 每天採集的物資：依種子從據點採集範圍內的建築中選 tripsPerDay 趟，每趟帶回該建築物資的 takePct（所有玩家相同）。
+   */
+  haulPerDay(n) {
+    const key = n.ident || n.id;
+    if (this.haulCache.has(key)) return this.haulCache.get(key);
+    const B = NPC_BASE;
+    const pois = (this.game.state.map.pois || []).filter((p) => POI_TYPES[p.type] && haversine(n.lat, n.lon, p.lat, p.lon) <= B.gatherM)
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const total = {};
+    if (pois.length) {
+      const picks = seeded(`npchaul:${key}`, () => Array.from({ length: B.tripsPerDay }, () => pois[Math.floor(Math.random() * pois.length)]));
+      picks.forEach((p, i) => {
+        const st = stockOf(p, 0, { gen: i });
+        Object.entries(st.resources || {}).forEach(([k, v]) => { total[k] = (total[k] || 0) + v * B.takePct; });
+      });
+    }
+    this.haulCache.set(key, total);
+    return total;
   }
 
-  /** 共用 NPC 目前的等級：基礎等級＋存在時間成長（最多 +maxGrowth）－被擊退的損失 */
-  sharedLevel(n, now = Date.now()) {
-    return Math.max(this.minLevel(n), Math.min(this.levelCap(n), n.baseLevel + Math.min(SHARED_NPC.maxGrowth ?? Infinity, Math.floor(Math.max(0, now - n.bornAt) / SHARED_NPC.levelMs)) - (n.levelLoss || 0)));
+  /** 已累積的天數（最多 accumDays） */
+  accumDays(n, now = Date.now()) {
+    return Math.min(NPC_BASE.accumDays, Math.max(0, now - (n.bornAt || now)) / DAY);
   }
+
+  /** 累積的物資與金錢（不含共用資料的增減） */
+  accumulated(n, now = Date.now()) {
+    const days = this.accumDays(n, now);
+    const res = Object.fromEntries(Object.entries(this.haulPerDay(n)).map(([k, v]) => [k, Math.floor(v * days)]).filter(([, v]) => v > 0));
+    return { res, coins: Math.floor(NPC_COINS_PER_DAY * days), days };
+  }
+
+  /** 重新計算 NPC 目前的物資（累積＋共用資料的增減） */
+  refreshStock(n, now = Date.now()) {
+    // 只存在本機的 NPC（測試、舊資料）：物資直接記在 resources
+    if (!n.sid) { n.accum = this.accumDays(n, now); n.resources = n.resources || {}; n.coins = n.coins || 0; return n; }
+    const acc = this.accumulated(n, now);
+    const res = { ...acc.res };
+    Object.entries(n.resDelta || {}).forEach(([k, v]) => { res[k] = Math.max(0, (res[k] || 0) + v); });
+    n.resources = Object.fromEntries(Object.entries(res).filter(([, v]) => v > 0));
+    n.coins = Math.max(0, acc.coins + (n.coinDelta || 0));
+    n.accum = acc.days;
+    return n;
+  }
+
+  /** 消滅時掠奪的物資與金錢（累積的 lootPct） */
+  lootOf(n, now = Date.now()) {
+    this.refreshStock(n, now);
+    const p = NPC_BASE.lootPct;
+    return {
+      mats: Object.fromEntries(Object.entries(n.resources).map(([k, v]) => [k, Math.floor(v * p)]).filter(([, v]) => v > 0)),
+      coins: Math.floor(n.coins * p),
+    };
+  }
+
+  // ---------- 封鎖範圍 ----------
+
+  /** 地點所在的 NPC 據點封鎖範圍（裡面的建築不能採集）；不在任何封鎖範圍內時回傳 null */
+  blockerOf(p, r = NPC_BASE.blockM) {
+    if (!p || !Number.isFinite(p.lat)) return null;
+    return this.list.find((n) => !n.gone && haversine(n.lat, n.lon, p.lat, p.lon) <= r) || null;
+  }
+
+  /** 封鎖範圍內的建築數量 */
+  blockedCount(n) {
+    return (this.game.state.map.pois || []).filter((p) => POI_TYPES[p.type] && haversine(n.lat, n.lon, p.lat, p.lon) <= NPC_BASE.blockM).length;
+  }
+
+  // ---------- 共用資料 ----------
 
   /** 由共用資料更新 NPC 的狀態（有人改變過才套用） */
   applySharedTo(n) {
     if (!n.sid) return;
     const obj = this.game.shared?.cache?.get(`npc:${n.sid}`);
-    const d = obj?.data;
-    if (!d || d.ident !== n.ident || obj.ver === n.sharedVer) return;
-    n.sharedVer = obj.ver;
+    const d = obj ? obj.data : this.state.local?.[n.sid];
+    if (!d || d.ident !== n.ident || (obj && obj.ver === n.sharedVer)) return;
+    if (obj) n.sharedVer = obj.ver;
     n.wounded = Math.max(0, d.wounded || 0);
     n.healAt = d.healAt || 0;
-    n.levelLoss = d.levelLoss || 0;
-    const res = { ...n.baseRes };
-    Object.entries(d.res || {}).forEach(([k, v]) => { res[k] = Math.max(0, (res[k] || 0) + v); });
-    n.resources = res;
-    n.coins = Math.max(0, n.baseCoins + (d.coins || 0));
-    n.level = this.sharedLevel(n);
+    n.resDelta = { ...(d.res || {}) };
+    n.coinDelta = d.coins || 0;
+    this.refreshStock(n);
   }
 
   applyShared() {
     if (!this.state?.list) return;
     this.list.forEach((n) => this.applySharedTo(n));
-    // 被別人摧毀或世代更替：重新整理
     this.reconcile(Date.now());
     this.retryPending();
   }
@@ -452,24 +363,34 @@ export class NpcSystem {
    * fn(d) 直接修改資料；回傳 false 表示不需要寫入。
    */
   push(n, fn) {
-    if (!n?.sid || !this.game.shared) return null;
-    const run = () => this.game.shared.update('npc', n.sid, (cur) => {
-      const d = cur && cur.gen === n.gen ? cur : { gen: n.gen, dc: n.dc, ident: n.ident };
-      if (d.ident !== n.ident) {
-        if ((d.dc || 0) > n.dc) return { fail: 'stale' };
-        Object.assign(d, {
-          ident: n.ident, dc: n.dc, wounded: 0, healAt: 0, levelLoss: 0, res: {}, coins: 0, destroyed: null,
-        });
-      }
+    if (!n?.sid) return null;
+    const sh = this.game.shared;
+    const fresh = (cur) => {
+      if (cur && cur.ident === n.ident) return { ...cur };
+      return {
+        ...(cur || {}), ident: n.ident, dc: n.dc, lat: n.lat, lon: n.lon, bornAt: n.bornAt, name: n.name, wounded: 0, healAt: 0, res: {}, coins: 0, destroyed: null,
+      };
+    };
+    if (!sh) {
+      this.state.local = this.state.local || {};
+      const cur = this.state.local[n.sid];
+      if ((cur?.dc || 0) > n.dc) return Promise.resolve({ ok: false, reason: 'stale' });
+      const d = fresh(cur);
+      if (fn(d) === false) return Promise.resolve({ ok: false, reason: 'skip' });
+      this.state.local[n.sid] = d;
+      this.applySharedTo(n);
+      return Promise.resolve({ ok: true });
+    }
+    const run = () => sh.update('npc', n.sid, (cur) => {
+      if ((cur?.dc || 0) > n.dc) return { fail: 'stale' };
+      const d = fresh(cur);
       if (fn(d) === false) return { fail: 'skip' };
       return { data: d };
-    }, cellBox(...n.cell.split(':').map(Number), NPC_CONFIG.cellKm)).then((r) => {
+    }, { lat: null, lon: null }).then((r) => {
       if (r.ok || ['stale', 'skip'].includes(r.reason)) {
-        // 套用伺服器上合併後的結果（包含別人同時造成的變化）；
-        // 別人已經結算過（skip）時也要改回伺服器的值，避免本機重複扣等級、傷亡與物資
         n.sharedVer = null;
         this.applySharedTo(n);
-      } else if (r.reason && !['stale', 'skip'].includes(r.reason) && this.pending.length < 30) this.pending.push(run);
+      } else if (r.reason && this.pending.length < 30) this.pending.push(run);
       return r;
     });
     return run();
@@ -481,13 +402,16 @@ export class NpcSystem {
     list.forEach((run) => run());
   }
 
-  /** v15.8：每次補回的傷亡份數（攻打據點時的 1 名守軍） */
-  static get HEAL_STEP() { return 1 / NPC_ASSAULT.count; }
+  /**
+   * 每次補回的傷亡份數：攻打據點時的 1 名守軍。
+   * 傷亡以「外出掠奪隊伍的人數」為單位（full＝滿編人數），攻打時的守軍 NPC_BASE.guards 名依比例換算。
+   */
+  static healStep(full) { return Math.max(1e-6, full) / NPC_BASE.guards; }
 
   /** 共用 NPC：傷亡隨時間補回 */
   static healTo(d, now, full) {
     while (d.wounded > 0 && d.healAt && now >= d.healAt) {
-      d.wounded = Math.max(0, d.wounded - NpcSystem.HEAL_STEP);
+      d.wounded = Math.max(0, d.wounded - NpcSystem.healStep(full) + 1e-9);
       d.healAt += NPC_CONFIG.woundHealMs;
     }
     if (!(d.wounded > 0)) {
@@ -497,129 +421,88 @@ export class NpcSystem {
     d.wounded = Math.min(full, d.wounded);
   }
 
+  /** 依識別碼找回共用 NPC（例如集結時） */
+  byIdent(ident, now = Date.now()) {
+    if (!ident) return null;
+    const hit = this.list.find((n) => n.ident === ident);
+    if (hit) return hit;
+    const m = /^gx:(\d+):(\d+)$/.exec(String(ident));
+    if (!m) return null;
+    const s = this.slotNpc(Number(m[1]), now);
+    return s && s.ident === ident ? this.materialize(s, now) : null;
+  }
+
+  /** 這個識別碼的 NPC 據點是否已經被消滅（看共用資料） */
+  goneIdent(ident, now = Date.now()) {
+    const m = /^(gx:\d+):(\d+)$/.exec(String(ident || ''));
+    if (!m) return false;
+    const d = this.slotData(m[1]);
+    return !!(d && (d.dc || 0) > Number(m[2]) && (!d.destroyed || now < d.destroyed.respawnAt || d.ident !== ident));
+  }
+
   /**
-   * 共用 NPC：附近有建築（危險度 ≥ 2）的格子，每格依種子產生固定數量的 NPC 據點（所有玩家相同）。
-   * 不會出現在任何玩家據點的警戒範圍內，也不會在避難所旁邊；被摧毀的要等重生時間。
+   * 依共用名額整理地圖上的 NPC 據點：沒有位置的名額由自己選位置寫入；被別人消滅的移除。
    * @returns {number} 本次新增的數量
    */
-  fillCells(now = Date.now(), { silent = false } = {}) {
-    const o = this.origin();
-    if (!o) return 0;
-    // 連線中但還沒讀到共用 NPC 資料（剛開遊戲）：先保留存檔裡的 NPC，不要用不完整的資料重建
-    // （否則會先出現已被摧毀的舊勢力或沒扣掉等級損失的等級，資料讀到後等級又突然下降）
+  fillSlots(now = Date.now(), { silent = false } = {}) {
     if (this.waitingShared()) return 0;
-    // 玩家據點附近（警戒範圍，或至少 300 公尺）不會有 NPC：所有玩家據點都一樣
-    const zones = this.playerZones().map((z) => ({ ...z, r: Math.max(z.r, NPC_CONFIG.minFromShelterM) }));
-    const inAlert = (p) => zones.some((z) => haversine(z.lat, z.lon, p.lat, p.lon) <= z.r);
-    // v13：只出現在固定世界地圖範圍內（所有玩家看到的相同）
-    const inView = (p) => inWorld(p.lat, p.lon, 60);
-    // 哪些格子有 NPC：只看固定格子產生的地點（v10，所有玩家相同）；舊地圖沒有時才用全部建築
-    const pois = this.game.state.map.pois;
-    const real = pois.filter((p) => String(p.id).startsWith('w_'));
-    const cells = new Set();
-    // v14：新地圖只有三大勢力的 NPC 據點（建在自己的控制點附近）
-    if (this.game.state.map.source === 'generated' && this.game.cp) FACTION_KEYS.forEach((f) => cells.add(`fx:${f}`));
-    else (real.length ? real : pois).forEach((p) => cells.add(this.cellOf(p.lat, p.lon)));
     const want = [];
-    cells.forEach((key) => {
-      const inCell = [];
-      for (let slot = 0; slot < (String(key).startsWith('fx:') ? FACTION_BASE.max : NPC_CONFIG.perCell); slot += 1) {
-        const s = this.slotNpc(key, slot, now);
-        if (!s) continue;
-        // 同一格裡靠太近的 NPC 只保留編號小的：只依格子本身判斷，與各玩家看到的範圍無關（所有玩家相同）
-        if (inCell.some((x) => haversine(x.lat, x.lon, s.lat, s.lon) < 120)) continue;
-        inCell.push(s);
-        if (haversine(o.lat, o.lon, s.lat, s.lon) < NPC_CONFIG.minFromShelterM || inAlert(s) || !inView(s)) continue;
-        want.push(s);
-      }
-    });
-    NpcSystem.uniqueNames(want);
+    for (let k = 0; k < NPC_BASE.max; k += 1) {
+      const s = this.slotNpc(k, now);
+      if (s) want.push(s);
+      else if (this.needsPlace(k, now)) this.place(k, now);
+    }
     const keep = new Set(want.map((s) => s.ident));
     const before = this.list.length;
-    // 不再存在的共用 NPC 移除（正在掠奪途中的隊伍保留到結束）
-    // 已被摧毀（共用資料的 dc 變大）的據點：立刻移除；只有正在掠奪途中的隊伍保留到結束（探索隊一起消失）
-    const destroyed = (n) => { const sd = n.sid && this.game.shared?.get('npc', n.sid); return !!sd && (sd.dc || 0) > (n.dc || 0); };
-    this.state.list = this.list.filter((n) => !n.sid || (keep.has(n.ident) && !destroyed(n))
-      || (n.trip && n.trip.endAt > now && !n.gone && (!destroyed(n) || n.trip.kind === 'raid')));
-    // 已經在地圖上的 NPC 也套用不重複的名字（v12 改名後舊存檔的 NPC 一起更新）
-    const nameOf = new Map(want.map((s) => [s.ident, s.name]));
-    this.list.forEach((n) => { if (n.sid && nameOf.has(n.ident)) n.name = nameOf.get(n.ident); });
-    const have = new Set(this.list.map((n) => n.ident).filter(Boolean));
+    // 已被消滅（或不是現在的名額）：移除；正在掠奪途中的隊伍保留到結束
+    this.state.list = this.list.filter((n) => !n.sid || keep.has(n.ident) || (n.trip?.kind === 'raid' && n.trip.endAt > now && !n.gone));
+    const have = new Set(this.list.map((n) => n.ident));
     let added = 0;
     want.forEach((s) => {
       if (have.has(s.ident)) return;
       const n = this.materialize(s, now);
       this.list.push(n);
       added += 1;
-      if (!silent) this.game.log(`🏴‍☠️ NPC 勢力「${n.name}」在附近建立據點（${this.intelView(n).levelShort}）`, 'danger');
+      if (!silent) this.game.log(`🏴‍☠️ NPC 勢力「${n.name}」在地圖上建立據點（${this.intelView(n).levelShort}）`, 'danger');
     });
     if (added || this.list.length !== before) this.game.bus.emit('npcs:changed');
     return added;
   }
 
-  /**
-   * 同一張地圖上的 NPC 名稱不重複：依編號排序，撞名時依編號決定的固定間隔往後找沒用過的名字
-   * （同一批 NPC 每位玩家算出來的結果相同）。
-   */
-  static uniqueNames(list) {
-    const used = new Set();
-    [...list].sort((a, b) => String(a.sid).localeCompare(String(b.sid))).forEach((s) => {
-      if (s.hq) return; // 大本營用固定名稱
-      let idx = Math.max(0, NPC_NAMES.indexOf(s.name));
-      let h = 0;
-      for (const ch of String(s.sid)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      const step = 1 + (h % 97);
-      for (let k = 0; k < NPC_NAMES.length && used.has(NPC_NAMES[idx]); k += 1) idx = (idx + step) % NPC_NAMES.length;
-      if (used.has(NPC_NAMES[idx])) idx = Math.max(0, NPC_NAMES.findIndex((x) => !used.has(x)));
-      s.name = NPC_NAMES[idx];
-      used.add(s.name);
-      // v14：三大勢力的據點名稱前面加上勢力名
-      if (s.faction && FACTIONS[s.faction]) s.name = `${FACTIONS[s.faction].name}・${s.name}`;
-    });
-    return list;
-  }
-
-  /** 由共用格子資料建立 NPC（本機另外記錄自己的行動時間） */
+  /** 由共用名額資料建立 NPC（本機另外記錄自己的行動時間） */
   materialize(s, now = Date.now()) {
-    const coins = s.coins * (s.baseLevel + 5);
     const n = {
       id: `npc_${s.ident.replace(/:/g, '_')}`,
       sid: s.sid,
       ident: s.ident,
-      ...(s.faction ? { faction: s.faction, cp: s.cp } : {}),
-      ...(s.hq ? { hq: true } : {}),
-      gen: s.gen,
+      slot: s.slot,
       dc: s.dc,
       name: s.name,
-      cell: s.cell,
       lat: s.lat,
       lon: s.lon,
-      baseLevel: s.baseLevel,
       bornAt: s.bornAt,
-      level: 1,
-      levelLoss: 0,
-      baseRes: { ...s.resources },
-      resources: { ...s.resources },
-      baseCoins: coins,
-      coins,
+      level: NPC_BASE.level,
+      resources: {},
+      resDelta: {},
+      coins: 0,
+      coinDelta: 0,
       wounded: 0,
-      nextLevelAt: Infinity,
       nextExploreAt: now + rand(NPC_CONFIG.exploreEveryMs) * randFloat(0.3, 1),
       nextRaidAt: now + this.raidDelay(),
       trip: null,
     };
+    this.refreshStock(n, now);
     this.applySharedTo(n);
-    n.level = this.sharedLevel(n, now);
     return n;
   }
 
-  /** 重新整理共用 NPC（被摧毀、世代更替） */
+  /** 重新整理共用 NPC（被摧毀、重生） */
   reconcile(now = Date.now()) {
     if (!this.game.state.map.pois.length || !this.game.shelter.hasShelter()) return;
-    this.fillCells(now, { silent: true });
+    this.fillSlots(now, { silent: true });
   }
 
-  /** 玩家據點的警戒範圍（NPC 不會出現在裡面） */
+  /** 玩家據點的警戒範圍 */
   playerZones() {
     const g = this.game;
     return [
@@ -628,40 +511,24 @@ export class NpcSystem {
     ];
   }
 
-  /** 所有警戒範圍（公尺）：自己的據點、其他玩家的據點、NPC 據點 */
+  /** 所有警戒範圍（公尺）：自己的據點、其他玩家的據點、NPC 據點（封鎖範圍） */
   alertZones() {
-    const g = this.game;
     return [
-      ...g.state.bases.map((b) => ({ lat: b.lat, lon: b.lon, r: g.territory.alertRadius(b) })),
-      ...(g.world?.others || []).flatMap((p) => p.bases.map((b) => ({ lat: b.lat, lon: b.lon, r: b.alert || 80 }))),
-      ...this.list.map((n) => ({ lat: n.lat, lon: n.lon, r: 60 + Math.min(40, n.level || 0) })),
+      ...this.playerZones(),
+      ...this.list.map((n) => ({ lat: n.lat, lon: n.lon, r: NPC_BASE.blockM })),
     ];
   }
 
-  spawnAt(poi, cell, now = Date.now(), silent = false) {
-    const leader = this.game.survivors.leader();
-    const zone = zoneAt(poi.lat, poi.lon);
-    const level = Math.max(1, (leader?.level || 1) - 2 + randInt(0, 3) + Math.max(0, zone.danger));
+  /** 在地點上建立一個只存在本機的 NPC 據點（測試與舊資料用；不寫入共用資料） */
+  spawnAt(poi, cell = null, now = Date.now(), silent = false) {
     const n = {
-      id: uid('npc'),
-      name: pick(NPC_NAMES.filter((x) => !this.list.some((m) => m.name === x))) || pick(NPC_NAMES),
-      poiId: poi.id,
-      cell,
-      lat: poi.lat,
-      lon: poi.lon,
-      level,
-      startLevel: level,
-      resources: {
-        food: randInt(60, 160), wood: randInt(60, 200), fuel: randInt(10, 60), scrap: randInt(10, 40), nail: randInt(10, 40), bandage: randInt(0, 4),
-      },
-      coins: randInt(40, 120) * level,
-      nextLevelAt: now + rand(NPC_CONFIG.levelUpMs),
-      nextExploreAt: now + rand(NPC_CONFIG.exploreEveryMs) * randFloat(0.3, 1),
-      nextRaidAt: now + this.raidDelay(),
-      trip: null,
+      id: uid('npc'), name: pick(NPC_NAMES), poiId: poi.id, cell, lat: poi.lat, lon: poi.lon, bornAt: now,
+      level: NPC_BASE.level, resources: {}, resDelta: {}, coins: 0, coinDelta: 0, wounded: 0,
+      nextExploreAt: now + rand(NPC_CONFIG.exploreEveryMs) * randFloat(0.3, 1), nextRaidAt: now + this.raidDelay(), trip: null,
     };
+    this.refreshStock(n, now);
     this.list.push(n);
-    if (!silent) this.game.log(`🏴‍☠️ NPC 勢力「${n.name}」在「${poi.name}」建立據點（Lv${n.level}）`, 'danger');
+    if (!silent) this.game.log(`🏴‍☠️ NPC 勢力「${n.name}」在「${poi.name}」建立據點`, 'danger');
     return n;
   }
 
@@ -685,13 +552,11 @@ export class NpcSystem {
     const sh = this.game.shared;
     if (sh?.online && !sh.backend && !sh.listedAt?.npc) return;
     const st = this.state;
-    // v15.14：勢力據點清單（第一次建立、移除已失去的控制點）
-    if (now >= (this.recSyncAt || 0)) { this.recSyncAt = now + 60000; this.syncFactionRecs(now).catch(() => {}); }
     if (now >= (st.nextSpawnAt || 0)) {
-      // 第一次（或重新掃描後）一次補齊，不逐一記錄
-      const first = !this.list.some((n) => n.sid);
-      const added = this.fillCells(now, { silent: first });
-      if (first && added) this.game.log(`🏴‍☠️ 附近有 ${added} 個 NPC 勢力據點（所有倖存者看到的相同）`, 'danger');
+      // 第一次一次補齊，不逐一記錄
+      const first = !this.list.length;
+      const added = this.fillSlots(now, { silent: first });
+      if (first && added) this.game.log(`🏴‍☠️ 地圖上有 ${added} 個 NPC 勢力據點（所有倖存者看到的相同）`, 'danger');
       st.nextSpawnAt = now + 60000;
     }
     this.list.forEach((n) => {
@@ -699,21 +564,14 @@ export class NpcSystem {
       if (n.wounded > 0) {
         n.healAt = n.healAt || now + NPC_CONFIG.woundHealMs;
         while (n.wounded > 0 && now >= n.healAt) {
-          n.wounded = Math.max(0, n.wounded - NpcSystem.HEAL_STEP);
+          n.wounded = Math.max(0, n.wounded - NpcSystem.healStep(this.fullCount(n)) + 1e-9);
           n.healAt += NPC_CONFIG.woundHealMs;
         }
         if (!n.wounded) n.healAt = 0;
       }
-      // （v10.9：NPC 據點不再需要抵禦屍潮，等級不會因此下降）
-      // 升級（共用 NPC 依存在時間計算）
-      if (n.sid) n.level = this.sharedLevel(n, now);
-      if (!n.sid && n.startLevel == null) n.startLevel = n.level;
-      let guard = 0;
-      while (now >= n.nextLevelAt && guard < 20) {
-        guard += 1;
-        if (n.level < Math.min(this.levelCap(n), (n.startLevel ?? n.level) + (SHARED_NPC.maxGrowth ?? Infinity))) n.level += 1;
-        n.nextLevelAt += rand(NPC_CONFIG.levelUpMs);
-      }
+      // v18：等級固定；累積的物資隨時間增加
+      if (n.sid) n.level = NPC_BASE.level;
+      this.refreshStock(n, now);
       if (n.trip) this.checkCrossings(n, now);
       // 掠奪隊抵達時立即交戰，之後返回據點
       if (n.trip?.kind === 'raid' && !n.trip.resolved && now >= this.arriveAt(n.trip)) {
@@ -732,11 +590,12 @@ export class NpcSystem {
   }
 
   /**
-   * 攻打據點（守軍為平時的 NPC_ASSAULT.count 倍）時擊倒的人數換算成據點傷亡：
+   * 攻打據點（守軍 NPC_BASE.guards 名）時擊倒的人數換算成據點傷亡：
    * 擊倒幾名守軍，下次攻打就只少幾名（不再加倍扣除）。
    */
   assaultWound(n, kills, now = Date.now()) {
-    return this.wound(n, Math.min(kills / NPC_ASSAULT.count, this.fullCount(n)), now);
+    const full = this.fullCount(n);
+    return this.wound(n, Math.min(kills * NpcSystem.healStep(full), full), now);
   }
 
   /** NPC 人員傷亡（依 woundHealMs 逐一補回） */
@@ -752,19 +611,23 @@ export class NpcSystem {
     });
   }
 
-  /** NPC 等級下降（被擊退、攔截） */
+  /** 掠奪隊被擊退、被攔截：v18 等級固定，改為據點損失 1 名人手（需要時間補回） */
   levelDown(n, by = 1) {
-    if (n.sid) {
-      n.levelLoss = (n.levelLoss || 0) + by;
-      n.level = this.sharedLevel(n);
-      this.push(n, (d) => { d.levelLoss = (d.levelLoss || 0) + by; });
-    } else n.level = Math.max(this.minLevel(n), n.level - by);
+    if (!n.sid) { n.level = Math.max(1, (n.level || 1) - by); return null; }
+    return this.wound(n, by);
   }
 
   /** NPC 物資增減（掠奪所得、被屍群破壞） */
   addResources(n, delta = {}, coins = 0) {
-    Object.entries(delta).forEach(([k, v]) => { n.resources[k] = Math.max(0, (n.resources[k] || 0) + v); });
-    n.coins = Math.max(0, (n.coins || 0) + coins);
+    if (!n.sid) {
+      Object.entries(delta).forEach(([k, v]) => { n.resources[k] = Math.max(0, (n.resources[k] || 0) + v); });
+      n.coins = Math.max(0, (n.coins || 0) + coins);
+      return;
+    }
+    n.resDelta = n.resDelta || {};
+    Object.entries(delta).forEach(([k, v]) => { n.resDelta[k] = (n.resDelta[k] || 0) + v; });
+    n.coinDelta = (n.coinDelta || 0) + coins;
+    this.refreshStock(n);
     this.push(n, (d) => {
       d.res = d.res || {};
       Object.entries(delta).forEach(([k, v]) => { d.res[k] = (d.res[k] || 0) + v; });
@@ -780,7 +643,7 @@ export class NpcSystem {
 
   /**
    * 依偵查等級顯示的 NPC 情報。
-   *  0：只知道名稱；1：大約等級；3：確切等級、守軍與傷亡；5：大約物資；7：確切物資與建議戰力；9：下次掠奪時間
+   *  0：只知道名稱；1：大約等級；3：確切等級、守軍與傷亡、累積天數；5：大約累積物資；7：確切累積物資與建議戰力；9：下次掠奪時間；11：圍牆與防禦火力
    */
   intelView(n, now = Date.now()) {
     const lv = this.intel();
@@ -797,11 +660,14 @@ export class NpcSystem {
       coins: null,
       power: null,
       nextRaid: null,
+      accum: null,
     };
+    this.refreshStock(n, now);
     if (lv >= 3) {
-      const g = this.garrison(n);
+      const g = this.garrison(n, { assault: true });
+      view.accum = n.accum || 0;
       view.garrison = g;
-      view.wounded = Math.round((n.wounded || 0) * NPC_ASSAULT.count); // 攻打據點時的守軍傷亡人數
+      view.wounded = this.woundedGuards(n); // 攻打據點時的守軍傷亡人數
     }
     if (lv >= 5) {
       view.resources = Object.entries(n.resources).filter(([, v]) => v > 0).map(([k, v]) => [k, lv >= 7 ? `${Math.floor(v)}` : approx(v, 50)]);
@@ -876,13 +742,11 @@ export class NpcSystem {
 
   launchExplore(n, now) {
     n.nextExploreAt = now + rand(NPC_CONFIG.exploreEveryMs);
-    if (n.hq) return; // 大本營只出兵掠奪，不探索
+    // v18：只在據點的採集範圍內（封鎖範圍外）採集
     const targets = this.game.state.map.pois.filter((p) => !this.game.shelter.baseAtPoi(p.id)
-      && !this.list.some((m) => m.poiId === p.id)
       && POI_TYPES[p.type] && !this.game.poiShare.view(p, now).empty
-      && haversine(n.lat, n.lon, p.lat, p.lon) <= NPC_CONFIG.exploreRadiusM
-      // v15：勢力據點只探索自己勢力控制點內的建築
-      && (!n.faction || this.game.cp?.factionOf(cpAt(p.lat, p.lon)?.id) === n.faction));
+      && haversine(n.lat, n.lon, p.lat, p.lon) <= NPC_BASE.gatherM
+      && !this.blockerOf(p));
     const poi = pick(targets);
     if (!poi) return;
     const t = this.tripTimes(n, poi, NPC_CONFIG.searchMs);
@@ -902,8 +766,6 @@ export class NpcSystem {
     if (!this.allowConcurrentRaid(now)) return;
     // 等級差太大不出手：避免高等 NPC 一面倒地掠奪等級低很多的玩家
     if (n.level > this.raidLevelCap()) return;
-    // v15.7：勢力的控制點還沒推進到最西側一排（緊鄰玩家）時，只攻打控制點、不攻打玩家據點
-    if (n.faction && !this.game.cp?.factionReachedWest?.(n.faction)) return;
     const base = pick(bases);
     const t = this.tripTimes(n, base, 0, base.id);
     // 掠奪避難所的移動時間較長，讓玩家有時間準備防守
@@ -969,40 +831,11 @@ export class NpcSystem {
       }
       const view = poi && this.game.poiShare.view(poi, at);
       if (!poi || view.empty) return;
-      const stock = stockOf(poi, at, view);
-      this.addResources(n, Object.fromEntries(Object.entries(stock.resources).map(([k, v]) => [k, Math.round(v * 0.6)])));
+      // v18：帶回的物資已計入每天的累積量（所有玩家相同），這裡只標記建築被搜過
       // NPC 探索過的建築（自己的地圖）：恢復時間內沒有物資
       this.game.poiShare.markNpc(poi, at + (trip.searchMs || 0), n.name);
       this.game.bus.emit('map:changed');
     }
-  }
-
-  /**
-   * v15.4：NPC 探索中，目標建築所在的控制點不再屬於自己的勢力時，強制撤回（從目前位置走回據點，沒有收穫）。
-   */
-  recallLostTrips(now = Date.now()) {
-    const g = this.game;
-    if (g.state.map?.source !== 'generated' || !g.cp) return 0;
-    let n0 = 0;
-    this.list.forEach((n) => {
-      const trip = n.trip;
-      if (!n.faction || trip?.kind !== 'explore' || trip.recalled || now >= trip.endAt) return;
-      const poi = g.state.map.pois.find((p) => p.id === trip.poiId);
-      const cp = poi && cpAt(poi.lat, poi.lon);
-      if (!cp || g.cp.factionOf(cp.id) === n.faction) return;
-      const travel = trip.travelMs || 0;
-      const search = trip.searchMs ?? 0;
-      const t = now - trip.startAt;
-      if (t >= travel + search) return; // 已經在回程
-      const r = travel > 0 ? Math.min(1, t / travel) : 1;
-      trip.searchMs = search;
-      trip.startAt = now - (travel + search + travel * (1 - r));
-      trip.endAt = now + travel * r;
-      trip.recalled = true;
-      n0 += 1;
-    });
-    if (n0) g.bus.emit('npcs:changed');
-    return n0;
   }
 
   /** NPC 掠奪隊抵達玩家據點 */
@@ -1069,7 +902,7 @@ export class NpcSystem {
       });
       g.toast(`🛡️「${base.name}」擊退了「${n.name}」的掠奪隊！`, 'success');
       g.bus.emit('raid:result', entry);
-      if (!n.hq) this.levelDown(n);
+      this.levelDown(n);
       g.bus.emit('npc:raid', { npcId: n.id, baseId: base.id, victory: true });
       return;
     }
@@ -1159,7 +992,7 @@ export class NpcSystem {
       return report;
     }
     const enemies = this.garrison(n, { assault: true });
-    report.events.push(`⚔️ 攻打「${n.name}」（Lv${n.level}）：守軍 ${enemies.length} 人${n.wounded ? `（另有 ${n.wounded * NPC_ASSAULT.count} 人傷亡中）` : ''}`);
+    report.events.push(`⚔️ 攻打「${n.name}」（Lv${n.level}）：守軍 ${enemies.length} 人${n.wounded ? `（另有 ${this.woundedGuards(n)} 人傷亡中）` : ''}`);
     // 1. 先打破 NPC 據點的圍牆：期間據點的防禦火力持續射擊，被擊倒的隊員重傷
     const df = this.defense(n);
     const attackers = members.map((m) => ({ sv: m, maxHp: Math.max(1, g.survivors.hpOf(m)), atk: g.survivors.stats(m).atk }));
@@ -1187,19 +1020,14 @@ export class NpcSystem {
       report.events.push(`💀 攻打失敗，隊伍撤退！${result.kills.length ? `（擊倒對方 ${result.kills.length} 人，對方需要時間補回人手）` : ''}`);
       return report;
     }
-    // 勝利：搶走據點資源（受運載量限制），據點被摧毀
+    // 勝利：v18 掠奪累積物資與金錢的 lootPct（不受運載量限制），據點被摧毀
     g.state.stats.battlesWon += 1;
     report.success = true;
-    const carry = exp.cargo || members.length * 40;
-    const total = Object.entries(n.resources).reduce((s, [k, v]) => s + (v || 0) * unitWeight(k), 0);
-    const ratio = total > carry ? carry / total : 1;
-    // 攻陷獎勵（v10 提高）：物資、金錢與裝備數量都乘上獎勵倍率
     // v15.11：研究「戰利品搜刮」提高搶到的物資與金錢
     const lootMul = 1 + g.research.bonus('battleLootPct');
-    const loot = Object.fromEntries(Object.entries(n.resources).map(([k, v]) => [k, Math.floor((v || 0) * ratio * NPC_REWARD_MUL * lootMul)]));
-    // 據點的金錢只搶得到一部分
-    report.resources = g.grant({ ...loot, coins: Math.round(n.coins * NPC_COIN_LOOT * NPC_REWARD_MUL * lootMul) });
-    if (ratio < 1) report.events.push(`🎒 帶不走全部物資（運載量 ${carry}），留下約 ${Math.round(total - carry)} 重量的物資`);
+    const lt = this.lootOf(n, at);
+    const loot = Object.fromEntries(Object.entries(lt.mats).map(([k, v]) => [k, Math.floor(v * lootMul)]));
+    report.resources = g.grant({ ...loot, coins: Math.floor(lt.coins * lootMul) });
     for (let i = 0; i < NPC_REWARD_MUL; i += 1) {
       if (!chance(0.6)) continue;
       const item = g.equipment.generate({ level: n.level, boost: 0.3 + zoneAt(n.lat, n.lon).rarityBoost });
@@ -1220,30 +1048,21 @@ export class NpcSystem {
   destroy(n, now = Date.now()) {
     this.state.list = this.list.filter((x) => x.id !== n.id);
     n.gone = true;
-    const respawnAt = now + (NPC_CONFIG.respawnAfterMs ?? 36 * 3600000);
-    this.state.cellNext = this.state.cellNext || {};
-    this.state.cellNext[n.cell || this.cellOf(n.lat, n.lon)] = respawnAt;
-    // 共用 NPC：所有玩家的地圖上一起消失，重生時間到後出現新的勢力
-    const r = this.push(n, (d) => {
+    const respawnAt = now + NPC_BASE.respawnMs;
+    // 共用 NPC：所有玩家的地圖上一起消失，24 小時後在別處出現新的據點
+    const r = n.sid && this.push(n, (d) => {
       if (d.ident !== n.ident || (d.dc || 0) !== n.dc) return false;
       d.destroyed = { at: now, respawnAt };
       d.dc = n.dc + 1;
       return true;
     });
-    // v15.14：勢力據點被打掉：從勢力據點清單移除（不再計時重生，要等勢力再打下控制點才蓋新的）
-    if (n.faction && n.cp && !n.hq && this.game.shared) {
-      this.game.shared.update(CP_KIND, `fbase:${n.faction}`, (x) => {
-        if (!x) return { fail: 'none' };
-        const list = (x.list || []).filter((b) => b.cp !== n.cp);
-        return list.length === (x.list || []).length ? { fail: 'same' } : { data: { ...x, list } };
-      }, { lat: null, lon: null }).catch(() => {});
-    }
-    if (r && n.sid) {
+    const sh = this.game.shared;
+    if (r && sh) {
       // 本機先反映（伺服器確認前也不會再出現）
-      const obj = this.game.shared.cache.get(`npc:${n.sid}`);
-      if (!obj || obj.data?.dc === n.dc) {
-        this.game.shared.cache.set(`npc:${n.sid}`, {
-          kind: 'npc', id: n.sid, ver: obj?.ver || 0, data: { ...(obj?.data || { gen: n.gen, ident: n.ident }), gen: n.gen, dc: n.dc + 1, destroyed: { at: now, respawnAt } },
+      const obj = sh.cache.get(`npc:${n.sid}`);
+      if (!obj || (obj.data?.dc || 0) === n.dc) {
+        sh.cache.set(`npc:${n.sid}`, {
+          kind: 'npc', id: n.sid, ver: obj?.ver || 0, data: { ...(obj?.data || { ident: n.ident }), dc: n.dc + 1, destroyed: { at: now, respawnAt } },
         });
       }
     }

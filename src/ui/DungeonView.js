@@ -37,7 +37,6 @@ export function statusOf(g, rec, now = Date.now()) {
   };
   if (rec.settled && rec.excluded === 'nomed') return { ...base, floor: '—', tag: '無法出擊', cls: 't-fail', sub: '重傷且倉庫沒有藥品，今天無法參加' };
   if (rec.excluded === 'nomed') return { ...base, floor: '—', tag: '無法出擊', cls: 't-fail', sub: '重傷且倉庫沒有藥品，今天無法參加' };
-  if (rec.excluded === 'guard') return { ...base, floor: '—', tag: '無法出擊', cls: 't-fail', sub: '正在駐防控制點，不會被叫回，今天無法參加' };
   // 報名人數：不到 3 人橘紅色、3 人以上綠色
   const short = `<span class="dg-cnt ${n < DG_TEAM.min ? 'low' : 'ok'}">👥 ${n} 人</span>`;
   if (now < t.close) return { ...base, floor: short, tag: '已報名', cls: 't-sign', sub: `目前 ${n} 人報名・17:40 截止，18:00 開打` };
@@ -201,7 +200,7 @@ function signupTab(g, dg, now) {
     } else if (other) right = `<span class="muted">已報名「${escapeHtml(DUNGEONS[other].name)}」</span>`;
     else if (rec && !rec.cancelled) right = '<span class="muted">今天已派其他倖存者</span>';
     else if (ph !== 'signup') right = '<span class="muted">不在報名時間</span>';
-    else right = `${g.state.expeditions.some((e) => e.kind === 'cpGuard' && (e.memberIds || []).includes(sv.id)) ? '<small class="muted">🛡️ 駐防中：不用撤回也能參加</small>' : ''}${sv.severe ? '<small class="neg">🩸 重傷：17:50 會自動用藥治療</small>' : ''}${btn('報名', 'dgSign', { dg, sv: sv.id }, { cls: 'btn-xs btn-primary' })}`;
+    else right = `${sv.severe ? '<small class="neg">🩸 重傷：17:50 會自動用藥治療</small>' : ''}${btn('報名', 'dgSign', { dg, sv: sv.id }, { cls: 'btn-xs btn-primary' })}`;
     const pw = g.survivors.stats(sv).power;
     return `<div class="dg-sv ${cls}">${clsIcon(sv.classId)} <b>${escapeHtml(sv.name)}</b> <small class="muted">Lv${sv.level}・戰力 ${fmt(pw)}</small><span class="push">${right}</span></div>`;
   }).join('');

@@ -616,8 +616,8 @@ export class DungeonSystem {
     }
     const ex = g.exploration;
     ex.update(at, { silent: true });
-    // v17.3.1：控制點駐防中的隊員也能參加副本：駐防不叫回（同時算在駐防隊裡），其他外出的隊伍召回
-    [...g.state.expeditions].filter((exp) => exp.kind !== 'cpGuard' && (exp.memberIds || []).includes(sv.id)).forEach((exp) => {
+    // 外出的隊伍召回
+    [...g.state.expeditions].filter((exp) => (exp.memberIds || []).includes(sv.id)).forEach((exp) => {
       exp.queue = [];
       if (exp.kind === 'rally') g.rally.withdraw(exp, at);
       else if (ex.canRecall(exp, at) && exp.startAt <= at) ex.recall(exp.id, at);

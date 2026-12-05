@@ -2,23 +2,8 @@
  * 自有意識的 NPC 據點：隨機出現在地圖上，會升級、外出探索（搶先搜刮建築），
  * 也會掠奪玩家據點。玩家文明度越高，NPC 越積極。屍潮來襲（夜晚）時 NPC 不會出動攻擊。
  */
-/** v15.14：NPC 據點等級上限依所在區域（其他區域＝致死區、深淵區、勢力領地 Lv50） */
-export const NPC_ZONE_MAX = { safe: 25, normal: 35, alert: 40, danger: 45 };
-
 export const NPC_CONFIG = {
-  perCell: 2, // 每個格子（約 0.9 公里見方）內的 NPC 據點數
-  cellKm: 0.9, // 格子大小（約 0.9 公里見方）
-  keepRatio: 2 / 3, // 每個名額有此機率出現 NPC（依格子種子固定，所有玩家相同）：密度約每平方公里 1.6 個
-  minFromShelterM: 300, // 不會出現在避難所旁邊
-  respawnMs: [30 * 60000, 60 * 60000], // （舊）被摧毀後重新出現的時間；現在改為隔天中午刷新
-  respawnHour: 12, // （舊）被擊敗的 NPC 據點在下一個中午 12:00 重新出現；v12 改為 respawnAfterMs
-  respawnAfterMs: 36 * 3600000, // v12：被消滅的 NPC 據點 36 小時（現實時間）後才重新出現
-  levelUpMs: [90 * 60000, 150 * 60000], // 升級間隔
-  maxLevel: 50, // v15.14：等級上限依區域（NPC_ZONE_MAX），最高 Lv50
-  respawnMinLevel: 35, // 被攻陷後重生的 NPC 據點至少這個等級（被擊退的等級損失也不會低於此）
-  respawnMinByZone: { safe: 10, normal: 20, alert: 30 }, // v15.10：依區域的重生最低等級（其他區域用 respawnMinLevel）
   exploreEveryMs: [30 * 60000, 55 * 60000], // 外出探索間隔（回來後休息一段時間才再出發）
-  exploreRadiusM: 900,
   raidBaseMs: 3 * 3600000, // 每 3 個 NPC 的掠奪基礎間隔（NPC 越多，個別越少出手；依積極度縮短）
   walkMinPerKm: 4, // NPC 隊伍移動速度（每公里分鐘）
   searchMs: 10 * 60000,
@@ -34,7 +19,7 @@ export const NPC_CONFIG = {
   lateGarrison: { from: 28, step: 2 },
   /** 擊退 NPC 掠奪隊的獎勵：賞金（擊倒人數 × NPC 等級 × bounty）、遺落裝備（首領／每名掠奪者的機率）、參與防守的人獲得升級所需經驗的 xpPct */
   raidReward: { bounty: 0.5, chiefGear: 0.3, raiderGear: 0.05, xpPct: 0.03 },
-  woundHealMs: 20000, // v15.8：攻打據點時的守軍每 20 秒補回 1 名（傷亡以「份」計，1 份＝攻打時 NPC_ASSAULT.count 名守軍，每次補回 1/count 份）
+  woundHealMs: 20000, // v15.8：攻打據點時的守軍每 20 秒補回 1 名（v18：傷亡以掠奪隊人數計，攻打時的 NPC_BASE.guards 名守軍依比例換算）
   /** 同時有其他 NPC 正在掠奪玩家時，再發動掠奪的機率（文明度達到 concurrentCiv 後才逐漸提高） */
   concurrentChance: 0.05,
   concurrentCiv: 350,
@@ -44,6 +29,33 @@ export const NPC_CONFIG = {
   /** 玩家防守成功時，與掠奪隊交火造成的損傷：每位防守人員損失最大生命的比例範圍、圍牆損失比例（依掠奪者人數） */
   skirmishHp: [0.05, 0.18],
   skirmishWall: 0.012,
+};
+
+/**
+ * v18：NPC 據點改版。全地圖同時最多 max 個（所有玩家相同），隨機出現在地圖上，不會離避難所太近。
+ *  - level：據點等級；power：攻打時守軍的總戰力（約需 3 位 40 萬戰力的玩家集結，2 位 50 萬也打不下）
+ *  - guards：攻打時的掠奪者人數（另有首領）；chiefPct：首領佔總戰力的比例
+ *  - blockM：封鎖範圍（裡面的建築不能採集，探索路線會繞開）；gatherM：NPC 外出採集的範圍
+ *  - minFromShelterM：離任何避難所至少幾公尺；apartM：據點之間至少幾公尺
+ *  - respawnMs：被消滅後多久在別處重新出現
+ *  - accumDays：採集的資源最多累積幾天；tripsPerDay：每天出門採集幾趟（每趟帶回地點物資的 takePct）
+ *  - lootPct：消滅時掠奪累積資源的比例（集結時依集結規則分配）
+ */
+export const NPC_BASE = {
+  max: 3,
+  level: 50,
+  power: 1400000,
+  guards: 14,
+  chiefPct: 0.1,
+  blockM: 200,
+  gatherM: 500,
+  minFromShelterM: 400,
+  apartM: 600,
+  respawnMs: 24 * 3600000,
+  accumDays: 3,
+  tripsPerDay: 20,
+  takePct: 0.6,
+  lootPct: 0.5,
 };
 
 /**

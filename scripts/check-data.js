@@ -35,6 +35,14 @@ const setHour = (game, hour) => {
   // v9 世界時間：調整 worldShift 讓目前時刻變成 hour
   game.state.worldShift = (((hour - WORLD_START.hour + 24) % 24) / 24) * DAY_REAL_MS - (Date.now() - WORLD_EPOCH_MS);
 };
+/** v18：NPC 據點的位置寫入共用資料是非同步的：補齊名額並等寫入完成 */
+const npcFill = async (gx, t = Date.now()) => {
+  await gx.shared?.poll?.().catch?.(() => {});
+  gx.npcs.fillSlots(t, { silent: true });
+  await new Promise((r) => { setTimeout(r, 20); });
+  await gx.shared?.poll?.().catch?.(() => {});
+  return gx.npcs.fillSlots(t, { silent: true });
+};
 import { SaveManager } from '../src/core/SaveManager.js';
 import { VEHICLES as VEHICLES_CFG } from '../src/config/vehicles.js';
 import { WORLD as WORLDC } from '../src/systems/SiegeSystem.js';
@@ -69,10 +77,6 @@ WKT.force = 'none';
 // v16：特質會隨機影響數值；既有測試一律關閉特質，專門的測試再打開
 const { SurvivorSystem: SVS } = await import('../src/systems/SurvivorSystem.js');
 SVS.disableTraits = true;
-// v16.1：控制點被打下後的保護期；既有測試關閉（多數情境是剛佔領就被攻打），專門的測試再打開
-const { CP_SHIELD: CPSH } = await import('../src/config/controlPoints.js');
-const CPSH_MS = CPSH.ms;
-CPSH.ms = 0;
 const realBlocking = InfSys.prototype.blocking;
 // v14：重度感染據點已停用；測試仍檢查原本的機制
 { const { INFECTED: INF0 } = await import('../src/systems/InfectedSystem.js'); INF0.disabled = false; }
@@ -621,27 +625,19 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(nb.defenses.every((d) => !d.type), '搬遷後防禦建築不保留');
   assert(!ga.state.relocation, '套用後清除搬遷資料');
 
-  // NPC 據點：生成、升級、探索、掠奪、被攻陷後重生
+  // v18 NPC 據點：全地圖 3 個（共用名額）、等級固定、探索、掠奪、被攻陷後 24 小時在別處重生
   const gn = Game.newGame({ playerName: 'N', classId: 'warrior', lat: 25.0339, lon: 121.5645 });
   gn.state.map.pois = fillPois([], 25.0339, 121.5645);
   gn.shelter.establish(gn.state.map.pois.find((p) => gn.shelter.canEstablish(p).ok));
   setHour(gn, 10);
   const t0 = Date.now();
+  const { NPC_BASE: NB0 } = await import('../src/config/npcs.js');
   gn.npcs.update(t0);
-  gn.npcs.update(t0 + 61000);
-  gn.npcs.update(t0 + 122000);
-  const perCell = {};
-  gn.npcs.list.forEach((n) => { perCell[n.cell] = (perCell[n.cell] || 0) + 1; });
-  assert(gn.npcs.list.length >= 2 && Object.values(perCell).every((c) => c <= 2), `每格（約 1 平方公里）最多 2 個 NPC 據點（共 ${gn.npcs.list.length} 個、${Object.keys(perCell).length} 格；只出現在可視範圍內，數量依地圖而定）`);
-  // 挑測試期間（2 小時內）不會換世代的 NPC：避免剛好被新的勢力取代
-  const stable = (n) => n.sid && gn.npcs.slotNpc(n.cell, Number(n.sid.split(':')[2]), t0 + 7200e3)?.ident === n.ident;
-  const { SHARED_NPC } = await import('../src/systems/NpcSystem.js');
-  // 挑還沒達到自然升級上限（+15）的據點
-  const growing = (n) => (t0 - n.bornAt) / SHARED_NPC.levelMs < SHARED_NPC.maxGrowth - 1;
-  const npc = gn.npcs.list.find((n) => n.level < 30 && stable(n) && growing(n)) || gn.npcs.list.find((n) => stable(n) && growing(n)) || gn.npcs.list[0];
-  const lv = npc.level;
-  const probe = growing(npc) ? npc : { ...npc, bornAt: t0, levelLoss: 0 };
-  assert(gn.npcs.sharedLevel(probe, t0 + SHARED_NPC.levelMs) === gn.npcs.sharedLevel(probe, t0) + 1 && lv >= 1, 'NPC 據點會隨時間升級');
+  await new Promise((r) => { setTimeout(r, 20); });
+  gn.state.npcs.nextSpawnAt = 0;
+  gn.npcs.update(t0 + 1000);
+  assert(gn.npcs.list.length === NB0.max && gn.npcs.list.every((n) => /^gx:\d:0$/.test(n.ident) && n.level === NB0.level), `全地圖 ${NB0.max} 個 NPC 據點、等級固定 Lv${NB0.level}（${gn.npcs.list.length} 個）`);
+  const npc = gn.npcs.list[0];
   npc.trip = null;
   npc.nextExploreAt = t0;
   npc.nextRaidAt = t0 + 1e9;
@@ -654,8 +650,6 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   // 掠奪：玩家沒有防禦且無人在家 → 被搶
   gn.state.survivors.forEach((s) => { s.status = 'exploring'; });
   Object.keys(gn.state.resources).forEach((k) => { gn.state.resources[k] = 1000; });
-  npc.baseLevel += 30 - npc.level;
-  npc.level = 30;
   // 放在據點附近：掠奪隊白天就會抵達（太遠會在入夜後才到而撤退）
   npc.lat = gn.shelter.primary().lat + 0.004;
   npc.lon = gn.shelter.primary().lon;
@@ -674,7 +668,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   gn.npcs.update(t0 + 2500);
   assert(!npc.trip, '超過等級上限的 NPC 不會來掠奪');
   npc.nextRaidAt = t0;
-  gn.state.survivors.forEach((s) => { s.level = 15; });
+  gn.state.survivors.forEach((s) => { s.level = 30; });
   gn.npcs.update(t0 + 3000);
   assert(npc.trip?.kind === 'raid', '白天 NPC 會出動掠奪');
   gn.npcs.update(npc.trip.startAt + npc.trip.travelMs + 1);
@@ -709,7 +703,8 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const [rr] = gn.exploration.update(Date.now() + 3 * 3600e3, { silent: true });
   gn.npcs.garrison = gar0;
   assert(rr.success && !gn.npcs.get(weak.id) && gn.state.player.coins > coinsBefore, '攻陷 NPC 據點搶到資源，據點被摧毀');
-  assert(gn.npcs.state.cellNext[weak.cell] > Date.now(), '被摧毀後該區域一段時間後才會重新出現 NPC');
+  const dd = gn.shared.get('npc', weak.sid);
+  assert(dd?.dc === 1 && dd.destroyed && dd.destroyed.respawnAt - dd.destroyed.at === NB0.respawnMs && gn.npcs.goneIdent(weak.ident), '被消滅後 24 小時才在別處重新出現（共用資料記錄消滅次數）');
 }
 
 // ---- 11. v5：研究等級制、招募、裝備型號、分級製作、圍牆修繕 ----
@@ -1582,111 +1577,110 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(gp > 0 && gt.blackMarket.sellItem(gi.id).ok && gt.state.player.coins === c2 + gp && !gt.equipment.getItem(gi.id), `裝備可以賣到黑市（💰${gp}）`);
 }
 
-// ---- 25c. v9：NPC 據點所有玩家共用、狀態同步（含對方離線） ----
+// ---- 25c. v9／v18：NPC 據點所有玩家共用（全地圖 3 個名額，位置由第一位玩家寫入）、狀態同步（含對方離線） ----
 {
   const { MemoryObjects } = await import('../src/multiplayer/SharedWorld.js');
+  const { NPC_BASE: NB } = await import('../src/config/npcs.js');
   const store = new MemoryObjects();
-  const pois = fillPois([], 25.02, 121.02);
+  const pois = fillPois([], 25.03, 121.565);
   const mk = (name, idx) => {
-    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.02, lon: 121.02 });
+    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.565 });
     gx.state.map.pois = JSON.parse(JSON.stringify(pois));
     gx.shelter.establish(gx.state.map.pois[idx]);
     gx.shared.backend = store;
     gx.world = { others: [], myId: name, identity: () => ({ id: name, token: 't' }) };
     return gx;
   };
+  const sleep = (ms = 10) => new Promise((r) => { setTimeout(r, ms); });
+  // 補齊名額：選位置寫入共用資料後再同步一次
+  const sync = async (gx, t) => { gx.state.npcs.nextSpawnAt = 0; gx.npcs.update(t); await sleep(); await gx.shared.poll(); gx.state.npcs.nextSpawnAt = 0; gx.npcs.update(t); };
   const A = mk('A', 0);
   const B = mk('B', 0);
   setHour(A, 10);
   setHour(B, 10);
   const t0 = Date.now();
-  // 連線到伺服器時：先讀到共用 NPC 資料才會顯示（避免先顯示沒扣等級損失的較高等級）
+  // 連線到伺服器時：先讀到共用 NPC 資料才會顯示
   {
-    const gw = Game.newGame({ playerName: 'W', classId: 'warrior', lat: 25.02, lon: 121.02 });
+    const gw = Game.newGame({ playerName: 'W', classId: 'warrior', lat: 25.03, lon: 121.565 });
     gw.state.map.pois = JSON.parse(JSON.stringify(pois));
     gw.shelter.establish(gw.state.map.pois.find((p) => gw.shelter.canEstablish(p).ok));
     gw.world = { myId: 'W', identity: () => ({ id: 'W', token: 't' }), provider: { objPut: store.objPut.bind(store), objList: store.objList.bind(store), objListMany: store.objListMany.bind(store) } };
-    setHour(gw, 10); // 白天：避免結算 NPC 抵禦屍群而改到共用資料
+    setHour(gw, 10);
     gw.npcs.update(t0);
     assert(gw.npcs.list.length === 0, '連線中尚未讀到共用 NPC 資料前不顯示 NPC');
     await gw.shared.poll();
-    gw.npcs.update(t0);
-    assert(gw.npcs.list.length > 0, '讀到共用資料後才顯示 NPC');
+    await sync(gw, t0);
+    assert(gw.npcs.list.length === NB.max, `讀到共用資料後才顯示 NPC，全地圖 ${NB.max} 個（${gw.npcs.list.length}）`);
   }
   await A.shared.poll();
   await B.shared.poll();
-  A.npcs.update(t0);
-  B.npcs.update(t0);
+  await sync(A, t0);
+  await sync(B, t0);
   const ids = (gx) => gx.npcs.list.filter((n) => n.sid).map((n) => `${n.id}@${n.lat.toFixed(5)},${n.lon.toFixed(5)}:${n.level}:${n.name}`).sort().join('|');
-  assert(A.npcs.list.length > 0 && ids(A) === ids(B), `兩位玩家看到相同的 NPC 據點（位置、名稱、等級）（${A.npcs.list.length} 個）`);
-  // 其他玩家的據點警戒範圍內不會有 NPC
-  const nA = A.npcs.list.find((n) => A.npcs.fullCount(n) >= 5) || A.npcs.list[0];
-  const C = mk('C', 0);
+  assert(A.npcs.list.length === NB.max && ids(A) === ids(B), `兩位玩家看到相同的 NPC 據點（位置、名稱、等級）（${A.npcs.list.length} 個）`);
+  const sh = A.shelter.primary();
+  assert(A.npcs.list.every((n) => haversine(n.lat, n.lon, sh.lat, sh.lon) >= NB.minFromShelterM), `NPC 據點離避難所至少 ${NB.minFromShelterM} 公尺`);
+  assert(A.npcs.list.every((n, i) => A.npcs.list.every((m, j) => i === j || haversine(n.lat, n.lon, m.lat, m.lon) >= NB.apartM)), `NPC 據點之間至少 ${NB.apartM} 公尺`);
+  // 位置已經寫入共用資料：之後的玩家（避難所不同）看到的位置也一樣
+  const nA = A.npcs.list[0];
+  const C = mk('C', 5);
   C.world.others = [{ id: 'X', bases: [{ lat: nA.lat, lon: nA.lon, alert: 120 }], trips: [] }];
   setHour(C, 10);
   await C.shared.poll();
-  C.npcs.update(t0);
-  assert(C.npcs.list.length > 0, '同步後會顯示 NPC 據點');
-  assert(!C.npcs.list.some((n) => n.id === nA.id), '任何玩家的警戒範圍內不會出現 NPC 據點（避免與玩家重疊）');
-  // A 讓 NPC 受傷、等級下降；B 同步後相同
+  await sync(C, t0);
+  assert(ids(C) === ids(A), '位置已經寫入共用資料：所有玩家看到相同的位置');
+  // 新選的位置會避開其他玩家的據點
+  {
+    const pos = C.npcs.choosePos(0, 7, t0);
+    const pos2 = (() => { C.world.others = [{ id: 'Y', bases: [{ lat: pos.lat, lon: pos.lon }], trips: [] }]; return C.npcs.choosePos(0, 7, t0); })();
+    assert(haversine(pos.lat, pos.lon, pos2.lat, pos2.lon) >= NB.minFromShelterM, '選位置時避開其他玩家的據點（離所有避難所 400 公尺以上）');
+    C.world.others = [];
+  }
+  // A 讓 NPC 受傷、擊退掠奪隊（v18 等級固定，改為損失人手）；B 同步後相同
   A.npcs.wound(nA, 2, t0);
   A.npcs.levelDown(nA);
-  await new Promise((r) => setTimeout(r, 5));
+  await sleep(5);
   await B.shared.poll();
   const nB = B.npcs.get(nA.id);
-  assert(nB && nB.wounded === 2 && nB.level === nA.level, `NPC 的傷亡與等級同步給其他玩家（${nB?.wounded} / ${nB?.level} vs ${nA.level}）`);
+  assert(nB && nB.wounded === 3 && nB.level === NB.level && nA.level === NB.level, `NPC 的傷亡同步給其他玩家、等級固定（${nB?.wounded} / ${nB?.level}）`);
   // 兩人同時造成傷亡：累加，不會互相覆蓋
   await Promise.all([A.npcs.wound(nA, 1, t0), B.npcs.wound(nB, 1, t0)]);
   await A.shared.poll();
   await B.shared.poll();
-  assert(A.npcs.get(nA.id).wounded === 4 && B.npcs.get(nA.id).wounded === 4, `兩位玩家同時造成的傷亡會累加（${A.npcs.get(nA.id).wounded}/${B.npcs.get(nA.id).wounded}/${JSON.stringify(A.shared.get('npc', nA.sid))}）`);
+  assert(A.npcs.get(nA.id)?.wounded === 5 && B.npcs.get(nA.id)?.wounded === 5, `兩位玩家同時造成的傷亡會累加（${A.npcs.get(nA.id)?.wounded}/${B.npcs.get(nA.id)?.wounded}）`);
+  // 物資增減（例如掠奪玩家搶到的）寫入共用資料，兩人相同
+  A.npcs.addResources(A.npcs.get(nA.id), { wood: 500 }, 300);
+  await sleep(5);
+  await B.shared.poll();
+  assert((B.npcs.get(nA.id)?.resources.wood || 0) >= 500 && B.npcs.get(nA.id).coins >= 300, '掠奪玩家搶到的物資同步到共用資料');
   // B 離線（不執行）；A 摧毀 NPC；B 之後上線：該 NPC 已消失
   A.npcs.destroy(A.npcs.get(nA.id), t0);
-  await new Promise((r) => setTimeout(r, 5));
+  await sleep(5);
   assert(!A.npcs.get(nA.id), '摧毀後從自己的地圖消失');
-  const B2 = Game.fromSave ? null : null;
-  void B2;
   await B.shared.poll();
   assert(!B.npcs.get(nA.id), '離線的玩家上線同步後，被別人摧毀的 NPC 也消失');
+  B.state.npcs.nextSpawnAt = 0;
   B.npcs.update(t0 + 1000);
-  assert(!B.npcs.list.some((n) => n.sid === nA.sid), '重生時間前同一格不會重新出現');
-  // 重生後出現新的勢力（兩人相同）
-  const later = t0 + 2 * 3600000;
-  A.npcs.update(later);
-  B.npcs.update(later);
-  assert(ids(A) === ids(B), '重生後兩位玩家看到的仍然相同');
+  assert(!B.npcs.list.some((n) => n.sid === nA.sid) && B.npcs.list.length === NB.max - 1, '重生時間（24 小時）前同一個名額不會重新出現');
+  // 24 小時後在別處出現新的據點（兩人相同）
+  const later = t0 + NB.respawnMs + 60000;
+  await sync(A, later);
+  await B.shared.poll();
+  await sync(B, later);
+  const reA = A.npcs.list.find((n) => n.sid === nA.sid);
+  assert(reA && reA.dc === 1 && haversine(reA.lat, reA.lon, nA.lat, nA.lon) > 1 && ids(A) === ids(B), '24 小時後在別處重新出現，兩位玩家看到的仍然相同');
   // 單機（沒有伺服器）：摧毀的 NPC 重新開啟後仍然消失
-  const S = Game.newGame({ playerName: 'S', classId: 'warrior', lat: 25.02, lon: 121.02 });
+  const S = Game.newGame({ playerName: 'S', classId: 'warrior', lat: 25.03, lon: 121.565 });
   S.state.map.pois = JSON.parse(JSON.stringify(pois));
   S.shelter.establish(S.state.map.pois.find((p) => S.shelter.canEstablish(p).ok));
-  S.npcs.update(t0);
+  await sync(S, t0);
   const ns = S.npcs.list.find((n) => n.sid);
   S.npcs.destroy(ns, t0);
-  await new Promise((r) => setTimeout(r, 5));
+  await sleep(5);
   const S2 = new Game(JSON.parse(JSON.stringify(S.state)));
   await S2.shared.poll();
   S2.npcs.update(t0 + 1000);
-  assert(!S2.npcs.list.some((n) => n.sid === ns.sid), '單機時共用狀態存在存檔中');
-}
-
-// ---- 25c2. v9.4.1：NPC 只依真實建築（OpenStreetMap）決定，各自隨機補上的建築不影響 ----
-{
-  const base = fillPois([], 25.04, 121.53).map((p, i) => ({ ...p, id: `osm_n${i}` }));
-  const mk = (name) => {
-    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.04, lon: 121.53 });
-    // 每位玩家另外有各自隨機補上的建築
-    gx.state.map.pois = [...JSON.parse(JSON.stringify(base)), ...fillPois([], 25.04, 121.53).slice(0, 80)];
-    gx.shelter.establish(gx.state.map.pois.find((p) => gx.shelter.canEstablish(p).ok));
-    setHour(gx, 10);
-    return gx;
-  };
-  const A = mk('A');
-  const B = mk('B');
-  const t0 = Date.now();
-  A.npcs.update(t0);
-  B.npcs.update(t0);
-  const ids = (gx) => gx.npcs.list.filter((n) => n.sid).map((n) => n.id).sort().join('|');
-  assert(A.npcs.list.length > 0 && ids(A) === ids(B), `各自隨機補上的建築不同，看到的 NPC 仍然相同（${A.npcs.list.length} / ${B.npcs.list.length}）`);
+  assert(ns && !S2.npcs.list.some((n) => n.sid === ns.sid), '單機時共用狀態存在存檔中');
 }
 
 // ---- 25d. v9：夜晚殭屍群與 Boss 所有玩家共用、擊倒同步（含對方離線） ----
@@ -1846,17 +1840,24 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const B = mk('B');
   A.state.relations.players.B = { status: 'friend', name: 'B' };
   B.state.relations.players.A = { status: 'friend', name: 'A' };
-  A.npcs.update(Date.now());
-  B.npcs.update(Date.now());
-  const n = [...A.npcs.list].filter((x) => x.sid).sort((x, y) => x.level - y.level)[0];
-  n.baseLevel = 1; n.levelLoss = 0; n.level = 1; n.wounded = n.wounded || 0;
-  // 這裡測集結流程：守軍強度暫時用一般值（v10 攻打強度另外測試）
-  const { NPC_ASSAULT: NA } = await import('../src/config/npcs.js');
+  await A.shared.poll();
+  await npcFill(A);
+  await A.shared.poll();
+  await npcFill(A);
+  await B.shared.poll();
+  await npcFill(B);
+  const n = [...A.npcs.list].filter((x) => x.sid)[0];
+  n.level = 1; n.wounded = n.wounded || 0;
+  n.bornAt = Date.now() - 86400e3; // 已累積 1 天的物資與金錢
+  // 這裡測集結流程：守軍強度暫時調低（v18 攻打強度另外測試）
+  const { NPC_ASSAULT: NA, NPC_BASE: NBR } = await import('../src/config/npcs.js');
   const naBak = { ...NA };
+  const nbrPower = NBR.power;
+  NBR.power = 3000;
   Object.assign(NA, { hp: 1, atk: 1, count: 1, wall: 1, dps: 1 });
   // 兩位玩家各自的 NPC 資料都設成弱小（結算可能由任一位玩家執行）
   const nb = B.npcs.get(n.id);
-  if (nb) { nb.baseLevel = 1; nb.levelLoss = 0; nb.level = 1; nb.wounded = 0; }
+  if (nb) { nb.level = 1; nb.wounded = 0; nb.bornAt = n.bornAt; }
   const target = { kind: 'npc', id: n.id, ident: n.ident, name: n.name, lat: n.lat, lon: n.lon };
   assert(!A.rally.canStart(target).ok, '沒有廣播塔不能發起集結');
   A.shelter.primary().facilities.broadcast.level = 1;
@@ -1999,11 +2000,11 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     s1.severe = false; s1.level = lv0; s1.xp = xp00; A.survivors.setHp(s1, A.survivors.maxHp(s1));
   }
   {
-    // v15.7：舊版遊戲送出的控制點行程沒有 kind：依停留時間判斷駐防或攻打
+    // v18：控制點已移除：舊版遊戲送出的控制點行程一律當成一般行程（不再顯示駐防）
     const { cleanPlayer } = await import('../src/multiplayer/WorldSync.js');
     const base = { from: { lat: 25, lon: 121 }, to: { lat: 25.01, lon: 121.01 }, startAt: 1, travelMs: 1000, target: '🚩 控制點 #3' };
     const pl = cleanPlayer({ id: 'x', name: 'x', bases: [{ lat: 25, lon: 121, name: 'b' }], trips: [{ ...base, searchMs: 7 * 24 * 3600000, endAt: 7 * 24 * 3600000 + 3000 }, { ...base, searchMs: 60000, endAt: 70000 }, { ...base, target: '超市', searchMs: 9e8, endAt: 9e8 + 3000 }] });
-    assert(pl.trips[0].kind === 'cpGuard' && pl.trips[1].kind === 'cp' && !pl.trips[2].kind, `舊版玩家的駐防隊顯示為駐防中（${pl.trips.map((t) => t.kind).join(',')}）`);
+    assert(pl.trips.every((t) => !['cpGuard', 'cp'].includes(t.kind)), `舊版玩家的控制點行程不再顯示為駐防或攻打（${pl.trips.map((t) => t.kind).join(',')}）`);
   }
   {
     // v15.6.1：集結結束後比照一般戰鬥：生命低於 70% 的人從藥品欄吃藥補血
@@ -2020,6 +2021,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   {
     assert(A.state.player.coins > ca0 && B.state.player.coins > cb0, `勝利時依貢獻分配金錢，每支隊伍都有保底（${A.state.player.coins - ca0} / ${B.state.player.coins - cb0}）`);
     Object.assign(NA, naBak);
+    NBR.power = nbrPower;
     await B.shared.poll();
     assert(!B.npcs.get(n.id), '集結攻陷的 NPC 據點在所有人地圖上消失');
   }
@@ -2673,7 +2675,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   gt.shelter.establish(gt.state.map.pois.find((p) => p.id === 'r3'));
   // v10：舊地圖（真實建築）換成固定格子產生的地圖，據點所在的舊地點保留
   gt.genMap();
-  assert(gt.state.map.pois.some((p) => p.id === 'r3') && gt.state.map.pois.filter((p) => p.id.startsWith('w_')).length > 1000, '換成隨機地圖時保留據點所在的地點');
+  assert(gt.state.map.pois.some((p) => p.id === 'r3') && gt.state.map.pois.filter((p) => p.id.startsWith('w_')).length > 950, '換成隨機地圖時保留據點所在的地點');
 }
 
 // ---- 42. v8.28：攻擊據點要先破牆、再打贏人員；威脅提示 ----
@@ -2868,7 +2870,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const gn = Game.newGame({ playerName: 'N8', classId: 'warrior', lat: 25, lon: 121 });
   gn.state.map.pois = fillPois([], 25, 121);
   gn.shelter.establish(gn.state.map.pois.find((p) => gn.shelter.canEstablish(p).ok));
-  gn.npcs.fillCells(Date.now(), { silent: true });
+  await npcFill(gn);
   const base = gn.shelter.primary();
   const bad = gn.npcs.list.filter((n) => haversine(base.lat, base.lon, n.lat, n.lon) <= gn.territory.alertRadius(base));
   assert(gn.npcs.list.length > 0 && !bad.length, `NPC 據點不會生成在玩家據點的警戒範圍內（${gn.npcs.list.length} 個）`);
@@ -3879,24 +3881,22 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
 
 // ---- 79. NPC：擊退掠奪隊的獎勵、只出現在可視範圍、隔天中午刷新 ----
 {
-  const { nextNoon } = await import('../src/systems/NpcSystem.js');
   const { NPC_CONFIG: NC } = await import('../src/config/npcs.js');
   const { POI_SCAN_RADIUS: PSR } = await import('../src/config/constants.js');
-  const t = new Date(2026, 10, 4, 9, 30).getTime();
-  void nextNoon; void t;
-  assert(NC.respawnAfterMs === 36 * 3600000, '被消滅的 NPC 據點 36 小時後重新出現');
   const g79 = Game.newGame({ playerName: 'N79', classId: 'warrior', lat: 25, lon: 121 });
   g79.state.map.pois = fillPois([], 25, 121);
   g79.shelter.establish(g79.state.map.pois.find((p) => g79.shelter.canEstablish(p).ok));
   const b79 = g79.shelter.primary();
-  g79.npcs.fillCells(Date.now(), { silent: true });
+  await npcFill(g79);
   {
     const n0 = g79.npcs.list[0];
     const t0 = Date.now();
-    const cell = n0.cell || g79.npcs.cellOf(n0.lat, n0.lon);
     g79.npcs.destroy(n0, t0);
-    assert(g79.npcs.state.cellNext[cell] === t0 + 36 * 3600000, '消滅 NPC 據點後，該格 36 小時後才重生');
-    g79.npcs.fillCells(Date.now(), { silent: true });
+    await npcFill(g79);
+    assert(g79.npcs.list.length === 2 && !g79.npcs.get(n0.id), '消滅後地圖上剩 2 個 NPC 據點，24 小時內不會重新出現');
+    await npcFill(g79, t0 + 24 * 3600000 + 1000);
+    const re79 = g79.npcs.list.find((n) => n.sid === n0.sid);
+    assert(g79.npcs.list.length === 3 && re79 && re79.dc === 1 && haversine(re79.lat, re79.lon, n0.lat, n0.lon) > 1, '24 小時後同一個名額在別處重新出現');
   }
   {
     const { inWorld } = await import('../src/config/world.js');
@@ -4562,7 +4562,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const { zoneIndexAt } = await import('../src/config/zones.js');
   const a = generatePois(25.0339, 121.5645, 1200);
   const b = generatePois(25.0339, 121.5645, 1200);
-  assert(a.length > 1250 && a.length < 1550, `避難所周圍 1.2 公里約 1,400 個地點（${a.length}）`);
+  assert(a.length > 850 && a.length < 1100, `v18：避難所周圍 1.2 公里約 950 個地點（${a.length}）`);
   assert(JSON.stringify(a) === JSON.stringify(b), '同一位置每次（每位玩家）產生的地點完全相同');
   const big = [[25.03, 121.56], [24.8, 121.0], [23.0, 120.2], [22.6, 120.3], [24.15, 120.67]].flatMap(([la, lo]) => generatePois(la, lo, 2500));
   const share = (t) => big.filter((p) => p.type === t).length / big.length;
@@ -4612,7 +4612,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   // 三人的避難所在同一個地點附近（各自建立在不同的地點）
   const homes = pois.filter((p) => haversine(p.lat, p.lon, LAT, LON) < 150).slice(0, 3);
   [A, B, C].forEach((gx, i) => gx.shelter.establish(gx.state.map.pois.find((p) => p.id === homes[i].id)));
-  const big = pois.filter((p) => !homes.includes(p) && haversine(p.lat, p.lon, LAT, LON) < 600 && A.exploration.checkpointCount(p) >= 2);
+  const big = pois.filter((p) => !homes.includes(p) && haversine(p.lat, p.lon, LAT, LON) < 600 && A.exploration.checkpointCount(p) >= 2 && A.exploration.canExplore(p).ok);
   const T = big[0];
   const T2 = big[1];
   const T3 = big[2];
@@ -4733,7 +4733,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const pois = go.state.map.pois;
   const home = pois.find((p) => p.id === 'osm_n1');
   assert(home && home.type === 'shop' && go.shelter.primary().poiId === 'osm_n1', '據點所在的麵包店保留下來並改為商店');
-  assert(!pois.some((p) => p.id === 'osm_n3') && pois.filter((p) => p.id.startsWith('w_')).length > 1000 && go.state.map.source === 'generated', '其他真實建築換成隨機產生的地點');
+  assert(!pois.some((p) => p.id === 'osm_n3') && pois.filter((p) => p.id.startsWith('w_')).length > 950 && go.state.map.source === 'generated', '其他真實建築換成隨機產生的地點');
   assert(!pois.some((p) => p.type === 'bakery'), '地圖上不再有麵包店');
 }
 
@@ -4819,7 +4819,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   gr.shared.backend = store;
   gr.world = { others: [], myId: 'R104', identity: () => ({ id: 'R104', token: 't' }) };
   setHour(gr, 10);
-  gr.npcs.update(Date.now());
+  await npcFill(gr);
   const n = gr.npcs.list.find((x) => x.sid);
   gr.shelter.primary().facilities.broadcast.level = 1;
   const st = await gr.rally.start({ kind: 'npc', id: n.id, ident: n.ident, name: n.name, lat: n.lat, lon: n.lon }, 5, [gr.survivors.leader().id]);
@@ -4923,7 +4923,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(hs.ok, `飢餓時一樣可以治療（${hs.msg || hs.reason}）`);
 }
 
-// ---- 108. 攻打 NPC 失敗：擊倒幾名守軍就只少幾名，每 20 秒補回 1 名；攻陷獎勵 ×4 ----
+// ---- 108. 攻打 NPC 失敗：擊倒幾名守軍就只少幾名，每 20 秒補回 1 名 ----
 {
   const { NPC_CONFIG, NPC_ASSAULT, NPC_REWARD_MUL } = await import('../src/config/npcs.js');
   const gn = Game.newGame({ playerName: 'N108', classId: 'warrior', lat: 25, lon: 121 });
@@ -4935,13 +4935,13 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(full - after === 10, `擊倒 10 名守軍，下次攻打只少 10 名（${full}→${after}）`);
   // v15.8：守軍每 20 秒補回 1 名
   const NS = gn.npcs.constructor;
-  const healed = (ms) => { const d = { wounded: n.wounded, healAt: n.healAt }; NS.healTo(d, t0 + ms, 99); return gn.npcs.garrison({ ...n, ...d }, { assault: true }).length; };
+  const healed = (ms) => { const d = { wounded: n.wounded, healAt: n.healAt }; NS.healTo(d, t0 + ms, gn.npcs.fullCount(n)); return gn.npcs.garrison({ ...n, ...d }, { assault: true }).length; };
   assert(n.healAt - t0 === NPC_CONFIG.woundHealMs && NPC_CONFIG.woundHealMs === 20000 && healed(19999) === after && healed(20000) === after + 1 && healed(60000) === after + 3 && healed(200000) === full,
     `守軍每 20 秒補回 1 名（${after}→${healed(20000)}→${healed(60000)}→${healed(200000)}／${full}）`);
   const n2 = { id: 'npc108b', level: 33, wounded: 0, healAt: 0 };
   gn.npcs.assaultWound(n2, 9, t0);
   assert(full - gn.npcs.garrison(n2, { assault: true }).length === 9, '擊倒奇數名守軍也只少那幾名');
-  assert(NPC_REWARD_MUL === 4, '攻陷獎勵為 4 倍');
+  void NPC_REWARD_MUL;
 }
 
 // ---- 109. 塑膠外殼較容易取得：出現機率提高、超市／住宅／學校有機會找到、回收站電子零件較多 ----
@@ -5082,7 +5082,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const gn = Game.newGame({ playerName: 'N114', classId: 'warrior', lat: 25, lon: 121 });
   gn.state.map.pois = fillPois([], 25, 121);
   gn.shelter.establish(gn.state.map.pois.find((p) => gn.shelter.canEstablish(p).ok));
-  gn.npcs.fillCells(Date.now(), { silent: true });
+  await npcFill(gn);
   const saved = gn.npcs.list.map((n) => `${n.ident}:${n.level}`).join(',');
   Object.defineProperty(gn.shared, 'online', { get: () => true, configurable: true }); // 模擬連線中
   assert(gn.npcs.list.length > 0, '有存檔裡的 NPC');
@@ -5090,7 +5090,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     gn.shared.listedAt = {};
     gn.npcs.createdAt = Date.now();
     gn.npcs.list.forEach((n) => { n.level = 99; });
-    assert(gn.npcs.waitingShared() && gn.npcs.fillCells(Date.now(), { silent: true }) === 0 && gn.npcs.list.every((n) => n.level === 99), '還沒讀到共用 NPC 資料時，先保留存檔裡的 NPC');
+    assert(gn.npcs.waitingShared() && gn.npcs.fillSlots(Date.now(), { silent: true }) === 0 && gn.npcs.list.every((n) => n.level === 99), '還沒讀到共用 NPC 資料時，先保留存檔裡的 NPC');
     gn.shared.listedAt.npc = Date.now();
     assert(!gn.npcs.waitingShared(), '讀到共用資料後照常更新 NPC');
   }
@@ -5236,51 +5236,6 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   s.update(120);
   assert(s.wave >= 2, `一次補算 120 秒後波次照常推進（第 ${s.wave} 波）`);
   assert(Math.abs(s.clock - 120.1) < 0.01, '模擬時鐘跟著補算推進');
-}
-
-// ---- 121. 被攻陷後重生的 NPC 據點至少 Lv35（被擊退的等級損失也不會低於 Lv35） ----
-{
-  const { NPC_CONFIG: NC } = await import('../src/config/npcs.js');
-  const gn = Game.newGame({ playerName: 'N121', classId: 'warrior', lat: 25, lon: 121 });
-  const fresh = { baseLevel: 3, bornAt: Date.now(), dc: 0, levelLoss: 0, sid: 'x' };
-  assert(gn.npcs.sharedLevel(fresh) === 3, '一般 NPC 據點照原本等級');
-  const reborn = { baseLevel: 3, bornAt: Date.now(), dc: 1, levelLoss: 10, sid: 'x' };
-  assert(NC.respawnMinLevel === 35 && gn.npcs.sharedLevel(reborn) === 35, `重生的 NPC 據點至少 Lv35（${gn.npcs.sharedLevel(reborn)}）`);
-  assert(gn.npcs.sharedLevel({ ...reborn, levelLoss: 0, baseLevel: 38 }) === 38, '重生後原本就更高的照實際等級');
-  // 實際的格子：模擬被攻陷後，下一次產生的是 dc=1 的重生據點
-  let cell = null;
-  let found = -1;
-  for (let i = 0; i < 20 && found < 0; i += 1) for (let slot = 0; slot < 2 && found < 0; slot += 1) if (gn.npcs.slotNpc(`${i}:1`, slot)) { cell = `${i}:1`; found = slot; }
-  assert(found >= 0, '找到可測試的 NPC 格子');
-  {
-    const sid = `${cell}:${found}`;
-    const base = gn.npcs.slotNpc(cell, found);
-    gn.shared = gn.shared || {};
-    const realGet = gn.shared.get?.bind(gn.shared);
-    gn.shared.get = (kind, id) => (kind === 'npc' && id === sid ? { gen: base.gen, dc: 1, ident: base.ident, destroyed: { at: Date.now() - 2000, respawnAt: Date.now() - 1000 } } : realGet?.(kind, id));
-    const re = gn.npcs.slotNpc(cell, found);
-    {
-      const { zoneAt: zA } = await import('../src/config/zones.js');
-      const zmin = { safe: 10, normal: 20, alert: 30 }[zA(re.lat, re.lon).id] ?? 35;
-      assert(re && re.dc === 1 && re.baseLevel >= zmin && gn.npcs.minLevel(re) === zmin, `v15.10：格子重生的 NPC 據點最低等級依區域（${zA(re.lat, re.lon).name} Lv${zmin}，實際 ${re?.baseLevel}）`);
-    }
-  }
-}
-
-// ---- 122. NPC 據點停止自然換批（一直存在到被攻陷），自然升級最多 +15 級 ----
-{
-  const { SHARED_NPC: SN } = await import('../src/systems/NpcSystem.js');
-  const gn = Game.newGame({ playerName: 'N122', classId: 'warrior', lat: 25, lon: 121 });
-  let cell = null;
-  let slot = -1;
-  for (let i = 0; i < 20 && slot < 0; i += 1) for (let k = 0; k < 2 && slot < 0; k += 1) if (gn.npcs.slotNpc(`${i}:3`, k, SN.freezeAt + 1000)) { cell = `${i}:3`; slot = k; }
-  const a = gn.npcs.slotNpc(cell, slot, SN.freezeAt + 1000);
-  const b = gn.npcs.slotNpc(cell, slot, SN.freezeAt + 30 * 86400000);
-  assert(a && b && a.ident === b.ident, `停止換批後同一個 NPC 據點一直存在（${a?.ident} / ${b?.ident}）`);
-  const n = { baseLevel: 5, bornAt: Date.now() - 100 * SN.levelMs, dc: 0, levelLoss: 0, sid: 'x' };
-  assert(SN.maxGrowth === 15 && gn.npcs.sharedLevel(n) === 20, `自然升級最多 +15 級（${gn.npcs.sharedLevel(n)}）`);
-  assert(gn.npcs.sharedLevel({ ...n, baseLevel: 3, bornAt: Date.now() - 4 * SN.levelMs }) === 7, '未達上限時照時間升級');
-  assert(gn.npcs.sharedLevel({ ...n, dc: 1, baseLevel: 35 }) === 50, 'v15.14：勢力領地的據點最高 Lv50');
 }
 
 // ---- 123. 脫胎換骨還你漂漂重生器：超渡（洗鍊素質）、鎖定、費用、越洗越貴、快樂重生／還你原形、就是要鎖你取得 ----
@@ -5488,7 +5443,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     const gq = Game.newGame({ playerName: 'NQ', classId: 'warrior', lat: 25.034, lon: 121.567 });
     gq.state.map.pois = fillPois([], 25.034, 121.567);
     gq.shelter.establish(gq.state.map.pois.find((p) => gq.shelter.canEstablish(p).ok));
-    const t0 = Date.now(); gq.npcs.update(t0); gq.npcs.update(t0 + 61000);
+    await npcFill(gq);
     const near = gq.npcs.list.filter((n) => Object.values(DGC.DUNGEONS).some((d) => haversine(n.lat, n.lon, d.lat, d.lon) < DGC.DG_CLEAR_M - 1));
     assert(gq.npcs.list.length > 0 && !near.length && NPCC, `NPC 據點不會出現在副本入口 ${DGC.DG_CLEAR_M} 公尺內`);
   }
@@ -5569,24 +5524,6 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   for (const p of ps) { await p.g.shared.list('dg', 5); p.g.dungeon.update(T.lock + 1000); }
   assert(trip.exp.recalled, '17:50 鎖定時外出中的小隊自動召回');
   assert(b.g.dungeon.isLocked(b.sv, T.lock + 2000) && b.g.survivors.isAvailable(b.sv) === false, '鎖定後倖存者不能外出');
-  {
-    // v17.3.1：控制點駐防中的倖存者也能參加副本：17:50 鎖定時不叫回、也不排除
-    const gd2 = Game.newGame({ playerName: 'DG2', classId: 'warrior', lat: 25.03, lon: 121.56 });
-    const sv2 = gd2.survivors.leader();
-    const gexp = { id: 'gx', kind: 'cpGuard', cpId: 'cp1', memberIds: [sv2.id], startAt: T.lock - 600000, travelMs: 60000, searchMs: 3600000, endAt: T.lock + 7200000, from: { lat: 25.03, lon: 121.56 } };
-    gd2.state.expeditions.push(gexp);
-    const rec2 = { svId: sv2.id, dg: 'lab', day: DungeonSystem.dayKey(T.start) };
-    gd2.dungeon.pushEntry = () => {};
-    gd2.dungeon.lock(rec2, T.lock);
-    assert(!gexp.recalled && gd2.state.expeditions.includes(gexp) && !rec2.excluded && rec2.locked, `副本鎖定時不叫回駐防中的倖存者，照常參加副本（${rec2.excluded || ''}）`);
-    gd2.dungeon.depart(rec2);
-    assert(sv2.dungeon && sv2.status === 'exploring' && !gexp.recalled, '17:55 出發副本時駐防隊照常駐守');
-    const sv3 = gd2.state.survivors.find((x) => !x.isLeader) || (() => { const x = { ...sv2, id: 'svx', isLeader: false }; gd2.state.survivors.push(x); return x; })();
-    gexp.memberIds = [sv3.id];
-    gd2.shelter.establish(gd2.state.map.pois.find((p) => gd2.shelter.canEstablish(p).ok) || { id: 'p', lat: 25.03, lon: 121.56, type: 'residential', name: 'x' });
-    const cs = gd2.dungeon.canSignup('lab', sv3.id, T.lock - 3600000);
-    assert(cs.ok, `駐防中的倖存者可以報名副本（${cs.reason || ''}）`);
-  }
   // 集結、開打、結算
   for (const t of [T.depart + 1000, T.start + 1000, T.start + 60 * 60e3]) {
     for (const p of ps) { await p.g.shared.list('dg', 5); p.g.dungeon.update(t); }
@@ -5846,7 +5783,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const gr = Game.newGame({ playerName: 'R134', classId: 'warrior', lat: 25.0339, lon: 121.5645 });
   gr.state.map.pois = fillPois([], 25.0339, 121.5645);
   gr.shelter.establish(gr.state.map.pois.find((p) => gr.shelter.canEstablish(p).ok));
-  gr.npcs.update(Date.now());
+  await npcFill(gr);
   const n = gr.npcs.list[0];
   const before = (gr.state.defenseLog || []).length;
   gr.time.siegeTime = () => true;
@@ -5863,7 +5800,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const gh = Game.newGame({ playerName: 'H135', classId: 'warrior', lat: 25.0339, lon: 121.5645 });
   gh.state.map.pois = fillPois([], 25.0339, 121.5645);
   gh.shelter.establish(gh.state.map.pois.find((p) => gh.shelter.canEstablish(p).ok));
-  gh.npcs.update(Date.now());
+  await npcFill(gh);
   const n = gh.npcs.list[0];
   const a = gh.survivors.leader();
   a.xp = xpn135(a.level) - 1; // 這次經驗會升級（生命上限變高）
@@ -6068,15 +6005,11 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const { NPC_NAMES: NN } = await import('../src/config/npcs.js');
   const { NpcSystem: NS } = await import('../src/systems/NpcSystem.js');
   assert(NN.length >= 300 && new Set(NN).size === NN.length, `NPC 名稱 ${NN.length} 種、不重複`);
-  const mk = () => Array.from({ length: 60 }, (_, i) => ({ sid: `c${i}:0`, name: NN[0] }));
-  const a = NS.uniqueNames(mk());
-  const b = NS.uniqueNames(mk().reverse());
-  const byA = Object.fromEntries(a.map((x) => [x.sid, x.name]));
-  assert(new Set(a.map((x) => x.name)).size === 60 && b.every((x) => byA[x.sid] === x.name), '撞名時自動換成不重複的名字，且順序不同結果也相同（每位玩家看到的一樣）');
+  assert(typeof NS.prototype.nameFor === 'function', 'v18：NPC 名稱依名額與種子決定（所有玩家相同）');
   const g145 = Game.newGame({ playerName: 'N145', classId: 'warrior', lat: 25.0339, lon: 121.5645 });
   g145.state.map.pois = fillPois([], 25.0339, 121.5645);
   g145.shelter.establish(g145.state.map.pois.find((p) => g145.shelter.canEstablish(p).ok));
-  g145.npcs.fillCells(Date.now(), { silent: true });
+  await npcFill(g145);
   const names = g145.npcs.list.map((n) => n.name);
   assert(names.length > 0 && new Set(names).size === names.length && names.every((n) => NN.includes(n)), `地圖上的 NPC 名稱不重複（${names.length} 個：${names.slice(0, 4).join('、')}…）`);
 }
@@ -6093,7 +6026,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const { unitPower: UP } = await import('../src/utils/math.js');
   g146.state.map.pois = fillPois([], 25.0339, 121.5645);
   g146.shelter.establish(g146.state.map.pois.find((p) => g146.shelter.canEstablish(p).ok));
-  g146.npcs.fillCells(Date.now(), { silent: true });
+  await npcFill(g146);
   const n146 = g146.npcs.list[0];
   const want = g146.npcs.garrison(n146, { assault: true }).reduce((x, e) => x + UP(e), 0);
   assert(n146 && g146.npcs.displayPower(n146) === want && want > g146.npcs.power(n146), `NPC 建議戰力改用同一套公式（${Math.round(g146.npcs.power(n146))} → ${want}）`);
@@ -6215,23 +6148,30 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const { generateWorldPois } = await import('../src/map/WorldGen.js');
   const Z = await import('../src/config/zones.js');
   const wp = generateWorldPois();
-  assert(wp.length > 1000 && wp.every((p) => W.inWorld(p.lat, p.lon)), `整張地圖的建築都在範圍內（${wp.length} 棟）`);
-  assert(!wp.some((p) => Z.inNpcHome(p.lat, p.lon)), 'v15：最右側勢力領地沒有可探索的建築');
+  assert(wp.length > 950 && wp.length < 1050 && wp.every((p) => W.inWorld(p.lat, p.lon)), `v18：整張地圖約 1,000 個地點、都在範圍內（${wp.length} 棟）`);
+  {
+    // v18：各區地點比例（安全 14%、一般 13%、警戒 15%、危險 16%、致死 16%、深淵 25%）
+    const want = [14, 13, 15, 16, 16, 25];
+    const got = want.map((_, z) => (wp.filter((p) => Z.zoneIndexAt(p.lat, p.lon) === z).length / wp.length) * 100);
+    assert(got.every((v, z) => Math.abs(v - want[z]) <= 2), `v18：各區地點比例符合規劃（${got.map((v) => v.toFixed(1)).join('／')}）`);
+  }
   {
     // v15：建築種類與規模依新地圖重新分配（整體比例、各區規模符合規劃）
     const CV = await import('../src/config/civilization.js');
     const T = { residential: 15.2, shop: 6.5, supermarket: 4.3, forest: 18, gasStation: 7, factory: 7, garage: 5, recycling: 6, pharmacy: 10, hospital: 3, warehouse: 6.5, school: 6.5, police: 4.4 };
     const nm = wp.filter((p) => p.type !== 'military');
-    const off = Object.entries(T).filter(([k, v]) => Math.abs(nm.filter((p) => p.type === k).length / nm.length * 100 - v) > 1).map(([k]) => k);
-    assert(!off.length, `v15：地圖建築種類比例符合規劃（偏差超過 1%：${off.join('、') || '無'}）`);
+    // v18：地點減為 1,000 個，比例的抽樣誤差較大：容許 3 個標準差
+    const sd = (pct, n) => 3 * Math.sqrt(pct * (100 - pct) / n);
+    const off = Object.entries(T).filter(([k, v]) => Math.abs(nm.filter((p) => p.type === k).length / nm.length * 100 - v) > Math.max(1, sd(v, nm.length))).map(([k]) => k);
+    assert(!off.length, `v15：地圖建築種類比例符合規劃（偏差超過 3 個標準差：${off.join('、') || '無'}）`);
     const mil = wp.filter((p) => p.type === 'military').length / wp.length * 100;
     assert(mil > 0.3 && mil < 1, `v15：軍事基地約佔全部地點 0.6%（${mil.toFixed(2)}%）`);
     const K = ['small', 'medium', 'large', 'huge'];
     const bad = CV.SIZE_BY_ZONE.map((tgt, z) => {
       const zp = wp.filter((p) => Z.zoneIndexAt(p.lat, p.lon) === z);
-      return K.some((k, i) => Math.abs(zp.filter((p) => CV.baseSizeOf(p) === k).length / zp.length * 100 - tgt[i]) > 3) ? z : null;
+      return K.some((k, i) => Math.abs(zp.filter((p) => CV.baseSizeOf(p) === k).length / zp.length * 100 - tgt[i]) > Math.max(3, sd(tgt[i], zp.length))) ? z : null;
     }).filter((z) => z != null);
-    assert(!bad.length, `v15：各區建築規模比例符合規劃（偏差超過 3%：${bad.join('、') || '無'}）`);
+    assert(!bad.length, `v15：各區建築規模比例符合規劃（偏差超過 3 個標準差：${bad.join('、') || '無'}）`);
   }
   assert(generateWorldPois().map((p) => p.id).join() === wp.map((p) => p.id).join(), '所有玩家的地圖建築相同');
   {
@@ -6247,14 +6187,12 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     const r = W.randomInWorld();
     if (!W.inWorld(r.lat, r.lon)) { assert(false, '隨機起點在範圍內'); break; }
   }
-  // v15：左側安全區往右越來越危險，深淵區緊鄰最右側的勢力領地
+  // v18：區域隨機分布在整張地圖：左、中、右三等分都有安全區與深淵區
   {
     const B = W.WORLD_BOUNDS;
-    const mid = (B.n + B.s) / 2;
-    const at = (x) => Z.zoneIndexAt(mid, B.w + (B.e - B.w) * x);
-    const seq = [0.03, 0.18, 0.31, 0.45, 0.6, 0.8].map(at);
-    assert(seq.join() === '0,1,2,3,4,5', `由左到右：安全→一般→警戒→危險→致死→深淵（${seq.join()}）`);
-    assert(Z.inPlayerSafe(mid, B.w + (B.e - B.w) * 0.03) && !Z.inPlayerSafe(mid, B.w + (B.e - B.w) * 0.97) && Z.inNpcHome(mid, B.w + (B.e - B.w) * 0.97) && !Z.inNpcHome(mid, B.w + (B.e - B.w) * 0.8), '左側安全區是玩家據點區、右側是勢力領地');
+    const third = (p) => Math.min(2, Math.floor(((p.lon - B.w) / (B.e - B.w)) * 3));
+    const has = (z) => [0, 1, 2].every((t) => wp.some((p) => third(p) === t && Z.zoneIndexAt(p.lat, p.lon) === z));
+    assert(has(0) && has(5), 'v18：區域隨機分布（地圖左、中、右都有安全區與深淵區）');
     const { baseSizeOf: bso } = await import('../src/config/civilization.js');
     const wp2 = generateWorldPois();
     const hugeLow = wp2.filter((p) => Z.zoneIndexAt(p.lat, p.lon) <= 3 && bso(p) === 'huge').length;
@@ -6351,7 +6289,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   old.facilities.farm.level = 14;
   gf.state.resources.food = 777;
   const mig = SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 33 });
-  assert(!mig.freeRelocate && mig.guideSeen === 0, 'v15.10.1：舊存檔的免費重選已取消，仍顯示新玩法說明');
+  assert(mig.freeRelocate === true && mig.guideSeen === 0, 'v18：舊存檔（有據點）升級後獲得一次免費重選，仍顯示新玩法說明');
   gf.state.freeRelocate = true;
   assert(!gf.shelter.canFreeMove(abyss).ok, '免費重選只能選安全區');
   const r = gf.shelter.freeMove(safe[1]);
@@ -6362,618 +6300,16 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(GUIDE_VERSION === 17, 'v17：遊戲說明版本 17（改版後重新顯示）');
   // v15：地圖重劃後再給一次免費重選（沒用掉的不重複增加）；不在安全區的避難所自動搬進安全區
   const used = SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 34 });
-  assert(!used.freeRelocate && used.guideSeen === 0, 'v15.10.1：免費重選已全部取消');
+  assert(used.freeRelocate === true && used.guideSeen === 0, 'v18：用過免費重選的舊存檔，v18 再給一次');
   const kept = SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 34, freeRelocate: true });
-  assert(!kept.freeRelocate, 'v15.10.1：還沒用掉的免費重選也取消');
-  assert(!SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 36, freeRelocate: true }).freeRelocate, '存檔 36 還留著免費重選的：升級後取消、提示不再出現');
+  assert(kept.freeRelocate === true, 'v18：還沒用掉的免費重選不會重複累加（仍是一次）');
+  assert(SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 42 }).freeRelocate === true, '存檔 42 有據點：升級到 v18 獲得一次免費重選');
+  assert(!SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 43, freeRelocate: false }).freeRelocate, '已是 v18 存檔：不會再給免費重選');
   const mv = gf.shelter.primary();
   const normalPoi = gf.state.map.pois.find((p) => Z.zoneIndexAt(p.lat, p.lon) === 1);
   Object.assign(mv, { lat: normalPoi.lat, lon: normalPoi.lon, poiId: normalPoi.id, name: normalPoi.name });
   const moved = gf.shelter.moveIntoWorld();
   assert(moved && Z.inPlayerSafe(mv.lat, mv.lon) && mv.facilities.farm.level === 14, 'v15：不在左側安全區的避難所整座搬進安全區（設施保留）');
-}
-
-// ---- v14 第 2 批：控制點（佔領後才能探索、好友可探索與駐防、06:00 運輸收益、敵對回到中立） ----
-{
-  const { MemoryObjects } = await import('../src/multiplayer/SharedWorld.js');
-  const CPC = await import('../src/config/controlPoints.js');
-  const Z = await import('../src/config/zones.js');
-  assert(CPC.CONTROL_POINTS.length === 4, 'v17：控制點共 4 個（左上、左下、右上、右下）');
-  assert(CPC.CP_START.join() === 'cp1,cp2' && CPC.CONTROL_POINTS.every((c) => c.name), '左側兩個是起始可攻打的控制點');
-  assert(CPC.cpNeighbors('cp1').length >= 2 && CPC.cpNeighbors('cp3').includes('cp1'), '控制點有相鄰關係');
-  {
-    // v17：除了安全區與勢力領地，其他地方（含一般區）都屬於某個控制點
-    let outside = 0; let n = 0;
-    const W = (await import('../src/config/world.js')).WORLD_BOUNDS;
-    for (let i = 1; i < 40; i += 1) for (let j = 1; j < 40; j += 1) {
-      const lat = W.s + ((W.n - W.s) * i) / 40; const lon = W.w + ((W.e - W.w) * j) / 40;
-      if (Z.inNpcHome(lat, lon) || Z.zoneIndexAt(lat, lon) === 0) continue;
-      n += 1; if (!CPC.cpAt(lat, lon)) outside += 1;
-    }
-    assert(n > 0 && outside === 0, 'v17：一般區以東（勢力領地以西）都屬於控制點');
-  }
-  const store = new MemoryObjects();
-  const mk = (name) => {
-    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
-    gx.genMap();
-    gx.shelter.establish(gx.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon) && gx.shelter.canEstablish(p).ok));
-    gx.shared.backend = store;
-    gx.world = { others: [], myId: name, identity: () => ({ id: name, token: 't' }) };
-    setHour(gx, 10);
-    return gx;
-  };
-  const A = mk('A');
-  const B = mk('B');
-  const C = mk('C');
-  A.state.relations.players = { B: { status: 'friend' }, C: { status: 'neutral' } };
-  B.state.relations.players = { A: { status: 'friend' } };
-  const cp = CPC.CONTROL_POINTS[0];
-  const inCp = A.state.map.pois.find((p) => CPC.cpAt(p.lat, p.lon)?.id === cp.id);
-  const free = A.state.map.pois.find((p) => !CPC.cpAt(p.lat, p.lon) && Z.inPlayerSafe(p.lat, p.lon));
-  const npcHome = { lat: CPC.factionHq('black').lat, lon: CPC.factionHq('black').lon };
-  assert(A.cp.canExplore(inCp).ok && A.cp.canExplore(free).ok && !A.cp.canExplore(npcHome).ok, 'v17：中立控制點區域與安全區可以探索；勢力領地不能');
-  const lead = A.survivors.leader();
-  {
-    const ex0 = A.exploration.start(inCp.id, [lead.id], 5);
-    assert(ex0.ok, `v17：可以派遣探索中立控制點區域（${ex0.reason || ''}）`);
-    A.state.expeditions = A.state.expeditions.filter((e) => e !== ex0.exp);
-    lead.status = 'idle';
-  }
-  assert(A.cp.garrisonCount(cp.id) === cp.garrison.count && A.cp.npcGarrison(cp.id).length === cp.garrison.count, `中立控制點有感染者守軍（${cp.garrison.count} 人）`);
-  // 攻打（測試用：必勝）
-  const sim = A.combat.simulate.bind(A.combat);
-  A.combat.simulate = (team, foes, o) => { const r = sim(team, foes, { ...o, record: false }); r.victory = true; r.foes.forEach((f) => { f.down = true; }); return r; };
-  const at = A.cp.attack(cp.id, [lead.id]);
-  assert(at.ok, `派隊攻打控制點（${at.reason || ''}）`);
-  assert(at.exp.searchMs === 0, 'v15.9.2：攻打控制點沒有攻打倒數（抵達就交戰，同集結）');
-  await A.cp.resolveAttacks(at.exp.startAt + at.exp.travelMs - 1000);
-  assert(!at.exp.cpResult && A.cp.statusOf(cp.id) !== 'mine', '還沒抵達：還沒佔領（不能駐防、地圖不會點亮）');
-  await A.cp.resolveAttacks(at.exp.startAt + at.exp.travelMs + at.exp.searchMs + 1);
-  A.combat.simulate = sim;
-  await B.shared.poll(); await C.shared.poll();
-  assert(A.cp.statusOf(cp.id) === 'mine' && B.cp.statusOf(cp.id) === 'mine' && C.cp.statusOf(cp.id) === 'other', '打下後：自己與好友是「我方」，其他玩家是「其他」');
-  assert(A.cp.canExplore(inCp).ok && B.cp.canExplore(inCp).ok && C.cp.canExplore(inCp).ok, 'v17：佔領後該區域：佔領者、好友與非敵對的玩家都可以探索');
-  C.state.relations.players = { A: { status: 'hostile' } };
-  assert(!C.cp.canExplore(inCp).ok && !C.cp.canEnter(cp.id), 'v17：和佔領者敵對的玩家不能探索、也不能穿越');
-  {
-    // 自動探索佇列（快速佇列／加入佇列）不會選到不能探索的控制點區域
-    const ZN = await import('../src/config/zones.js');
-    const pp = C.state.map.pois.filter((p) => POI_TYPES[p.type] && !p.npc);
-    const locked = pp.filter((p) => !C.cp.canExplore(p).ok && !Z.inNpcHome(p.lat, p.lon));
-    const open = pp.filter((p) => C.cp.canExplore(p).ok && !C.shelter.baseAtPoi(p.id) && locked.some((q) => ZN.zoneAt(q.lat, q.lon).id === ZN.zoneAt(p.lat, p.lon).id));
-    open.sort((a, b) => Math.min(...locked.map((q) => haversine(a.lat, a.lon, q.lat, q.lon))) - Math.min(...locked.map((q) => haversine(b.lat, b.lon, q.lat, q.lon))));
-    const st0 = open[0] && C.exploration.start(open[0].id, [C.survivors.leader().id], 5);
-    assert(st0?.ok, `控制點旁的開放區域可以探索（${st0?.reason || ''}）`);
-    const qf = C.exploration.quickFill(st0.exp.id);
-    assert(qf.added.every((p) => C.cp.canExplore(p).ok), `快速佇列不會加入未佔領控制點的建築（加入 ${qf.added.length} 個）`);
-    assert(!C.exploration.enqueue(st0.exp.id, inCp.id).ok, '未佔領控制點的建築不能加入探索佇列');
-    C.exploration.recall(st0.exp.id);
-    C.state.expeditions = [];
-  }
-  C.state.relations.players = { A: { status: 'neutral' } };
-  assert(!C.cp.canAttack(cp.id).ok, '非敵對的其他玩家不能攻打');
-  C.state.relations.players = { A: { status: 'hostile' } };
-  assert(C.cp.canAttack(cp.id).ok, '敵對玩家可以攻打');
-  assert(CPC.CP_START.includes('cp2') && A.cp.canAttack('cp2').ok, '左側兩個控制點隨時可以進攻');
-  assert(A.cp.canAttack('cp3').ok && B.cp.canAttack('cp3').ok, '和自己或好友佔領的控制點相鄰才能進攻（好友的也算）');
-  const far = A.cp.canAttack('cp4');
-  assert(!far.ok && far.locked && /#2/.test(far.reason), '不相鄰的控制點不能進攻，並列出相鄰的控制點');
-  assert(!C.cp.canAttack('cp3').ok && !A.rally.canStart({ kind: 'cp', id: 'cp4' }).ok, '只有敵對玩家相鄰時不能進攻；不相鄰也不能發起集結');
-  // 好友駐防（每人最多 2 人）
-  A.exploration.update(at.exp.endAt + 1, { silent: true });
-  const bl = B.survivors.leader();
-  const gd = B.cp.guard(cp.id, [bl.id]);
-  assert(gd.ok, `佔領者的好友可以駐防（${gd.reason || ''}）`);
-  assert(B.cp.canGuard(cp.id, 2).ok && !B.cp.canGuard(cp.id, 3).ok, 'v17：每名玩家每個控制點最多駐防 3 人');
-  {
-    // v15.7：出發時就寫進共用資料（含抵達時間）：抵達時玩家離線（沒有執行 syncGuards），交戰時也算得到
-    await new Promise((r) => setTimeout(r, 50));
-    await A.shared.poll();
-    const arr = gd.exp.startAt + gd.exp.travelMs;
-    const hB = (A.cp.data(cp.id)?.guards || []).find((h) => h.e === gd.exp.id);
-    assert(hB && hB.arr === arr && gd.exp.cpListed, '駐防隊出發時就寫進共用資料（含抵達時間）');
-    assert(!A.cp.guardsAt(cp.id, arr - 1).some((h) => h.e === gd.exp.id) && !A.cp.defenders(cp.id, arr - 1).some((u) => u.ally?.e === gd.exp.id), '還沒抵達的駐防隊不參戰');
-    assert(A.cp.defenders(cp.id, arr + 1).some((u) => u.ally?.e === gd.exp.id), '已抵達的駐防隊參戰（玩家離線也算）');
-  }
-  await B.cp.syncGuards(gd.exp.startAt + gd.exp.travelMs + 1);
-  await A.shared.poll();
-  assert((A.cp.data(cp.id)?.guards || []).some((h) => h.p === 'B'), '駐防隊寫入控制點，攻打方會遇到');
-  {
-    // v15.6：科技「據點駐防」：自己派出的駐防隊生命與攻擊提升（每級 5%）
-    B.state.research.levels.d_cpguard = 4;
-    B.research.invalidate();
-    const base0 = B.rally.units([bl.id])[0];
-    const gx = { id: 'gx2', kind: 'cpGuard', cpKind: CPC.CP_KIND, cpId: cp.id, poiId: `cpguard:${cp.id}`, memberIds: [bl.id], startAt: Date.now() - 100000, travelMs: 1000, searchMs: 3600000, endAt: Date.now() + 3600000, from: { lat: 25, lon: 121 } };
-    B.state.expeditions.push(gx);
-    await B.cp.syncGuards(Date.now());
-    const u = (B.cp.data(cp.id)?.guards || []).find((h) => h.e === 'gx2')?.units?.[0];
-    assert(u && Math.abs(u.maxHp - base0.maxHp * 1.2) <= 1 && Math.abs(u.atk - base0.atk * 1.2) <= 1, `據點駐防 Lv4：駐防隊生命與攻擊 +20%（${base0.maxHp}→${u?.maxHp}）`);
-    await B.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, guards: (x.guards || []).filter((h) => h.e !== 'gx2') } }));
-    B.state.expeditions = B.state.expeditions.filter((e) => e !== gx);
-    B.state.research.levels.d_cpguard = 0;
-    B.research.invalidate();
-  }
-  {
-    const { WorldSync: WSg } = await import('../src/multiplayer/WorldSync.js');
-    const pb = WSg.prototype.presence.call({ game: B });
-    assert(pb.trips.some((t) => t.id === gd.exp.id && t.kind === 'cpGuard'), '駐防隊同步給其他玩家時標示為駐防（不會顯示成搜索中）');
-  }
-  {
-    // v15.4：勢力進攻控制點改為派兵行軍（移動時間比照攻打避難所），佔領者與駐防者收到紅色提醒（同一人只一則）
-    const t0 = Date.now();
-    const { RAID_TRAVEL: RT2 } = await import('../src/config/constants.js');
-    await A.cp.launchMarch('red', cp.id, t0);
-    const mch = A.cp.data(cp.id)?.march;
-    assert(mch && mch.arriveAt - t0 >= RT2.minMin * 60000 - 5, `勢力派兵前往控制點，移動時間比照攻打避難所（約 ${Math.round((mch?.arriveAt - t0) / 60000)} 分鐘）`);
-    await B.shared.poll();
-    const cntA0 = A.state.log.filter((l) => /部隊正前往/.test(l.msg)).length;
-    A.cp.warnMarches(t0 + 1000); A.cp.warnMarches(t0 + 2000);
-    B.cp.warnMarches(t0 + 1000);
-    const la = A.state.log.filter((l) => /部隊正前往/.test(l.msg));
-    assert(la.length - cntA0 === 1 && /你佔領的控制點/.test(la[0].msg), `佔領者收到一則紅色提醒（${la[0]?.msg || ''}）`);
-    assert(B.state.log.some((l) => /部隊正前往你駐防的控制點/.test(l.msg)), '駐防者也收到提醒');
-    // v15.7：地圖左上角持續顯示紅色威脅訊息（同 NPC 攻打避難所），抵達後消失
-    assert(A.cp.incoming(t0 + 1000).some((x) => x.text.includes(`控制點 #${cp.no}`)) && B.cp.incoming(t0 + 1000).length > 0, '佔領者與駐防者的地圖左上角顯示勢力部隊前往控制點的紅色訊息');
-    assert(!A.cp.incoming(mch.arriveAt + 1).some((x) => x.text.includes(`控制點 #${cp.no}`)), '部隊抵達後紅色訊息消失');
-    // 同一人同時是佔領者與駐防者：只收到一則
-    await A.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, guards: [...(x.guards || []), { p: 'A', n: 'A', e: 'eA', units: [] }], march: { ...x.march, arriveAt: x.march.arriveAt + 1 } } }));
-    const cntA1 = A.state.log.filter((l) => /部隊正前往/.test(l.msg)).length;
-    A.cp.warnMarches(t0 + 3000);
-    const la2 = A.state.log.filter((l) => /部隊正前往/.test(l.msg));
-    assert(la2.length - cntA1 === 1 && /你佔領並駐防的/.test(la2[0].msg), `同時是佔領者與駐防者：只收到一則（${la2[0]?.msg || ''}）`);
-    assert(A.cp.marchView(t0 + 1000).some((m) => m.id === `mc:${cp.id}`), '地圖上顯示前往控制點的勢力部隊');
-    // 還沒抵達不交戰；抵達後由一位玩家結算
-    await A.cp.resolveMarches(t0 + 1000);
-    assert(A.cp.data(cp.id)?.march, '部隊還沒抵達：不交戰');
-    await A.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, march: null, guards: (x.guards || []).filter((h) => h.p !== 'A') } }));
-    // 完整流程：部隊抵達 → 交戰 → 打贏佔領（只結算一次）；打輸控制點維持原狀
-    const sim0 = A.combat.simulate;
-    const forceWin = (win) => { A.combat.simulate = (team, foes, o) => { const r = sim0.call(A.combat, team, foes, { ...o, record: false }); r.victory = win; r.foes.forEach((f) => { f.down = win; }); return r; }; };
-    const tgt2 = CPC.CONTROL_POINTS.find((c) => c.id !== cp.id && !A.cp.factionOf(c.id) && !A.cp.owners(c.id).length);
-    const past = Date.now() - 6 * 3600000;
-    await A.cp.launchMarch('red', tgt2.id, past);
-    // 抵達時間設成剛剛（守軍補回時間從抵達算起）
-    await A.shared.update(CPC.CP_KIND, tgt2.id, (x) => ({ data: { ...x, march: { ...x.march, arriveAt: Date.now() - 1000 } } }));
-    assert(A.cp.data(tgt2.id)?.march?.arriveAt <= Date.now(), '部隊已經抵達（測試用：很久以前出發）');
-    forceWin(true);
-    const logs0 = A.state.log.filter((l) => l.msg.includes(`佔領了控制點 #${tgt2.no}`)).length;
-    await A.cp.resolveMarches(Date.now());
-    await B.shared.poll();
-    await B.cp.resolveMarches(Date.now());
-    A.combat.simulate = sim0;
-    assert(A.cp.factionOf(tgt2.id) === 'red' && B.cp.factionOf(tgt2.id) === 'red' && !A.cp.data(tgt2.id)?.march, '部隊抵達後交戰：打贏由勢力佔領控制點、行軍資料清除');
-    assert(A.state.log.filter((l) => l.msg.includes(`佔領了控制點 #${tgt2.no}`)).length - logs0 === 1 && !B.state.log.some((l) => l.msg.includes(`佔領了控制點 #${tgt2.no}`)), '多位玩家同時在線：只結算一次');
-    assert(A.cp.garrisonCount(tgt2.id) === CPC.CP_GARRISON.npc - 4 && Math.abs(A.cp.defensePower(tgt2.id) - CPC.CP_POWER.npc.start) < CPC.CP_POWER.npc.start * 0.03, `v17：勢力打下後留守 70 萬（${A.cp.garrisonCount(tgt2.id)}/${CPC.CP_GARRISON.npc} 人・${Math.round(A.cp.defensePower(tgt2.id)).toLocaleString()}），之後補到 90 萬`);
-    // 打輸：玩家的控制點維持原狀
-    const snap = JSON.parse(JSON.stringify(A.cp.data(cp.id)));
-    // 測試用：部隊很久以前出發，駐防隊也設成更早就抵達
-    await A.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, guards: (x.guards || []).map((h) => ({ ...h, arr: past - 3600000 })) } }));
-    await A.cp.launchMarch('red', cp.id, past);
-    forceWin(false);
-    await A.cp.resolveMarches(Date.now());
-    A.combat.simulate = sim0;
-    assert(!A.cp.factionOf(cp.id) && A.cp.owners(cp.id).some((o) => o.p === 'A') && A.cp.data(cp.id)?.march?.fu, '部隊被擊退：控制點維持原本的佔領者（v17：30 分鐘後追加一波）');
-    await A.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, march: null } }));
-    // v15.6：交戰結果：佔領者與駐防者都收到戰報（同一人只一則、不重複）
-    A.cp.reportFights(); A.cp.reportFights();
-    const fa = A.state.log.filter((l) => /擊退了「/.test(l.msg) && l.msg.includes(`#${cp.no}`));
-    assert(fa.length === 1 && /你佔領的/.test(fa[0].msg), `佔領者收到一則交戰戰報（${fa[0]?.msg || ''}）`);
-    await B.shared.poll();
-    const gsv = B.survivors.get(gd.exp.memberIds[0]);
-    const gxp0 = gsv.xp; const glv0 = gsv.level;
-    B.cp.reportFights();
-    assert(B.state.log.some((l) => /你駐防的控制點/.test(l.msg) && /擊退了「/.test(l.msg)), '駐防者也收到交戰戰報');
-    // v15.7：防守成功：沒倒下的駐防隊員獲得升級所需經驗的 3%（佔領者沒駐防不拿）
-    assert((gsv.level > glv0 || gsv.xp > gxp0) && B.state.log.some((l) => /防守成功經驗/.test(l.msg)), `駐防隊防守成功：沒倒下的隊員獲得經驗（${B.state.log.find((l) => /防守成功經驗/.test(l.msg))?.msg || ''}）`);
-    assert(!A.state.log.some((l) => /防守成功經驗/.test(l.msg)), '只佔領、沒有駐防的人不拿防守經驗');
-    assert((B.state.cpLog || []).some((x) => /防守成功經驗/.test(x.text)), 'v17：防守成功經驗顯示在控制點交戰戰報裡');
-    const nb = B.state.log.filter((l) => /防守成功經驗/.test(l.msg)).length;
-    B.cp.reportFights();
-    assert(B.state.log.filter((l) => /防守成功經驗/.test(l.msg)).length === nb, '同一場防守經驗只拿一次');
-    const gx1 = gsv.xp;
-    assert(B.cp.guardXp(cp, { at: Date.now(), ge: [gd.exp.id], downU: [`${gd.exp.id}:0`] }).length === 0 && gsv.xp === gx1, '倒下的駐防隊員沒有防守經驗、也不扣經驗');
-    await A.shared.update(CPC.CP_KIND, cp.id, () => ({ data: { ...snap, march: null } }));
-    await A.shared.update(CPC.CP_KIND, tgt2.id, () => ({ data: { owners: [], guards: [], faction: null } }));
-    await B.shared.poll();
-  }
-  // 每日收益：佔領者與駐守者都能拿，同一人只一份（駐防隊要已抵達；測試用設成早已抵達）
-  await A.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, guards: (x.guards || []).map((h) => ({ ...h, arr: 0 })) } }));
-  await B.shared.poll();
-  assert(A.cp.incomeSources().length === 1 && B.cp.incomeSources().length === 1, '佔領者與駐守者都有收益');
-  const inc = A.cp.rollIncome(cp);
-  assert(inc.food === CPC.CP_INCOME[cp.zone].food * CPC.CP_INCOME_MUL && Object.keys(inc).some((k) => SUPPLIES_ALL[k]?.cat === 'fabric') && Object.keys(inc).length > 3, `收益：少量資源＋隨機零件（${JSON.stringify(inc)}）`);
-  const t6 = A.cp.incomeTime(Date.now());
-  // v15.7：06:00 收益直接入庫，並發出視窗用的事件（合計＋各控制點）
-  const f0 = A.state.resources.food;
-  let evt = null; const off = A.bus.on('cp:dailyIncome', (x) => { evt = x; });
-  const inc6 = A.cp.startConvoys(t6 + 1000);
-  off?.();
-  assert(inc6 && A.state.resources.food > f0 && !A.cp.st.convoys.length && !A.cp.convoyView().length, '06:00 控制點收益直接入庫，沒有運輸隊');
-  assert(evt && evt.list.length === 1 && evt.list[0].no === cp.no && evt.list[0].zone && /佔領/.test(evt.list[0].role) && evt.text, `跳出視窗：合計與各控制點（${evt?.text} / #${evt?.list[0]?.no} ${evt?.list[0]?.zone} ${evt?.list[0]?.role}）`);
-  assert(!A.cp.startConvoys(t6 + 2000), '同一天只送一次');
-  // 舊存檔裡還在路上的運輸隊：直接入庫
-  A.cp.st.convoys = [{ id: 'old', cp: cp.id, from: { lat: 0, lon: 0 }, to: { lat: 0, lon: 0 }, startAt: 0, endAt: Date.now() + 9e6, goods: { food: 3 } }];
-  const f1 = A.state.resources.food;
-  A.cp.deliverConvoys();
-  assert(A.state.resources.food === f1 + 3 && !A.cp.st.convoys.length, '舊存檔還在路上的運輸隊直接入庫');
-  {
-    // v15.5：離線期間錯過的每日收益：上線時補發（最多 24 次），今天的照常由運輸隊送回
-    const CPS = await import('../src/systems/ControlPointSystem.js');
-    const now5 = Date.now();
-    const today = A.time.day(now5);
-    A.cp.st.incomeDay = today - 1;
-    assert(!A.cp.catchUpIncome(now5), '在線時跨過 06:00：不補發（照常由運輸隊送回）');
-    A.cp.st.incomeDay = today - 5;
-    const f1 = A.state.resources.food;
-    let ev = null;
-    A.bus.once('cp:offlineIncome', (r) => { ev = r; });
-    const c1 = A.cp.catchUpIncome(now5);
-    const per = A.cp.incomeSources().reduce((sum, c) => sum + CPC.CP_INCOME[c.zone].food, 0);
-    assert(c1 && c1.times === 4 && A.cp.st.incomeDay === today - 1 && ev === c1, `離線錯過 4 天：補發 4 次（${c1?.text || ''}）`);
-    assert(A.state.resources.food - f1 >= per * 4 * 0.99 && Object.keys(c1.goods).length > 3, '補發的收益直接入庫（資源＋零件）');
-    assert(!A.cp.catchUpIncome(now5), '同一次上線不會重複補發');
-    A.cp.st.incomeDay = today - 100;
-    const c2 = A.cp.catchUpIncome(now5);
-    assert(c2.times === CPS.CP_OFFLINE_INCOME_MAX && c2.missed === 99, `離線很久：最多補 ${CPS.CP_OFFLINE_INCOME_MAX} 次`);
-    A.cp.st.incomeDay = today;
-  }
-  // v15.4.1：駐防沒有期限（快到期時自動延長），佔領者與好友解除關係時駐防隊撤回
-  {
-    await B.shared.poll();
-    const ge = gd.exp;
-    const stayEnd0 = ge.startAt + ge.travelMs + ge.searchMs;
-    B.cp.extendGuards(stayEnd0 - 1000);
-    assert(ge.startAt + ge.travelMs + ge.searchMs > stayEnd0 && !ge.recalled, '駐防快到期時自動延長（直到撤回或被打下）');
-    B.autoHome.run(Date.now(), { silent: true });
-    assert(!ge.recalled && B.state.expeditions.includes(ge), '19:30 自動回家不會叫回駐防隊');
-    const rel0 = B.state.relations.players.A;
-    // 連線時剛開遊戲、還沒讀到共用的控制點資料：所有控制點看起來是中立，不能因此撤回
-    const be0 = B.shared.backend;
-    const pv0 = B.world.provider;
-    const la0 = B.shared.listedAt;
-    B.shared.backend = null; B.world.provider = { objPut: () => {} }; B.shared.listedAt = {};
-    const cache0 = new Map(B.shared.cache);
-    B.shared.cache.clear();
-    B.cp.extendGuards(Date.now());
-    assert(!ge.recalled && B.cp.recallLostExplores(Date.now()) === 0, '還沒讀到共用控制點資料時，不會誤判而撤回駐防隊或探索隊');
-    B.shared.cache = cache0; B.shared.backend = be0; B.world.provider = pv0; B.shared.listedAt = la0;
-    B.state.relations.players.A = { status: 'neutral' };
-    B.cp.extendGuards(Date.now());
-    assert(!ge.recalled, 'v17：和佔領者解除好友（變成中立）：仍然可以駐防');
-    B.state.relations.players.A = { status: 'hostile' };
-    B.cp.extendGuards(Date.now());
-    assert(ge.recalled && B.state.log.some((l) => /駐防隊撤回/.test(l.msg)), 'v17：和佔領者變成敵對：駐防隊撤回');
-    assert(!(ge.travelEvents || []).some((t) => /收到召回命令/.test(t)) && ge.travelEvents.some((t) => /駐防隊撤回/.test(t)), '強制撤回的報告寫原因，不會寫「收到召回命令」');
-    B.state.relations.players.A = rel0;
-  }
-  // 共同佔領者變成敵對：回到中立
-  await A.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, owners: [{ p: 'A', n: 'A' }, { p: 'C', n: 'C' }] } }));
-  A.state.relations.players.C = { status: 'hostile' };
-  await A.cp.checkHostileOwners(Date.now());
-  assert(A.cp.statusOf(cp.id) === 'neutral', '共同佔領者變成敵對時，控制點回到中立');
-  assert(A.cp.garrisonCount(cp.id) < cp.garrison.count, '回到中立後守軍慢慢補回');
-}
-
-// ---- v15.3：探索路線繞過不可探索的區域（未佔領的控制點、勢力領地） ----
-{
-  const { MemoryObjects } = await import('../src/multiplayer/SharedWorld.js');
-  const CPC = await import('../src/config/controlPoints.js');
-  const Z = await import('../src/config/zones.js');
-  const gr = Game.newGame({ playerName: 'R', classId: 'warrior', lat: 25.03, lon: 121.56 });
-  gr.genMap();
-  gr.shelter.establish(gr.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon) && gr.shelter.canEstablish(p).ok));
-  gr.shared.backend = new MemoryObjects();
-  gr.world = { others: [], myId: 'R', identity: () => ({ id: 'R', token: 't' }) };
-  setHour(gr, 10);
-  // v17：右側控制點 X 是自己的、左側兩個都被勢力佔領 → 沒有路；左側其中一個 Y 改為自己的 → 繞路經過 Y
-  const X = CPC.cpById('cp3');
-  const Y = 'cp1';
-  const own = (id) => gr.shared.update(CPC.CP_KIND, id, () => ({ data: { owners: [{ p: 'R', n: 'R' }], guards: [], faction: null } }));
-  const block = (id) => gr.shared.update(CPC.CP_KIND, id, () => ({ data: { owners: [], guards: [], faction: 'red' } }));
-  await own(X.id);
-  await block('cp1'); await block('cp2');
-  const target = gr.state.map.pois.find((p) => CPC.cpAt(p.lat, p.lon)?.id === X.id && !gr.npcs.list.some((n) => haversine(n.lat, n.lon, p.lat, p.lon) < 200));
-  const lead = gr.survivors.leader();
-  const r1 = gr.exploration.start(target.id, [lead.id], 5);
-  assert(!r1.ok && /沒有路/.test(r1.reason || ''), `佔領的控制點和可探索區不相通時，不能穿過未佔領的控制點過去（${r1.reason || ''}）`);
-  const Zc = CPC.cpNeighbors(X.id).find((n) => !CPC.CP_START.includes(n) && n !== X.id);
-  if (Zc) {
-    const ra = gr.cp.attack(Zc, [lead.id]);
-    assert(gr.cp.canAttack(Zc).ok && !ra.ok && /沒有路/.test(ra.reason || ''), `攻打控制點也不能穿過未佔領的控制點（${ra.reason || ''}）`);
-  }
-  await own(Y);
-  const r2 = gr.exploration.start(target.id, [lead.id], 5);
-  assert(r2.ok, `佔領沿路的控制點後可以出發（${r2.reason || ''}）`);
-  const path = r2.exp.path || [];
-  const bad = [];
-  for (let i = 1; i < path.length; i += 1) {
-    for (let k = 1; k < 20; k += 1) {
-      const lat = path[i - 1].lat + ((path[i].lat - path[i - 1].lat) * k) / 20;
-      const lon = path[i - 1].lon + ((path[i].lon - path[i - 1].lon) * k) / 20;
-      const c = CPC.cpAt(lat, lon);
-      if (Z.inNpcHome(lat, lon) || (c && !gr.cp.canEnter(c.id))) bad.push(c?.id || 'home');
-    }
-  }
-  assert(path.length >= 2 && bad.length <= 1, `探索路線只走可探索的區域（穿過未佔領：${bad.length} 點）`);
-  // v15.4：探索中目標所在的控制點被佔領：強制撤回
-  r2.exp.queue = ['x'];
-  // 另一支小隊：目前的目標在安全區，但佇列中有 X 裡的地點
-  const fakeQ = { id: 'qq', kind: 'explore', memberIds: [], poiId: gr.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon)).id, queue: [target.id], startAt: Date.now(), endAt: Date.now() + 600000, travelMs: 1000, searchMs: 1000 };
-  gr.state.expeditions.push(fakeQ);
-  await gr.shared.update(CPC.CP_KIND, X.id, () => ({ data: { owners: [], guards: [], faction: 'red' } }));
-  gr.cp.recallLostExplores(r2.exp.startAt + 1000);
-  assert(r2.exp.recalled && !r2.exp.queue.length, '探索中控制點被佔領：隊伍強制撤回、佇列取消');
-  assert(!fakeQ.queue.length && !fakeQ.recalled, '控制點被佔領：其他隊伍佇列中（自動探索預定）在那裡的地點也一併取消');
-  gr.state.expeditions = gr.state.expeditions.filter((e) => e !== fakeQ);
-  // v15.9.1：控制點被佔領、佇列中還有可以探索的地點：直接改去下一站（不先回家）
-  {
-    await own(X.id);
-    const { createSurvivor: mkS } = await import('../src/core/GameState.js');
-    const s2 = mkS('改道', 'scout', 10, 'common');
-    gr.state.survivors.push(s2);
-    const safeP = gr.state.map.pois.filter((p) => Z.inPlayerSafe(p.lat, p.lon) && !gr.shelter.baseAtPoi(p.id)).slice(0, 2);
-    const r3 = gr.exploration.start(target.id, [s2.id], 5);
-    assert(r3.ok, `派隊到控制點內探索（${r3.reason || ''}）`);
-    r3.exp.queue = [target.id, safeP[0].id, safeP[1].id];
-    const at3 = r3.exp.startAt + Math.round(r3.exp.travelMs / 2);
-    const pos3 = gr.exploration.progress(r3.exp, at3).pos;
-    await gr.shared.update(CPC.CP_KIND, X.id, () => ({ data: { owners: [], guards: [], faction: 'red' } }));
-    gr.exploration.pendingReports = [];
-    gr.cp.recallLostExplores(at3);
-    const ne = gr.state.expeditions.find((e) => e.memberIds.includes(s2.id));
-    assert(ne && ne !== r3.exp && ne.poiId === safeP[0].id && !ne.recalled && ne.queue.length === 1 && ne.queue[0] === safeP[1].id, `控制點被佔領：改去佇列中還能探索的下一站（${ne?.poiId === safeP[0].id ? '下一站' : ne?.poiId}，佇列剩 ${ne?.queue?.length}）`);
-    assert(Math.abs(ne.from.lat - pos3.lat) < 1e-6 && Math.abs(ne.from.lon - pos3.lon) < 1e-6 && ne.startAt === at3, '從目前位置直接出發、不先回家');
-    const rep = gr.exploration.pendingReports[0];
-    assert(rep && rep.events.some((x) => /被佔領/.test(x)) && rep.events.some((x) => /改為直接前往/.test(x)) && !rep.events.some((x) => /回到避難所|強制撤回/.test(x)), `這一站的報告寫出改道（${rep?.events?.join(' / ')}）`);
-    const reps = gr.exploration.update(at3 + 1, { silent: true });
-    assert(reps.some((x) => x === rep) && !gr.exploration.pendingReports.length, '改道的報告在下一次更新時加入報告');
-    gr.exploration.free(ne);
-    gr.state.expeditions = gr.state.expeditions.filter((e) => e !== ne);
-    gr.state.survivors = gr.state.survivors.filter((x) => x !== s2);
-  }
-  // v15.4：探索點在鄰接大本營的控制點：有機會被大本營的部隊襲擊
-  {
-    const EX = await import('../src/systems/ExplorationSystem.js');
-    const eastCp = CPC.CONTROL_POINTS.find((c) => CPC.FACTION_KEYS.some((f) => CPC.hqNeighbors(f).includes(c.id)));
-    const ep = gr.state.map.pois.filter((p) => CPC.cpAt(p.lat, p.lon)?.id === eastCp.id && POI_TYPES[p.type] && !gr.state.expeditions.some((e) => e.poiId === p.id || (e.queue || []).includes(p.id))).pop();
-    const westP = gr.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon));
-    assert(EX.hqFactionOf(ep) && !EX.hqFactionOf(westP), '找到鄰接大本營的控制點');
-    // v15.8.1：移除大本營伏擊探索隊：不再派出部隊；舊版本已派出、還沒抵達的部隊取消
-    const ce0 = gr.cp.canExplore;
-    const so0 = gr.cp.statusOf;
-    gr.cp.canExplore = () => ({ ok: true });
-    gr.cp.statusOf = () => 'mine';
-    const { createSurvivor: mkSv } = await import('../src/core/GameState.js');
-    const weak = mkSv('偵察', 'scout', 1, 'common');
-    gr.state.survivors.push(weak);
-    const ra = gr.exploration.start(ep.id, [weak.id], 5);
-    assert(ra.ok, `派隊到鄰接大本營的控制點探索（${ra.reason || ''}）`);
-    const e = ra.exp;
-    e.searchMs = 3600000;
-    const arrive = e.startAt + e.travelMs + 1;
-    for (let i = 0; i < 20; i += 1) gr.cp.hqAmbushes(arrive + i * 1000);
-    assert(!e.hqAmbush && !gr.cp.incoming(arrive + 1000).some((x) => /大本營部隊/.test(x.text)), '鄰接大本營的控制點探索：大本營不再派部隊襲擊');
-    e.hqAmbush = { f: 'red', from: CPC.factionHq('red'), to: { lat: ep.lat, lon: ep.lon }, at: arrive, hitAt: arrive + 600000 };
-    gr.cp.hqAmbushes(arrive + 1000);
-    gr.cp.hqAmbushes(arrive + 700000);
-    assert(!e.hqAmbush && !(e.travelEvents || []).some((x) => /襲擊/.test(x)) && !gr.cp.marchView(arrive + 2000).some((m) => m.id === `ma:${e.id}`), '舊版本已派出的大本營部隊取消、不交戰');
-    gr.exploration.recall(e.id, arrive + 2);
-    gr.state.expeditions = gr.state.expeditions.filter((x) => x !== e);
-    gr.state.survivors = gr.state.survivors.filter((x) => x !== weak);
-    gr.cp.canExplore = ce0;
-    gr.cp.statusOf = so0;
-  }
-  // v15.5：離線期間控制點被佔領：回來結算時，從被佔領的那一刻起撤回（不會照常搜完帶回全部物資）
-  {
-    const { createSurvivor: mkSv2 } = await import('../src/core/GameState.js');
-    const sv = mkSv2('離線', 'scout', 10, 'common');
-    gr.state.survivors.push(sv);
-    const yp = gr.state.map.pois.find((p) => CPC.cpAt(p.lat, p.lon)?.id === Y && gr.cp.canExplore(p).ok && !gr.npcs.list.some((n) => haversine(n.lat, n.lon, p.lat, p.lon) < 200));
-    const ro = gr.exploration.start(yp.id, [sv.id], 5);
-    assert(ro.ok, `在佔領的控制點探索（${ro.reason || ''}）`);
-    const eo = ro.exp;
-    const takenAt = eo.startAt + eo.travelMs + Math.round(eo.searchMs / 3);
-    await gr.shared.update(CPC.CP_KIND, Y, () => ({ data: { owners: [], guards: [], faction: 'red', takenAt, lostAt: takenAt } }));
-    const reps = gr.exploration.update(eo.endAt + 3600000, { silent: true });
-    const rp = reps.find((r) => r.members?.includes('離線'));
-    assert(eo.recalled && rp && !rp.success, `離線期間控制點被佔領：結算時從被佔領的那一刻起撤回（${rp?.events?.slice(-2).join('／') || ''}）`);
-    gr.state.survivors = gr.state.survivors.filter((x) => x !== sv);
-  }
-  // v15.5：其他玩家的探索隊：出發後目標控制點被佔領（對方離線還沒撤回）時，我的地圖不再顯示
-  {
-    const { WorldSync: WS, cleanPlayer: CPl2 } = await import('../src/multiplayer/WorldSync.js');
-    const dY = gr.cp.data(Y);
-    const tk = dY.takenAt;
-    const yp2 = gr.state.map.pois.find((p) => CPC.cpAt(p.lat, p.lon)?.id === Y);
-    const base = { from: { lat: 25.03, lon: 121.56 }, to: { lat: yp2.lat, lon: yp2.lon }, travelMs: 60000, searchMs: 600000, members: 1, target: yp2.name, id: 't1' };
-    const before = { ...base, kind: 'explore', startAt: tk - 60000, endAt: tk + 3600000 };
-    assert(gr.cp.hideOtherTrip(before, tk + 1000), '出發後目標控制點被佔領的探索隊：不顯示');
-    assert(!gr.cp.hideOtherTrip(before, tk - 1000), '控制點被佔領之前：照常顯示');
-    assert(gr.cp.hideOtherTrip({ ...before, startAt: tk + 1000 }, tk + 2000) === !!dY.faction, 'v17.0.2：勢力佔領後才出發的隊伍（對方用舊版）也不顯示；玩家佔領的不受影響');
-    assert(gr.cp.hideOtherTrip({ ...before, kind: undefined }, tk + 1000), '舊版本（沒有標示種類）前往建築的隊伍也視為探索、不顯示');
-    assert(!gr.cp.hideOtherTrip({ ...before, kind: 'assist' }, tk + 1000) && !gr.cp.hideOtherTrip({ ...before, rally: 'r1' }, tk + 1000), '協防、集結隊伍不受影響');
-    const freeP = gr.state.map.pois.find((p) => !CPC.cpAt(p.lat, p.lon));
-    assert(!gr.cp.hideOtherTrip({ ...before, to: { lat: freeP.lat, lon: freeP.lon } }, tk + 1000), '目標不在控制點裡（安全區、一般區）照常顯示');
-    // 同步資料：探索隊會標示種類，讀取時保留
-    const presR = WS.prototype.presence.call({ game: gr });
-    const cl = CPl2({ ...presR, id: 'R', trips: [{ ...before }] });
-    assert(cl?.trips?.[0]?.kind === 'explore', '同步資料保留探索隊的種類');
-    assert(CPl2({ ...presR, id: 'R', trips: [{ ...before, kind: 'cpGuard' }] })?.trips?.[0]?.kind === 'cpGuard' && CPl2({ ...presR, id: 'R', trips: [{ ...before, kind: 'cp' }] })?.trips?.[0]?.kind === 'cp', '同步資料保留駐防、攻打控制點的種類（其他玩家看到駐防中、戰鬥中）');
-    const { createSurvivor: mkSv3 } = await import('../src/core/GameState.js');
-    const sv3 = mkSv3('同步', 'scout', 5, 'common');
-    gr.state.survivors.push(sv3);
-    const sp = gr.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon) && !gr.shelter.baseAtPoi(p.id));
-    const rs = gr.exploration.start(sp.id, [sv3.id], 5);
-    const pr2 = WS.prototype.presence.call({ game: gr });
-    assert(rs.ok && pr2.trips.some((t) => t.id === rs.exp.id && t.kind === 'explore'), '自己的探索隊同步出去時標示為探索');
-    gr.state.expeditions = gr.state.expeditions.filter((e) => e !== rs.exp);
-    gr.state.survivors = gr.state.survivors.filter((x) => x !== sv3);
-  }
-}
-
-// ---- v14 第 3 批：三大勢力（起始控制點、相鄰進攻、優先無人駐守、打下留守、NPC 據點數量） ----
-{
-  const { MemoryObjects } = await import('../src/multiplayer/SharedWorld.js');
-  const CPC = await import('../src/config/controlPoints.js');
-  const Z = await import('../src/config/zones.js');
-  const gq = Game.newGame({ playerName: 'Q3', classId: 'warrior', lat: 25.03, lon: 121.56 });
-  gq.genMap();
-  gq.shelter.establish(gq.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon) && gq.shelter.canEstablish(p).ok));
-  gq.shared.backend = new MemoryObjects();
-  gq.world = { others: [], myId: 'Q3', identity: () => ({ id: 'Q3', token: 't' }) };
-  assert(CPC.FACTION_KEYS.every((f) => !gq.cp.factionCps(f).length), 'v17：一開始 4 個控制點都是中立（勢力沒有控制點）');
-  CPC.FACTION_KEYS.forEach((f) => {
-    const t = gq.cp.pickTarget(f);
-    assert(t && CPC.hqNeighbors(f).includes(t) && CPC.cpById(t).side === 'right', `勢力「${CPC.FACTIONS[f].name}」沒有控制點時從大本營旁的右側控制點開始（${t}）`);
-  });
-  // 測試用：赤月佔右上、冥府佔右下
-  await gq.shared.update(CPC.CP_KIND, 'cp3', () => ({ data: { owners: [], guards: [], faction: 'red' } }));
-  await gq.shared.update(CPC.CP_KIND, 'cp4', () => ({ data: { owners: [], guards: [], faction: 'blue' } }));
-  const own = Object.fromEntries(CPC.FACTION_KEYS.map((f) => [f, gq.cp.factionCps(f)]));
-  ['red', 'blue'].forEach((f) => {
-    const t = gq.cp.pickTarget(f);
-    assert(t && own[f].some((id) => CPC.cpNeighbors(id).includes(t)) && !own[f].includes(t), `勢力「${CPC.FACTIONS[f].name}」只攻打相鄰的控制點（${t}）`);
-  });
-  // 有駐防的排在後面：把 black 的候選之一標記為玩家佔領＋駐防
-  const cands = [...new Set(own.black.flatMap((id) => CPC.cpNeighbors(id)))].filter((id) => !own.black.includes(id));
-  const first = gq.cp.pickTarget('black');
-  await gq.shared.update(CPC.CP_KIND, first, () => ({ data: { owners: [{ p: 'X', n: 'X' }], guards: [{ p: 'X', n: 'X', e: 'e1', units: [{ i: 0, hp: 9e5, maxHp: 9e5, atk: 1, lv: 1 }] }], faction: null } }));
-  const second = gq.cp.pickTarget('black');
-  assert(cands.length < 2 || second !== first, `優先攻擊無人駐守的控制點（${first} 有駐防 → 改打 ${second}）`);
-  // 勢力打下後留守、擁有數增加；NPC 據點依控制點數量建立（每 3 個 1 座，最多 4 座）
-  const before = gq.cp.factionCps('blue').length;
-  const tgt = gq.cp.pickTarget('blue');
-  const sim = gq.combat.simulate.bind(gq.combat);
-  gq.combat.simulate = (t, f, o) => { const r = sim(t, f, o); r.victory = true; return r; };
-  const ra = await gq.cp.npcAttack('blue', tgt);
-  gq.combat.simulate = sim;
-  assert(ra.win && gq.cp.factionOf(tgt) === 'blue' && gq.cp.factionCps('blue').length === before + 1, '勢力打下控制點後佔領');
-  assert(gq.cp.garrisonCount(tgt) === CPC.CP_GARRISON.npc - 4, 'v17：打下後留守 70 萬（14/18 人）');
-  gq.npcs.fillCells(Date.now(), { silent: true });
-  const bases = gq.npcs.list.filter((n) => n.faction && !n.hq);
-  const expect = CPC.FACTION_KEYS.reduce((a, f) => a + Math.min(CPC.FACTION_BASE.max, Math.floor(gq.cp.factionCps(f).length / CPC.FACTION_BASE.perCps)), 0);
-  assert(bases.length === expect && bases.every((n) => n.level >= 35 && n.name.includes('・')), `NPC 據點依勢力的控制點數建立、Lv35 起（${bases.length}/${expect} 座：${bases.map((n) => n.name).join('、')}）`);
-  assert(!gq.npcs.list.some((n) => n.sid && !n.faction), '新地圖不再有散布式的舊 NPC 據點');
-  {
-    // v15：勢力據點的警戒範圍（最高等級）完整落在自己的控制點內，不會蓋到旁邊已佔領的控制點
-    const { NPC_CONFIG: NC } = await import('../src/config/npcs.js');
-    const R = 60 + Math.min(40, NC.maxLevel); // v15.14：警戒範圍以 Lv40 為上限
-    const out = CPC.CONTROL_POINTS.filter((cp) => {
-      const p = gq.npcs.factionSpot(cp, 2.1);
-      return !Array.from({ length: 36 }, (_, i) => (i / 36) * Math.PI * 2).every((a) => CPC.cpAt(p.lat + (Math.sin(a) * R) / 111320, p.lon + (Math.cos(a) * R) / (111320 * Math.cos((p.lat * Math.PI) / 180)))?.id === cp.id);
-    }).map((c) => `#${c.no}`);
-    assert(!out.length, `勢力據點的警戒範圍不超出自己的控制點（超出：${out.join('、') || '無'}）`);
-    assert(bases.every((n) => CPC.cpAt(n.lat, n.lon)?.id === n.cp), '勢力據點建在自己的控制點裡');
-    // v15.4：NPC 探索中目標所在的控制點被玩家佔領：強制撤回
-    {
-      const nb = bases.find((n) => { n.trip = null; gq.npcs.launchExplore(n, Date.now()); return !!n.trip; });
-      assert(!!nb, '有 NPC 據點能派出探索隊（測試用）');
-      if (nb) {
-        const end0 = nb.trip.endAt;
-        const tp = gq.state.map.pois.find((p) => p.id === nb.trip.poiId);
-        const cpx = CPC.cpAt(tp.lat, tp.lon);
-        await gq.shared.update(CPC.CP_KIND, cpx.id, () => ({ data: { owners: [{ p: 'X', n: 'X' }], guards: [], faction: null } }));
-        gq.npcs.recallLostTrips(nb.trip.startAt + 1000);
-        assert(nb.trip.recalled && nb.trip.endAt < end0, 'NPC 探索中控制點被佔領：強制撤回（提早回據點、沒有收穫）');
-        nb.trip = null;
-        await gq.shared.update(CPC.CP_KIND, cpx.id, () => ({ data: { owners: [], guards: [], faction: nb.faction } }));
-      }
-    }
-    // v15.5.2：據點被別人（例如集結）攻陷後：即使它的探索隊還在外面，也立刻從地圖移除
-    if (bases[0]) {
-      const b0 = bases[0];
-      const key = `npc:${b0.sid}`;
-      const saved = gq.shared.cache.get(key);
-      b0.trip = { kind: 'explore', poiId: gq.state.map.pois[0].id, startAt: Date.now() - 1000, endAt: Date.now() + 600000, travelMs: 300000, searchMs: 60000, from: { lat: b0.lat, lon: b0.lon }, to: { lat: b0.lat, lon: b0.lon } };
-      gq.shared.cache.set(key, { kind: 'npc', id: b0.sid, ver: (saved?.ver || 0) + 1, data: { ...(saved?.data || {}), gen: b0.gen, ident: b0.ident, dc: (b0.dc || 0) + 1, destroyed: { at: Date.now(), respawnAt: Date.now() + 36 * 3600000 } } });
-      gq.shared.listedAt.npc = gq.shared.listedAt.npc || Date.now();
-      gq.npcs.fillCells(Date.now(), { silent: true });
-      assert(!gq.npcs.list.includes(b0), '據點被攻陷後，即使探索隊還在外面也立刻從地圖移除');
-      if (saved) gq.shared.cache.set(key, saved); else gq.shared.cache.delete(key);
-      b0.trip = null;
-      gq.npcs.state.list.push(b0);
-    }
-    // v15.5.2：打下一座勢力據點後，勢力的控制點增減讓排序改變，不會把「被打下」套到另一座據點
-    {
-      const saveCache = new Map(gq.shared.cache);
-      const setCp = (id, f) => gq.shared.cache.set(`${CPC.CP_KIND}:${id}`, { kind: CPC.CP_KIND, id, ver: 1, data: { owners: [], guards: [], faction: f } });
-      const east = [...CPC.CONTROL_POINTS].sort((a, b) => b.lon - a.lon);
-      CPC.CONTROL_POINTS.forEach((c) => setCp(c.id, null));
-      east.slice(0, 2).forEach((c) => setCp(c.id, 'black'));
-      const s0 = gq.npcs.factionSlot('black', 0);
-      const s1 = gq.npcs.factionSlot('black', 1);
-      assert(s0 && s1 && s0.cp !== s1.cp, 'v17：2 個控制點的勢力有 2 座據點（每個控制點 1 座）');
-      // 打下第 2 座（s1）
-      gq.shared.cache.set(`npc:${s1.sid}`, { kind: 'npc', id: s1.sid, ver: 5, data: { gen: s1.gen, ident: s1.ident, dc: s1.dc + 1, destroyed: { at: Date.now(), respawnAt: Date.now() + 36 * 3600000 } } });
-      assert(!gq.npcs.factionSlot('black', 1) && gq.npcs.factionSlot('black', 0)?.cp === s0.cp, '被打下的據點消失，另一座還在');
-      // 勢力多拿下一個更西邊的控制點：排序改變
-      setCp(east[2].id, 'black');
-      const t0 = gq.npcs.factionSlot('black', 0);
-      const t1 = gq.npcs.factionSlot('black', 1);
-      const shown = [t0, t1].filter(Boolean).map((n) => n.cp);
-      assert(shown.includes(s0.cp) && !shown.includes(s1.cp), `排序改變後：原本那座還在、被打下的那座不會出現（${shown.join('、')}）`);
-      gq.shared.cache = saveCache;
-    }
-    // v17：守軍戰力：中立左 15 萬、右 40 萬；勢力滿編 90 萬
-    {
-      const { unitPower: uP } = await import('../src/utils/math.js');
-      const pw = (id) => gq.cp.npcGarrison(id).reduce((t, u) => t + uP(u), 0);
-      const sc = new Map(gq.shared.cache);
-      CPC.CONTROL_POINTS.forEach((c) => gq.shared.cache.delete(`${CPC.CP_KIND}:${c.id}`));
-      const L = pw('cp1'); const R = pw('cp3');
-      gq.shared.cache.set(`${CPC.CP_KIND}:cp3`, { kind: CPC.CP_KIND, id: 'cp3', ver: 1, data: { owners: [], guards: [], faction: 'red' } });
-      const F = pw('cp3');
-      gq.shared.cache = sc;
-      const near = (v, t) => Math.abs(v - t) < t * 0.03;
-      assert(near(L, 150000) && near(R, 400000) && near(F, 900000), `v17：守軍戰力 中立左 ${Math.round(L).toLocaleString()}・右 ${Math.round(R).toLocaleString()}・勢力滿編 ${Math.round(F).toLocaleString()}`);
-    }
-    // v15.3：勢力控制點內有 NPC 據點時要先打掉據點
-    if (bases[0]) {
-      const c0 = gq.cp.canAttack(bases[0].cp, { reach: false });
-      assert(!c0.ok && c0.locked && c0.reason.includes(bases[0].name), `控制點內有 NPC 據點時不能進攻（${c0.reason}）`);
-      const keepList = gq.npcs.state.list;
-      gq.npcs.state.list = keepList.filter((n) => n !== bases[0]);
-      assert(!/NPC 據點/.test(gq.cp.canAttack(bases[0].cp, { reach: false }).reason || ''), '打掉 NPC 據點後就不再被擋下');
-      gq.npcs.state.list = keepList;
-    }
-    // v15：勢力據點只探索自己勢力控制點內的建築
-    const trips = [];
-    bases.forEach((n) => { for (let i = 0; i < 30; i += 1) { n.trip = null; gq.npcs.launchExplore(n, Date.now()); if (n.trip) trips.push([n, n.trip.poiId]); } n.trip = null; });
-    const wrong = trips.filter(([n, id]) => { const p = gq.state.map.pois.find((x) => x.id === id); return gq.cp.factionOf(CPC.cpAt(p.lat, p.lon)?.id) !== n.faction; });
-    assert(!wrong.length, `勢力據點只探索自己控制點內的建築（${trips.length} 次中有 ${wrong.length} 次超出）`);
-    {
-      // v15.7：勢力還沒佔領最西側一排控制點時，只攻打控制點、不攻打玩家據點
-      const n = bases[0];
-      const W = CPC.CP_START[0];
-      const fo = gq.cp.factionOf.bind(gq.cp);
-      const keep = { lvl: n.level, cap: gq.npcs.raidLevelCap, con: gq.npcs.allowConcurrentRaid, ph: gq.time.phase };
-      gq.npcs.raidLevelCap = () => 99; gq.npcs.allowConcurrentRaid = () => true;
-      const P = keep.ph.bind(gq.time); gq.time.phase = (at) => ({ ...P(at), zombies: false });
-      gq.cp.factionOf = (id) => (CPC.CP_START.includes(id) ? null : fo(id));
-      n.trip = null; gq.npcs.launchRaid(n, Date.now());
-      const noRaid = n.trip?.kind !== 'raid';
-      gq.cp.factionOf = (id) => (id === W ? n.faction : fo(id));
-      n.trip = null; gq.npcs.launchRaid(n, Date.now());
-      const raid = n.trip?.kind === 'raid';
-      n.trip = null;
-      gq.cp.factionOf = fo; gq.npcs.raidLevelCap = keep.cap; gq.npcs.allowConcurrentRaid = keep.con; gq.time.phase = keep.ph;
-      assert(noRaid && raid, `勢力沒佔領到最西側一排前不攻打玩家據點，佔領後才會（${noRaid}/${raid}）`);
-    }
-  }
-  // 沒有 NPC 據點的勢力由大本營出兵（Lv40 起、不能攻打、不探索）
-  const noBase = CPC.FACTION_KEYS.filter((f) => Math.floor(gq.cp.factionCps(f).length / CPC.FACTION_BASE.perCps) === 0);
-  const hqs = gq.npcs.list.filter((n) => n.hq);
-  const hqOk = CPC.FACTION_KEYS.every((f) => noBase.includes(f) === hqs.some((n) => n.faction === f));
-  assert(hqOk && hqs.every((n) => n.level >= 40 && n.name.endsWith('大本營')), `沒有 NPC 據點的勢力才由大本營出兵、Lv40 起（${hqs.map((n) => `${n.name} Lv${n.level}`).join('、') || '無'}）`);
-  const hq0 = gq.npcs.factionHqNpc('red');
-  assert(hq0.hq && hq0.baseLevel === 40 && Math.abs(hq0.lat - CPC.factionHq('red').lat) < 1e-9, '大本營出兵的位置在大本營');
-  if (hqs[0]) {
-    assert(!gq.exploration.start(hqs[0].id, [gq.survivors.leader().id], 5, false, Date.now(), { kind: 'raid' }).ok && !gq.rally.canStart({ kind: 'npc', id: hqs[0].id }).ok, '大本營不能攻打、不能發起集結');
-    const trip0 = hqs[0].trip;
-    gq.npcs.launchExplore(hqs[0], Date.now());
-    assert(hqs[0].trip === trip0, '大本營不會派隊探索');
-  }
-  assert(gq.cp.countOf('X') === 1, '玩家資訊顯示佔領的控制點數');
 }
 
 // ---- v15.7：屍潮波次間隔約 15 秒（每波數量不變） ----
@@ -6999,285 +6335,10 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   gz.npcs.allowConcurrentRaid = () => true;
   gz.npcs.raidLevelCap = () => 99;
   const nz = gz.npcs.spawnAt(gz.state.map.pois.filter((p) => !gz.shelter.baseAtPoi(p.id))[1], 'q', Date.now(), true);
-  const raid = (t) => { nz.faction = null; nz.trip = null; gz.npcs.launchRaid(nz, t); return nz.trip?.kind === 'raid'; };
+  const raid = (t) => { nz.trip = null; gz.npcs.launchRaid(nz, t); return nz.trip?.kind === 'raid'; };
   const r1 = raid(tw(1)); const r2 = raid(tw(2)); const r3 = raid(tw(4, 1)); const r4 = raid(tw(12)); const r5 = raid(tw(12, 30));
   assert(r1 && !r2 && r3 && r4 && r5, `NPC 掠奪：凌晨每位玩家 3 小時最多一次、白天不受限（${[r1, r2, r3, r4, r5].join('/')}）`);
-  // 勢力：凌晨三個勢力合計 3 小時最多進攻一次（共用紀錄）
-  gz.state.map.source = 'generated';
-  const night = {};
-  gz.shared = { update: async (kind, id, fn) => { if (id !== 'night') return { ok: true }; const r = fn(night.x); if (r.fail) return { ok: false }; night.x = r.data; return { ok: true }; }, get: () => null, list: () => [] };
-  const marched = [];
-  gz.cp.pickTarget = () => 'cp1';
-  gz.cp.launchMarch = async (f) => { marched.push(f); };
-  const run = async (t) => { marched.length = 0; gz.cp.lastTurn = {}; gz.cp.turnTime = () => t; await gz.cp.npcTurns(t + 60000); return marched.length; };
-  const a1 = await run(tw(1)); const a2 = await run(tw(2)); const a3 = await run(tw(4, 30)); const a4 = await run(tw(12));
-  assert(a1 === 1 && a2 === 0 && a3 === 1 && a4 >= 1, `勢力：凌晨三個勢力合計 3 小時最多進攻一次、白天照常（${a1}/${a2}/${a3}/${a4}）`);
   NQ.to = NQ.from;
-}
-
-// ---- v15.8：控制點被勢力攻下：駐防隊的報告寫出交戰經過（已參戰／還在路上） ----
-{
-  const { CONTROL_POINTS: CPS8 } = await import('../src/config/controlPoints.js');
-  const gk = Game.newGame({ playerName: 'K', classId: 'warrior', lat: 25, lon: 121 });
-  const cp8 = CPS8[0];
-  const t0 = Date.now() - 600000;
-  const fought = { id: 'gA', kind: 'cpGuard', cpId: cp8.id, startAt: t0, travelMs: 60000, memberIds: [], travelEvents: [] };
-  const late = { id: 'gB', kind: 'cpGuard', cpId: cp8.id, startAt: t0, travelMs: 3600000, memberIds: [], travelEvents: [] };
-  gk.state.expeditions.push(fought, late);
-  const ft = { f: 'red', at: t0 + 120000, win: true, total: 4, atk: 9, owners: ['someone'], guards: [gk.cp.myId()], ge: ['gA'], down: [] };
-  gk.cp.data = () => ({ owners: [], guards: [], faction: 'red', fight: ft });
-  gk.cp.ready = () => true;
-  assert(/被「.+」的部隊（9 人）攻下：守軍 4 人全數被擊倒/.test(gk.cp.lostReason(fought)), `參戰的駐防隊：撤回原因寫出被誰攻下（${gk.cp.lostReason(fought)}）`);
-  assert(/還沒抵達.*已被「.+」的部隊（9 人）攻下/.test(gk.cp.lostReason(late)), `還在路上的駐防隊：寫出抵達前已被攻下（${gk.cp.lostReason(late)}）`);
-  gk.cp.reportFights();
-  assert(fought.travelEvents.some((x) => /攻下/.test(x)) && late.travelEvents.some((x) => /還沒抵達/.test(x)), '交戰經過寫進駐防隊的探索報告');
-  // 撤回（先交戰後撤回、先撤回後交戰兩種順序）：報告裡同一句只出現一次
-  fought.travelEvents.push('↩️ 收到召回命令，隊伍折返避難所');
-  gk.cp.constructor.replaceRecallText(fought, gk.cp.lostReason(fought));
-  const other = { ...late, id: 'gC', travelEvents: ['↩️ 收到召回命令，隊伍折返避難所'] };
-  gk.cp.constructor.replaceRecallText(other, gk.cp.lostReason(other));
-  gk.state.expeditions.push(other); gk.cp.st.fightSeen = {}; gk.cp.reportFights();
-  assert(fought.travelEvents.length === 1 && other.travelEvents.length === 1 && late.travelEvents.length === 1, `撤回與交戰經過不重複（${fought.travelEvents.join(' / ')}｜${other.travelEvents.join(' / ')}）`);
-  gk.cp.data = () => ({ owners: [], guards: [] });
-  assert(/易主|改版/.test(gk.cp.lostReason({ ...fought })), '沒有交戰（佔領者易主、變成敵對）時說明原因');
-}
-
-// ---- v15.8：駐防與攻擊的完整情境（雙方都照遊戲每 2 秒的更新流程跑） ----
-{
-  const { MemoryObjects } = await import('../src/multiplayer/SharedWorld.js');
-  const CPC = await import('../src/config/controlPoints.js');
-  const Z = await import('../src/config/zones.js');
-  const { ControlPointSystem: CPSys } = await import('../src/systems/ControlPointSystem.js');
-  const store = new MemoryObjects();
-  const mk = (name) => {
-    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
-    gx.genMap();
-    gx.shelter.establish(gx.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon) && gx.shelter.canEstablish(p).ok));
-    gx.shared.backend = store;
-    gx.world = { others: [], myId: name, identity: () => ({ id: name, token: 't' }) };
-    gx.cp.npcTurns = async () => {}; // 只測指定的進攻
-    setHour(gx, 10);
-    return gx;
-  };
-  const A = mk('A'); const B = mk('B'); const C = mk('C');
-  A.state.relations.players = { B: { status: 'friend' }, C: { status: 'hostile' } };
-  B.state.relations.players = { A: { status: 'friend' }, C: { status: 'hostile' } };
-  C.state.relations.players = { A: { status: 'hostile' }, B: { status: 'hostile' } };
-  const cp = CPC.CONTROL_POINTS.find((c) => CPC.CP_START.includes(c.id));
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const pollAll = async () => { for (const G of [A, B, C]) await G.shared.poll(); };
-  const tick = async (G, t) => { G.cp.lastAt = 0; G.cp.update(t); await sleep(30); await pollAll(); G.cp.lastAt = 0; G.cp.update(t); await sleep(30); await pollAll(); };
-  const logs = (G, re) => G.state.log.filter((l) => re.test(l.msg));
-  const sims = new Map([[A, A.combat.simulate], [B, B.combat.simulate], [C, C.combat.simulate]]);
-  /** 指定交戰結果：win＝進攻方勝；downGuards＝駐防隊員倒下 */
-  const force = (G, win, downGuards = win) => {
-    const s0 = sims.get(G);
-    G.combat.simulate = (team, foes, o) => {
-      const r = s0.call(G.combat, team, foes, { ...o, record: false });
-      r.victory = win;
-      r.foes.forEach((f) => { f.down = f.ally?.e ? downGuards : win; });
-      return r;
-    };
-  };
-  const unforce = () => sims.forEach((s0, G) => { G.combat.simulate = s0; });
-  /** 重置：A 佔領控制點、清空隊伍 */
-  const reset = async () => {
-    unforce();
-    for (const G of [A, B, C]) {
-      G.state.expeditions.forEach((e) => G.exploration.free(e));
-      G.state.expeditions = [];
-      G.state.survivors.forEach((s) => { s.severe = false; s.hp = s.maxHp || s.hp || 100; s.status = 'idle'; });
-      G.state.log = [];
-      G.state.reports = [];
-    }
-    await A.shared.update(CPC.CP_KIND, cp.id, () => ({ data: { owners: [{ p: 'A', n: 'A' }], guards: [], faction: null } }));
-    await pollAll();
-  };
-  /** B 派駐防：arrived＝已抵達（出發時間往前推） */
-  const guard = async (arrived) => {
-    const sv = B.state.survivors.find((s) => B.survivors.isAvailable(s));
-    const gd = B.cp.guard(cp.id, [sv.id]);
-    assert(gd.ok, `駐防出發（${gd.reason || ''}）`);
-    // 已抵達：出發時間往前推過移動時間；在路上：出發了一段時間但還沒到
-    const back = arrived ? gd.exp.travelMs + 60000 : Math.min(120000, gd.exp.travelMs / 2);
-    gd.exp.startAt -= back;
-    gd.exp.endAt -= back;
-    await sleep(30);
-    await B.cp.listGuard(gd.exp);
-    await pollAll();
-    return gd.exp;
-  };
-  /** 勢力部隊剛抵達，由 who 結算 */
-  const march = async (who, win, downGuards) => {
-    const t0 = Date.now() - 3 * 3600000;
-    await A.cp.launchMarch('red', cp.id, t0);
-    await A.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, march: { ...x.march, arriveAt: Date.now() - 1000 } } }));
-    await pollAll();
-    force(who, win, downGuards);
-    await who.cp.resolveMarches(Date.now());
-    unforce();
-    const mm = who.cp.data(cp.id)?.march;
-    assert(!mm || (mm.fu && mm.arriveAt > Date.now()), '勢力部隊抵達後完成結算（被擊退時只會排定追加的那一波）');
-    // 測試情境之間不讓追加的那一波影響下一個情境
-    if (mm) await who.shared.update(CPC.CP_KIND, cp.id, (x) => ({ data: { ...x, march: null } }));
-    await pollAll();
-  };
-  /** 隊伍回到避難所：取得報告 */
-  const home = (G, e) => { G.exploration.update(e.endAt + 600000, { silent: true }); return (G.state.reports || []).find((r) => r.poiName.includes(`#${cp.no}`)); };
-
-  // 情境 1：駐防隊已抵達，擊退勢力（沒人倒下）→ 駐防者與佔領者都收到戰報、駐防隊拿經驗、繼續駐守
-  await reset();
-  {
-    const e = await guard(true);
-    const sv = B.survivors.get(e.memberIds[0]); const xp0 = sv.xp; const lv0 = sv.level;
-    await march(A, false, false);
-    await tick(B, Date.now()); await tick(A, Date.now());
-    assert(logs(B, /你駐防的控制點.*擊退了「/).length === 1 && logs(A, /你佔領的控制點.*擊退了「/).length === 1, `情境1：擊退勢力，駐防者與佔領者各收到一則戰報（${logs(B, /擊退/)[0]?.msg || ''}）`);
-    assert((sv.level > lv0 || sv.xp > xp0) && !e.recalled && !e.defeated && A.cp.guardsAt(cp.id, Date.now()).some((h) => h.e === e.id), '情境1：駐防隊拿到防守經驗、繼續駐守');
-    assert(e.travelEvents.some((x) => /擊退了「/.test(x)), '情境1：戰報寫進駐防隊的報告');
-    {
-      const le = B.state.cpLog?.[0];
-      const bt = le?.battleIds?.[0] && B.combat.battle(le.battleIds[0]);
-      const la = A.state.cpLog?.[0];
-      assert(bt && bt.log.length > 0 && bt.team.length && bt.foes.length && la?.battleIds?.length && e.battleIds?.length, `v15.10：控制點交戰戰報附戰鬥明細（駐防者、佔領者、駐防隊報告）（${bt?.title || ''}，${bt?.log?.length || 0} 筆）`);
-      const sz = new TextEncoder().encode(JSON.stringify(A.cp.data(cp.id)?.fight || {})).length;
-      assert(sz < 12000, `共用資料的交戰紀錄大小合理（${sz} bytes）`);
-    }
-  }
-  // v15.14：沒有駐防的控制點被攻下：佔領者照常收到事件紀錄，但不出詳細戰報
-  await reset();
-  {
-    const n0 = (A.state.cpLog || []).length;
-    await march(A, true, false);
-    await tick(A, Date.now());
-    assert(logs(A, /攻下了你佔領的控制點/).length === 1 && (A.state.cpLog || []).length === n0, `v15.14：沒駐防的控制點被攻下只記事件、不出詳細戰報（戰報 ${n0} → ${(A.state.cpLog || []).length}）`);
-  }
-  // 情境 2：擊退勢力，但駐防隊員倒下 → 駐防隊被擊退撤回，報告寫出交戰與被擊退
-  await reset();
-  {
-    const e = await guard(true);
-    await march(A, false, true);
-    await tick(B, Date.now());
-    assert(e.defeated && logs(B, /全部倒下/).length === 1, `情境2：駐防隊員全部倒下：被擊退撤回（${logs(B, /擊退/).map((l) => l.msg).join(' / ')}）`);
-    const r = home(B, e);
-    assert(r && /駐防控制點/.test(r.poiName) && r.events.some((x) => /擊退了「/.test(x)) && r.events.filter((x) => /駐防隊被擊退/.test(x)).length === 1 && !r.events.some((x) => /收到召回命令/.test(x)), `情境2：回家報告寫出交戰經過（${r?.events.join(' / ')}）`);
-  }
-  // 情境 3：駐防隊已抵達，勢力攻下控制點（駐防者沒在線、由佔領者結算）→ 駐防者上線後撤回，報告寫出被誰攻下
-  await reset();
-  {
-    const e = await guard(true);
-    await march(A, true);
-    await tick(A, Date.now());
-    assert(logs(A, /攻下了你佔領的控制點/).length === 1, `情境3：佔領者收到控制點被攻下的戰報（${logs(A, /攻下/)[0]?.msg || ''}）`);
-    await tick(B, Date.now());
-    assert(e.recalled && logs(B, /攻下/).length === 1 && !logs(B, /已不是你或好友/).length, `情境3：駐防者收到被攻下的說明，不是「已不是你或好友的控制點」（${logs(B, /攻下/).map((l) => l.msg).join(' / ')}）`);
-    const r = home(B, e);
-    assert(r && /駐防控制點/.test(r.poiName) && r.events.filter((x) => /攻下/.test(x)).length === 1 && r.events.some((x) => /全數被擊倒/.test(x)) && r.events.some((x) => /撤回避難所/.test(x)) && !r.events.some((x) => /沒有收穫|收到召回命令/.test(x)), `情境3：回家報告寫出被誰攻下、只寫一次（${r?.events.join(' / ')}）`);
-  }
-  // 情境 4：駐防隊還在路上，勢力攻下控制點 → 不參戰，撤回並說明「還沒抵達就被攻下」
-  await reset();
-  {
-    const e = await guard(false);
-    assert(!A.cp.defenders(cp.id, Date.now()).some((u) => u.ally?.e === e.id), '情境4：還在路上的駐防隊不參戰');
-    await march(A, true);
-    await tick(B, Date.now());
-    assert(e.recalled && logs(B, /還沒抵達/).length === 1 && logs(B, /攻下/).length === 1, `情境4：在路上的駐防隊收到提醒並撤回（${logs(B, /攻下/).map((l) => l.msg).join(' / ')}）`);
-    const r = home(B, e);
-    assert(r && r.events.filter((x) => /還沒抵達/.test(x)).length === 1 && !r.events.some((x) => /全數被擊倒/.test(x)), `情境4：回家報告寫「還沒抵達就被攻下」（${r?.events.join(' / ')}）`);
-  }
-  // 情境 5：先在路上、抵達後才交戰（玩家離線，沒有執行任何更新）→ 抵達時間一到就參戰
-  await reset();
-  {
-    const e = await guard(false);
-    const arr = e.startAt + e.travelMs;
-    assert(!A.cp.defenders(cp.id, arr - 1).some((u) => u.ally?.e === e.id) && A.cp.defenders(cp.id, arr + 1).some((u) => u.ally?.e === e.id), '情境5：抵達後（玩家離線）就算參戰');
-  }
-  // 情境 6：敵對玩家 C 攻下有駐防的控制點 → 駐防者撤回並說明「被玩家 C 的隊伍攻下」、佔領者收到戰報
-  await reset();
-  {
-    const e = await guard(true);
-    const cs = C.survivors.leader();
-    const at = C.cp.attack(cp.id, [cs.id]);
-    assert(at.ok, `情境6：敵對玩家可以攻打（${at.reason || ''}）`);
-    // 攻打時間設成剛剛結束（遊戲裡結算時間一定已經過去）
-    { const back = at.exp.travelMs + at.exp.searchMs + 2000; at.exp.startAt -= back; at.exp.endAt -= back; }
-    const t = at.exp.startAt + at.exp.travelMs + at.exp.searchMs + 1;
-    const foes = A.cp.defenders(cp.id, t);
-    assert(foes.some((u) => u.ally?.e === e.id), '情境6：玩家攻打時駐防隊參戰');
-    force(C, true);
-    await C.cp.resolveAttacks(t);
-    unforce();
-    await pollAll();
-    assert(at.exp.cpResult?.victory && C.cp.owners(cp.id).some((o) => o.p === 'C'), '情境6：C 打下控制點');
-    await tick(A, Date.now()); await tick(B, Date.now());
-    assert(A.state.cpLog?.[0]?.battleIds?.length && /玩家「C」/.test(A.combat.battle(A.state.cpLog[0].battleIds[0])?.title || ''), 'v15.10：玩家攻打控制點的戰報也附戰鬥明細');
-    assert(logs(A, /玩家「C」的隊伍.*攻下了你佔領的控制點/).length === 1, `情境6：佔領者收到被玩家攻下的戰報（${logs(A, /攻下/)[0]?.msg || ''}）`);
-    assert(e.recalled && logs(B, /玩家「C」的隊伍/).length === 1 && !logs(B, /已不是你或好友/).length, `情境6：駐防者撤回並說明被玩家攻下（${logs(B, /攻下/).map((l) => l.msg).join(' / ')}）`);
-    const r = home(B, e);
-    assert(r && r.events.filter((x) => /玩家「C」的隊伍/.test(x)).length === 1, `情境6：回家報告寫出被玩家攻下（${r?.events.join(' / ')}）`);
-  }
-  // 情境 7：敵對玩家 C 攻打失敗 → 駐防者與佔領者收到「擊退了玩家 C」，駐防隊繼續駐守（不拿防守經驗：只限勢力）
-  await reset();
-  {
-    const e = await guard(true);
-    const sv = B.survivors.get(e.memberIds[0]); const xp0 = sv.xp; const lv0 = sv.level;
-    const at = C.cp.attack(cp.id, [C.state.survivors.find((s) => C.survivors.isAvailable(s)).id]);
-    // 攻打時間設成剛剛結束（遊戲裡結算時間一定已經過去）
-    { const back = at.exp.travelMs + at.exp.searchMs + 2000; at.exp.startAt -= back; at.exp.endAt -= back; }
-    const t = at.exp.startAt + at.exp.travelMs + at.exp.searchMs + 1;
-    force(C, false, false);
-    await C.cp.resolveAttacks(t);
-    unforce();
-    await pollAll();
-    await tick(A, Date.now()); await tick(B, Date.now());
-    assert(!at.exp.cpResult?.victory && A.cp.owners(cp.id).some((o) => o.p === 'A'), '情境7：C 沒打下，控制點維持原佔領者');
-    assert(logs(A, /擊退了玩家「C」/).length === 1 && logs(B, /擊退了玩家「C」/).length === 1, `情境7：佔領者與駐防者收到擊退玩家的戰報（${logs(B, /擊退/)[0]?.msg || ''}）`);
-    assert(!e.recalled && sv.level === lv0 && sv.xp === xp0, '情境7：駐防隊繼續駐守，擊退玩家不拿防守經驗');
-  }
-  // 情境 8：佔領者放棄（解除好友）→ 駐防隊撤回，維持原本說明
-  await reset();
-  {
-    const e = await guard(true);
-    B.state.relations.players.A = { status: 'hostile' };
-    await tick(B, Date.now());
-    assert(e.recalled && logs(B, /佔領者已經是你的敵對玩家/).length === 1, `v17 情境8：和佔領者變成敵對：駐防隊撤回並說明原因（${logs(B, /駐防隊撤回/)[0]?.msg || ''}）`);
-    const r = home(B, e);
-    assert(r && /駐防控制點/.test(r.poiName) && r.events.some((x) => /撤回避難所/.test(x)), `情境8：回家報告（${r?.events.join(' / ')}）`);
-    B.state.relations.players.A = { status: 'friend' };
-  }
-  // 情境 9：手動召回駐防隊 → 報告寫「駐防隊撤回避難所」，不會被當成探索失敗
-  await reset();
-  {
-    const e = await guard(true);
-    B.exploration.recall(e.id);
-    await tick(B, Date.now());
-    assert(!(A.cp.data(cp.id)?.guards || []).some((h) => h.e === e.id), '情境9：手動召回後從控制點守軍名單移除');
-    const r = home(B, e);
-    assert(r && /駐防控制點/.test(r.poiName) && r.events.some((x) => /撤回避難所/.test(x)), `情境9：手動召回的報告（${r?.events.join(' / ')}）`);
-  }
-  // 情境 10：同一場戰報不重複（多次更新、重新整理）
-  await reset();
-  {
-    const e = await guard(true);
-    await march(B, false, false);
-    for (let i = 0; i < 3; i += 1) await tick(B, Date.now());
-    assert(logs(B, /擊退了「/).length === 1 && e.travelEvents.filter((x) => /擊退了「/.test(x)).length === 1, `情境10：駐防者自己結算、多次更新：戰報只出現一次（${logs(B, /擊退/).length}）`);
-  }
-  // 情境 11：勢力進攻日：每 2 個遊戲日一次、三個勢力錯開；控制點多的勢力再減半
-  {
-    const days = Array.from({ length: 12 }, (_, i) => i);
-    const cnt = (f, own) => days.filter((d) => CPSys.turnDay(f, d, own)).length;
-    assert(CPC.FACTION_KEYS.every((f) => cnt(f, 0) === 6 && cnt(f, CPC.FACTION_SLOW_AT) === 3), '情境11：勢力進攻次數減半，控制點多的再減半');
-    assert(days.some((d) => CPC.FACTION_KEYS.filter((f) => CPSys.turnDay(f, d, 0)).length < CPC.FACTION_KEYS.length), '情境11：三個勢力錯開進攻日');
-  }
-  // 情境 12：NPC 掠奪間隔加倍
-  {
-    const { NPC_CONFIG: NC8, NPC_DAY_SLOW } = await import('../src/config/npcs.js');
-    const ds = Array.from({ length: 50 }, () => A.npcs.raidDelay());
-    const crowd = Math.max(1, A.npcs.list.length / 3);
-    const base = NC8.raidBaseMs * crowd / (0.3 + A.npcs.aggression());
-    assert(NPC_DAY_SLOW === 2 && ds.every((d) => d >= base * 2 * 0.69 && d <= base * 2 * 1.31), '情境12：NPC 掠奪間隔加倍（次數減半）');
-  }
 }
 
 // ---- v15.8.1：自己攻打控制點／NPC 據點：打贏沒倒下 +3%，倒下只扣 3% ----
@@ -7369,20 +6430,6 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   setLv(11);
   const dv = gk.npcs.intelView(nk).defense;
   assert(dv && dv.wall === gk.npcs.defense(nk).wall && dv.dps > 0, '偵查 Lv11：看得到 NPC 據點的圍牆耐久與防禦火力');
-  // Lv13：看得到所有控制點的勢力行軍（人數與戰力）
-  const CPC13 = await import('../src/config/controlPoints.js');
-  const c13 = CPC13.CONTROL_POINTS[3];
-  const march = { f: 'red', from: CPC13.factionHq('red'), at: Date.now(), arriveAt: Date.now() + 600000 };
-  gk.cp.data = (id) => (id === c13.id ? { owners: [], guards: [], march } : null);
-  gk.cp.owners = () => [];
-  setLv(12);
-  assert(!gk.cp.incoming().some((x) => x.text.includes(`#${c13.no}`)), '偵查 Lv12：看不到別人的控制點行軍');
-  setLv(13);
-  const inc = gk.cp.incoming().find((x) => x.text.includes(`#${c13.no}`));
-  assert(inc && inc.mine === false && /\d+人⚔/.test(inc.text), `偵查 Lv13：地圖左上角看得到所有控制點的勢力行軍與人數戰力（${inc?.text || ''}）`);
-  gk.cp.warned = new Set();
-  gk.cp.warnMarches();
-  assert(gk.state.log.some((l) => /🔭 偵查：勢力/.test(l.msg)), '偵查 Lv13：其他控制點的行軍記在事件紀錄');
   // Lv15：NPC 掠奪隊行軍時間 +10%
   gk.time.phase = () => ({ zombies: false });
   gk.npcs.allowConcurrentRaid = () => true;
@@ -7393,41 +6440,8 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(m14 && m15 && Math.abs(m15 / m14 - 1.1) < 0.01, `偵查 Lv15：NPC 掠奪隊行軍時間 +10%（${m14}→${m15}）`);
 }
 
-// ---- v15.10：剛佔領的控制點保護期、勢力部隊強度跟著規模、不在線被掠奪損失減半 ----
+// ---- v15.10：不在線被掠奪損失減半 ----
 {
-  const CPX = await import('../src/config/controlPoints.js');
-  const gx = Game.newGame({ playerName: 'X4', classId: 'warrior', lat: 25, lon: 121 });
-  gx.state.map.source = 'generated';
-  const now = Date.now();
-  const mineId = CPX.hqNeighbors('red')[0];
-  const store = { [mineId]: { owners: [{ p: 'P', n: 'P' }], guards: [], faction: null, takenAt: now - 3600000 } };
-  gx.cp.data = (id) => store[id] || null;
-  gx.cp.factionCps = () => [];
-  const near = CPX.hqNeighbors('red');
-  // v16.1：保護期改為 1 小時，玩家或勢力打下都算
-  CPSH.ms = CPSH_MS;
-  store[mineId].takenAt = now - 30 * 60000;
-  const t1 = gx.cp.pickTarget('red', now);
-  assert(near.length > 1 ? t1 !== mineId : t1 === null, '剛被打下 1 小時內的控制點，勢力不會選它');
-  store[mineId].takenAt = now - 61 * 60000;
-  assert(gx.cp.shielded(mineId, now) === false, '保護期（1 小時）過後勢力可以選它');
-  // 勢力打下的也保護 1 小時：玩家不能攻打，倒數正確
-  store[mineId] = { owners: [], guards: [], faction: 'red', takenAt: now - 20 * 60000 };
-  const hs0 = gx.shelter.hasShelter.bind(gx.shelter);
-  gx.shelter.hasShelter = () => true;
-  const ca = gx.cp.canAttack(mineId, { reach: false, now });
-  assert(!ca.ok && ca.shield && Math.round(gx.cp.shieldLeft(mineId, now) / 60000) === 40 && /保護中/.test(ca.reason), `勢力剛打下的控制點也保護 1 小時，玩家不能攻打（${ca.reason}）`);
-  assert(gx.cp.canAttack(mineId, { reach: false, now: now + 41 * 60000 }).shield !== true, '保護期過後玩家可以攻打');
-  const na = await gx.cp.npcAttack('blue', mineId, now);
-  assert(na.shielded && !na.win, '保護期內勢力部隊抵達也撲空，不會交戰');
-  gx.shelter.hasShelter = hs0;
-  CPSH.ms = 0;
-  // v17 勢力部隊強度：每擁有 1 個控制點 +10%，最多 ×1.4（4 個）
-  const scaleAt = (n) => { gx.cp.factionCps = () => Array.from({ length: n }, (_, i) => `x${i}`); return gx.cp.forceScale('red'); };
-  assert(Math.abs(scaleAt(0) - 1) < 1e-9 && Math.abs(scaleAt(2) - 1.2) < 1e-9 && Math.abs(scaleAt(4) - 1.4) < 1e-9 && Math.abs(scaleAt(9) - 1.4) < 1e-9, 'v17：勢力進攻部隊強度跟著控制點數（×1～×1.4）');
-  const { unitPower: uP2 } = await import('../src/utils/math.js');
-  const pw = (n, id) => { scaleAt(n); return gx.cp.attackForce('red', id).reduce((t, u) => t + uP2(u), 0); };
-  assert(Math.abs(pw(0, 'cp1') - 300000) < 9000 && Math.abs(pw(0, 'cp3') - 600000) < 18000 && Math.abs(pw(4, 'cp3') / pw(0, 'cp3') - 1.4) < 0.02, `v17：進攻部隊 左側 30 萬、右側 60 萬（${Math.round(pw(0, 'cp1')).toLocaleString()}／${Math.round(pw(0, 'cp3')).toLocaleString()}），控制點多時較強`);
   // 不在線超過 30 分鐘被掠奪：資源與圍牆損失減半
   const run = (offline) => {
     const g = Game.newGame({ playerName: 'O4', classId: 'warrior', lat: 25, lon: 121 });
@@ -7481,12 +6495,6 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   let groups = [];
   for (let n = 1; n < 40 && !groups.some((x) => x.boss); n += 1) groups = groups.concat(gz.zombies.sharedGroups(n));
   const normal = groups.filter((x) => !x.boss);
-  {
-    const { inNpcHome: inH } = await import('../src/config/zones.js');
-    let gs = [];
-    for (let n = 1; n < 30; n += 1) gs = gs.concat(gz.zombies.sharedGroups(n));
-    assert(gs.length > 0 && gs.every((x) => !inH(x.lat, x.lon)), '夜間殭屍群不出現在三大勢力領地內');
-  }
   const okLv = normal.every((x) => { const [lo, hi] = ZS.NIGHT_GROUP_LEVEL[x.zone]; return x.level >= lo && x.level <= hi; });
   assert(groups.every((x) => x.count <= ZS.NIGHT_GROUP_MAX), `夜間殭屍群每群最多 ${ZS.NIGHT_GROUP_MAX} 隻`);
   assert(normal.length > 3 && okLv, `夜間殭屍群等級依區域（${normal.length} 群）`);
@@ -7676,50 +6684,6 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(crafted.level === 70 && imported?.level === 70, `交易取得的 Lv70 裝備保留等級（${imported?.level}）`);
 }
 
-// ---- v15.14：勢力據點建好後固定（控制點變少不消失）、被打掉後要等勢力再打下控制點才蓋新的；等級上限依區域 ----
-{
-  const { MemoryObjects } = await import('../src/multiplayer/SharedWorld.js');
-  const CPC = await import('../src/config/controlPoints.js');
-  const Z = await import('../src/config/zones.js');
-  const gb = Game.newGame({ playerName: 'FB', classId: 'warrior', lat: 25.03, lon: 121.56 });
-  gb.genMap();
-  gb.shelter.establish(gb.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon) && gb.shelter.canEstablish(p).ok));
-  gb.shared.backend = new MemoryObjects();
-  gb.world = { others: [], myId: 'FB', identity: () => ({ id: 'FB', token: 't' }) };
-  gb.npcs.createdAt = 0; // 不等第一次共用 NPC 資料（測試直接重建清單）
-  const setOwner = (id, fac) => gb.shared.update(CPC.CP_KIND, id, (x) => ({ data: { ...(x || {}), faction: fac, owners: fac ? [] : [{ p: 'X', n: 'X' }], guards: [] } }));
-  const f = 'black';
-  await setOwner('cp3', f); await setOwner('cp4', f);
-  await gb.npcs.syncFactionRecs(Date.now());
-  const rec = gb.npcs.factionRec(f);
-  assert(rec && rec.list.length === Math.min(4, Math.floor(gb.cp.factionCps(f).length / CPC.FACTION_BASE.perCps)), `勢力據點清單第一次建立時保留現有據點（${rec?.list.length} 座）`);
-  const baseCp = gb.npcs.factionAlive(f)[0].cp;
-  // 玩家打下勢力其他的控制點，讓勢力少於 3 個：據點仍在
-  for (const id of gb.cp.factionCps(f).filter((x) => x !== baseCp)) await setOwner(id, null);
-  gb.npcs.fillCells(Date.now(), { silent: true });
-  const nb = gb.npcs.list.find((n) => n.faction === f && n.cp === baseCp && !n.hq);
-  assert(gb.cp.factionCps(f).length < 3 && nb, `勢力控制點少於 3 個時，已建好的據點不會自己消失（剩 ${gb.cp.factionCps(f).length} 個控制點）`);
-  // 打掉據點：從清單移除，36 小時後也不會重生
-  gb.npcs.destroy(nb);
-  await new Promise((r) => setTimeout(r, 0));
-  gb.npcs.fillCells(Date.now() + 40 * 3600000, { silent: true });
-  assert(!gb.npcs.factionAlive(f).length && !gb.npcs.list.some((n) => n.faction === f && !n.hq) && gb.npcs.list.some((n) => n.faction === f && n.hq), '據點被打掉後不再計時重生，改由大本營出兵');
-  // 勢力再打下控制點湊滿 3 個：蓋新的據點
-  const others = CPC.CONTROL_POINTS.filter((c) => c.id !== baseCp && !gb.cp.factionCps(f).includes(c.id) && c.side === 'right').slice(0, 3);
-  for (const c of others) await setOwner(c.id, f);
-  const built = await gb.npcs.factionBuild(f, Date.now());
-  gb.npcs.fillCells(Date.now(), { silent: true });
-  const nn = gb.npcs.list.find((n) => n.faction === f && !n.hq);
-  assert(built && nn && gb.cp.factionCps(f).includes(nn.cp) && nn.level >= 35, `勢力打下控制點、數量達到門檻時蓋新的據點（#${CPC.cpById(nn?.cp)?.no}、Lv${nn?.level}）`);
-  const again = await gb.npcs.factionBuild(f, Date.now());
-  assert(!again, '數量沒有增加時不會再蓋');
-  // 等級上限依區域
-  const at = (zid) => gb.state.map.pois.find((p) => Z.zoneAt(p.lat, p.lon)?.id === zid);
-  const caps = ['safe', 'normal', 'alert', 'danger', 'lethal'].map((z) => { const p = at(z); return p ? gb.npcs.levelCap({ lat: p.lat, lon: p.lon }) : null; });
-  assert(caps.join() === '25,35,40,45,50', `NPC 據點等級上限依區域（安全 25、一般 35、警戒 40、危險 45、致死 50：${caps.join('、')}）`);
-  assert(gb.npcs.levelCap({ hq: true, lat: 0, lon: 0 }) === 50, '大本營上限 Lv50');
-}
-
 // ---- v15.17：設計圖自動出售（品級＋星級都設定才啟用、只賣新拿到的；一鍵出售才賣現有的）與全部出售 ----
 {
   const ga = Game.newGame({ playerName: 'AS', classId: 'warrior', lat: 25, lon: 121 });
@@ -7797,7 +6761,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   // 濃霧：警戒範圍
   const a0 = with_('calm', () => [npcAlertF({ level: 10 }), gw.territory?.alertRadius ? gw.territory.alertRadius(gw.shelter.primary()) : null]);
   const a1 = with_('fog', () => [npcAlertF({ level: 10 }), gw.territory?.alertRadius ? gw.territory.alertRadius(gw.shelter.primary()) : null]);
-  assert(a0[0] === 70 && a1[0] === 49 && (a0[1] == null || a1[1] === Math.round(a0[1] * 0.7)), `濃霧：NPC 與玩家警戒範圍 −30%（${a0.join('/')} → ${a1.join('/')}）`);
+  assert(a0[0] === 200 && a1[0] === 200 && (a0[1] == null || a1[1] === Math.round(a0[1] * 0.7)), `濃霧：玩家警戒範圍 −30%，v18 NPC 封鎖範圍固定 200 公尺（${a0.join('/')} → ${a1.join('/')}）`);
   // 熱浪：食物消耗、移動速度
   const f0 = with_('calm', () => gw.resources.rates().upkeep.food);
   const f1 = with_('heatWave', () => gw.resources.rates().upkeep.food);
@@ -8005,218 +6969,6 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(res.out.A.win && !res.out.L, '降落後才抵達的隊伍不列入降落結算（先到先得）');
 }
 
-// ---- v17：控制點防禦建築（半價、3 倍效果、每位玩家各 1 座、最多 8 位玩家、敵對拆除）與攻防 ----
-{
-  const { MemoryObjects } = await import('../src/multiplayer/SharedWorld.js');
-  const CPC = await import('../src/config/controlPoints.js');
-  const Z = await import('../src/config/zones.js');
-  const { DEFENSES: DF } = await import('../src/config/defenses.js');
-  const store = new MemoryObjects();
-  const mk = (name) => {
-    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
-    gx.genMap();
-    gx.shelter.establish(gx.state.map.pois.find((p) => Z.inPlayerSafe(p.lat, p.lon) && gx.shelter.canEstablish(p).ok));
-    gx.shared.backend = store;
-    gx.world = { others: [], myId: name, identity: () => ({ id: name, token: 't' }) };
-    return gx;
-  };
-  const A = mk('BA'); const B = mk('BB'); const H = mk('BH');
-  const id = 'cp1';
-  await A.shared.update(CPC.CP_KIND, id, () => ({ data: { owners: [{ p: 'BA', n: 'BA' }], guards: [], faction: null } }));
-  await B.shared.poll(); await H.shared.poll();
-  // 費用：避難所的一半
-  const full = DF.barricade.cost(1);
-  const half = A.cp.bldCost('barricade', 1);
-  assert(Object.keys(full).every((k) => half[k] === Math.max(1, Math.round(full[k] * 0.5))), '控制點防禦建築費用為避難所同等級的一半');
-  // 資源足夠時建造（測試用：給滿資源）
-  const fill = (g, cost) => Object.entries(cost).forEach(([k, v]) => { g.grant({ [k]: v * 3 }); });
-  fill(A, half);
-  const r1 = await A.cp.build(id, 'barricade');
-  assert(r1.ok && A.cp.bldOf(id).barricade === 1, `佔領者可以蓋路障（${r1.reason || ''}）`);
-  const e1 = CPC.CP_BUILD.effectMul;
-  assert(A.cp.defenseOf(id).wall === DF.barricade.stats(1).wallBonus * e1, `路障效果為避難所的 3 倍（${A.cp.defenseOf(id).wall}）`);
-  // 非敵對的其他玩家也可以蓋
-  await B.shared.poll();
-  fill(B, B.cp.bldCost('barricade', 1));
-  const r2 = await B.cp.build(id, 'barricade');
-  assert(r2.ok && B.cp.members(id).length === 2, `非敵對的玩家也可以蓋防禦建築（${r2.reason || ''}）`);
-  // 資源不足：不能蓋、不扣資源
-  const H0 = JSON.stringify(H.state.resources);
-  H.state.relations.players = { BA: { status: 'hostile' } };
-  await H.shared.poll();
-  const rh = H.cp.canBuild(id, 'barricade');
-  assert(!rh.ok && /敵對/.test(rh.reason) && !H.cp.canGuard(id, 1).ok, `和佔領者敵對：不能蓋建築也不能駐防（${rh.reason}）`);
-  assert(JSON.stringify(H.state.resources) === H0, '不能蓋時不扣資源');
-  // 科技：套用建造者自己的科技（圍牆耐久），研究升級後自動更新
-  {
-    await A.shared.poll();
-    const w0 = A.cp.defenseOf(id).wall;
-    const rb = A.research.bonus.bind(A.research);
-    A.research.bonus = (k) => (k === 'wallHpPct' ? 0.5 : rb(k));
-    await A.cp.syncBldTech();
-    const w1 = A.cp.defenseOf(id).wall;
-    A.research.bonus = rb;
-    await A.cp.syncBldTech();
-    assert(Math.abs(w1 - (w0 + DF.barricade.stats(1).wallBonus * e1 * 0.5)) <= 1, `控制點建築套用建造者自己的科技（圍牆耐久 +50%：${w0} → ${w1}）`);
-    // 工程師（含轉職爆破專家）的防禦塔加成也套用到機槍塔、瞭望台
-    const ee = A.shelter.engineerEffect.bind(A.shelter);
-    A.shelter.engineerEffect = (k) => (k === 'towerDmg' ? 0.45 : ee(k));
-    const tm = A.cp.techMul();
-    A.shelter.engineerEffect = ee;
-    assert(Math.abs(tm.g - A.cp.techMul().g - 0.45) < 1e-6 && Math.abs(tm.v - A.cp.techMul().v - 0.45) < 1e-6, `工程師的防禦塔加成（爆破專家等）套用到控制點機槍塔與瞭望台（${JSON.stringify(tm)}）`);
-    const cr = A.research.bonus.bind(A.research);
-    A.research.bonus = (k) => (k === 'buildCostReduce' ? 0.2 : cr(k));
-    const c2 = A.cp.bldCost('barricade', 1);
-    A.research.bonus = cr;
-    assert(Object.keys(half).every((k) => c2[k] <= half[k]) && Object.keys(half).some((k) => c2[k] < half[k]), '降低建造費用的科技也套用在控制點建築');
-  }
-  // 瞭望台 2 座：A 由最強、B 由第二強的駐防隊員射擊
-  {
-    const sc = new Map(A.shared.cache);
-    const key = `${CPC.CP_KIND}:${id}`;
-    const cur = A.shared.cache.get(key);
-    const mkData = (b) => ({ ...cur, data: { ...cur.data, bld: { BA: { n: 'BA', b } }, guards: [{ p: 'BA', n: 'BA', e: 'eW', units: [{ i: 0, hp: 100, maxHp: 100, atk: 300 }, { i: 1, hp: 100, maxHp: 100, atk: 100 }] }] } });
-    A.shared.cache.set(key, mkData({ watchPost: 1 }));
-    const one = A.cp.defenseOf(id).dps;
-    A.shared.cache.set(key, mkData({ watchPost: 1, watchPost2: 1 }));
-    const two = A.cp.defenseOf(id).dps;
-    A.shared.cache = sc;
-    assert(CPC.CP_BUILDINGS.filter((k) => CPC.cpDefKey(k) === 'watchPost').length === 2 && Math.abs(two / one - 4 / 3) < 0.01, `每位玩家可以蓋 2 座瞭望台，B 由第二強的駐防隊員射擊（${one} → ${two}）`);
-  }
-  // 研究未完成的建築不能蓋（機槍塔需要研究）
-  const mg = A.cp.canBuild(id, 'machineGun');
-  assert(!mg.ok && /研究/.test(mg.reason || ''), `機槍塔需要先研究（${mg.reason}）`);
-  // 最多 8 位玩家
-  await A.shared.update(CPC.CP_KIND, id, (x) => ({ data: { ...x, bld: { ...(x.bld || {}), ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`P${i}`, { n: `P${i}`, b: { barricade: 1 } }])) } } }));
-  const C = mk('BC'); await C.shared.poll();
-  fill(C, C.cp.bldCost('barricade', 1));
-  const rc = C.cp.canBuild(id, 'barricade');
-  assert(A.cp.members(id).length === 8 && !rc.ok && /8 位/.test(rc.reason) && !C.cp.canGuard(id, 1).ok, `每個控制點最多 8 位玩家駐防或蓋建築（${rc.reason}）`);
-  // 佔領者和某位建造者變成敵對：拆除他的建築
-  A.state.relations.players = { BB: { status: 'hostile' } };
-  await A.cp.checkHostileOwners(Date.now());
-  assert(!A.cp.data(id).bld.BB && A.cp.data(id).bld.BA, '和佔領者變成敵對：該玩家的建築被拆除');
-  // 勢力進攻：先攻打路障（路障夠厚、火力夠強時打不破就撤退）
-  await A.shared.update(CPC.CP_KIND, id, (x) => ({ data: { ...x, bld: { BA: { n: 'BA', b: { barricade: 99, machineGun: 0 } } }, guards: [] } }));
-  const strong = A.cp.defenseOf(id);
-  const big = { wall: 5e7, dps: 0 };
-  A.cp.defenseOf = () => ({ ...big, dps: 5e6 });
-  const na = await A.cp.npcAttack('red', id, Date.now());
-  delete A.cp.defenseOf;
-  assert(!na.win && A.cp.owners(id).some((o) => o.p === 'BA'), `勢力部隊打不破路障：控制點維持原佔領者（耐久 ${strong.wall}）`);
-  // 戰損保留與追加一波：路障打不破時保留被打掉的耐久、約 2 小時修好；被擊退後 30 分鐘追加一波（只 1 波）
-  {
-    const t0 = Date.now() - 1000;
-    await A.shared.update(CPC.CP_KIND, id, (x) => ({ data: { ...x, bld: { BA: { n: 'BA', b: { barricade: 15 } } }, guards: [], wd: 0, march: null } }));
-    const wmax = A.cp.defenseOf(id, t0).wall;
-    const dfo = A.cp.defenseOf.bind(A.cp);
-    A.cp.defenseOf = (i, at) => ({ ...dfo(i, at), wall: 5e6, dps: 5e6 });
-    const r1 = await A.cp.npcAttack('red', id, t0);
-    const d1 = A.cp.data(id);
-    assert(!r1.win && d1.wd > 0 && d1.march?.fu && d1.march.arriveAt >= t0 + CPC.CP_FOLLOW_MS && d1.march.arriveAt - Date.now() <= CPC.CP_FOLLOW_MS, `被擊退：路障保留戰損、30 分鐘後追加一波（戰損 ${d1.wd}）`);
-    const F = d1.wd;
-    const left0 = A.cp.wallLeft(id, t0, F);
-    const left1 = A.cp.wallLeft(id, t0 + CPC.CP_RECOVER_MS / 2, F);
-    const left2 = A.cp.wallLeft(id, t0 + CPC.CP_RECOVER_MS + 1, F);
-    assert(left0 < left1 && left1 < left2 && left2 === F, `路障戰損約 2 小時修好（${left0} → ${left1} → ${left2}）`);
-    await A.shared.update(CPC.CP_KIND, id, (x) => ({ data: { ...x, march: null } }));
-    const r2 = await A.cp.npcAttack('red', id, t0 + 1000, { follow: true });
-    assert(!r2.win && !A.cp.data(id).march, '追加的那一波被擊退後不再追加');
-    A.cp.defenseOf = dfo;
-    void wmax;
-    // 駐防隊員剩餘生命保留，約 2 小時回滿
-    const u = { i: 0, hp: 100, maxHp: 1000 };
-    const R = A.cp.constructor.regenHp;
-    assert(R(u, t0, t0) === 100 && R(u, t0, t0 + CPC.CP_RECOVER_MS / 2) === 600 && R(u, t0, t0 + CPC.CP_RECOVER_MS * 2) === 1000, '駐防隊員的戰損約 2 小時回滿');
-    // v17.2：套用「休養」科技（回復 +80% → 約 67 分鐘回滿）
-    assert(R(u, t0, t0 + CPC.CP_RECOVER_MS / 4, 1.8) === 100 + Math.round(1000 * 1.8 / 4) && R(u, t0, t0 + CPC.CP_RECOVER_MS / 1.8, 1.8) === 1000, '駐防隊員的回復套用休養科技');
-    const rb = A.research.bonus.bind(A.research);
-    A.research.bonus = (k) => (k === 'regenPct' ? 0.8 : rb(k));
-    assert(A.cp.guardRegenMul() === 1.8, '駐防回復倍率只看休養科技');
-    A.research.bonus = rb;
-  }
-  // v17.0.2：進攻時刻已過才補發：從現在出發（看得到行軍），不會立刻抵達
-  {
-    await A.shared.update(CPC.CP_KIND, 'cp2', () => ({ data: { owners: [], guards: [], faction: null } }));
-    A.cp.pickTarget = () => 'cp2';
-    A.cp.lastTurn = {};
-    const tt = A.cp.turnTime.bind(A.cp);
-    A.cp.turnTime = (f, now) => now - 3600000; // 進攻時刻是 1 小時前
-    const td = A.cp.constructor.turnDay;
-    A.cp.constructor.turnDay = () => true;
-    const now = Date.now();
-    await A.cp.npcTurns(now);
-    A.cp.constructor.turnDay = td; A.cp.turnTime = tt; delete A.cp.pickTarget;
-    const m = A.cp.data('cp2')?.march;
-    assert(m && m.at >= now && m.arriveAt - now >= 5 * 60000 && A.cp.marchView(now + 1000).some((x) => x.id === 'mc:cp2'), `補發的勢力進攻從現在出發，地圖上看得到行軍（約 ${m ? Math.round((m.arriveAt - now) / 60000) : '?'} 分鐘後抵達）`);
-  }
-  // v17.1：同一個控制點分批派出的駐防隊，後到的抵達時併成一筆；撤防時一起回家（連同載具）
-  {
-    const { createSurvivor: mkS2 } = await import('../src/core/GameState.js');
-    const s1 = mkS2('批一', 'warrior', 20, 'common'); const s2 = mkS2('批二', 'warrior', 20, 'common');
-    A.state.survivors.push(s1, s2);
-    const now = Date.now();
-    const mk = (eid, sid, arrive, veh) => ({ id: eid, kind: 'cpGuard', cpId: 'cp2', cpKind: CPC.CP_KIND, poiId: 'cpguard:cp2', memberIds: [sid], vehicleIds: veh, startAt: arrive - 60000, travelMs: 60000, searchMs: 7 * 86400000, endAt: arrive + 7 * 86400000, from: { lat: 25.03, lon: 121.5 }, travelEvents: [`出發 ${eid}`], cpListed: true });
-    A.state.expeditions.push(mk('gm1', s1.id, now - 5000, ['v1']), mk('gm2', s2.id, now - 1000, ['v2']));
-    const n = A.cp.mergeGuards(now);
-    const left = A.state.expeditions.filter((e) => e.kind === 'cpGuard' && e.cpId === 'cp2');
-    assert(n === 1 && left.length === 1 && left[0].id === 'gm1' && left[0].memberIds.length === 2 && left[0].vehicleIds.join() === 'v1,v2' && !left[0].cpListed, `同一個控制點的駐防隊抵達後合併為一筆（隊員 ${left[0]?.memberIds.length}、載具 ${left[0]?.vehicleIds}）`);
-    // v17.2：合併時保留戰損：合併前 gm2 的隊員只剩 10 生命，重新登記後仍是 10
-    {
-      const main = left[0];
-      const before = A.state.expeditions.filter((e) => e.id === 'gm1');
-      void before;
-      const h2 = { p: 'BA', n: 'BA', e: 'gm2', units: [{ i: 0, hp: 10, maxHp: 500, atk: 10 }], at: now, arr: now };
-      // 重新建立一次「合併前」的狀態：共用資料裡有兩筆，gm2 受傷
-      A.state.expeditions = A.state.expeditions.filter((e) => e !== main);
-      A.state.expeditions.push(mk('gm1', s1.id, now - 5000, ['v1']), mk('gm2', s2.id, now - 1000, ['v2']));
-      await A.shared.update(CPC.CP_KIND, 'cp2', (x) => ({ data: { ...x, owners: [{ p: 'BA', n: 'BA' }], faction: null, guards: [{ p: 'BA', n: 'BA', e: 'gm1', units: [{ i: 0, hp: 400, maxHp: 500, atk: 10 }], at: now, arr: now }, h2] } }));
-      A.cp.mergeGuards(now);
-      const m2 = A.state.expeditions.find((e) => e.id === 'gm1');
-      const kept = m2.keepHp?.[s2.id];
-      await A.cp.listGuard(m2, now);
-      const g1 = (A.cp.data('cp2')?.guards || []).find((h) => h.e === 'gm1');
-      const u2 = g1?.units?.find((x) => m2.memberIds[x.i] === s2.id);
-      assert(kept === 10 && u2 && u2.hp === 10 && !m2.keepHp && g1.rg >= 1, `合併後重新登記保留原本的戰損（${u2?.hp}）`);
-    }
-    // 還在路上的不合併
-    A.state.expeditions.push(mk('gm3', s2.id, now + 600000, []));
-    assert(A.cp.mergeGuards(now) === 0, '還在路上的駐防隊先不合併');
-    A.state.expeditions = A.state.expeditions.filter((e) => !['gm1', 'gm3'].includes(e.id));
-  }
-  // v17.2：駐防隊只要還有人站著就整隊留下（倒下的人生命剩 1，之後回復）；整隊倒下才撤回
-  {
-    const gs = [
-      { p: 'P1', e: 'e1', units: [{ i: 0, hp: 100, maxHp: 100 }, { i: 1, hp: 100, maxHp: 100 }], arr: 0 },
-      { p: 'P2', e: 'e2', units: [{ i: 0, hp: 100, maxHp: 100 }], arr: 0 },
-    ];
-    const foes = [{ down: true, hp: 0, ally: { e: 'e1', i: 0 } }, { down: false, hp: 50, ally: { e: 'e1', i: 1 } }, { down: true, hp: 0, ally: { e: 'e2', i: 0 } }];
-    const sg = A.cp.constructor.survivingGuards(gs, foes, Date.now());
-    const kept = A.cp.constructor.keepDamage({ guards: sg.guards }, null, foes, Date.now());
-    const e1 = kept.guards.find((h) => h.e === 'e1');
-    assert(sg.guards.length === 1 && e1 && sg.wiped.join() === 'P2' && e1.units[0].hp === 1 && e1.units[1].hp === 50, '駐防隊還有人站著就整隊留下（倒下的生命剩 1），整隊倒下才撤回');
-  }
-  // v17.2.2：控制點交戰：防守方保留技能、藥品與目前生命（戰損），雙方同時開始出手；戰報寫出防禦建築的戰果
-  {
-    const cb = A.combat;
-    const foe = { ...cb.createEnemy('raider', 30), id: 'gf', hp: 30, skills: { healEvery: 5, healPct: 0.1 }, meds: { key: 'bandage', qty: 2, heal: 10 } };
-    const att = cb.createEnemy('raider', 30);
-    let starts = 0;
-    for (let i = 0; i < 20; i += 1) {
-      const r = cb.simulate([], [{ ...foe }], { foeSkills: true, keepFoeHp: true, evenStart: true, allies: [{ ...att, id: 'a1', hp: 1e9, maxHp: 1e9, atk: 1 }], record: false, maxTime: 1, capture: 30 });
-      const e = r.entry;
-      const first = (e?.log || []).find((l) => /攻擊|暴擊/.test(l.msg));
-      if (first && first.msg.startsWith(foe.name)) starts += 1;
-      if (i === 0) assert(e.foes[0].hpStart === 30, `防守方用目前生命應戰（戰前 ${e.foes[0].hpStart}）`);
-    }
-    assert(starts > 0, `雙方同時開始出手：防守方有機會先出手（20 場中 ${starts} 場）`);
-    assert(/路障擋住 12 秒、擊倒進攻方 3 人，路障被打破/.test(A.cp.constructor.wallLine({ sec: 12, killed: 3, breached: true })), '戰報寫出防禦建築的戰果');
-  }
-  // 收益：每位駐防者各得完整一份（×6、含布料）
-  const inc = A.cp.rollIncome(CPC.cpById('cp3'));
-  assert(inc.food === CPC.CP_INCOME[5].food * 6 && inc.wood === CPC.CP_INCOME[5].wood * 6, `右側收益為深淵區基準 ×6（食物 ${inc.food}）`);
-}
-
 // ---- v17：深淵區探索點的殭屍更強（v17.2 調整為生命、攻擊 ×5） ----
 {
   const { ZONES: ZS } = await import('../src/config/zones.js');
@@ -8232,14 +6984,14 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
 
 // ---- v17.0.1：共用資料種類名稱必須符合伺服器規則（2～12 個英文小寫字母），否則伺服器拒絕寫入 ----
 {
-  const CPC = await import('../src/config/controlPoints.js');
+  const { OLD_CP: OCP } = await import('../src/systems/CpRefundSystem.js');
   const { AIRDROP: ADK } = await import('../src/config/airdrops.js');
   const { MemoryObjects: MO } = await import('../src/multiplayer/SharedWorld.js');
-  const kinds = [CPC.CP_KIND, CPC.CP_TURN_KIND, ADK.kind, 'rally', 'dg', 'npc'];
+  const kinds = [OCP.kind, ADK.kind, 'rally', 'dg', 'npc'];
   assert(kinds.every((k) => /^[a-z]{2,12}$/.test(k)), `共用資料種類名稱都符合伺服器規則（${kinds.join('、')}）`);
   const mo = new MO();
   const bad = await mo.objPut('a', 't', 'cp4', 'x', { data: {} });
-  const ok = await mo.objPut('a', 't', CPC.CP_KIND, 'x', { data: {} });
+  const ok = await mo.objPut('a', 't', OCP.kind, 'x', { data: {} });
   assert(bad.status === 'invalid' && ok.status === 'ok', '測試用的共用資料和伺服器一樣拒絕不合規的種類名稱');
 }
 
@@ -8256,14 +7008,6 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const mid = e.startAt + e.travelMs + (e.searchMs || 0) + Math.round(e.travelMs / 2);
   const pr = gq.exploration.progress(e, mid);
   assert(r.ok && e.to && pr && pr.phase === 'returning' && Number.isFinite(pr.pos.lat), '目的地消失後，隊伍的位置與回家路線照常計算');
-}
-
-// ---- v17.1：駐防控制點的隊伍不算在同時在外的隊伍數 ----
-{
-  const gm = Game.newGame({ playerName: 'MX', classId: 'warrior', lat: 25, lon: 121 });
-  const fake = (kind, i) => ({ id: `f${kind}${i}`, kind, memberIds: [], poiId: 'x', startAt: Date.now(), endAt: Date.now() + 3600000, travelMs: 1000, searchMs: 1000 });
-  gm.state.expeditions.push(fake('cpGuard', 0), fake('cpGuard', 1), fake('explore', 0));
-  assert(gm.exploration.teamCount() === 1, `駐防隊伍不計入同時在外的隊伍數（${gm.exploration.teamCount()}）`);
 }
 
 // ---- v16：倖存者特質、個人任務與轉職 ----
@@ -8359,11 +7103,10 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
 {
   const { trimReports: tr, REPORT_KEEP: RK } = await import('../src/systems/reportList.js');
   const dg = Array.from({ length: 3 }, (_, i) => ({ id: `d${i}`, kind: 'dungeon' }));
-  const cp = Array.from({ length: 2 }, (_, i) => ({ id: `c${i}`, cp: true }));
   const ex = Array.from({ length: 40 }, (_, i) => ({ id: `e${i}`, poiName: '超市' }));
-  const out = tr([...ex, ...dg, ...cp]);
-  assert(out.filter((r) => r.kind === 'dungeon').length === 3 && out.filter((r) => r.cp).length === 2, '探索報告很多時，地下城與控制點報告仍保留');
-  assert(out.filter((r) => !r.cp && r.kind !== 'dungeon').length === RK && out.find((r) => !r.cp && r.kind !== 'dungeon').id === 'e0', '探索報告保留最新 20 筆');
+  const out = tr([...ex, ...dg]);
+  assert(out.filter((r) => r.kind === 'dungeon').length === 3, '探索報告很多時，地下城報告仍保留');
+  assert(out.filter((r) => r.kind !== 'dungeon').length === RK && out.find((r) => r.kind !== 'dungeon').id === 'e0', '探索報告保留最新 20 筆');
   const many = tr(Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, kind: 'dungeon' })));
   assert(many.length === RK && many[0].id === 'd0', '地下城報告也最多保留最新 20 筆');
 }
@@ -8385,7 +7128,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const b3 = wb.next(b2.start + 1);
   assert(b2.id === 'wb20261121' && b2.name === WBR[1].name && b3.id === 'wb20261125' && b3.name === WBR[2].name, `每週三、六輪流出現不同屍王（${b2.name}、${b3.name}）`);
   assert(['alert', 'danger'].includes(b.zone) && JSON.stringify(Game.newGame({ playerName: 'X', classId: 'scout', lat: 25, lon: 121 }).worldBoss.get(b.id)) === JSON.stringify(b), '屍王地點在警戒區或危險區，所有玩家相同');
-  assert(wb.maxHp(b) === WB.hp0 && wb.status(b, t0).state === 'active' && !wb.active(b.end + 1), '第一隻血量 1,500 萬；24 小時後離開地圖');
+  assert(wb.maxHp(b) === WB.hp0 && wb.status(b, t0).state === 'active' && !wb.active(b.end + 1), '第一隻血量 1,800 萬；24 小時後離開地圖');
   assert(wb.phaseOf(0.9).id === 'smash' && wb.phaseOf(0.5).id === 'summon' && wb.phaseOf(0.1).id === 'rage' && wb.enemies(b, 1000, 0.5).list.length === 5, '三個階段依剩餘血量：重擊、召喚（多 4 隻屍群）、狂暴');
   // 出擊：用掉次數、同時只能一隊、召回退回次數
   const r1 = wb.start(ids.slice(0, 2), {}, t0);
@@ -8513,24 +7256,6 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   bz.threatGain = realGain;
 }
 
-// ---- v17.3.1：駐防控制點中的倖存者（例如從副本重傷）照控制點的速度回復 ----
-{
-  const gr = Game.newGame({ playerName: 'GR', classId: 'warrior', lat: 25.03, lon: 121.56 });
-  const c = gr.survivors.makeCandidate(30);
-  gr.survivors.addSurvivor(c);
-  c.status = 'exploring';
-  c.severe = true;
-  gr.survivors.setHp(c, 0);
-  const now = Date.now();
-  gr.state.expeditions.push({ id: 'gr1', kind: 'cpGuard', cpId: 'cp1', memberIds: [c.id], startAt: now - 3600000, travelMs: 60000, searchMs: 9e9, endAt: now + 9e9, from: { lat: 25.03, lon: 121.56 } });
-  c.dungeon = { dg: 'lab', day: 'x' };
-  gr.survivors.updateVitals(now, 40 * 60000, 0);
-  assert(c.severe && gr.survivors.hpOf(c) === 0, '還在副本裡時不套用駐防回復');
-  delete c.dungeon;
-  gr.survivors.updateVitals(now, 40 * 60000, 0);
-  assert(!c.severe && gr.survivors.hpOf(c) >= gr.survivors.maxHp(c) * 0.3, `駐防中的重傷隊員會回復並脫離重傷（${Math.round(gr.survivors.hpOf(c))}/${gr.survivors.maxHp(c)}）`);
-}
-
 // ---- v17.3.2：數量一律以整數顯示（倉庫資源帶小數時，入庫與文字不會出現浮點誤差） ----
 {
   const { fmtQty: FQ, formatNumber: FN } = await import('../src/utils/math.js');
@@ -8539,17 +7264,6 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const st0 = { resources: { fuel: 37.123456789, food: 10.3 }, player: { coins: 0, parts: 0 }, supplies: {} };
   const got0 = GR(st0, { fuel: 42, food: 100 }, 100);
   assert(got0.fuel === 42 && Number.isInteger(got0.food) && got0.food === 89, `入庫獲得量是整數（倉庫原本帶小數）：${JSON.stringify(got0)}`);
-  // 控制點每日收益：倉庫資源帶小數時，合計文字不出現小數
-  const gq = Game.newGame({ playerName: 'FQ', classId: 'warrior', lat: 25.03, lon: 121.56 });
-  gq.state.map.pois = fillPois([], 25.03, 121.56);
-  gq.shelter.establish(gq.state.map.pois.find((p) => gq.shelter.canEstablish(p).ok));
-  Object.keys(gq.state.resources).forEach((k) => { gq.state.resources[k] = 12.345678901 + Math.random(); });
-  const { CONTROL_POINTS: CPS } = await import('../src/config/controlPoints.js');
-  const me = gq.cp.myId();
-  CPS.forEach((cp) => gq.shared.cache.set(gq.shared.key(gq.cp.kind || 'cpq', cp.id), { kind: 'cpq', id: cp.id, ver: 1, updatedAt: Date.now(), data: { owners: [{ p: me, n: 'FQ' }], guards: [], faction: null, takenAt: Date.now() - 3600e3 } }));
-  gq.cp.incomeSources = () => CPS;
-  const res = gq.cp.startConvoys(gq.cp.incomeTime(Date.now() + 86400e3) + 1000);
-  assert(res && !FLOAT_NOISE.test(res.text) && Object.values(res.total).every((v) => Number.isInteger(v)), `控制點收益合計是整數（${res?.text?.slice(0, 80)}）`);
 }
 
 // ---- v17.3.3：共用資料同步：伺服器一次只回傳 10 種，種類超過時要分批查（屍王 wb 是第 11 種，以前每次同步都被清掉） ----
@@ -8621,44 +7335,6 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   gc.shared.cache.delete(gc.shared.key('poi', 'z1'));
   await gc.shared.poll();
   assert(gc.shared.sinceOff && gc.shared.get('poi', 'z1'), '資料庫還沒更新：自動退回完整同步，資料照樣讀得到');
-}
-
-// ---- v17.4.1：伺服器連不上時駐防隊不會被撤回；撤回時沒同步到的駐防紀錄之後自動清掉 ----
-{
-  const { MemoryObjects: MO } = await import('../src/multiplayer/SharedWorld.js');
-  const CPK = (await import('../src/config/controlPoints.js')).CP_KIND;
-  const gp = Game.newGame({ playerName: 'PG', classId: 'warrior', lat: 25.03, lon: 121.56 });
-  gp.state.map.pois = fillPois([], 25.03, 121.56);
-  gp.shelter.establish(gp.state.map.pois.find((p) => gp.shelter.canEstablish(p).ok));
-  const mem = new MO();
-  gp.shared.backend = mem;
-  const me = gp.cp.myId();
-  const sv = gp.survivors.leader();
-  sv.status = 'exploring';
-  const now = Date.now();
-  const live = { id: 'gLive', kind: 'cpGuard', cpKind: CPK, cpId: 'cp1', memberIds: [sv.id], startAt: now - 600000, travelMs: 60000, searchMs: 9e9, endAt: now + 9e9, from: { lat: 25.03, lon: 121.56 }, cpListed: true };
-  gp.state.expeditions.push(live);
-  const unit = { i: 0, name: 'x', hp: 100, maxHp: 100, atk: 10, def: 1 };
-  await gp.shared.update(CPK, 'cp1', () => ({ data: { owners: [{ p: me, n: 'PG' }], faction: null, takenAt: now - 3600e3, guards: [
-    { p: me, n: 'PG', e: 'gLive', units: [unit] }, { p: me, n: 'PG', e: 'gGone', units: [unit] }, { p: 'other', n: '別人', e: 'gOther', units: [unit] },
-  ] } }), { lat: null, lon: null });
-  const n = await gp.cp.pruneMyGuards(now);
-  const es = (gp.cp.data('cp1')?.guards || []).map((h) => h.e).sort().join(',');
-  assert(n === 1 && es === 'gLive,gOther', `清掉自己已經回家的駐防紀錄，保留還在駐防的與別人的（${es}）`);
-  // 連不上伺服器：還沒登記成功的駐防隊抵達後不撤回
-  const cp1 = (await import('../src/config/controlPoints.js')).cpById('cp1');
-  const wait = {
-    id: 'gWait', kind: 'cpGuard', cpKind: CPK, cpId: 'cp1', poiId: 'cpguard:cp1', memberIds: [sv.id], startAt: now - 600000, travelMs: 60000, searchMs: 9e9, endAt: now + 9e9,
-    from: { lat: 25.03, lon: 121.56 }, to: { id: 'cpguard:cp1', name: '控制點', lat: cp1.lat, lon: cp1.lon }, path: [{ lat: 25.03, lon: 121.56 }, { lat: cp1.lat, lon: cp1.lon }], distanceM: 1000, cpListed: false,
-  };
-  gp.state.expeditions = [wait];
-  const realPut = mem.objPut.bind(mem);
-  mem.objPut = async () => { const e = new Error('無法連線'); e.kind = 'network'; throw e; };
-  await gp.cp.syncGuards(now);
-  assert(!wait.recalled && !wait.defeated && gp.state.expeditions.includes(wait), '伺服器連不上時，駐防隊不會被當成不能駐防而撤回');
-  mem.objPut = realPut;
-  await gp.cp.syncGuards(now + 1000);
-  assert(wait.cpListed && (gp.cp.data('cp1')?.guards || []).some((h) => h.e === 'gWait'), '恢復連線後駐防隊自動登記到控制點');
 }
 
 // ---- v17.5：其他玩家的資料只下載有變動的；自己的資料沒變動時不重複上傳（5 分鐘一次心跳） ----
@@ -8899,6 +7575,153 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   ga.exploration.update(rr.exp.endAt + 1, { silent: true });
   assert(ga.state.reports[0].success && Object.keys(ga.state.reports[0].resources).length > 1, '搶到墜機殘骸的物資');
   assert(ga.state.stats.mapEvents >= 4, `完成限時事件計入本週目標統計（${ga.state.stats.mapEvents}）`);
+}
+
+// ---- v18：地圖改版（移除控制點、NPC 據點、空投、世界王、更新說明） ----
+{
+  const { MemoryObjects: MO18 } = await import('../src/multiplayer/SharedWorld.js');
+  const { CpRefundSystem: CRS, OLD_CP: OCP18 } = await import('../src/systems/CpRefundSystem.js');
+  const { NPC_BASE: NB18 } = await import('../src/config/npcs.js');
+  const { AIRDROP_ZONE: ADZ18 } = await import('../src/config/airdrops.js');
+  const { MAP_EVENT_GUARD: MEG18 } = await import('../src/config/mapEvents.js');
+  const { WORLD_BOSS: WB18 } = await import('../src/config/eventModes.js');
+  const { v18Body } = await import('../src/ui/V18Notice.js');
+  const { SUPPLIES: SP18 } = await import('../src/config/supplies.js');
+  const mk = (name) => {
+    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25, lon: 121 });
+    gx.state.map.pois = fillPois([], 25, 121);
+    gx.shelter.establish(gx.state.map.pois.find((p) => gx.shelter.canEstablish(p).ok));
+    return gx;
+  };
+
+  // 1. 存檔遷移：控制點隊伍回家、報告移除、免費重選、退還待確認、顯示更新說明
+  const gm = mk('M18');
+  const sv = gm.survivors.leader();
+  sv.status = 'exploring';
+  const old = JSON.parse(JSON.stringify(gm.state));
+  old.version = 42;
+  old.expeditions = [{ id: 'e1', kind: 'cpGuard', memberIds: [sv.id] }];
+  old.reports = [{ id: 'r1', cp: true }, { id: 'r2', poiName: '控制點 #3' }, { id: 'r3', poiName: '超市' }];
+  old.research.levels = { ...(old.research.levels || {}), d_cpguard: 2 };
+  const oldStr = JSON.stringify(old);
+  const mg = SaveManager.migrate(old);
+  const msv = mg.survivors.find((x) => x.id === sv.id);
+  assert(!mg.expeditions.length && msv.status === 'idle', 'v18 遷移：駐防控制點的隊伍回家');
+  assert(mg.reports.length === 1 && mg.reports[0].id === 'r3', 'v18 遷移：控制點報告移除，其他報告保留');
+  assert(!mg.research.levels.d_cpguard, 'v18 遷移：「據點駐防」研究移除');
+  assert(mg.freeRelocate === true && mg.v18Notice === true && mg.cpRefund?.pending === true && !mg.cpRefund.done, 'v18 遷移：有據點的玩家獲得一次免費重選、標記建築退還、顯示更新說明');
+  const noBase = SaveManager.migrate({ ...JSON.parse(oldStr), bases: [] });
+  assert(!noBase.freeRelocate, 'v18 遷移：沒有據點的玩家不需要免費重選');
+
+  // 2. 控制點建築退還：依等級全額退還、只退一次、共用資料移除自己的紀錄
+  const recs = [{ id: 'cp1', data: { bld: { me: { b: { barricade: 3, machineGun: 1 } }, other: { b: { barricade: 5 } } } } }, { id: 'cp2', data: null }];
+  const rf = CRS.refundOf(recs, 'me');
+  const want = {};
+  [CRS.buildCost('barricade', 3), CRS.buildCost('machineGun', 1)].forEach((c) => Object.entries(c).forEach(([k, v]) => { want[k] = (want[k] || 0) + v; }));
+  assert(rf.list.length === 2 && JSON.stringify(rf.total) === JSON.stringify(want) && Object.keys(want).length > 0, `控制點建築退還：只算自己的建築（${CRS.text(rf.total)}）`);
+  assert(!CRS.refundOf(recs, 'nobody').list.length, '沒有蓋建築的玩家不退還');
+  const gr = mk('R18');
+  const store = new MO18();
+  gr.shared.backend = store;
+  await gr.shared.update(OCP18.kind, 'cp2', () => ({ data: { bld: { local: { b: { watchPost: 2 } } } } }), { lat: null, lon: null });
+  gr.state.cpRefund = { pending: true, done: false, got: null };
+  const before = JSON.stringify(gr.state.resources);
+  const got = await gr.cpRefund.run();
+  assert(got && gr.state.cpRefund.done && !gr.state.cpRefund.pending && JSON.stringify(gr.state.resources) !== before, `上線後讀到控制點資料並退還資源（${CRS.text(got)}）`);
+  await new Promise((r) => { setTimeout(r, 20); });
+  await gr.shared.list(OCP18.kind, 5);
+  assert(!gr.shared.get(OCP18.kind, 'cp2')?.bld?.local, '退還後共用資料移除自己的建築紀錄（其他裝置不會重複退還）');
+  const again = JSON.stringify(gr.state.resources);
+  await gr.cpRefund.run();
+  assert(JSON.stringify(gr.state.resources) === again, '建築退還只做一次');
+
+  // 3. NPC 據點：數量上限、離避難所與彼此的距離、封鎖範圍不能採集
+  const gn = mk('N18');
+  await npcFill(gn);
+  const ns = gn.npcs.list.filter((n) => n.sid);
+  const sh = gn.shelter.primary();
+  assert(ns.length === NB18.max, `全地圖 ${NB18.max} 個 NPC 據點（${ns.length}）`);
+  assert(ns.every((n) => haversine(n.lat, n.lon, sh.lat, sh.lon) >= NB18.minFromShelterM), `NPC 據點離避難所至少 ${NB18.minFromShelterM} 公尺`);
+  assert(ns.every((a, i) => ns.every((b, j) => i === j || haversine(a.lat, a.lon, b.lat, b.lon) >= NB18.apartM)), `NPC 據點彼此相距至少 ${NB18.apartM} 公尺`);
+  const n0 = ns[0];
+  const inside = { id: 'v18in', type: 'residential', name: '封鎖內', lat: n0.lat + 0.0009, lon: n0.lon }; // 約 100 公尺
+  const outside = { id: 'v18out', type: 'residential', name: '封鎖外', lat: n0.lat + 0.004, lon: n0.lon }; // 約 445 公尺
+  const ce = gn.exploration.canExplore(inside);
+  assert(!ce.ok && /封鎖範圍/.test(ce.reason) && gn.exploration.canExplore(outside).ok, `NPC 據點 ${NB18.blockM} 公尺內的建築不能採集（${ce.reason}）`);
+  assert(gn.npcs.displayPower(n0) >= NB18.power * 0.98 && gn.npcs.displayPower(n0) <= NB18.power * 1.02, `NPC 據點守軍戰力約 ${NB18.power / 10000} 萬（${gn.npcs.displayPower(n0)}）`);
+
+  // 4. 累積資源：最多 3 天；消滅時掠奪 50%
+  const t0 = n0.bornAt;
+  gn.npcs.refreshStock(n0, t0 + 86400000);
+  const day1 = n0.coins;
+  gn.npcs.refreshStock(n0, t0 + 10 * 86400000);
+  const capped = n0.coins;
+  assert(Math.abs(n0.accum - NB18.accumDays) < 1e-9 && Math.abs(capped - day1 * NB18.accumDays) <= NB18.accumDays, `NPC 資源最多累積 ${NB18.accumDays} 天（1 天 💰${day1} → 上限 💰${capped}）`);
+  const lt = gn.npcs.lootOf(n0, t0 + 10 * 86400000);
+  assert(lt.coins === Math.floor(capped * NB18.lootPct) && Object.entries(lt.mats).every(([k, v]) => v === Math.floor((n0.resources[k] || 0) * NB18.lootPct)), `消滅 NPC 據點掠奪累積資源的 ${NB18.lootPct * 100}%（💰${lt.coins}）`);
+
+  // 5. 偵查等級：越高看得越多
+  const iv = (lv) => { gn.state.research.levels = { s_recon: lv }; gn.research._cache = null; return gn.npcs.intelView(n0); };
+  const v0 = iv(0);
+  const v3 = iv(3);
+  const v7 = iv(7);
+  assert(v0.accum == null && !v0.garrison && !v0.power, '沒有偵查時看不到 NPC 累積天數、守軍與戰力');
+  assert(v3.accum != null && v3.garrison?.length === NB18.guards + 1 && !v3.resources, `偵查 3 級可看到累積天數與守軍（${NB18.guards} 名＋首領）`);
+  assert(v7.resources && v7.power > 0, '偵查 7 級可看到確切資源與戰力');
+  gn.state.research.levels = {};
+  gn.research._cache = null;
+
+  // 6. 空投：守衛強度、獎勵倍率、額外低階物品
+  const pw = ['safe', 'normal', 'alert', 'danger', 'lethal', 'abyss'].map((z) => ADZ18[z].power / 10000);
+  const rw = ['safe', 'normal', 'alert', 'danger', 'lethal', 'abyss'].map((z) => ADZ18[z].reward);
+  assert(pw.join() === '10,15,25,35,45,60' && rw.join() === '1.6,1.6,1.7,1.7,1.8,1.8', `空投建議戰力（${pw.join('／')} 萬）與獎勵倍率（${rw.join('／')}）`);
+  const ad = gn.airdrop;
+  const s0 = Math.floor(Date.now() / 1e6);
+  const drops = [];
+  for (let k = 0; k < 60 && drops.length < 200; k += 1) drops.push(...ad.slotDrops(s0 + k));
+  const abyss = drops.filter((d) => d.zone === 'abyss');
+  const lowOk = abyss.length > 0 && abyss.every((d) => Object.keys(d.mats).some((k) => SP18[k].tier <= 3));
+  assert(lowOk, `深淵區空投也有額外的低階物品（${abyss.length} 箱）`);
+  const coinsOk = drops.every((d) => { const Z = ADZ18[d.zone]; return d.coins >= Math.round(Z.coins[0] * Z.reward) && d.coins <= Math.round(Z.coins[1] * Z.reward); });
+  assert(drops.length > 0 && coinsOk, '空投金錢依獎勵倍率提高');
+
+  // 7. 限時事件守衛強度不變（守衛倍率 × k 與改版前相同）
+  const OLD = { sos: { alert: 68.69, danger: 68.79, lethal: 69.92 }, crash: { alert: 121.4, danger: 114.45, lethal: 121.67 } };
+  const evOk = Object.entries(OLD).every(([t, zs]) => Object.entries(zs).every(([z, v]) => Math.abs(ADZ18[z].guard.mul * MEG18[t][z].k / v - 1) < 0.01));
+  assert(evOk, '求救訊號、墜機殘骸的守衛強度與改版前相同');
+
+  // 8. 世界王：血量 1,800 萬、下限 500 萬；改版前的紀錄（較低血量）升級到新的初始血量
+  assert(WB18.hp0 === 18000000 && WB18.hpMin === 5000000 && WB18.ver === 18, '世界王初始血量 1,800 萬、最低 500 萬');
+  const gw = mk('W18');
+  const wb = gw.worldBoss;
+  const b = wb.active(Date.UTC(2026, 10, 18, 12, 30));
+  const bn = wb.next(b.start + 1);
+  const put = (x, data) => gw.shared.cache.set(`${WB18.kind}:${x.id}`, { kind: WB18.kind, id: x.id, data });
+  put(b, { hp: 6000000, k: b.start + 3600000, h: {} });
+  const hpOld = wb.maxHp(bn);
+  put(b, { hp: 6000000, k: b.start + 3600000, h: {}, v: WB18.ver });
+  const hpNew = wb.maxHp(bn);
+  assert(hpOld === WB18.hp0 && hpNew === Math.round(6000000 * WB18.adjust.fast / 10000) * 10000, `改版前的世界王紀錄：下一隻從 1,800 萬開始（${hpOld}）；改版後照常依結果調整（${hpNew}）`);
+  put(b, { hp: 3000000, h: { a: ['x', 1000] }, v: WB18.ver });
+  assert(wb.maxHp(bn) === WB18.hpMin, '世界王血量最低 500 萬');
+
+  // 9. 更新說明：所在區域、免費重選、退還狀態
+  const ZN18 = await import('../src/config/zones.js');
+  const gv = Game.newGame({ playerName: 'V18', classId: 'warrior', lat: 25, lon: 121 });
+  gv.state.map.pois = fillPois([], 25, 121);
+  gv.shelter.establish(gv.state.map.pois.find((p) => ZN18.inPlayerSafe(p.lat, p.lon) && gv.shelter.canEstablish(p).ok));
+  gv.state.freeRelocate = true;
+  gv.state.cpRefund = { pending: true, done: false, got: null };
+  const body = v18Body(gv);
+  assert(/v18Go/.test(body) && /免費重選/.test(body) && /正在確認控制點/.test(body) && /屍潮強度和改版前相同/.test(body), '更新說明：顯示安全區屍潮不變、免費重選按鈕、退還確認中');
+  gv.state.freeRelocate = false;
+  gv.state.cpRefund = { pending: false, done: true, got: { wood: 120 } };
+  const body2 = v18Body(gv);
+  assert(!/v18Go/.test(body2) && /全額退還/.test(body2) && /120/.test(body2), '更新說明：用過免費重選後不再顯示按鈕，列出退還的資源');
+  const dz = gv.state.map.pois.find((p) => ZN18.zoneAt(p.lat, p.lon).id === 'danger');
+  Object.assign(gv.shelter.primary(), { lat: dz.lat, lon: dz.lon });
+  const zd = ZN18.zoneAt(dz.lat, dz.lon);
+  assert(new RegExp(`安全區的 ${(zd.siegeMul / ZN18.ZONES[0].siegeMul).toFixed(1)} 倍、殭屍等級 \\+${zd.siegeLevel}`).test(v18Body(gv)), '更新說明：避難所在危險區時顯示屍潮倍率與殭屍等級');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

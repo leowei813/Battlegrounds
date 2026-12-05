@@ -168,6 +168,8 @@ export class WorldBossSystem {
     let hp;
     if (pr.k) hp = pr.hp * (pr.k - p.start <= A.fastMs ? A.fast : A.slow);
     else hp = WorldBossSystem.total(pr) * A.fail;
+    // v18：屍王加強後的第一隻（上一隻是舊版紀錄）至少從 hp0 開始
+    if ((pr.v || 0) < WORLD_BOSS.ver) hp = Math.max(hp, WORLD_BOSS.hp0);
     return Math.max(WORLD_BOSS.hpMin, Math.round(hp / 10000) * 10000);
   }
 
@@ -344,7 +346,7 @@ export class WorldBossSystem {
     const job = { id: b.id, dmg, at, exp: expId, name };
     const exp = g.state.expeditions.find((e) => e.id === expId);
     const run = () => g.shared?.update(WORLD_BOSS.kind, b.id, (cur) => {
-      const x = cur || { hp, s: b.start, h: {} };
+      const x = cur || { hp, s: b.start, h: {}, v: WORLD_BOSS.ver };
       x.h = x.h || {};
       if (x.k) return { fail: 'killed' };
       const room = Math.max(0, x.hp - WorldBossSystem.total(x));

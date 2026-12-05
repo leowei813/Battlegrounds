@@ -28,16 +28,17 @@ export const MAP_EVENT_KEYS = Object.keys(MAP_EVENT_TYPES);
 
 /**
  * 守衛強度＝同區空投守衛 × k（目標戰力約 6 成勝率）；power＝建議隊伍總戰力。
+ * v18：空投守衛加強後，k 依新的空投守衛換算（事件守衛強度不變）。
  *  - sos：求救訊號（警戒 20 萬、危險 30 萬、致死 40 萬）
  *  - crash：墜機殘骸（35 萬、50 萬、70 萬）
  *  - migrate：屍群遷徙，剛出現等於求救訊號，45 分鐘內增強到 ×grow
  */
 export const MAP_EVENT_GUARD = {
   sos: {
-    alert: { k: 3.01, power: 200000 }, danger: { k: 2.29, power: 300000 }, lethal: { k: 1.54, power: 400000 },
+    alert: { k: 0.782, power: 200000 }, danger: { k: 0.861, power: 300000 }, lethal: { k: 0.895, power: 400000 },
   },
   crash: {
-    alert: { k: 5.32, power: 350000 }, danger: { k: 3.81, power: 500000 }, lethal: { k: 2.68, power: 700000 },
+    alert: { k: 1.382, power: 350000 }, danger: { k: 1.432, power: 500000 }, lethal: { k: 1.558, power: 700000 },
   },
   migrateGrow: 1.5,
 };
@@ -62,7 +63,7 @@ export const MIGRATE = { lengthM: 1200 };
 export const CARAVAN = { offers: 4, priceMul: 0.6, boxes: 0.5, tiers: [2, 4] };
 
 /**
- * 獎勵（以「一箱同區空投」為單位，依實測調降後：全服每天 2 階 +6%、3 階 +10%、4 階 +7%、5 階 +7%）
+ * 獎勵（以「一箱同區空投」為單位，v18 起不含空投獎勵倍率與額外低階物品，依實測調降後：全服每天 2 階 +6%、3 階 +10%、4 階 +7%、5 階 +7%）
  *  - sosBoxes：求救訊號在倖存者人數已滿時改給的物資
  *  - nestBoxes：變異巢穴打掉後，全部參與者依傷害比例分配
  *  - crashBoxes／crashBp：墜機殘骸的物資與設計圖機率

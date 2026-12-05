@@ -63,7 +63,7 @@ export class SettingsPanel {
     return `<div class="net-use">
       <div class="row-between"><span>📶 本次連線已下載 <b>約 ${mb(NET.down)}</b></span><small class="muted">開啟 ${dur}${perH}</small></div>
       <div class="nu-list">${rows}</div>
-      <small class="muted block">玩家資料＝其他玩家的據點與隊伍；共用資料＝建築、NPC、控制點等；存檔＝登入時下載一次</small>
+      <small class="muted block">玩家資料＝其他玩家的據點與隊伍；共用資料＝建築、NPC 據點、空投等；存檔＝登入時下載一次</small>
       <small class="muted block">同步方式：${mode}・目前每 30 秒同步一次（有戰鬥時 10 秒、背景 5 分鐘）</small>
     </div>`;
   }

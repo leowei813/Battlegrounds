@@ -1,4 +1,3 @@
-import { FACTIONS } from '../config/controlPoints.js';
 import L from 'leaflet';
 import { WORLD } from '../systems/SiegeSystem.js';
 import { bus } from '../core/EventBus.js';
@@ -9,7 +8,7 @@ import { formatDuration } from '../utils/math.js';
 import { IDLE_LOW_FPS, MAP_FPS_OPTIONS, MAP_FPS_DEFAULT } from '../config/constants.js';
 
 /** 停在目的地時的狀態名稱（不是探索） */
-const STAY_NAMES = { assist: '🛡️ 協防中', cpGuard: '🛡️ 駐防中' };
+const STAY_NAMES = { assist: '🛡️ 協防中' };
 
 /** 屍潮世界座標 1 單位 = 1.5 公尺（出生圈半徑 150 → 約 225 公尺） */
 export const METERS_PER_UNIT = 1.5;
@@ -223,17 +222,10 @@ export const SiegeMapLayer = L.Layer.extend({
       // v12.2：集結隊伍每一幀依共用的集結資料決定（交戰前不顯示、打完立刻顯示返程）
       const trip = raw.rally ? rallyTripView(raw, this.game.rally?.get?.(raw.rally), now) : raw;
       if (!trip || now > trip.endAt) return;
-      // v15.5：出發後目標控制點被佔領的探索隊（對方離線還沒撤回）：不顯示
-      if (this.game.cp?.hideOtherTrip?.(trip, now)) return;
       const p = tripProgress(trip, now);
       // 其他玩家的隊伍只看得到移動，看不到剩餘時間；被攔截撤回中的隊伍不能再攔截
       if (trip.kind === 'assist') {
         this.drawTrip(ctx, size, p, `🛡️ ${player.name}・協防`, ['rgba(102,187,106,0.6)', '#2e7d32', '#e8f5e9', 'rgba(27,94,32,0.88)'], false, '協防中');
-      } else if (trip.kind === 'cpGuard') {
-        // v15.6：其他玩家的控制點駐防隊：顯示「駐防中」（不是搜索中）
-        this.drawTrip(ctx, size, p, `🛡️ ${player.name}・駐防`, ['rgba(102,187,106,0.6)', '#2e7d32', '#e8f5e9', 'rgba(27,94,32,0.88)'], false, '駐防中');
-      } else if (trip.kind === 'cp') {
-        this.drawTrip(ctx, size, p, `⚔️ ${player.name}・攻打控制點`, ['rgba(38,198,218,0.55)', '#00838f', '#e0f7fa', 'rgba(0,77,64,0.85)'], false, '戰鬥中');
       } else this.drawTrip(ctx, size, p, `👤 ${player.name}${trip.defeated ? '・🏳️撤回' : ''}`, ['rgba(38,198,218,0.55)', '#00838f', '#e0f7fa', 'rgba(0,77,64,0.85)'], !!trip.defeated);
       if (trip.id && !trip.defeated) this.teams.push({ kind: 'player', playerId: player.id, tripId: trip.id, pos: p.pos });
     }));
@@ -249,13 +241,6 @@ export const SiegeMapLayer = L.Layer.extend({
         const p = tripProgress(trip, now);
         this.drawTrip(ctx, size, p, `⚔️ ${r.npc || 'NPC'}・攻打${player.name}`, ['rgba(229,57,53,0.75)', '#b71c1c', '#ffebee', 'rgba(127,0,0,0.9)'], false);
       }));
-    });
-    // v15.4：勢力部隊前往控制點、大本營部隊前往探索點：和 NPC 掠奪隊攻打據點一樣畫出行軍路線與部隊
-    (this.game.cp?.marchView?.(now) || []).forEach((m) => {
-      const trip = { from: m.from, to: m.to, startAt: m.startAt, travelMs: m.arriveAt - m.startAt, searchMs: 0, endAt: m.arriveAt };
-      const p = tripProgress(trip, now);
-      const fname = FACTIONS[m.f]?.name || 'NPC';
-      this.drawTrip(ctx, size, p, `⚔️ ${fname}・攻打${m.label}`, ['rgba(229,57,53,0.75)', '#b71c1c', '#ffebee', 'rgba(127,0,0,0.9)'], false);
     });
     this.game.npcs.trips(now).forEach(({ npc, trip, p }) => {
       const raid = trip.kind === 'raid';
@@ -467,9 +452,8 @@ export const SiegeMapLayer = L.Layer.extend({
       if (!p) return;
       this.ownTeams.push({ kind: 'own', expId: exp.id, pos: p.pos });
       const m = this.map.latLngToContainerPoint([p.pos.lat, p.pos.lon]);
-      // 路線（繞開警戒範圍時為折線）；駐防隊抵達後不畫。透明度和地圖上的前往路線一致（30%）
-      const guarding = exp.kind === 'cpGuard' && p.phase === 'searching' && !exp.recalled && !exp.defeated;
-      if (!guarding) {
+      // 路線（繞開警戒範圍時為折線）。透明度和地圖上的前往路線一致（30%）
+      {
         this.tracePath(ctx, p);
         ctx.strokeStyle = 'rgba(255,213,79,0.3)';
         ctx.lineWidth = 3;
@@ -515,9 +499,8 @@ export const SiegeMapLayer = L.Layer.extend({
       const km = (v) => (v >= 1000 ? `${(v / 1000).toFixed(2)}km` : `${v}m`);
       const stay = p.phase === 'searching' && STAY_NAMES[exp.kind];
       const phName = exp.defeated ? '🏳️ 撤回中' : exp.recalled ? '↩️ 召回中' : stay || `${ph.icon} ${ph.name}`;
-      let line1 = exp.defeated || exp.recalled ? `${phName}・剩 ${km(Math.max(0, p.totalM - p.movedM))}` : p.totalM && !(exp.kind === 'cpGuard' && stay) ? `${phName}・${km(p.movedM)} / ${km(p.totalM)}` : phName;
-      // 駐防中：沒有期限（直到撤回或被打下），不顯示剩餘時間
-      let line2 = stay && exp.kind === 'cpGuard' ? '直到撤回或被打下' : `⏱ 剩 ${formatDuration(p.remainingMs)}`;
+      let line1 = exp.defeated || exp.recalled ? `${phName}・剩 ${km(Math.max(0, p.totalM - p.movedM))}` : p.totalM ? `${phName}・${km(p.movedM)} / ${km(p.totalM)}` : phName;
+      let line2 = `⏱ 剩 ${formatDuration(p.remainingMs)}`;
       // 集結：出發前在避難所等待；交戰結果出來前顯示抵達時間（不顯示預留的回家時間）
       if (exp.kind === 'rally' && (exp.rallyResult || exp.recalled)) {
         const rs = this.game.rally.statusOf(exp, now);

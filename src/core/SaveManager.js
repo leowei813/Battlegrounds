@@ -13,6 +13,7 @@ import { legacyToSupplies } from '../config/supplies.js';
 import { MAIN_QUESTS } from '../config/quests.js';
 import { rollQualities } from '../config/survivors.js';
 import { rollTraits, traitRandom } from '../config/traits.js';
+import { isOldCpReport } from '../systems/reportList.js';
 
 /** v12 移除的擴張科技 */
 const OUTPOST_RESEARCH = ['e_outpost', 'e_cost', 'e_wall'];
@@ -74,6 +75,49 @@ function removeOutposts(data, rs) {
   grantRaw(data, refund);
   data.log = data.log || [];
   data.log.unshift({ t: Date.now(), msg: `🏴 前哨站與擴張科技已移除${names.length ? `：拆除前哨站「${names.join('」「')}」` : ''}，建造與研究材料全額退還`, type: 'info' });
+}
+
+/**
+ * v18：移除控制點與三大勢力，地圖區域改為隨機分布。
+ *  - 駐防、攻打控制點與集結攻打控制點的隊伍回家；控制點報告與交戰戰報移除
+ *  - 「據點駐防」研究移除，研究材料全額退還
+ *  - NPC 據點重新產生；已有避難所的玩家可以免費重選一次避難所
+ *  - 控制點上的建築要讀到共用資料才知道等級：標記 cpRefund.pending，上線後由 CpRefundSystem 退還
+ *  - 更新後第一次開啟顯示改版說明（v18Notice）
+ */
+function removeControlPoints(data) {
+  const gone = (e) => e && (e.kind === 'cpGuard' || e.kind === 'cp' || (e.kind === 'rally' && e.rallyTarget?.kind === 'cp'));
+  const exps = Array.isArray(data.expeditions) ? data.expeditions : [];
+  const freed = new Set(exps.filter(gone).flatMap((e) => e.memberIds || []));
+  data.expeditions = exps.filter((e) => !gone(e));
+  const busy = new Set(data.expeditions.flatMap((e) => e.memberIds || []));
+  (data.survivors || []).forEach((sv) => {
+    if (freed.has(sv.id) && !busy.has(sv.id) && sv.status === 'exploring' && !sv.dungeon) sv.status = 'idle';
+  });
+  if (Array.isArray(data.reports)) data.reports = data.reports.filter((r) => !isOldCpReport(r));
+  delete data.cpLog;
+  delete data.cp;
+  const rs = data.research || {};
+  const refund = {};
+  const add = (cost) => Object.entries(cost || {}).forEach(([k, n]) => { if (Number.isFinite(n)) refund[k] = (refund[k] || 0) + n; });
+  const lv = rs.levels?.d_cpguard || 0;
+  for (let i = 1; i <= lv; i += 1) add(researchCost('d_cpguard', i, REMOVED_RESEARCH.d_cpguard));
+  if (rs.levels) delete rs.levels.d_cpguard;
+  ['active', 'active2'].forEach((k) => { if (rs[k]?.id === 'd_cpguard') { add(rs[k].cost); rs[k] = null; } });
+  if (Array.isArray(rs.queue)) {
+    rs.queue.filter((q) => q?.id === 'd_cpguard').forEach((q) => add(q.cost));
+    rs.queue = rs.queue.filter((q) => q?.id !== 'd_cpguard');
+  }
+  data.log = data.log || [];
+  if (Object.keys(refund).length) {
+    Object.keys(refund).forEach((k) => { refund[k] = Math.round(refund[k]); });
+    grantRaw(data, refund);
+    data.log.unshift({ t: Date.now(), msg: '🔬「據點駐防」研究已隨控制點移除，研究材料全額退還', type: 'info' });
+  }
+  data.npcs = { list: [], nextSpawnAt: 0 };
+  if ((data.bases || []).length) data.freeRelocate = true;
+  data.cpRefund = { pending: true, done: false, got: null };
+  data.v18Notice = true;
 }
 
 /** 依字串產生固定的亂數（同一位倖存者重新讀檔也得到相同素質） */
@@ -609,6 +653,7 @@ export class SaveManager {
       ['airdrops', 'bossHits', 'bzExtracts', 'dgBossWins', 'mapEvents'].forEach((k) => { if (!(Number(data.stats[k]) >= 0)) data.stats[k] = 0; });
       if (!data.weekly || typeof data.weekly !== 'object') data.weekly = { week: null, baseline: {}, claimed: [], chest: false };
     }
+    if (v < 43) removeControlPoints(data);
     data.version = SAVE_VERSION;
     return data;
   }

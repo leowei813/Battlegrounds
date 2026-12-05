@@ -195,9 +195,6 @@ export class UIManager {
     bus.on('ui:openPlayer', ({ playerId }) => this.panels.map.openPlayer(playerId));
     bus.on('ui:openNpc', ({ npcId }) => this.panels.map.openNpc(npcId));
     bus.on('ui:openInfected', ({ id }) => this.panels.map.openInfected(id));
-    bus.on('ui:openCp', ({ id }) => this.panels.map.openCp(id));
-    bus.on('ui:openHq', ({ f }) => this.panels.map.openHq(f));
-    bus.on('ui:openConvoy', ({ id }) => this.panels.map.openConvoy(id));
     bus.on('ui:openDrop', ({ id }) => this.panels.map.openDrop(id));
     bus.on('ui:openBoss', ({ id }) => this.panels.map.openBoss(id));
     bus.on('ui:openBz', ({ id }) => this.panels.map.openBz(id));

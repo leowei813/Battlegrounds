@@ -137,9 +137,7 @@ export function cleanPlayer(p) {
       members: finite(t.members) ? Math.min(10, Math.max(1, t.members)) : 1, target: String(t.target || '').slice(0, 40),
       id: String(t.id || '').slice(0, 40), level: finite(t.level) ? Math.min(60, Math.max(1, Math.round(t.level))) : 1,
       defeated: !!t.defeated,
-      ...(['assist', 'explore', 'cpGuard', 'cp'].includes(t.kind) ? { kind: t.kind } : {}),
-      // v15.7：舊版遊戲送出的行程沒有 kind：前往控制點、停留超過 1 天的是駐防隊（駐防一次 7 天），其他是攻打控制點
-      ...(!t.kind && /^🚩 控制點 #/.test(String(t.target || '')) ? { kind: finite(t.searchMs) && t.searchMs > 24 * 3600000 ? 'cpGuard' : 'cp' } : {}),
+      ...(['assist', 'explore'].includes(t.kind) ? { kind: t.kind } : {}),
       ...(t.rally ? { rally: String(t.rally).slice(0, 60) } : {}),
     }));
   return {
@@ -308,7 +306,7 @@ export class WorldSync {
           travelMs: ex.travelMs, searchMs: ex.searchMs, members: ex.memberIds.length, target: poi.name,
           ...(ex.path?.length > 2 ? { path: ex.path.slice(0, 20) } : {}),
           ...(ex.kind === 'assist' && !ex.defeated ? { kind: 'assist' } : {}),
-          ...(['explore', 'cpGuard', 'cp'].includes(ex.kind) ? { kind: ex.kind } : {}),
+          ...(ex.kind === 'explore' ? { kind: ex.kind } : {}),
           // 集結：其他玩家依集結的實際交戰時間計算返程（對方離線、還沒結算時也能正確顯示）
           ...(ex.kind === 'rally' && ex.rallyId ? { rally: String(ex.rallyId).slice(0, 60) } : {}),
         };

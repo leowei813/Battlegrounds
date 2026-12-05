@@ -5,7 +5,6 @@ import { haversine, formatDuration } from '../utils/math.js';
 import { NPC_REWARD_MUL, RALLY_SHARE_FLOOR, RALLY_XP } from '../config/npcs.js';
 import { xpToNext } from '../config/survivors.js';
 import { AUTO_HOME_LABEL } from './AutoHomeSystem.js';
-import { cpById, CP_KIND, CP_GARRISON } from '../config/controlPoints.js';
 
 /** 集結：出發倒數可選的分鐘數 */
 export const RALLY_DELAYS = [5, 10, 15, 20];
@@ -19,8 +18,6 @@ const LOCK_MS = 60000;
 const RALLY_LOG = 80;
 /** 集結共用資料的大小上限（伺服器每筆 16000 位元組，保留一些空間） */
 const RALLY_BYTES = 14000;
-/** 攻陷 NPC 據點時能搶到的金錢比例（與單獨攻打相同） */
-const NPC_COIN_LOOT = 0.35;
 
 /**
  * 集結（廣播塔）：對 NPC 據點或重度感染據點發起，好友派隊參加，一起出發、一起作戰。
@@ -95,7 +92,6 @@ export class RallySystem {
     if (this.targetGone(t)) return null;
     if (t.kind === 'npc') return g.npcs.get(t.id) || g.npcs.byIdent?.(t.ident) || null;
     if (t.kind === 'inf') return g.infected.get(t.id) || g.infected.byId?.(t.id) || null;
-    if (t.kind === 'cp') { const c = cpById(t.id); return c && { ...c, ...g.cp.markerSpot(c.id) }; }
     if (t.kind === 'ad') return g.airdrop?.get(t.id) || null; // v15.19：全服空投
     return null;
   }
@@ -110,9 +106,7 @@ export class RallySystem {
     if (t.kind === 'npc') {
       if (g.npcs.get(t.id)?.gone) return true;
       if (!t.ident) return false;
-      const [i, j, slot, gen, dc] = String(t.ident).split(':');
-      const d = g.shared?.get?.('npc', `${i}:${j}:${slot}`);
-      return !!(d && String(d.gen) === gen && (d.dc || 0) > (Number(dc) || 0) && d.destroyed && now < d.destroyed.respawnAt);
+      return !!g.npcs.goneIdent?.(t.ident, now);
     }
     if (t.kind === 'inf') {
       const s = g.infected.siteById(t.id);
@@ -144,9 +138,7 @@ export class RallySystem {
     const cap = this.maxConcurrent();
     if (mine.length >= cap) return { ok: false, reason: `同時進行中的集結已達上限（${cap} 個；廣播塔 Lv5 起 2 個、Lv10 起 3 個）` };
     if (target && mine.some((d) => d.target?.kind === target.kind && d.target?.id === target.id)) return { ok: false, reason: '已經對這個目標發起集結了' };
-    if (target && !['npc', 'inf', 'cp', 'ad'].includes(target.kind)) return { ok: false, reason: '只能對 NPC 據點、控制點、空投發起集結' };
-    if (target?.kind === 'cp') { const c = g.cp.canAttack(target.id); if (!c.ok) return c; }
-    if (target?.kind === 'npc' && g.npcs.get(target.id)?.hq) return { ok: false, reason: '大本營不能攻打' };
+    if (target && !['npc', 'inf', 'ad'].includes(target.kind)) return { ok: false, reason: '只能對 NPC 據點、重度感染據點、空投發起集結' };
     return { ok: true };
   }
 
@@ -191,7 +183,7 @@ export class RallySystem {
       // v15.3：參加者只判斷能不能走到集結點（發起人的避難所）
       if (route?.noWay) {
         this.abort(r.exp);
-        return { ok: false, reason: '沒有路可以到集結點：中間被未佔領的控制點擋住' };
+        return { ok: false, reason: '沒有路可以到集結點' };
       }
       const path = route?.length > 1 ? route.slice(0, 20) : [from, home];
       const dist = Math.round(pathLength(path));
@@ -223,7 +215,7 @@ export class RallySystem {
     // v15.3：從集結點（發起人的避難所）到目標，看發起人能不能走到
     if (dep.exp.path?.noWay) {
       this.abort(dep.exp);
-      return { ok: false, reason: `沒有路可以到「${target.name}」：中間被未佔領的控制點擋住，要先佔領沿路的控制點` };
+      return { ok: false, reason: `沒有路可以到「${target.name}」` };
     }
     // 寫入共用世界期間不要檢查這個集結（還沒寫入前會被誤判成「已取消」而讓隊伍回家）
     this.busy.add(id);
@@ -677,7 +669,9 @@ export class RallySystem {
         const items = Array.from({ length: (1 + Math.floor(teams.length / 2)) * NPC_REWARD_MUL }, () => g.equipment.generate({ level: n.level, boost: 0.4 }));
         const dealt = {};
         (result.team || []).forEach((x) => { const p = x.ally?.player; if (p) dealt[p] = (dealt[p] || 0) + (x.dealt || 0); });
-        share(Math.round(n.coins * NPC_COIN_LOOT * NPC_REWARD_MUL), items, Object.fromEntries(Object.entries(n.resources).filter(([, v]) => v > 0).map(([k, v]) => [k, Math.floor(v * NPC_REWARD_MUL)])), dealt);
+        // v18：掠奪累積物資與金錢的一半，依集結規則分配
+        const lt = g.npcs.lootOf(n, now);
+        share(lt.coins, items, lt.mats, dealt);
         // 「就是要鎖你」：每支參戰隊伍各自抽一次
         Object.values(res.teams).forEach((t) => { const k = g.rebirth?.rollNpc() || 0; if (k) t.mats.locks = (t.mats.locks || 0) + k; });
         g.npcs.destroy(n, now);
@@ -738,53 +732,6 @@ export class RallySystem {
           res.summary = `🏆 集結搶到空投（${people} 人參戰）`;
         } else res.summary = `🏳️ 打贏守衛但晚了一步：${c?.reason || '空投已經被拿走了'}`;
       } else res.summary = '💀 集結搶奪空投失敗（沒能打贏守衛殭屍）';
-    } else if (d.target.kind === 'cp') {
-      // v14：集結攻打控制點，打下後為所有參加者共同擁有
-      const cp = tg;
-      // v16.1：抵達時控制點剛被別人打下（保護期內）：撲空，不交戰
-      if (g.cp.shielded(cp.id, now)) {
-        res.summary = `抵達時控制點 #${cp.no} 剛被打下、保護中，無法攻打`;
-        teams.forEach((t) => { res.teams[t.player].units = (t.units || []).map((u) => ({ i: u.i, hp: u.hp, down: false })); });
-        return res;
-      }
-      const foes = g.cp.defenders(cp.id, now);
-      const before = foes.length;
-      // v17：先攻打玩家的路障（防禦建築射擊），打破後才和駐防隊交戰
-      const attackers = units.map((u) => ({ u, maxHp: u.maxHp, atk: u.atk }));
-      const as = g.cp.assault(cp.id, attackers, now);
-      const fallen = new Set(attackers.filter((a) => !as.alive.includes(a)).map((a) => a.u.id));
-      const fighters = as.breached ? units.filter((u) => !fallen.has(u.id)).map((u) => ({ ...u, hp: Math.min(u.hp, attackers.find((a) => a.u === u)?.hp ?? u.hp) })) : [];
-      result = fighters.length ? g.combat.simulate([], foes, {
-        ...(g.cp.owners(cp.id).length && !g.cp.factionOf(cp.id) ? { foeSkills: true, keepFoeHp: true } : {}), evenStart: true, allies: fighters, record: false, capture: RALLY_LOG, title: `🚩 集結攻打控制點 #${cp.no}`,
-      })
-        : { victory: false, team: [], foes: foes.map((f) => ({ id: f.id, down: false })), xp: 0 };
-      if (result.entry) res.battle = result.entry;
-      units.forEach((u) => {
-        const r = result.team.find((x) => x.id === u.id);
-        res.teams[u.ally.player].units.push({ i: u.ally.i, hp: fallen.has(u.id) ? 0 : Math.round(r?.hp ?? u.hp), down: fallen.has(u.id) || !!r?.down, dealt: Math.round(r?.dealt || 0), kills: r?.kills || 0, maxHp: u.maxHp, meds: r?.medsUsed || 0, ...(fallen.has(u.id) ? { wall: true } : {}) });
-      });
-      const killed = result.foes.filter((f) => f.down).length;
-      res.detail = [
-        ...(as.df.wall || as.df.dps ? [`🧱 攻打路障 ${as.sec} 秒（耐久 ${as.df.wall.toLocaleString()}、防禦火力每秒 ${as.df.dps.toLocaleString()}）${fallen.size ? `，${fallen.size} 名隊員被擊倒` : ''}${as.breached ? '・路障被打破' : '・沒能打破路障'}`] : []),
-        `⚔️ 控制點 #${cp.no}：守軍 ${before} 人，擊倒 ${killed} 人，我方 ${units.length} 人中倒下 ${fallen.size + result.team.filter((x) => x.down).length} 人`, ...teamLines(teams, res)];
-      res.victory = !!result.victory;
-      if (res.victory) {
-        const owners = teams.map((t) => ({ p: t.player, n: t.name }));
-        await g.shared.update(CP_KIND, cp.id, (x) => ({ data: { ...(x || {}), owners, faction: null, guards: [], bld: {}, lost: CP_GARRISON.neutral[cp.side], lostAt: now, takenAt: now } }), { lat: cp.lat, lon: cp.lon });
-        res.summary = `🏆 集結佔領控制點 #${cp.no}（${teams.length} 位玩家共同擁有）`;
-      } else {
-        await g.shared.update(CP_KIND, cp.id, (x) => {
-          const data = x || { owners: [], guards: [] };
-          if (!data.owners?.length || data.faction) { const full = g.cp.garrisonFull(cp.id); data.lost = Math.min(full, (full - g.cp.garrisonCount(cp.id, now)) + killed); data.lostAt = now; }
-          else {
-            // v17.2：只有整隊倒下的駐防隊才撤回；v17：戰損保留
-            data.guards = g.cp.constructor.survivingGuards(data.guards, result.foes, now).guards;
-            g.cp.constructor.keepDamage(data, as, result.foes, now);
-          }
-          return { data };
-        }, { lat: cp.lat, lon: cp.lon });
-        res.summary = `💀 集結攻打控制點 #${cp.no} 失敗`;
-      }
     } else {
       const s = tg;
       const b = g.infected.battle(s, [], units, now, { capture: RALLY_LOG, title: `🚩 集結淨化「${s.name}」` });
@@ -826,7 +773,6 @@ export class RallySystem {
       id: uid('rp'), poiName: `🚩 集結：${exp.rallyTarget?.name || ''}`, poiType: 'military', at: exp.endAt,
       events: [...(exp.travelEvents || [])], resources: {}, items: [], blueprints: [],
       kills: exp.travelKills || 0, xp: exp.travelXp || 0, success: !!exp.rallyVictory, members: members.map((m) => m.name),
-      ...(exp.rallyTarget?.kind === 'cp' ? { cp: true } : {}),
     };
     (exp.rallyDetail || []).forEach((line) => report.events.push(String(line).slice(0, 200)));
     (r.units || []).forEach((u) => {
