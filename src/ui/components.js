@@ -8,6 +8,7 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatNumber, formatDuration } from '../utils/math.js';
 import { canAfford, amountOf } from '../systems/costUtils.js';
 import { SUPPLIES } from '../config/supplies.js';
+import { iconImg, gearIcon, SLOT_ICON } from './itemIcons.js';
 
 /** 共用 UI 片段（回傳 HTML 字串）。 */
 
@@ -163,7 +164,7 @@ export function itemCard(item, {
   return `
   <div class="item-card r-${item.rarity} ${compact ? 'compact' : ''} ${ammoWarn ? 'noammo' : ''}" style="--rc:${r.color}">
     <div class="item-head">
-      <span class="item-icon">${ITEM_MODELS[item.model]?.icon || ITEM_TYPES[item.type]?.icon || '❔'}</span>
+      <span class="item-icon" style="--rc:${r.color}">${gearIcon(item, 36, ITEM_MODELS[item.model]?.icon || ITEM_TYPES[item.type]?.icon || '❔')}</span>
       <div class="item-title">
         <b>${escapeHtml(item.name)}</b>${item.locked ? ' 🔒' : ''}${ammoWarn ? ` <span class="ammo-badge">⚠️ ${ammoWarn.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}
         <small>${rarityTag(item.rarity)} ${ITEM_TYPES[item.type]?.name || ''}${item.tier ? ` T${item.tier}` : ''} · Lv${item.level} · 戰力 ${item.power} · ⚖️${itemWeight(item)} ${compact ? '' : qualityTag(item)}</small>
@@ -245,7 +246,7 @@ export function survivorCard(game, sv, { actions = '', selected = false } = {}) 
 }
 
 export function slotName(slot) {
-  return `${SLOTS[slot].icon} ${SLOTS[slot].name}`;
+  return `${iconImg(SLOT_ICON[slot], 16, SLOTS[slot].icon, 'ic-inline')} ${SLOTS[slot].name}`;
 }
 
 export function btn(label, action, data = {}, { cls = '', disabled = false, title = '' } = {}) {

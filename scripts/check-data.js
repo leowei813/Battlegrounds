@@ -8250,6 +8250,29 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(npc.includes('#212121') && npc !== poiIcon('shelter', 'huge', { flag: '#212121', id: 'n' }).svg, 'NPC 據點用黑旗與不同顏色的圍牆');
 }
 
+// ---- v18.9：道具、載具、寵物圖示 ----
+{
+  const II = await import('../src/ui/itemIcons.js');
+  const { ITEM_TYPES: IT9, ITEM_MODELS: IM9, SLOTS: SL9 } = await import('../src/config/equipment.js');
+  const { VEHICLES: VH9 } = await import('../src/config/vehicles.js');
+  const { PET_SPECIES: PS9 } = await import('../src/config/pets.js');
+  const { SUPPLY_CATS: SC9 } = await import('../src/config/supplies.js');
+  const lack = [
+    ...['food', 'wood', 'fuel', 'coins', 'parts', 'locks', 'dungeon'].filter((k) => !II.ICONS[k]),
+    ...Object.keys(VH9).filter((k) => !II.ICONS[k]).map((k) => `載具 ${k}`),
+    ...Object.keys(PS9).filter((k) => !II.ICONS[k]).map((k) => `寵物 ${k}`),
+    ...Object.keys(SL9).filter((k) => !II.ICONS[II.SLOT_ICON[k]]).map((k) => `欄位 ${k}`),
+    ...Object.keys(SC9).filter((k) => !II.ICONS[II.SUPPLY_CAT_ICON[k]]).map((k) => `材料 ${k}`),
+    ...Object.entries(IM9).filter(([id, md]) => !II.ICONS[II.gearIconKey(id, md.type, IT9[md.type]?.slot)]).map(([id]) => `裝備 ${id}`),
+  ];
+  assert(!lack.length, `資源、裝備、載具、寵物都有圖示（缺：${lack.slice(0, 5).join('、') || '無'}）`);
+  let bad = '';
+  Object.keys(II.ICONS).forEach((k) => { const v = II.itemSvg(k); if (!v.includes('#1E1E24') || !v.includes('<linearGradient') || /<text/.test(v)) bad += `${k} `; });
+  assert(!bad, `道具圖示都有深色外框與漸層、沒有文字（${bad || '全部正常'}）`);
+  assert(II.gearIconKey('katana', 'melee', 'melee') === 'katana' && II.gearIconKey('ak47x', 'rifle', 'weapon') === 'rifle', '近戰武器依型號、其他裝備依種類選圖示');
+  assert(/^<img /.test(II.iconImg('food', 20)) && II.iconImg('nope', 20, '🥫') === '🥫', '沒有圖示時退回原本的符號');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 

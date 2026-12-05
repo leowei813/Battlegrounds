@@ -26,6 +26,7 @@ import { showChangelog } from './ChangelogView.js';
 import { ChatView } from './ChatView.js';
 import { openCmGo } from './CommissionView.js';
 import { openStray } from './PetView.js';
+import { iconImg } from './itemIcons.js';
 
 /** 可左右捲動的分頁列與標籤列（重畫時保留捲動位置） */
 const H_SCROLL = '.sh-nav-list, .chips, .craft-kinds, .sv-tabs, .bt-wrap';
@@ -391,7 +392,7 @@ export class UIManager {
       const r = net[k];
       const full = v >= cap;
       return `<div class="res ${full ? 'full' : ''} ${v < 1 && r < 0 ? 'empty' : ''}" title="${RESOURCES[k].name}：總計 ${Math.floor(v + carried)}（倉庫 ${Math.floor(v)}/${cap}、隊員攜帶 ${Math.floor(carried)}）・${r >= 0 ? '+' : ''}${r.toFixed(1)}/時">
-        <span>${RESOURCES[k].icon}</span><b>${formatNumber(v + carried)}</b><small class="${r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${formatNumber(r)}</small></div>`;
+        <span>${iconImg(k, 18, RESOURCES[k].icon)}</span><b>${formatNumber(v + carried)}</b><small class="${r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${formatNumber(r)}</small></div>`;
     }).join('');
     const hasBase = g.shelter.hasShelter();
     const wallRatio = hasBase ? g.shelter.wallHp() / g.shelter.wallMax() : 1;
@@ -413,9 +414,9 @@ export class UIManager {
         <div class="wallhp" title="主要據點圍牆耐久">🧱${progressBar(wallRatio, wallRatio < 0.3 ? 'danger' : '', hasBase ? `${Math.floor(g.shelter.wallHp())}/${g.shelter.wallMax()}` : '—')}</div>
       </div>
       <div class="hud-res" data-action="openRates">${res}
-        <div class="res cur" title="${CURRENCIES.coins.name}"><span>${CURRENCIES.coins.icon}</span><b>${formatNumber(st.player.coins)}</b></div>
-        <div class="res cur" title="${CURRENCIES.parts.name}"><span>${CURRENCIES.parts.icon}</span><b>${formatNumber(st.player.parts)}</b></div>
-        <div class="res cur" title="${CURRENCIES.locks.name}（重生器超渡時鎖住素質用）"><span>${CURRENCIES.locks.icon}</span><b>${formatNumber(st.player.locks || 0)}</b></div>
+        <div class="res cur" title="${CURRENCIES.coins.name}"><span>${iconImg('coins', 18, CURRENCIES.coins.icon)}</span><b>${formatNumber(st.player.coins)}</b></div>
+        <div class="res cur" title="${CURRENCIES.parts.name}"><span>${iconImg('parts', 18, CURRENCIES.parts.icon)}</span><b>${formatNumber(st.player.parts)}</b></div>
+        <div class="res cur" title="${CURRENCIES.locks.name}（重生器超渡時鎖住素質用）"><span>${iconImg('locks', 18, CURRENCIES.locks.icon)}</span><b>${formatNumber(st.player.locks || 0)}</b></div>
       </div>`;
   }
 

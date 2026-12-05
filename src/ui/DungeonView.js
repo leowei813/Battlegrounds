@@ -8,6 +8,7 @@ import {
 } from '../config/dungeons.js';
 import { CLASSES } from '../config/survivors.js';
 import { SUPPLIES } from '../config/supplies.js';
+import { iconImg } from './itemIcons.js';
 
 const DAY = 24 * 3600 * 1000;
 const fmt = (n) => Math.round(n || 0).toLocaleString();
@@ -15,8 +16,8 @@ const clsIcon = (c) => CLASSES[c]?.icon || '❔';
 /** 行內的副本圖示（與地圖上的入口圖示相同） */
 export const dgIcon = () => `<span class="dg-ic-inline">${DG_PIN_SVG}</span>`;
 
-/** 地圖圖示：地裂獸口（地面裂開的紅色裂口，裡面一對發光的眼睛） */
-export const DG_PIN_SVG = `<svg viewBox="0 0 56 46" width="100%" height="100%" aria-hidden="true"><defs><radialGradient id="dgh" cx="50%" cy="55%" r="60%"><stop offset="0" stop-color="#ff1744"/><stop offset=".35" stop-color="#4a0010"/><stop offset="1" stop-color="#000"/></radialGradient></defs><path d="M4 26 L14 14 L20 19 L28 8 L35 17 L42 12 L52 26 L44 38 L33 33 L26 41 L17 34 L8 38 Z" fill="url(#dgh)" stroke="#ff5252" stroke-width="1.6"/><circle cx="22" cy="25" r="2.6" fill="#ffeb3b"/><circle cx="33" cy="25" r="2.6" fill="#ffeb3b"/><path d="M20 31 q8 4 16 0" stroke="#ff8a80" stroke-width="1.4" fill="none"/></svg>`;
+/** 地下感染區圖示：地裂獸口（v18.9 改為和道具圖示同風格） */
+export const DG_PIN_SVG = iconImg('dungeon', 48, '🕳️', 'dg-svg');
 
 /** 今天（結算後到隔天 00:00 前）要顯示在地圖左上角的報名紀錄 */
 export function hudRecords(g, now = Date.now()) {

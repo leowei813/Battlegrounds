@@ -256,6 +256,17 @@ h4 { margin: 14px 0 6px; font-size: 14px; color: #c5e1a5; }
 .item-card.compact { padding: 6px 8px; margin: 4px 0 0; }
 .item-head { display: flex; gap: 8px; align-items: center; }
 .item-icon { font-size: 24px; }
+/* v18.9 道具圖示 */
+.ic-svg { display: block; flex: none; }
+.ic-svg.ic-inline { display: inline-block; vertical-align: -0.25em; }
+.item-icon .ic-svg { border-radius: 8px; background: #0006; box-shadow: inset 0 0 0 2px var(--rc, #666); padding: 2px; }
+.res > span { display: inline-flex; align-items: center; }
+.inv-ic .ic-svg { margin: 0 auto; }
+.fac-icon .ic-svg { display: block; }
+.pet-ic .ic-svg, .adopt .big .ic-svg { margin: 0 auto; }
+.gear-cell.has-ic { position: relative; padding-left: 66px; min-height: 64px; }
+.gear-cell .gear-ic { position: absolute; left: 9px; top: 10px; width: 48px; height: 48px; border-radius: 8px; display: grid; place-items: center; background: #0006; box-shadow: inset 0 0 0 2px var(--rc); }
+.gear-cell.empty .gear-ic { opacity: 0.4; filter: grayscale(1); }
 .item-title b { color: var(--rc); }
 .item-title small { display: block; color: var(--muted); font-size: 11px; }
 .rarity { display: inline-block; padding: 0 6px; border-radius: 5px; border: 1px solid var(--rc); color: var(--rc); font-size: 11px; }
@@ -1496,7 +1507,7 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 }
 /* 行內副本圖示（與地圖入口相同） */
 .dg-ic-inline { display: inline-block; width: 1.5em; height: 1.2em; vertical-align: -0.2em; margin-right: 3px; }
-.dg-ic-inline svg { width: 100%; height: 100%; display: block; }
+.dg-ic-inline svg, .dg-ic-inline img, .dg-ic img { width: 100%; height: 100%; display: block; object-fit: contain; }
 .dg-head { display: flex; align-items: center; gap: 6px; font-size: 15px; margin-bottom: 2px; }
 .dg-head .dg-ic-inline { width: 2.2em; height: 1.8em; }
 /* 報名名單、職業燈號 */

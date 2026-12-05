@@ -12,13 +12,14 @@ import {
 } from '../../config/supplies.js';
 import { STACK_MAX } from '../../config/equipment.js';
 import { DG_GEAR } from '../../config/dungeons.js';
+import { iconImg, gearIcon, gearIconKey, SUPPLY_CAT_ICON } from '../itemIcons.js';
 
 /** 設計圖的裝備部位標籤（遠程武器另外標示槍種） */
 function slotTag(type, slot = ITEM_TYPES[type]?.slot) {
   const sl = SLOTS[slot];
   if (!sl) return '';
   const sub = slot === 'weapon' && ITEM_TYPES[type] ? `・${ITEM_TYPES[type].name}` : '';
-  return `<span class="slot-tag">${sl.icon} ${sl.name}${sub}</span>`;
+  return `<span class="slot-tag">${iconImg(gearIconKey(null, type, slot), 16, sl.icon, 'ic-inline')} ${sl.name}${sub}</span>`;
 }
 
 /**
@@ -53,7 +54,7 @@ export class InventoryPanel {
       <div class="craft-kinds">${[['craft', '裝備'], ['ammo', '彈藥'], ['meds', '藥品'], ['vehicles', '載具'], ['blueprints', `設計圖${bpN ? ` ${bpN}` : ''}`], ['dgcraft', '✨ 副本裝備']].map(([v, l]) => `<button class="sv-tab ${view === v ? 'active' : ''}" data-action="view" data-v="${v}">${l}</button>`).join('')}</div>
       <div class="sh-nav-list craft-cats ${view === 'craft' ? '' : 'desk-only'}">
         <small class="muted nav-label2">裝備</small>
-        ${Object.entries(ITEM_TYPES).map(([id, t]) => item('craft', id, `${t.icon} ${t.name}`, count(id))).join('')}
+        ${Object.entries(ITEM_TYPES).map(([id, t]) => item('craft', id, `${iconImg(gearIconKey(null, id, t.slot), 18, t.icon, 'ic-inline')} ${t.name}`, count(id))).join('')}
         <i class="sh-nav-sep"></i>
         ${item('ammo', null, '🎯 彈藥與箭矢', Object.keys(AMMO_RECIPES).length)}
         ${item('meds', null, '💊 藥品', Object.keys(MED_RECIPES).length)}
@@ -226,7 +227,7 @@ export class InventoryPanel {
       const ratio = v.durability / max;
       const cost = vs.repairCostOf(v);
       return `<div class="card vehicle-card ${vs.isBroken(v) ? 'broken' : ''}">
-        <div class="row-between"><b>${def.icon} ${def.name}</b><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
+        <div class="row-between"><b>${iconImg(v.type, 28, def.icon, 'ic-inline')} ${def.name}</b><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
         <small class="muted block">🪑 ${def.seats} 座・🏎️ 速度 ×${def.speed}・📦 運載 ${def.cargo}・⛽ ${def.fuelPerKm ? `${def.fuelPerKm}/公里` : '不耗油'}</small>
         ${progressBar(ratio, ratio < 0.3 ? 'danger' : '', `耐久 ${v.durability}/${max}`)}
         <div class="row-between">${Object.keys(cost).length ? `<div class="costs">${costHtml(g.state, cost)}</div>` : '<span></span>'}
@@ -252,7 +253,7 @@ export class InventoryPanel {
       const st = check.ok ? 'ok' : affordable(g.state, d.craft.cost) ? 'lock' : 'lack';
       if (!this.passFilter(st)) return '';
       return `<div class="fac-card2 ${st === 'lock' ? 'unbuilt' : ''}">
-        <div class="fac2-head"><span class="fac-icon">${d.icon}</span><b>${d.name}</b><span class="muted">工作台 Lv${d.craft.workbench}</span></div>
+        <div class="fac2-head"><span class="fac-icon">${iconImg(type, 34, d.icon)}</span><b>${d.name}</b><span class="muted">工作台 Lv${d.craft.workbench}</span></div>
         <div class="fac2-effect"><small class="muted">🪑 ${d.seats} 人・速度 ×${d.speed}・運載 ${d.cargo}</small></div>
         <div class="fac2-cost"><small class="muted">所需材料（擁有/需要）</small><div class="needs">${needHtml(g.state, d.craft.cost)}</div>
           <div class="row-between"><small class="muted">${check.ok ? '' : escapeHtml(check.reason || '')}</small>${this.craftBtn(st, '製作', 'craftVehicle', { type }, check.reason)}</div></div>
@@ -302,7 +303,7 @@ export class InventoryPanel {
       const r = RARITIES[bp.rarity];
       const bench = benchFor(md);
       return `<div class="fac-card2 bp-card ${st === 'lock' ? 'unbuilt' : ''}" style="--rc:${r.color}">
-        <div class="fac2-head"><span class="fac-icon">${md.icon || t.icon}</span><b>${md.name}</b><span class="tier">${'★'.repeat(Math.ceil(md.tier / 2))}</span>${n}<span class="bp-rarity">📜 保底${r.name}</span></div>
+        <div class="fac2-head"><span class="fac-icon">${iconImg(gearIconKey(bp.model, md.type, t.slot), 34, md.icon || t.icon)}</span><b>${md.name}</b><span class="tier">${'★'.repeat(Math.ceil(md.tier / 2))}</span>${n}<span class="bp-rarity">📜 保底${r.name}</span></div>
         <small class="muted bp-sub">${slotTag(md.type)} 強度 T${md.tier}・${bench ? `工作台 Lv${bench}` : '不需工作台'}・裝備 Lv${eq.craftLevel(bp.model)}</small>
         <div class="stat-line range">${statRangeLine(eq.craftStatRange(bp.model, bp.rarity))}</div>
         <div class="fac2-cost"><small class="muted">所需材料（擁有/需要）</small><div class="needs">${needHtml(g.state, cost)}</div>
@@ -416,7 +417,7 @@ export class InventoryPanel {
       const qty = Math.min(have, Math.max(1, Math.floor(this.dropQty || 1)));
       return `<div class="card inv-detail">
         <div class="row-between"><b>${sp.icon} ${sp.name}</b><span class="muted">共 ${have} 個・佔 ${Math.ceil(have / STACK_MAX)} 格</span></div>
-        <small class="muted block">${SUPPLY_CATS[sp.cat].icon} ${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier || 1)}${sp.heal ? `・回復 ${Math.round(sp.heal * 100)}% 生命` : ''}</small>
+        <small class="muted block">${iconImg(SUPPLY_CAT_ICON[sp.cat], 16, SUPPLY_CATS[sp.cat].icon, 'ic-inline')} ${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier || 1)}${sp.heal ? `・回復 ${Math.round(sp.heal * 100)}% 生命` : ''}</small>
         <div class="inv-drop">🗑️ 丟棄數量
           <input id="inv-drop-qty" type="number" min="1" max="${have}" value="${qty}" inputmode="numeric">
           ${btn('丟棄', 'dropSupply', { key: sel.key }, { cls: 'btn-sm btn-danger' })}
@@ -441,7 +442,7 @@ export class InventoryPanel {
     const used = eq.storeUsed();
     const cap = eq.storeCap();
     const all = this.storeCells();
-    const cats = [['all', '全部'], ...Object.entries(SUPPLY_CATS).map(([k, c]) => [k, `${c.icon}${c.name}`]), ['gear', '⚔️裝備']];
+    const cats = [['all', '全部'], ...Object.entries(SUPPLY_CATS).map(([k, c]) => [k, `${iconImg(SUPPLY_CAT_ICON[k], 16, c.icon, 'ic-inline')}${c.name}`]), ['gear', `${iconImg('katana', 16, '⚔️', 'ic-inline')}裝備`]];
     const filters = cats.map(([k, n]) => `<button class="chip ${this.filter === k ? 'active' : ''}" data-action="filter" data-f="${k}">${n}</button>`).join('');
     if (!cats.some(([k]) => k === this.filter)) this.filter = 'all';
     const shown = this.filter === 'all' ? all : all.filter((c) => c.cat === this.filter);
@@ -462,7 +463,7 @@ export class InventoryPanel {
       const it = c.item;
       const r = RARITIES[it.rarity];
       return `<button class="inv-cell gear r-${it.rarity} ${isSel(c) ? 'sel' : ''} ${qd && isSel(c) ? 'qd-sel' : ''} ${qd && it.locked ? 'qd-off' : ''}" style="--rc:${r.color}" data-action="${qd ? 'qdPick' : 'selItem'}" data-id="${it.id}" title="${escapeHtml(it.name)}" ${qd && it.locked ? 'disabled' : ''}>
-        <span class="inv-ic">${ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔'}</span><span class="inv-nm">${escapeHtml(it.name)}</span>${it.locked ? '<i class="inv-lock">🔒</i>' : ''}<b class="inv-qty">Lv${it.level}</b></button>`;
+        <span class="inv-ic">${gearIcon(it, 30, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span><span class="inv-nm">${escapeHtml(it.name)}</span>${it.locked ? '<i class="inv-lock">🔒</i>' : ''}<b class="inv-qty">Lv${it.level}</b></button>`;
     }).join('');
     const empty = this.filter === 'all' ? Math.max(0, cap - all.length) : 0;
     const carried = g.state.inventory.items.filter((i) => i.loc && i.loc !== 'store' && !eq.equippedBy(i.id)).length;
@@ -537,7 +538,7 @@ export class InventoryPanel {
     const eq = g.equipment;
     const t = ITEM_TYPES[this.craftCat];
     // 手機版：類別改為可左右滑動的標籤
-    const catChips = `<div class="chips craft-cat-chips mobile-only">${Object.entries(ITEM_TYPES).map(([id, it]) => `<button class="chip ${this.craftCat === id ? 'active' : ''}" data-action="craftCat" data-c="${id}">${it.icon} ${it.name}</button>`).join('')}</div>`;
+    const catChips = `<div class="chips craft-cat-chips mobile-only">${Object.entries(ITEM_TYPES).map(([id, it]) => `<button class="chip ${this.craftCat === id ? 'active' : ''}" data-action="craftCat" data-c="${id}">${iconImg(gearIconKey(null, id, it.slot), 16, it.icon, 'ic-inline')} ${it.name}</button>`).join('')}</div>`;
     const models = Object.entries(ITEM_MODELS).filter(([, md]) => md.type === this.craftCat).sort((a, b) => a[1].tier - b[1].tier);
     const cards = models.map(([id, md]) => {
       const check = eq.canCraftModel(id);
@@ -547,7 +548,7 @@ export class InventoryPanel {
       const bench = benchFor(md);
       const extra = md.extra?.carry ? `・運載 +${md.extra.carry}` : md.fuel ? `・每場耗油 ${md.fuel}` : '';
       return `<div class="fac-card2 ${s2 === 'lock' ? 'unbuilt' : ''}">
-        <div class="fac2-head"><span class="fac-icon">${md.icon || t.icon}</span><b>${md.name}</b><span class="tier">${'★'.repeat(Math.ceil(md.tier / 2))}</span></div>
+        <div class="fac2-head"><span class="fac-icon">${iconImg(gearIconKey(id, md.type, t.slot), 34, md.icon || t.icon)}</span><b>${md.name}</b><span class="tier">${'★'.repeat(Math.ceil(md.tier / 2))}</span></div>
         <small class="muted">強度 T${md.tier}・${bench ? `工作台 Lv${bench}` : '不需工作台'}・裝備 Lv${eq.craftLevel(id)}${extra}</small>
         <div class="stat-line range">${statRangeLine(eq.craftStatRange(id))}</div>
         <div class="fac2-cost"><small class="muted">所需材料（擁有/需要）</small><div class="needs">${needHtml(st, cost)}</div>
@@ -556,7 +557,7 @@ export class InventoryPanel {
     }).join('');
     return `<div class="sh-fac"><div class="sh-fac-main">
       ${catChips}
-      <h3 class="sh-title">${t.icon} ${t.name}</h3>
+      <h3 class="sh-title">${iconImg(gearIconKey(null, this.craftCat, t.slot), 24, t.icon, 'ic-inline')} ${t.name}</h3>
       ${this.filterChips()}
       <div class="fac-grid">${cards || '<p class="muted">沒有符合的型號。</p>'}</div>
       <small class="muted">能力為製作出來的範圍（最低～最高，已含品級差異；另有依品級隨機出現的詞綴）。槍械另需研究「槍械製造」。空間不足時無法製作。</small>

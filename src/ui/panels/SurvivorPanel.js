@@ -25,6 +25,7 @@ import {
 import {
   RARITIES, ITEM_MODELS, ITEM_TYPES, itemWeight, STACK_MAX,
 } from '../../config/equipment.js';
+import { iconImg, gearIcon, SLOT_ICON } from '../itemIcons.js';
 
 /**
  * 倖存者分頁：招募、隊員列表、詳細資料（技能/裝備/工作指派）。
@@ -681,8 +682,10 @@ export class SurvivorPanel {
       const n = this.candidates(sv.id, slot).length;
       const r = item ? RARITIES[item.rarity] : null;
       const aw = slot === 'weapon' && item ? g.equipment.ammoWarn(item, sv) : null;
-      return `<div class="gear-cell ${item ? '' : 'empty'} ${aw ? 'noammo' : ''}" style="--rc:${r?.color || '#666'}">
-        <small class="muted">${SLOTS[slot].icon} ${SLOTS[slot].name}</small>
+      // v18.9：左邊是裝備圖示（外框為稀有度顏色；空欄位顯示淡灰的欄位圖示）
+      return `<div class="gear-cell has-ic ${item ? '' : 'empty'} ${aw ? 'noammo' : ''}" style="--rc:${r?.color || '#666'}">
+        <span class="gear-ic">${item ? gearIcon(item, 44, SLOTS[slot].icon) : iconImg(SLOT_ICON[slot], 44, SLOTS[slot].icon)}</span>
+        <small class="muted">${iconImg(SLOT_ICON[slot], 14, SLOTS[slot].icon, 'ic-inline')} ${SLOTS[slot].name}</small>
         <b>${item ? escapeHtml(item.name) : '— 空 —'}${aw ? ` <span class="ammo-badge">⚠️ ${aw.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}</b>
         ${aw ? `<small class="neg">需要${escapeHtml(aw.name)}：${aw.level === 'low' ? '不夠一場戰鬥使用' : '沒有彈藥時戰鬥只能用近戰武器'}</small>` : ''}
         <small class="muted">${item ? `${r.name}・<b class="gear-lv">Lv${item.level}</b>・戰力 ${item.power}` : n ? `有 ${n} 件可裝備` : '沒有可裝備的物品'}</small>
@@ -700,9 +703,10 @@ export class SurvivorPanel {
     const others = g.pets.list.filter((x) => x.id !== p?.id).length;
     const pct = p ? Math.round(g.pets.powerPct(p) * 100) : 0;
     const chips = p ? g.pets.skills(p).map((k) => `<span class="chip">${k.icon} ${k.name}</span>`).join(' ') : '';
-    return `<div class="gear-cell pet-cell ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#666'}">
+    return `<div class="gear-cell has-ic pet-cell ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#666'}">
+      <span class="gear-ic">${iconImg(p ? p.species : 'dog', 44, p ? PET_SPECIES[p.species].icon : '🐾')}</span>
       <small class="muted">🐾 寵物</small>
-      <b>${p ? `${PET_SPECIES[p.species].icon} ${escapeHtml(g.pets.name(p))}` : '— 空 —'}</b>
+      <b>${p ? escapeHtml(g.pets.name(p)) : '— 空 —'}</b>
       <small class="muted">${p ? `${PET_SPECIES[p.species].type === 'combat' ? '⚔️ 戰鬥型' : '🧭 探索型'}・<b class="gear-lv">Lv${p.level}</b>${pct ? `・戰力 +${pct}%` : ''}` : g.pets.houseLevel() ? (others ? `寵物屋有 ${others} 隻可帶` : '寵物屋沒有寵物') : '需要先建造🐾寵物屋'}</small>
       ${p ? `<div class="gear-stats">${petStatText(g, p).replace(/^\S+ /, '')}</div>${chips ? `<div class="gear-affixes">${chips}</div>` : ''}` : ''}
       ${away ? '' : `<span class="gear-acts">${btn(p ? '更換' : '帶寵物', 'svPet', {}, { cls: 'btn-xs', disabled: !others })}${p ? btn('收回', 'svPetOff', { id: p.id }, { cls: 'btn-xs btn-ghost' }) : ''}</span>`}
