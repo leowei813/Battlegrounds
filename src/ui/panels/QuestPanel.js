@@ -4,6 +4,9 @@ import { formatNumber } from '../../utils/math.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { WEEK_GOALS } from '../../config/weekly.js';
 import { weekHead, weekSpan } from '../WeatherDialog.js';
+import {
+  commissionsHtml, goalHtml, openDonate, openGoalRank, openCmGo,
+} from '../CommissionView.js';
 
 /**
  * 任務分頁：主線、每日、成就。
@@ -76,6 +79,8 @@ export class QuestPanel {
     return `<div class="panel-inner">
       <h2>📜 任務</h2>
       <h3>主線 <small>${Math.min(g.state.quests.mainIndex + 1, MAIN_QUESTS.length)}/${MAIN_QUESTS.length}</small></h3>${mainHtml}
+      ${commissionsHtml(g)}
+      ${goalHtml(g)}
       ${this.weekHtml()}
       <h3>每日任務 <small class="muted">每天 00:00 重置</small></h3><div class="grid q2-grid">${dailies}</div>${chest}
       <h3>成就 <small>${doneAch}/${ACHIEVEMENTS.length}</small></h3><div class="grid q2-grid">${ach}</div>${doneHtml}
@@ -91,6 +96,20 @@ export class QuestPanel {
       this.showDone = !this.showDone;
       this.ui.refresh(true);
     }
+    const cm = this.game.commissions;
+    if (action === 'cmAccept') this.ui.result(cm.accept(data.id));
+    if (action === 'cmDeliver') this.ui.result(cm.deliver(data.id));
+    if (action === 'cmReroll') this.ui.result(cm.reroll(data.id));
+    if (action === 'cmClaim') this.ui.result(cm.claim(data.id));
+    if (action === 'cmGo') openCmGo(this.ui, data.id, () => this.ui.refresh(true));
+    if (action === 'cmMap') {
+      const c = cm.get(data.id);
+      if (c?.target) { this.ui.switchTab('map'); this.ui.panels.map.service.focus(c.target.lat, c.target.lon, 16); }
+    }
+    if (action === 'goalDonate') openDonate(this.ui);
+    if (action === 'goalRank') openGoalRank(this.ui);
+    if (action === 'goalClaim') this.ui.result(this.game.goal.claimReward());
+    if (action.startsWith('cm') || action.startsWith('goal')) this.ui.refresh(true);
     if (action === 'claimWeek') this.ui.result(this.game.weekly.claim(data.id));
     if (action === 'openWeekChest') {
       const r = this.ui.result(this.game.weekly.openChest());

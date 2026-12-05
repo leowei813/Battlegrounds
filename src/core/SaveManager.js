@@ -654,6 +654,14 @@ export class SaveManager {
       if (!data.weekly || typeof data.weekly !== 'object') data.weekly = { week: null, baseline: {}, claimed: [], chest: false };
     }
     if (v < 43) removeControlPoints(data);
+    // v18.1（存檔 44）：NPC 委託與全服共同目標（新的存檔欄位，從空白開始）
+    if (v < 44) {
+      if (!data.cm || typeof data.cm !== 'object') data.cm = { offers: [], rep: {}, special: {}, rerolls: 0 };
+      if (!data.goal || typeof data.goal !== 'object') data.goal = {};
+      data.stats = data.stats || {};
+      data.stats.commissions = Number(data.stats.commissions) || 0;
+      data.stats.npcHunts = Number(data.stats.npcHunts) || 0;
+    }
     data.version = SAVE_VERSION;
     return data;
   }

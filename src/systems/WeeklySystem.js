@@ -33,7 +33,7 @@ export class WeeklySystem {
 
   /** 某週的 5 個目標：主題目標＋依週次固定抽出的 4 項（所有玩家相同） */
   static goalsOf(week, themeGoal) {
-    const rest = WEEK_GOAL_KEYS.filter((k) => k !== themeGoal);
+    const rest = WEEK_GOAL_KEYS.filter((k) => k !== themeGoal && (WEEK_GOALS[k].from ?? -Infinity) <= week);
     const picks = seeded(`wk:${week}`, () => {
       const pool = [...rest];
       const out = [];

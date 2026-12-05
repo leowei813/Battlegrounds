@@ -63,7 +63,7 @@ export class ResearchSystem {
 
   /** 研究時間（秒）受研究中心等級加速 */
   researchTime(id, level = this.level(id) + 1) {
-    const speed = 1 + this.labLevel() * 0.1;
+    const speed = (1 + this.labLevel() * 0.1) * (this.game.goal?.buff('speed') || 1); // v18.1：全服目標加成
     return Math.round(researchTime(id, level) / speed);
   }
 

@@ -4612,7 +4612,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   // 三人的避難所在同一個地點附近（各自建立在不同的地點）
   const homes = pois.filter((p) => haversine(p.lat, p.lon, LAT, LON) < 150).slice(0, 3);
   [A, B, C].forEach((gx, i) => gx.shelter.establish(gx.state.map.pois.find((p) => p.id === homes[i].id)));
-  const big = pois.filter((p) => !homes.includes(p) && haversine(p.lat, p.lon, LAT, LON) < 600 && A.exploration.checkpointCount(p) >= 2 && A.exploration.canExplore(p).ok);
+  const big = pois.filter((p) => !homes.includes(p) && haversine(p.lat, p.lon, LAT, LON) < 600 && A.exploration.checkpointCount(p) >= 2 && [A, B, C].every((gx) => gx.exploration.canExplore(gx.state.map.pois.find((q) => q.id === p.id) || p).ok));
   const T = big[0];
   const T2 = big[1];
   const T3 = big[2];
@@ -4695,7 +4695,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(POI_SHARE.recoverMs === 90 * 60000, '資源點搜空後 90 分鐘恢復');
   assert(!vR.empty && vR.gen === (store.get ? vR.gen : vR.gen) && A.exploration.hasStock(T, later) && vE.until - (rc.exp.startAt + rc.exp.travelMs + rc.exp.searchMs) <= POI_SHARE.recoverMs + 1000, '搜空 90 分鐘後恢復');
   // 4. 兩人前往同一個地點：先抵達的人探索；晚抵達的人手動派遣會被擋下，或抵達時讓位
-  const T4 = big[3];
+  const T4 = big.slice(3).find((p) => A.exploration.canExplore(p).ok && B.exploration.canExplore(p).ok) || big[3];
   reset(A); reset(B);
   const t4 = Date.now();
   const r4a = A.exploration.start(T4.id, ['leader'], 1, false, t4);
@@ -7416,7 +7416,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   WKT.force = null;
   const ids = Array.from({ length: 16 }, (_, i) => WKT.at(mon + i * 7 * 86400000).id);
   assert(new Set(ids.slice(0, 8)).size === 8 && ids.every((x, i) => i === 0 || x !== ids[i - 1]), `主題 8 週內各出現一次、不會連續相同（${ids.slice(0, 8).join(',')}）`);
-  assert(!WGK.includes('research') && !WGK.includes('upgrade') && WGK.length === 11 && WGK.includes('mapEvents'), '目標池 11 項（沒有完成研究、建築升級；有完成限時事件）');
+  assert(!WGK.includes('research') && !WGK.includes('upgrade') && WGK.length === 12 && WGK.includes('mapEvents') && WGK.includes('commissions'), '目標池 12 項（沒有完成研究、建築升級；有完成限時事件、NPC 委託）');
   // 效果和天候疊加
   WKT.force = 'siege';
   WXS.force = 'bloodMoon';
@@ -7722,6 +7722,165 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   Object.assign(gv.shelter.primary(), { lat: dz.lat, lon: dz.lon });
   const zd = ZN18.zoneAt(dz.lat, dz.lon);
   assert(new RegExp(`安全區的 ${(zd.siegeMul / ZN18.ZONES[0].siegeMul).toFixed(1)} 倍、殭屍等級 \\+${zd.siegeLevel}`).test(v18Body(gv)), '更新說明：避難所在危險區時顯示屍潮倍率與殭屍等級');
+}
+
+// ---- v18.1：NPC 委託與全服共同目標 ----
+{
+  const C18 = await import('../src/config/commissions.js');
+  const { MemoryObjects: MO181 } = await import('../src/multiplayer/SharedWorld.js');
+  const { GoalSystem: GLS } = await import('../src/systems/GoalSystem.js');
+  const { CommissionSystem: CMS } = await import('../src/systems/CommissionSystem.js');
+  const { amountOf: amountOfC } = await import('../src/systems/costUtils.js');
+  const { weekIndex: wkIdx, weekStart: wkStart } = await import('../src/systems/weekTheme.js');
+  const { WeeklySystem: WKS } = await import('../src/systems/WeeklySystem.js');
+  const { WEEK_GOALS: WG } = await import('../src/config/weekly.js');
+  const ZC = await import('../src/config/zones.js');
+  const { AIRDROP_ZONE: ADZ18c, AIRDROP_GUARD_MIX: AGM18 } = await import('../src/config/airdrops.js');
+  const mem = new MO181();
+  const mk = (name) => {
+    const g = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
+    g.state.map.pois = fillPois([], 25.03, 121.56);
+    g.shelter.establish(g.state.map.pois.find((p) => ZC.inPlayerSafe(p.lat, p.lon) && g.shelter.canEstablish(p).ok));
+    for (let i = 0; i < 3; i += 1) { const c = g.survivors.makeCandidate(30); g.survivors.addSurvivor(c); c.status = 'idle'; }
+    g.shared.backend = mem;
+    g.world = { others: [], myId: name, identity: () => ({ id: name, token: 't' }) };
+    return g;
+  };
+  const ga = mk('CA');
+  const cm = ga.commissions;
+  const now = Date.now();
+  cm.ensure(now);
+  const offers = cm.list();
+  assert(offers.length === C18.CM.daily && new Set(offers.map((c) => c.fac)).size === 3, `每天 ${C18.CM.daily} 個委託，3 個聚落各 1 個`);
+  assert(offers.every((c) => c.star <= 2 && C18.CM_TYPES[c.type] && c.reward.coins > 0), '聲望 1 級沒有 ★3 委託');
+  assert(!cm.ensure(now) && cm.list().length === offers.length, '同一天不會重複刷新');
+  // 酬勞：金錢 ★1 800、★2 1,400、★3 2,000（鐵輪商隊 +20%）；聲望倍率
+  assert(C18.CM_STAR[1].coins === 800 && C18.CM_STAR[2].coins === 1400 && C18.CM_STAR[3].coins === 2000, '委託金錢酬勞：★1 800、★2 1,400、★3 2,000');
+  const r1 = cm.makeReward('militia', 2);
+  const rt = cm.makeReward('trade', 2);
+  assert(r1.coins === 1400 && rt.coins === 1680 && Object.keys(r1.mats).some((k) => SUPPLIES_ALL[k].cat === 'ammo'), `灰狼民兵附贈彈藥、鐵輪商隊金錢 +20%（${r1.coins}／${rt.coins}）`);
+  const val = (m) => Object.entries(m).reduce((s, [k, v]) => s + (['part', 'fabric'].includes(SUPPLIES_ALL[k].cat) ? v * C18.TIER_VALUE[SUPPLIES_ALL[k].tier] : 0), 0);
+  let vs = 0; for (let i = 0; i < 40; i += 1) vs += val(cm.makeReward('trade', 3).mats);
+  assert(Math.abs(vs / 40 / C18.CM_STAR[3].value - 1) < 0.15, `★3 酬勞材料價值約 ${C18.CM_STAR[3].value}（${Math.round(vs / 40)}）`);
+  ga.state.cm.rep.trade = 600;
+  assert(cm.repLevel('trade') === 5 && cm.repMul('trade') === 1.2 && cm.repLevel('med') === 1, '聲望 500 以上 Lv5、酬勞 ×1.2');
+  let has3 = false; for (let i = 0; i < 30; i += 1) if (cm.make('trade').star === 3) has3 = true;
+  assert(has3, '聲望 3 級以上會出現 ★3 委託');
+  ga.state.cm.rep.trade = 0;
+  // 收集交付：交出材料立即完成並領取
+  const col = cm.make('trade');
+  col.type = 'collect';
+  const ck = CMS.surplus(1);
+  col.give = { [ck]: Math.floor(amountOfC(ga.state, ck)) + 10 };
+  ga.state.cm.offers.push(col);
+  assert(!cm.deliver(col.id).ok, '材料不足不能交付');
+  ga.grant(col.give, true);
+  const c0 = ga.state.player.coins;
+  const dv = cm.deliver(col.id);
+  assert(dv.ok && ga.state.player.coins === c0 + col.reward.coins && cm.repOf('trade') === col.reward.rep && ga.state.stats.commissions === 1, `交付材料完成委託：金錢 +${col.reward.coins}、聲望 +${col.reward.rep}`);
+  // 接受上限、換一個
+  const fresh = () => { const c = cm.make('militia'); c.type = 'hunt'; c.star = 2; c.hunt = { n: 1 }; ga.state.cm.offers.push(c); return c; };
+  const h1 = fresh(); const h2 = fresh(); const h3 = fresh();
+  assert(cm.accept(h1.id).ok && cm.accept(h2.id).ok && !cm.accept(h3.id).ok, `同時最多進行 ${C18.CM.active} 個委託`);
+  const rr = cm.reroll(h3.id);
+  assert(rr.ok && !cm.get(h3.id) && !cm.reroll(cm.list().find((c) => c.state === 'open').id).ok, '每天免費換 1 次');
+  // 獵殺掠奪者：統計達到就完成
+  ga.state.stats.npcHunts = (ga.state.stats.npcHunts || 0) + 1;
+  cm.checkHunts();
+  assert(h1.state === 'done' && h2.state === 'done', '攔截或擊退 NPC 勢力 1 次：獵殺掠奪者完成');
+  cm.claim(h1.id); cm.claim(h2.id);
+  // 偵察：探索指定區域的建築
+  const sc = cm.make('med');
+  const poi = ga.state.map.pois.find((p) => ZC.zoneAt(p.lat, p.lon).id === 'normal' && !ga.npcs.blockerOf(p));
+  Object.assign(sc, { type: 'scout', scout: { zone: 'normal', poiType: poi.type, n: 2, done: 0 } });
+  ga.state.cm.offers.push(sc);
+  cm.accept(sc.id);
+  cm.onExplore({ ...poi, type: poi.type === 'forest' ? 'shop' : 'forest' });
+  cm.onExplore(poi);
+  assert(sc.state === 'active' && cm.progress(sc).cur === 1, '偵察：只算指定區域的指定建築');
+  cm.onExplore(poi);
+  assert(sc.state === 'done', '偵察：次數達到就完成');
+  cm.claim(sc.id);
+  // 清剿：派隊、守衛強度、打贏完成
+  const cl = cm.make('militia');
+  const tgt = cm.pickTarget('danger');
+  Object.assign(cl, { type: 'clear', star: 2, target: tgt });
+  ga.state.cm.offers.push(cl);
+  assert(!cm.start(cl.id, [ga.survivors.leader().id]).ok, '要先接受委託才能派隊');
+  cm.accept(cl.id);
+  const G = ADZ18c.danger.guard;
+  const gs = cm.guards(cl);
+  const kk = G.mul * C18.CM_STAR[2].k;
+  const ref = ga.combat.createEnemy(AGM18[0], G.lv, false, { hp: kk, atk: kk });
+  assert(gs.length === G.n && gs[0].maxHp === ref.maxHp && gs[0].atk === ref.atk, `清剿守衛＝同區空投守衛 × ${C18.CM_STAR[2].k}`);
+  cm.guards = () => [];
+  const team = ga.state.survivors.slice(0, 4).map((x) => x.id);
+  const rs = cm.start(cl.id, team);
+  assert(rs.ok && rs.exp.kind === 'cm' && !cm.start(cl.id, team).ok, `派隊前往清剿（${rs.reason || ''}）`);
+  ga.exploration.update(rs.exp.startAt + rs.exp.travelMs + 1, { silent: true });
+  assert(cl.state === 'done', '抵達打贏：清剿完成');
+  ga.exploration.update(rs.exp.endAt + 1, { silent: true });
+  assert(ga.state.reports.some((r) => r.poiName.includes('委託') && r.success), '清剿隊伍回家的報告');
+  // 運送：出發交出貨物、召回退回
+  ga.state.survivors.forEach((x) => { x.status = 'idle'; x.severe = false; x.hp = null; });
+  const dl = cm.make('med');
+  Object.assign(dl, { type: 'deliver', give: { bandage: 20 }, target: cm.pickTarget('normal') });
+  ga.state.cm.offers.push(dl);
+  cm.accept(dl.id);
+  ga.state.supplies.bandage = 25;
+  const allBand = () => (ga.state.supplies.bandage || 0) + ga.state.survivors.reduce((x, sv) => x + (sv.bag?.bandage || 0), 0);
+  const b0 = allBand();
+  const rd = cm.start(dl.id, team);
+  const b1 = allBand();
+  // 隊員出發時可能另外帶走剩下的藥品當隨身藥品，所以至少少了貨物的量
+  assert(rd.ok && rd.exp.cm.goods.bandage === 20 && b0 - b1 >= 20, `運送：出發時交出貨物（${rd.reason || ''} ${b0}→${b1}）`);
+  ga.exploration.recall(rd.exp.id, rd.exp.startAt + 1000);
+  assert(allBand() - b1 >= 20 && dl.state === 'active', '運送：還沒送達就召回，貨物退回');
+  // 全服共同目標：捐獻點數、每日上限、兩位玩家共同累積
+  const gb = mk('CB');
+  const key1 = CMS.surplus(1);
+  const v1 = CMS.valueOf(key1);
+  ga.grant({ [key1]: 2000 }, true);
+  gb.grant({ [key1]: 2000 }, true);
+  const n1 = Math.floor(100 / v1);
+  const d1 = ga.goal.donate({ [key1]: n1 });
+  assert(d1.ok && d1.pts === Math.floor(n1 * v1), `捐材料換算 💠 點數（${d1.pts}）`);
+  assert(!ga.goal.donate({ [key1]: Math.ceil(400 / v1) }).ok, `每天最多捐 ${C18.GOAL.dailyCap} 點`);
+  const d2 = gb.goal.donate({ [key1]: n1 });
+  assert(d2.ok, `第二位玩家捐獻（${d2.reason || ''}）`);
+  await gb.goal.queue;
+  await ga.goal.queue;
+  await new Promise((r) => { setTimeout(r, 30); });
+  await ga.shared.poll();
+  const st = ga.goal.status();
+  assert(st.players === 2 && st.pts >= d1.pts * 2, `兩位玩家的捐獻累積在同一個目標（💠${st.pts}、${st.players} 人）`);
+  // 完成委託也加點數
+  const before = ga.goal.status().mine;
+  await ga.goal.add(20);
+  assert(ga.goal.status().mine === before + 20, '完成委託為全服目標加點數');
+  // 下週生效的加成與貢獻獎勵
+  const wNow = wkIdx(now);
+  const gc = mk('CC');
+  gc.shared.cache.set(`goal:w${wNow - 1}`, { kind: 'goal', id: `w${wNow - 1}`, data: { pts: 5000, h: { CC: ['CC', 600], x: ['X', 4400] } } });
+  gc.state.goal = {};
+  assert(gc.goal.buff('loot') === 1.05 && gc.goal.buff('speed') === 1.05 && gc.goal.buff('chest') === 1, '上週達到第 ② 階：本週探索物資、研究與建造速度 +5%');
+  const t0r = gc.research.researchTime('s_recon', 1);
+  gc.state.goal.last = { week: wNow - 1, pts: 0, mine: 600, rank: 2 };
+  assert(gc.research.researchTime('s_recon', 1) > t0r, '研究速度加成生效（沒有加成時較慢）');
+  gc.state.goal.last = null;
+  gc.goal.last();
+  const coinsB = gc.state.player.coins;
+  const rw = gc.goal.claimReward();
+  assert(rw.ok && gc.state.player.coins >= coinsB + C18.GOAL.topCoins && !gc.goal.claimReward().ok, '上週貢獻 200 點以上：領取貢獻獎勵（前 3 名另外 +💰1,000），只能領一次');
+  // 本週目標：完成 NPC 委託（改版下一週才會被抽到）
+  const goalsOk = Array.from({ length: 30 }, (_, i) => WKS.goalsOf(WG.commissions.from - 1 - i, null)).every((l) => !l.includes('commissions'));
+  const appears = Array.from({ length: 30 }, (_, i) => WKS.goalsOf(WG.commissions.from + i, null)).some((l) => l.includes('commissions'));
+  assert(goalsOk && appears && wkStart(WG.commissions.from) > now - 7 * 86400000, '本週目標「完成 NPC 委託」從改版下一週開始');
+  // 存檔遷移
+  const mg = SaveManager.migrate({ ...JSON.parse(JSON.stringify(ga.state)), version: 43, cm: undefined, goal: undefined });
+  assert(Array.isArray(mg.cm.offers) && mg.goal && mg.version === 44, '存檔 44：委託與全服目標欄位');
+  const kept = SaveManager.migrate(JSON.parse(JSON.stringify(ga.state)));
+  assert(kept.cm.rep.trade === ga.state.cm.rep.trade && kept.cm.offers.length === ga.state.cm.offers.length, '委託與聲望會存檔');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

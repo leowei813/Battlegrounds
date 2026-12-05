@@ -531,6 +531,7 @@ export class RallySystem {
         exp.rallyDetail = Array.isArray(d.result?.detail) ? d.result.detail.slice(0, 12) : [];
         if (d.result?.battle) exp.rallyBattle = d.result.battle;
         exp.rallyVictory = !!d.result?.victory;
+        if (exp.rallyVictory && d.target?.kind === 'npc') this.game.state.stats.npcHunts = (this.game.state.stats.npcHunts || 0) + 1; // v18.1：委託「獵殺掠奪者」
         exp.endAt = Math.max(now, (d.fightAt || now) + (exp.travelMs || 0));
         // v12.1：打完從目標直接走回自己的避難所（地圖上顯示一般的返程）
         if (d.home) {

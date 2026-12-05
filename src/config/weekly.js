@@ -67,6 +67,8 @@ export const WEEK_GOALS = {
   dungeon: { icon: '🕳️', name: '地下城打贏首領', unit: '次', stat: 'dgBossWins', value: 1 },
   // v17.7：地圖限時事件
   mapEvents: { icon: '⏱️', name: '完成限時事件', unit: '次', stat: 'mapEvents', value: 6 },
+  // v18.1：NPC 委託（from：從這一週開始才會被抽到，避免改版當週的目標變動）
+  commissions: { icon: '📻', name: '完成 NPC 委託', unit: '次', stat: 'commissions', value: 8, from: 2971 },
 };
 export const WEEK_GOAL_KEYS = Object.keys(WEEK_GOALS);
 /** 每週目標數 */

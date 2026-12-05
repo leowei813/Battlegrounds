@@ -248,11 +248,11 @@ export class MapService {
           color: d.color, weight: 3, dashArray: '8 6', opacity: 0.85, interactive: false,
         }).addTo(this.layers.events);
       }
-      if (d.kind === 'mev') {
+      if (d.kind === 'mev' || d.kind === 'cm') {
         L.marker([d.lat, d.lon], {
-          icon: L.divIcon({ className: '', iconSize: [150, 70], iconAnchor: [75, 22], html: `<div class="mev-pin" style="--c:${d.color}"><span class="ic">${d.icon}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          icon: L.divIcon({ className: '', iconSize: [150, 70], iconAnchor: [75, 22], html: `<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${d.icon}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 885,
-        }).on('click', () => bus.emit('ui:openMev', { id: d.id })).addTo(this.layers.events);
+        }).on('click', () => bus.emit(d.kind === 'cm' ? 'ui:openCm' : 'ui:openMev', { id: d.id })).addTo(this.layers.events);
         return;
       }
       if (d.kind === 'bz') {

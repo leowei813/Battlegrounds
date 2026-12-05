@@ -894,6 +894,7 @@ export class NpcSystem {
       const participants = [...new Set([...wallGuards, ...(as.breached ? defenders : [])])];
       const reward = this.raidReward(n, all, as, result, participants, severeBefore, hpBefore);
       g.state.stats.battlesWon += 1;
+      g.state.stats.npcHunts = (g.state.stats.npcHunts || 0) + 1; // v18.1：委託「獵殺掠奪者」
       const how = !as.breached
         ? (enemies.length ? `圍牆撐住了 ${as.sec} 秒，掠奪隊放棄撤退` : '防禦設施在圍牆被打破前擊退了掠奪隊')
         : `圍牆被打破，防守人員（${defenders.map((d) => d.name).join('、')}）擊退了掠奪隊`;
@@ -1022,6 +1023,7 @@ export class NpcSystem {
     }
     // 勝利：v18 掠奪累積物資與金錢的 lootPct（不受運載量限制），據點被摧毀
     g.state.stats.battlesWon += 1;
+    g.state.stats.npcHunts = (g.state.stats.npcHunts || 0) + 1; // v18.1：委託「獵殺掠奪者」
     report.success = true;
     // v15.11：研究「戰利品搜刮」提高搶到的物資與金錢
     const lootMul = 1 + g.research.bonus('battleLootPct');

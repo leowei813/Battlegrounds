@@ -30,6 +30,8 @@ import { WorldBossSystem } from '../systems/WorldBossSystem.js';
 import { BlockadeSystem } from '../systems/BlockadeSystem.js';
 import { WeeklySystem } from '../systems/WeeklySystem.js';
 import { MapEventSystem } from '../systems/MapEventSystem.js';
+import { CommissionSystem } from '../systems/CommissionSystem.js';
+import { GoalSystem } from '../systems/GoalSystem.js';
 import { AutoHomeSystem } from '../systems/AutoHomeSystem.js';
 import { POI_TYPES } from '../config/poiTypes.js';
 import { haversine } from '../utils/math.js';
@@ -94,6 +96,8 @@ export class Game {
     this.blockade = new BlockadeSystem(this);
     this.weekly = new WeeklySystem(this);
     this.mapEvents = new MapEventSystem(this);
+    this.commissions = new CommissionSystem(this);
+    this.goal = new GoalSystem(this);
     this.assist = new AssistSystem(this);
     this.rebirth = new RebirthSystem(this);
 
@@ -297,6 +301,7 @@ export class Game {
     this.cpRefund.update(now);
     this.worldBoss.update(now);
     this.mapEvents.update(now);
+    this.commissions.update(now);
     this.zombies.update(now);
     if (!silent) this.exploration.checkAmbush(now);
     this.quests.update();
@@ -326,6 +331,7 @@ export class Game {
     const reports = this.exploration.update(now, { silent: true });
     this.worldBoss.update(now);
     this.mapEvents.update(now);
+    this.commissions.update(now);
     this.npcs.update(now);
     const defense = this.siege.simulateOffline(elapsed);
     this.state.map.lastZombieRefresh = 0;

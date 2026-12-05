@@ -10,6 +10,7 @@ import { fmtWan } from '../systems/WorldBossSystem.js';
 import { lootBrief } from '../systems/BlockadeSystem.js';
 import { MAP_EVENT_TYPES, NEST } from '../config/mapEvents.js';
 import { SUPPLIES } from '../config/supplies.js';
+import { cmPins } from './CommissionView.js';
 
 const left = (ms) => formatDuration(Math.max(0, ms));
 const zoneTag = (lat, lon) => { const z = zoneAt(lat, lon); return `<span class="zone-tag" style="--zc:${z.color}">${z.name}</span>`; };
@@ -50,6 +51,8 @@ export function eventPins(game, now = Date.now()) {
       kind: 'mev', id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
     });
   });
+  // v18.1：進行中的委託目的地
+  out.push(...cmPins(game, now));
   return out;
 }
 

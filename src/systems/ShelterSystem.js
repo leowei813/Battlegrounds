@@ -504,7 +504,7 @@ export class ShelterSystem {
 
   /** 施工秒數（研究「快速施工」縮短） */
   buildSeconds(seconds) {
-    return seconds * Math.max(0.4, 1 - this.game.research.bonus('buildTimeReduce'));
+    return (seconds * Math.max(0.4, 1 - this.game.research.bonus('buildTimeReduce'))) / (this.game.goal?.buff('speed') || 1); // v18.1：全服目標加成
   }
 
   wallMax(b) {

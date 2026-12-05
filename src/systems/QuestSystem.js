@@ -157,6 +157,9 @@ export class QuestSystem {
     this.state.chestDate = this.state.dailyDate;
     const level = (g.survivors.leader()?.level || 1) + 2;
     const { supplies, items, blueprints, coins } = this.rollChest(level);
+    // v18.1：全服目標加成（每日物資箱材料）
+    const cmul = g.goal?.buff('chest') || 1;
+    if (cmul !== 1) Object.keys(supplies).forEach((k) => { if (['part', 'fabric'].includes(SUPPLIES[k]?.cat)) supplies[k] = Math.round(supplies[k] * cmul); });
     const got = g.grant({ ...supplies, ...(coins ? { coins } : {}) });
     const kept = items.filter((it) => g.equipment.addItem(it, '每日物資箱'));
     g.state.inventory.blueprints.push(...blueprints);

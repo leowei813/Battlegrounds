@@ -24,6 +24,7 @@ import { WORLD_EVT } from '../multiplayer/WorldSync.js';
 import { APP_VERSION } from '../config/version.js';
 import { showChangelog } from './ChangelogView.js';
 import { ChatView } from './ChatView.js';
+import { openCmGo } from './CommissionView.js';
 
 /** 可左右捲動的分頁列與標籤列（重畫時保留捲動位置） */
 const H_SCROLL = '.sh-nav-list, .chips, .craft-kinds, .sv-tabs, .bt-wrap';
@@ -199,6 +200,7 @@ export class UIManager {
     bus.on('ui:openBoss', ({ id }) => this.panels.map.openBoss(id));
     bus.on('ui:openBz', ({ id }) => this.panels.map.openBz(id));
     bus.on('ui:openMev', ({ id }) => this.panels.map.openMev(id));
+    bus.on('ui:openCm', ({ id }) => openCmGo(this, id, () => this.refresh(true)));
     bus.on('ui:openDungeon', ({ id }) => openDungeon(this, id));
     bus.on('ui:openTeam', (team) => this.panels.map.openTeam(team));
     // 點避難所畫面上的設施：展開管理面板的「設施」分頁
@@ -471,7 +473,7 @@ export class UIManager {
   renderBadges() {
     const g = this.game;
     const counts = {
-      quests: g.quests.claimableCount(),
+      quests: g.quests.claimableCount() + (g.commissions?.claimableCount() || 0) + (g.goal?.rewardReady() ? 1 : 0),
       survivors: g.state.recruitPool.length,
     };
     counts.more = MORE_TABS.reduce((s, id) => s + (counts[id] || 0), 0);
