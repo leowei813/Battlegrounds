@@ -8291,6 +8291,23 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(/ic-svg ic-inline/.test(II.gearIcon({ model: 'katana', type: 'melee', slot: 'melee' }, 18, '❔', 'ic-inline')), '拆解清單等文字行內的裝備圖示不會換行');
 }
 
+// ---- v18.11：導覽列、設施、防禦圖示 ----
+{
+  const II = await import('../src/ui/itemIcons.js');
+  const { FACILITIES: FA11 } = await import('../src/config/facilities.js');
+  const { DEFENSES: DF11 } = await import('../src/config/defenses.js');
+  const tabs = ['map', 'shelter', 'survivors', 'market', 'research', 'inventory', 'quests', 'settings', 'more'];
+  const lack = [
+    ...tabs.filter((t) => !/^<img /.test(II.tabIcon(t))).map((t) => `分頁 ${t}`),
+    ...Object.keys(FA11).filter((k) => !/^<img /.test(II.facIcon(k))).map((k) => `設施 ${k}`),
+    ...Object.keys(DF11).filter((k) => !/^<img /.test(II.defIcon(k))).map((k) => `防禦 ${k}`),
+  ];
+  assert(!lack.length, `導覽列、避難所設施、防禦設施都有新圖示（缺：${lack.join('、') || '無'}）`);
+  const nm = [...Object.entries(FA11).filter(([k, d]) => II.ICONS[k].name !== d.name.slice(0, II.ICONS[k].name.length) && !d.name.includes(II.ICONS[k].name)), ...Object.entries(DF11).filter(([k, d]) => !d.name.includes(II.ICONS[`def${k[0].toUpperCase()}${k.slice(1)}`].name))].map(([k]) => k);
+  assert(!nm.length, `設施圖示對應到正確的設施（不一致：${nm.join('、') || '無'}）`);
+  assert(II.facIcon('nope', 30, '🏠') === '🏠' && II.defIcon('nope', 30, '🚧') === '🚧', '沒有圖示時退回原本的符號');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 

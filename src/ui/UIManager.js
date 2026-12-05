@@ -26,7 +26,7 @@ import { showChangelog } from './ChangelogView.js';
 import { ChatView } from './ChatView.js';
 import { openCmGo } from './CommissionView.js';
 import { openStray } from './PetView.js';
-import { iconImg } from './itemIcons.js';
+import { iconImg, tabIcon } from './itemIcons.js';
 
 /** 可左右捲動的分頁列與標籤列（重畫時保留捲動位置） */
 const H_SCROLL = '.sh-nav-list, .chips, .craft-kinds, .sv-tabs, .bt-wrap';
@@ -99,13 +99,13 @@ export class UIManager {
     // 網頁版顯示全部分頁；手機版只顯示前 4 個，其餘收進「更多」
     this.nav.innerHTML = `${TABS.map((t) => `
       <button class="nav-btn ${t.more ? 'nav-secondary' : ''}" data-action="tab" data-tab="${t.id}">
-        <span class="nav-icon">${t.icon}</span><span class="nav-label">${t.name}</span><i class="badge" data-badge="${t.id}"></i>${t.id === 'map' ? '<i class="badge rally-b map-rally" data-badge="mapRally"></i>' : ''}
+        <span class="nav-icon">${tabIcon(t.id, 26, t.icon)}</span><span class="nav-label">${t.name}</span><i class="badge" data-badge="${t.id}"></i>${t.id === 'map' ? '<i class="badge rally-b map-rally" data-badge="mapRally"></i>' : ''}
       </button>`).join('')}
       <button class="nav-btn nav-more-btn" data-action="navMore" aria-expanded="false">
-        <span class="nav-icon">☰</span><span class="nav-label">更多</span><i class="badge" data-badge="more"></i>
+        <span class="nav-icon">${tabIcon('more', 26, '☰')}</span><span class="nav-label">更多</span><i class="badge" data-badge="more"></i>
       </button>
       <div class="nav-more hidden" role="menu">${TABS.filter((t) => t.more).map((t) => `
-        <button class="nav-more-item" role="menuitem" data-action="tab" data-tab="${t.id}"><span>${t.icon}</span> ${t.name}<i class="badge" data-badge="${t.id}"></i></button>`).join('')}
+        <button class="nav-more-item" role="menuitem" data-action="tab" data-tab="${t.id}"><span>${tabIcon(t.id, 22, t.icon, 'ic-inline')}</span> ${t.name}<i class="badge" data-badge="${t.id}"></i></button>`).join('')}
       </div>`;
     delegateActions(this.nav, (action, data) => {
       if (action === 'navMore') {

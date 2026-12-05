@@ -16,6 +16,7 @@ import { zoneAt } from '../../config/zones.js';
 import { BUILD_QUEUE_SIZE } from '../../config/constants.js';
 import { SUPPLIES } from '../../config/supplies.js';
 import { petsTabHtml, petAction } from '../PetView.js';
+import { facIcon, defIcon, tabIcon, iconImg } from '../itemIcons.js';
 
 /** 總覽的彈藥・藥品庫存：短名稱與偏低門檻 */
 const STOCK_SHORT = {
@@ -182,7 +183,7 @@ export class ShelterPanel {
       const label = busy ? '施工中' : !check.ok && !max ? (check.reason?.includes('不足') ? '材料不足' : '無法升級') : lv === 0 ? '建造' : '升級';
       return `
       <div class="fac-card2 ${lv === 0 ? 'unbuilt' : ''}">
-        <div class="fac2-head"><span class="fac-icon">${def.icon}</span><b>${def.name}</b><span class="muted">Lv ${lv}</span></div>
+        <div class="fac2-head"><span class="fac-icon">${facIcon(id, 30, def.icon)}</span><b>${def.name}</b><span class="muted">Lv ${lv}</span></div>
         <div class="fac2-effect">${lv > 0 ? def.effectText(lv) : '尚未建造'}${max ? '' : `<small class="muted block">下一級：${id === 'broadcast' ? this.bcNextText(lv) : def.effectText(lv + 1)}</small>`}${id === 'broadcast' ? btn('📋 各級效果', 'bcLevels', {}, { cls: 'btn-xs fac2-more' }) : ''}</div>
         ${id === 'cellar' && lv > 0 ? this.cellarNowHtml() : ''}
         ${max ? '<div class="tag">已達最高等級</div>' : `<div class="fac2-cost">
@@ -209,12 +210,12 @@ export class ShelterPanel {
         ${st.bases.length > 1 ? `<div class="sh-bases">${tabs}</div>` : ''}
       </div>
       <div class="sh-nav-list">
-        ${navItem('overview', '🏠 總覽')}
-        ${navItem('facilities', '🏗️ 設施', `施工 ${sh.buildQueue.length}/${BUILD_QUEUE_SIZE}`)}
-        ${navItem('defense', '🛡️ 防禦')}
-        ${navItem('storage', '🗄️ 倉庫', storeN)}
-        ${navItem('garage', '🚗 車庫', `${st.vehicles.length}/${g.vehicles.garageSize()}`)}
-        ${g.shelter.isPrimary(sh) ? navItem('pets', `🐾 寵物${g.pets.strays().length ? ' 🔔' : ''}`, g.pets.houseLevel() ? `${g.pets.list.length}/${g.pets.cap()}` : '') : ''}
+        ${navItem('overview', `${iconImg('tabShelter', 20, '🏠', 'ic-inline')} 總覽`)}
+        ${navItem('facilities', `${iconImg('wall', 20, '🏗️', 'ic-inline')} 設施`, `施工 ${sh.buildQueue.length}/${BUILD_QUEUE_SIZE}`)}
+        ${navItem('defense', `${iconImg('defMachineGun', 20, '🛡️', 'ic-inline')} 防禦`)}
+        ${navItem('storage', `${iconImg('itemStore', 20, '🗄️', 'ic-inline')} 倉庫`, storeN)}
+        ${navItem('garage', `${iconImg('car', 20, '🚗', 'ic-inline')} 車庫`, `${st.vehicles.length}/${g.vehicles.garageSize()}`)}
+        ${g.shelter.isPrimary(sh) ? navItem('pets', `${iconImg('petHouse', 20, '🐾', 'ic-inline')} 寵物${g.pets.strays().length ? ' 🔔' : ''}`, g.pets.houseLevel() ? `${g.pets.list.length}/${g.pets.cap()}` : '') : ''}
       </div>
     </nav>`;
 
@@ -454,7 +455,7 @@ export class ShelterPanel {
           <span class="btn-row">${btn('拆除', 'defDemolish', { slot }, { cls: 'btn-sm btn-ghost' })}${btn(lack ? '材料不足' : `升到 Lv${lv + 1}`, 'defBuild', { slot, type }, { cls: `btn-sm ${lack ? 'btn-lack' : 'btn-primary'}`, disabled: lack })}</span></div></div>`;
     }
     return `<div class="fac-card2 def-card">
-      <div class="fac2-head"><span class="fac-icon">${def.icon}</span><b>${def.name}</b>${lv ? `<span class="rs-lv on">Lv${lv}</span>` : ''}<small class="muted">槽位 ${slot + 1}</small></div>
+      <div class="fac2-head"><span class="fac-icon">${defIcon(type, 30, def.icon)}</span><b>${def.name}</b>${lv ? `<span class="rs-lv on">Lv${lv}</span>` : ''}<small class="muted">槽位 ${slot + 1}</small></div>
       <small class="muted">${def.desc}</small>
       ${rows.length ? `<div class="def-stats">${rows.join('')}</div>` : ''}
       ${power}${garrison}${foot}
@@ -472,7 +473,7 @@ export class ShelterPanel {
         const lock = g.shelter.defenseLockReason(type) || g.shelter.defenseLimitReason(base, slot, type);
         const s = def.stats(1);
         return `<div class="fac-card ${lock ? 'locked' : ''}">
-          <div class="fac-head"><span class="fac-icon">${def.icon}</span><div><b>${def.name}</b>${def.limit ? ` <small class="tag">每個據點限 ${def.limit} 座</small>` : ''}<small class="muted block">${def.desc}</small></div></div>
+          <div class="fac-head"><span class="fac-icon">${defIcon(type, 34, def.icon)}</span><div><b>${def.name}</b>${def.limit ? ` <small class="tag">每個據點限 ${def.limit} 座</small>` : ''}<small class="muted block">${def.desc}</small></div></div>
           <div class="muted">${s.damage ? `傷害 ${s.damage}・` : ''}${s.fireRate ? `攻速 ${s.fireRate}/秒・` : ''}${s.wallBonus ? `圍牆 +${s.wallBonus}` : ''}</div>
           ${def.power ? `<div class="${g.siege.of(this.ui.viewBase()?.id).powered() ? 'pos' : 'neg'}">⚡ 需要發電機運轉${g.siege.of(this.ui.viewBase()?.id).powered() ? '（目前有電）' : '（目前沒電：建造發電機並保持燃料）'}</div>` : ''}
           <div class="row-between"><div class="costs">${costHtml(st, g.shelter.defenseCost(type, 1))}</div>
@@ -496,7 +497,7 @@ export class ShelterPanel {
         ${cur ? '<button class="chip" data-action="garrison" data-id="">撤回</button>' : ''}</div>`;
     }
     return `
-      <div class="fac-head"><span class="fac-icon">${def.icon}</span><div><b>${def.name}</b> Lv${d.level} ${busy ? '<span class="tag tag-amber">施工中</span>' : ''}<small class="muted block">${def.desc}</small></div></div>
+      <div class="fac-head"><span class="fac-icon">${defIcon(d.type, 34, def.icon)}</span><div><b>${def.name}</b> Lv${d.level} ${busy ? '<span class="tag tag-amber">施工中</span>' : ''}<small class="muted block">${def.desc}</small></div></div>
       ${powerNote}
       ${s ? `<p>目前：${s.damage ? `傷害 ${s.damage}・` : ''}${s.fireRate ? `攻速 ${s.fireRate}・` : ''}${s.wallBonus ? `圍牆 +${s.wallBonus}` : ''}${s.garrisonMul ? `・駐守倍率 ×${s.garrisonMul.toFixed(2)}` : ''}</p>` : ''}
       ${max ? '<p class="tag">MAX</p>' : `<p class="muted">下一級：${n.damage ? `傷害 ${n.damage}・` : ''}${n.wallBonus ? `圍牆 +${n.wallBonus}` : ''}</p>

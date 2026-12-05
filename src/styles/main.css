@@ -270,6 +270,11 @@ h4 { margin: 14px 0 6px; font-size: 14px; color: #c5e1a5; }
 /* v18.10：物資圖示 */
 .stk-c .ic-svg, .cost .ic-svg, .gain .ic-svg, .need .ic-svg { align-self: center; }
 .bm-ic .ic-svg { margin: 0 auto; }
+/* v18.11：導覽列、設施、防禦圖示 */
+.nav-icon { line-height: 0; }
+.nav-icon .ic-svg { margin: 0 auto; }
+.fac-head .fac-icon .ic-svg, .fac2-head .fac-icon .ic-svg { display: block; }
+.sh-nav-item .ic-svg { margin-right: 2px; }
 .bag-ico .ic-svg, .slot-icon .ic-svg { display: inline-block; vertical-align: middle; }
 .item-title b { color: var(--rc); }
 .item-title small { display: block; color: var(--muted); font-size: 11px; }
