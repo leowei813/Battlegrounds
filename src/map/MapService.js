@@ -8,6 +8,7 @@ import { bus, EVT } from '../core/EventBus.js';
 import { escapeHtml } from '../utils/dom.js';
 import { SiegeMapLayer } from './SiegeMapLayer.js';
 import { PoiCanvasLayer } from './PoiCanvasLayer.js';
+import { poiIcon } from './poiIcons.js';
 import { ZoneLayer, ZONE_MODES, ZONE_MODE_ORDER } from './ZoneLayer.js';
 import { NPC_BASE } from '../config/npcs.js';
 
@@ -26,6 +27,11 @@ export function savedZoneMode() {
  * 真實地圖（Leaflet + OpenStreetMap 圖磚）。
  * 只負責呈現與互動；點擊事件透過 EventBus 交給 UI 層處理。
  */
+
+/** v18.7 據點圖示：各規模的寬度、各關係的旗幟（圍牆）顏色 */
+const SHELTER_W = { small: 52, medium: 60, large: 68, huge: 76 };
+const SHELTER_FLAG = { self: '#ffb300', friend: '#66bb6a', neutral: '#4dd0e1', hostile: '#e53935' };
+const shelterIconCache = new Map();
 
 export class MapService {
   /**
@@ -156,16 +162,27 @@ export class MapService {
   }
 
   /**
-   * 據點圖示：依規模換圖示與大小，右下角標出規模；主要據點加上 ⭐。
-   * @param {string} cls shelter-pin（自己）或 other-pin（其他玩家）
+   * 據點圖示（v18.7 等距 SVG）：依規模換造型（帳篷→木屋→圍牆→要塞），圍牆與旗幟顏色代表關係；主要據點旗子上有白星。
+   * @param {string} cls shelter-pin（自己）或 other-pin rel-xxx（其他玩家）
    */
   baseIcon(size, primary, cls) {
-    const s = BASE_SIZES[size] || BASE_SIZES.medium;
-    const d = s.pin + (primary ? 4 : 0);
-    // v15.11：避難所沒有大小之分：一律用聚落圖示、不再標示規模（巨）
-    const html = `<div class="${cls} size-${size} ${primary ? 'primary' : 'outpost'}" style="--d:${d}px">🏘️`
-      + `${primary ? '<i class="star-tag">⭐</i>' : ''}</div>`;
-    return { icon: this.icon(html, 'shelter-icon', d), d };
+    const rel = cls.includes('hostile') ? 'hostile' : cls.includes('friend') ? 'friend' : cls.includes('other') ? 'neutral' : 'self';
+    const sz = SHELTER_W[size] ? size : 'medium';
+    const key = `${sz}|${rel}|${primary ? 1 : 0}`;
+    let it = shelterIconCache.get(key);
+    if (!it) {
+      const r = poiIcon('shelter', sz, { px: 200, flag: SHELTER_FLAG[rel], primary, id: `sh${sz}${rel}${primary ? 1 : 0}` });
+      it = { ...r, src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}` };
+      shelterIconCache.set(key, it);
+    }
+    const w = SHELTER_W[sz];
+    const h = Math.round((w * it.h) / it.w);
+    const ay = Math.round(h * it.ay);
+    const icon = L.divIcon({
+      html: `<img class="shelter-svg" src="${it.src}" width="${w}" height="${h}" alt="">`, className: 'shelter-icon', iconSize: [w, h], iconAnchor: [w / 2, ay],
+    });
+    // d：提示框往上移 d/2，剛好在圖示頂端
+    return { icon, d: ay * 2 };
   }
 
   /** 切換圖層（v18 只剩危險度） */

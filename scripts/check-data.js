@@ -8196,6 +8196,38 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(sg.base.lastSiege && sg.base.lastSiege.waves === fc.waves && sg.base.lastSiege.level === fc.level, '入夜時記下這一晚的屍潮規模');
 }
 
+// ---- v18.7：地圖建築與避難所改用等距 SVG 圖示 ----
+{
+  const { poiIcon, ICON_SIZES } = await import('../src/map/poiIcons.js');
+  const { POI_TYPES: PT7 } = await import('../src/config/poiTypes.js');
+  const { BASE_SIZES: BS7, baseSizeOf: bso } = await import('../src/config/civilization.js');
+  const live = Object.entries(PT7).filter(([, d]) => !d.removed).map(([k]) => k);
+  assert(live.every((k) => ICON_SIZES[k]?.length), `每種建築都有圖示（缺：${live.filter((k) => !ICON_SIZES[k]?.length).join('、') || '無'}）`);
+  assert(!ICON_SIZES.bakery, '已移除的麵包店沒有圖示');
+  // 地圖上實際會出現的規模都有對應造型
+  const pois7 = fillPois([], 25.03, 121.56);
+  const miss = pois7.filter((p) => !PT7[p.type].removed && !ICON_SIZES[p.type].includes(bso(p)));
+  assert(!miss.length, `地圖上每個建築的規模都有圖示（缺 ${miss.length} 個，例如 ${miss[0] ? `${miss[0].type}/${bso(miss[0])}` : '-'}）`);
+  let bad = '';
+  live.forEach((k) => ICON_SIZES[k].forEach((sz) => {
+    const r = poiIcon(k, sz, { px: 100, id: `t${k}${sz}` });
+    if (!r || !r.svg.includes('#1E1E24') || !r.svg.includes('<linearGradient') || /<text/.test(r.svg) || !(r.ay > 0 && r.ay <= 1) || !(r.h > 0)) bad += `${k}/${sz} `;
+  }));
+  assert(!bad, `圖示都有深色外框、漸層、沒有文字，並有地面錨點（${bad || '全部正常'}）`);
+  // 同一種建築：規模越大，圖示越大（造型不同）
+  const area = (k, sz) => { const m = poiIcon(k, sz, { px: 100 }).svg.match(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"/); return +m[1] * +m[2]; };
+  assert(['residential', 'factory', 'shelter'].every((k) => area(k, 'small') < area(k, 'medium') && area(k, 'medium') < area(k, 'large') && area(k, 'large') < area(k, 'huge')), '小、中、大、巨的建築一個比一個大');
+  assert(Object.keys(BS7).every((sz) => ICON_SIZES.shelter.includes(sz)), '避難所四種規模都有圖示');
+  // 避難所的圍牆顏色跟旗幟一樣：換旗色時，除了旗子本身外圍牆也會跟著變
+  const strip = (c) => ['small', 'large', 'huge'].map((sz) => poiIcon('shelter', sz, { flag: c, id: 'x' }).svg.split(c).join('FLAG'));
+  const red = strip('#e53935');
+  const green = strip('#66bb6a');
+  assert(red.every((v, i) => v !== green[i]), '避難所圍牆、柵欄的顏色跟著旗幟（關係）改變');
+  const star = poiIcon('shelter', 'large', { flag: '#ffb300', primary: true, id: 'a' }).svg;
+  const noStar = poiIcon('shelter', 'large', { flag: '#ffb300', primary: false, id: 'a' }).svg;
+  assert(star.length > noStar.length && star.includes('#ffffff'), '主要據點的旗子多一顆白星');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 
