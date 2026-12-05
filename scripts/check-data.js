@@ -7775,8 +7775,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const val = (m) => Object.entries(m).reduce((s, [k, v]) => s + (['part', 'fabric'].includes(SUPPLIES_ALL[k].cat) ? v * C18.TIER_VALUE[SUPPLIES_ALL[k].tier] : 0), 0);
   let vs = 0; for (let i = 0; i < 40; i += 1) vs += val(cm.makeReward('trade', 3).mats);
   assert(Math.abs(vs / 40 / C18.CM_STAR[3].value - 1) < 0.15, `★3 酬勞材料價值約 ${C18.CM_STAR[3].value}（${Math.round(vs / 40)}）`);
-  ga.state.cm.rep.trade = 600;
-  assert(cm.repLevel('trade') === 5 && cm.repMul('trade') === 1.2 && cm.repLevel('med') === 1, '聲望 500 以上 Lv5、酬勞 ×1.2');
+  // v18.3：聲望門檻 150／450／1,000／1,800
+  const lvAt = (v) => { ga.state.cm.rep.trade = v; return cm.repLevel('trade'); };
+  assert([149, 150, 449, 450, 999, 1000, 1799].map(lvAt).join() === '1,2,2,3,3,4,4', 'v18.3：聲望門檻 Lv2 150、Lv3 450、Lv4 1,000、Lv5 1,800');
+  ga.state.cm.rep.trade = 1800;
+  assert(cm.repLevel('trade') === 5 && cm.repMul('trade') === 1.2 && cm.repLevel('med') === 1, '聲望 1,800 以上 Lv5、酬勞 ×1.2');
   let has3 = false; for (let i = 0; i < 30; i += 1) if (cm.make('trade').star === 3) has3 = true;
   assert(has3, '聲望 3 級以上會出現 ★3 委託');
   ga.state.cm.rep.trade = 0;

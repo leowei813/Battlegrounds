@@ -74,7 +74,7 @@ export const CM_GOODS = { 1: { bandage: 20 }, 2: { painkiller: 10 }, 3: { antibi
  * special＝每週多 1 個特別委託的等級（★3，保底 specialFloor 以上的裝備）
  */
 export const CM_REP = {
-  need: [0, 50, 150, 300, 500],
+  need: [0, 150, 450, 1000, 1800],
   mul: [1, 1.05, 1.1, 1.15, 1.2],
   star3: 3,
   special: 5,
