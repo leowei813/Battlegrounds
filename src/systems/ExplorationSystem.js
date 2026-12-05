@@ -620,7 +620,7 @@ export class ExplorationSystem {
         if (haversine(p.pos.lat, p.pos.lon, g.lat, g.lon) > AMBUSH_RADIUS_M) return;
         exp.encountered.push(g.id);
         const members = exp.memberIds.map((id) => this.game.survivors.get(id)).filter(Boolean);
-        const evade = Math.max(0, ...members.map((m) => this.game.survivors.skillEffects(m).exploreSpeed || 0));
+        const evade = Math.max(0, ...members.map((m) => { const f = this.game.survivors.skillEffects(m); return (f.exploreSpeed || 0) + (f.evadePct || 0) / 1.5; }));
         // 越安全的區域越不容易被殭屍群襲擊
         const zoneMul = this.game.zombies.encounterMul(g.lat, g.lon);
         if (!chance(AMBUSH_CHANCE * zoneMul * (1 - evade * 1.5) * Math.max(0.2, 1 - this.game.research.bonus('ambushReduce')))) {
@@ -1347,6 +1347,7 @@ export class ExplorationSystem {
     if (o.win) {
       exp.carried = { gained: { ...(o.mats || {}), coins: o.coins || 0 }, items: [], blueprints: (o.bps || []).map((b) => ({ ...b })) };
       g.state.stats.airdrops = (g.state.stats.airdrops || 0) + 1; // v17.6：本週目標
+      g.pets?.rollBonus('airdrop', d.zone, '空投補給'); // v18.6
       exp.memberIds.forEach((id) => g.survivors.pqAdd(g.survivors.get(id), 'hunts')); // v16：個人任務
       events.push('📦 搶到空投！戰利品依人數平分，隊伍正背著物資返回避難所');
       g.log('📦 搶到空投！隊伍正背著物資返回', 'success');
@@ -1389,6 +1390,7 @@ export class ExplorationSystem {
       if (r?.ok) {
         exp.memberIds.forEach((id) => this.game.survivors.pqAdd(this.game.survivors.get(id), 'hunts')); // v16：個人任務
         this.game.state.stats.airdrops = (this.game.state.stats.airdrops || 0) + 1; // v17.6：本週目標
+        this.game.pets?.rollBonus('airdrop', d.zone, '空投補給'); // v18.6
         exp.dropResult.events.push('📦 搶到空投！隊伍正背著物資返回避難所');
         this.game.log('📦 搶到空投！隊伍正背著物資返回', 'success');
         this.game.toast('📦 搶到空投！', 'success');
@@ -1775,6 +1777,7 @@ export class ExplorationSystem {
       if (cp.locks) report.locks = cp.locks;
       this.markVisited(exp, poi, cp, complete);
       if (cp.searchXp) report.events.push(`⭐ 搜完「${poi.name}」：每人經驗 +${cp.searchXp}`);
+      this.game.pets?.rollExplore(poi, zoneAt(poi.lat, poi.lon).id, report);
       return report;
     }
     // 這一站自己的收穫（報告只列這一站，前幾站的收穫已在各自的報告列出）
@@ -1819,6 +1822,8 @@ export class ExplorationSystem {
     this.game.state.inventory.blueprints.push(...cp.blueprints);
     this.markVisited(exp, poi, cp, complete);
     if (cp.searchXp) report.events.push(`⭐ 搜完「${poi.name}」：每人經驗 +${cp.searchXp}`);
+    // v18.6：遇到流浪動物
+    this.game.pets?.rollExplore(poi, zoneAt(poi.lat, poi.lon).id, report);
     return report;
   }
 

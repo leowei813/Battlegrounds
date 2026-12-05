@@ -59,7 +59,10 @@ export class VehicleSystem {
   /** 隊員運載量：徒步基準 + 背包容量 */
   memberCarry(sv) {
     const bag = this.game.equipment.getItem(sv?.equipment?.backpack);
-    return this.personCarry() + (bag?.stats?.carry || 0);
+    // v18.6：寵物（馬）的運載量與技能「馱運」
+    const pet = this.game.pets?.of(sv);
+    const petCarry = pet ? (this.game.pets.stats(pet).carry || 0) + (this.game.pets.skillFx(pet).carryAdd || 0) : 0;
+    return this.personCarry() + (bag?.stats?.carry || 0) + Math.round(petCarry);
   }
 
   create(type, durabilityRatio = 1) {

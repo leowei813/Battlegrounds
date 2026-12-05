@@ -69,12 +69,14 @@ export const CARAVAN = { offers: 4, priceMul: 0.6, boxes: 0.5, tiers: [2, 4] };
  *  - crashBoxes／crashBp：墜機殘骸的物資與設計圖機率
  *  - migrateBoxes：屍群遷徙每位攔截玩家（越晚攔截越多，最多 ×grow）
  *  - sosRarity：求救訊號救出的倖存者保底品級
+ * v18.5：依實測提高（同區空投＝100%）：墜機殘骸約 115%（戰力要求高、先到先得）、屍群遷徙每人約 53～79%、
+ *   變異巢穴全部參與者合計約 115%、求救訊號滿員時約 60%
  */
 export const MAP_EVENT_REWARD = {
-  sosBoxes: 0.5,
-  nestBoxes: 0.6,
-  crashBoxes: 0.8,
-  crashBp: 0.3,
-  migrateBoxes: 0.3,
+  sosBoxes: 1,
+  nestBoxes: 2,
+  crashBoxes: 2,
+  crashBp: 0.6,
+  migrateBoxes: 0.9,
   sosRarity: { alert: 'uncommon', danger: 'uncommon', lethal: 'rare' },
 };

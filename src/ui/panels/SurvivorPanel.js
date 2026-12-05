@@ -1,4 +1,7 @@
 import { EquipmentSystem } from '../../systems/EquipmentSystem.js';
+import { PET_SPECIES, petRarityColor } from '../../config/pets.js';
+import { openPetPicker } from '../PetView.js';
+import { petStatText } from '../petCards.js';
 import { openRebirthDialog } from '../RebirthDialog.js';
 import { formatDuration } from '../../utils/math.js';
 import {
@@ -399,6 +402,8 @@ export class SurvivorPanel {
     const id = this.selId;
     const sel = (k) => this.ui.panelEl?.querySelector(k);
     if (action === 'cdOpen') { this.openCandidate(data.id); return; }
+    if (action === 'svPet') { openPetPicker(this.ui, id); return; }
+    if (action === 'svPetOff') { this.ui.result(g.pets.assign(data.id, null)); return; }
     if (action === 'selSv') {
       if (Date.now() - (this.dragEndAt || 0) < 400 || el?.closest?.('.sv-drag') || data.drag) return;
       this.selId = data.id;
@@ -671,7 +676,7 @@ export class SurvivorPanel {
   gearGrid(sv) {
     const g = this.game;
     const away = sv.status !== 'idle';
-    return `<div class="gear-grid">${SLOT_KEYS.map((slot) => {
+    return `<div class="gear-grid">${this.petCell(sv, away)}${SLOT_KEYS.map((slot) => {
       const item = g.equipment.getItem(sv.equipment[slot]);
       const n = this.candidates(sv.id, slot).length;
       const r = item ? RARITIES[item.rarity] : null;
@@ -686,6 +691,22 @@ export class SurvivorPanel {
         ${away ? '' : `<span class="gear-acts">${btn(item ? '更換' : '裝備', 'pickItem', { slot }, { cls: 'btn-xs', disabled: !n })}${item ? btn('卸下', 'unequip', { slot }, { cls: 'btn-xs btn-ghost' }) : ''}</span>`}
       </div>`;
     }).join('')}</div>${away ? '<small class="muted block">已派出，回到避難所後才能更換裝備。</small>' : ''}`;
+  }
+
+  /** v18.6：寵物欄 */
+  petCell(sv, away) {
+    const g = this.game;
+    const p = g.pets.of(sv);
+    const others = g.pets.list.filter((x) => x.id !== p?.id).length;
+    const pct = p ? Math.round(g.pets.powerPct(p) * 100) : 0;
+    const chips = p ? g.pets.skills(p).map((k) => `<span class="chip">${k.icon} ${k.name}</span>`).join(' ') : '';
+    return `<div class="gear-cell pet-cell ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#666'}">
+      <small class="muted">🐾 寵物</small>
+      <b>${p ? `${PET_SPECIES[p.species].icon} ${escapeHtml(g.pets.name(p))}` : '— 空 —'}</b>
+      <small class="muted">${p ? `${PET_SPECIES[p.species].type === 'combat' ? '⚔️ 戰鬥型' : '🧭 探索型'}・<b class="gear-lv">Lv${p.level}</b>${pct ? `・戰力 +${pct}%` : ''}` : g.pets.houseLevel() ? (others ? `寵物屋有 ${others} 隻可帶` : '寵物屋沒有寵物') : '需要先建造🐾寵物屋'}</small>
+      ${p ? `<div class="gear-stats">${petStatText(g, p).replace(/^\S+ /, '')}</div>${chips ? `<div class="gear-affixes">${chips}</div>` : ''}` : ''}
+      ${away ? '' : `<span class="gear-acts">${btn(p ? '更換' : '帶寵物', 'svPet', {}, { cls: 'btn-xs', disabled: !others })}${p ? btn('收回', 'svPetOff', { id: p.id }, { cls: 'btn-xs btn-ghost' }) : ''}</span>`}
+    </div>`;
   }
 
   /** 遠程武器卡片底部：使用的子彈與彈藥欄（一律自動補給） */

@@ -25,6 +25,7 @@ import { APP_VERSION } from '../config/version.js';
 import { showChangelog } from './ChangelogView.js';
 import { ChatView } from './ChatView.js';
 import { openCmGo } from './CommissionView.js';
+import { openStray } from './PetView.js';
 
 /** 可左右捲動的分頁列與標籤列（重畫時保留捲動位置） */
 const H_SCROLL = '.sh-nav-list, .chips, .craft-kinds, .sv-tabs, .bt-wrap';
@@ -186,6 +187,11 @@ export class UIManager {
     bus.on('siege:result', (e) => {
       if (!this.game.started || this.modal.current) return;
       openSiegeResult(this, e);
+    });
+    // v18.6：遇到流浪動物：沒有其他視窗開著時跳出收養視窗，否則留在寵物屋的待收養名單
+    bus.on('pet:stray', (s) => {
+      if (!this.game.started || this.modal.current) return;
+      openStray(this, s.id);
     });
     bus.on('raid:result', (e) => {
       if (!this.game.started || this.modal.current) return;

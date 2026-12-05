@@ -164,6 +164,9 @@ export class BaseSiege {
     this.wave = Math.max(this.wave, this.savedWaves());
     if (!this.base) return;
     if (!this.base.nightStats) {
+      // v18.6：記下這一晚的屍潮規模（隔天的廣播塔預警拿來和前一晚比較）
+      const f = this.forecast();
+      this.base.lastSiege = { night, waves: f.waves, level: f.level, total: f.total };
       this.base.nightStats = { night, kills: 0, recover: {}, wallStart: this.game.shelter.wallHp(this.base), breached: false, boss: null, waves: this.wave };
     }
   }

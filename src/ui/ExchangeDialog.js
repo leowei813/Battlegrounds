@@ -2,7 +2,7 @@ import { escapeHtml } from '../utils/dom.js';
 import { RESOURCE_KEYS } from '../config/constants.js';
 import { SUPPLIES, SUPPLY_KEYS, SUPPLY_CATS } from '../config/supplies.js';
 import {
-  MAX_LISTING_QTY, MAX_LISTING_PRICE, listingEnd, goodName, goodIcon, listingName,
+  MAX_LISTING_QTY, MAX_LISTING_PRICE, listingEnd, goodName, goodIcon, listingName, isSingle,
 } from '../systems/MarketSystem.js';
 import { formatDuration } from '../utils/math.js';
 import { DG_CORES, DG_CORE_KEYS } from '../config/dungeons.js';
@@ -10,6 +10,7 @@ import { btn, metaOf, itemCard } from './components.js';
 import { amountOf } from '../systems/costUtils.js';
 import { TRADE_POST } from '../config/broadcast.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
+import { petCard } from './petCards.js';
 
 const label = (k) => `${goodIcon(k)} ${goodName(k)}`;
 /** 設計圖刊登的卡片 */
@@ -96,11 +97,11 @@ export function exchangeBody(ui, form = {}) {
   if (view === 'mine') {
     const rows = mk.mine().map((m) => {
       const d = m.live || m;
-      const what = m.item || m.bp ? escapeHtml(listingName(m)) : `${label(m.key)} ×${m.qty}`;
+      const what = isSingle(m) ? escapeHtml(listingName(m)) : `${label(m.key)} ×${m.qty}`;
       const pending = (d.filled || 0) - (d.paid || 0);
       const left = Math.max(0, listingEnd(m.live || m) - now);
       return `<div class="card row-between"><div><b>${m.side === 'sell' ? '📤 賣出' : '📥 收購'} ${what}</b>
-        <small class="muted block">${m.item || m.bp ? `💰${m.price}` : `每個 💰${m.price}`}・已成交 ${d.filled || 0}/${m.qty}${pending > 0 ? `・待收取 ${pending}` : ''}${d.status === 'open' ? `・${formatDuration(left)}後下架` : '・已結束'}</small>
+        <small class="muted block">${isSingle(m) ? `💰${m.price}` : `每個 💰${m.price}`}・已成交 ${d.filled || 0}/${m.qty}${pending > 0 ? `・待收取 ${pending}` : ''}${d.status === 'open' ? `・${formatDuration(left)}後下架` : '・已結束'}</small>
         ${(d.fills || []).slice(-3).map((f) => `<small class="block">🤝 ${escapeHtml(f.name)} ${m.side === 'sell' ? '買了' : '賣來'} ${f.n}</small>`).join('')}</div>
         <span>${pending > 0 ? btn('收取', 'exCollect', { id: m.id }, { cls: 'btn-xs btn-primary' }) : ''}${d.status === 'open' ? btn('下架', 'exCancel', { id: m.id }, { cls: 'btn-xs btn-ghost' }) : ''}</span></div>`;
     }).join('');
@@ -135,7 +136,9 @@ export function exchangeBody(ui, form = {}) {
     const info = g.equipment.blueprintInfo(bp);
     return `<div class="card row-between ${info.dungeon ? 'dg-bp' : ''}"><div><b>📜 <span style="color:${info.color}">${escapeHtml(info.name)}</span></b> <small style="color:${info.color}">${escapeHtml(info.label)}</small>
       <small class="muted block">黑市回收價 💰${g.blackMarket.blueprintBuyback(bp).toLocaleString()}</small></div>${btn('📤 刊登', 'exPostBp', { id: bp.id }, { cls: 'btn-xs btn-primary', disabled: full || ui.exBusy })}</div>`;
-  }).join('') || '<p class="muted">沒有可刊登的設計圖。</p>'}</div>` : ''}`;
+  }).join('') || '<p class="muted">沒有可刊登的設計圖。</p>'}</div>
+        <h4>🐾 刊登寵物</h4><div class="trade-row"><label>價格 💰<input type="number" class="d-pet-price" min="1" max="${MAX_LISTING_PRICE}" value="${form.petPrice ?? 5000}" inputmode="numeric"></label></div>
+        <div class="pet-grid">${(g.pets?.list || []).filter((p) => !p.owner).map((p) => petCard(g, p, { actions: btn('📤 刊登', 'exPostPet', { id: p.id }, { cls: 'btn-xs btn-primary', disabled: full || ui.exBusy }) })).join('') || '<p class="muted">寵物屋裡沒有可刊登的寵物（跟著倖存者的寵物要先收回）。</p>'}</div>` : ''}`;
   }
   const list = mk.listings(now);
   const row = (d) => {
@@ -143,15 +146,17 @@ export function exchangeBody(ui, form = {}) {
     if (d.mine) {
       const off = btn('下架', 'exCancel', { id: d.id }, { cls: 'btn-xs btn-ghost', disabled: ui.exBusy || !mk.state.mine[d.id] });
       const info = `<small class="muted block">👤 你${d.item ? `・💰${d.price}` : `・每個 💰${d.price}`}・剩 ${formatDuration(Math.max(0, listingEnd(d) - now))}</small>`;
+      if (d.pet) return `<div class="mk-mine">${petCard(g, d.pet, { owner: `👤 你・💰${d.price.toLocaleString()}・剩 ${formatDuration(Math.max(0, listingEnd(d) - now))}`, actions: `<span class="tag tag-amber">我的</span>${off}` })}</div>`;
       if (d.bp) return `<div class="mk-mine">${bpCard(g, d, `<span class="tag tag-amber">我的</span>${off}`)}</div>`;
       if (d.item) return `<div class="mk-mine">${itemCard(d.item, { compact: true, actions: `<span class="tag tag-amber">我的</span>${off}` })}</div>`;
       return `<div class="card row-between mk-mine"><div><b>${label(d.key)} ×${d.qty - d.filled}</b> <span class="tag tag-amber">我的</span>${info}</div><span class="trade-row">${off}</span></div>`;
     }
-    const what = d.item || d.bp ? '' : `${label(d.key)} ×${d.qty - d.filled}`;
-    const max = d.item || d.bp ? 1 : d.side === 'sell' ? Math.min(d.qty - d.filled, Math.floor(g.state.player.coins / Math.max(1, d.price))) : Math.min(d.qty - d.filled, have(g, d.key));
+    const what = isSingle(d) ? '' : `${label(d.key)} ×${d.qty - d.filled}`;
+    const max = isSingle(d) ? 1 : d.side === 'sell' ? Math.min(d.qty - d.filled, Math.floor(g.state.player.coins / Math.max(1, d.price))) : Math.min(d.qty - d.filled, have(g, d.key));
     const act = d.side === 'sell'
-      ? `${d.item || d.bp ? '' : `<input type="number" class="mk-qty" data-id="${d.id}" min="1" max="${Math.max(1, max)}" value="${Math.max(1, Math.min(max, d.qty - d.filled))}" inputmode="numeric">`}${btn(d.item || d.bp ? `💰${d.price} 購買` : '購買', 'mkBuy', { id: d.id }, { cls: 'btn-xs btn-primary', disabled: max < 1 || ui.exBusy })}`
+      ? `${isSingle(d) ? '' : `<input type="number" class="mk-qty" data-id="${d.id}" min="1" max="${Math.max(1, max)}" value="${Math.max(1, Math.min(max, d.qty - d.filled))}" inputmode="numeric">`}${btn(isSingle(d) ? `💰${d.price.toLocaleString()} 購買` : '購買', 'mkBuy', { id: d.id }, { cls: 'btn-xs btn-primary', disabled: max < 1 || ui.exBusy })}`
       : `<input type="number" class="mk-qty" data-id="${d.id}" min="1" max="${Math.max(1, max)}" value="${Math.max(1, max)}" inputmode="numeric">${btn('賣給他', 'mkSell', { id: d.id }, { cls: 'btn-xs btn-primary', disabled: max < 1 || ui.exBusy })}`;
+    if (d.pet) return petCard(g, d.pet, { owner: `👤 ${escapeHtml(d.ownerName)}`, actions: act });
     if (d.bp) return bpCard(g, d, `<small class="muted">👤 ${escapeHtml(d.ownerName)}</small>${act}`);
     if (d.item) return itemCard(d.item, { compact: true, actions: `<small class="muted">👤 ${escapeHtml(d.ownerName)}</small>${act}` });
     return `<div class="card row-between"><div><b>${what}</b>
@@ -170,9 +175,10 @@ export function exchangeForm(root, prev = {}) {
   const f = root?.querySelector('.demand-form');
   const gp = root?.querySelector('.d-gear-price');
   const bpp = root?.querySelector('.d-bp-price');
+  const ptp = root?.querySelector('.d-pet-price');
   if (!f) return prev;
   return {
-    ...prev, key: f.querySelector('.d-key')?.value, qty: f.querySelector('.d-qty')?.value, price: f.querySelector('.d-price')?.value, gearPrice: gp?.value ?? prev.gearPrice, bpPrice: bpp?.value ?? prev.bpPrice,
+    ...prev, key: f.querySelector('.d-key')?.value, qty: f.querySelector('.d-qty')?.value, price: f.querySelector('.d-price')?.value, gearPrice: gp?.value ?? prev.gearPrice, bpPrice: bpp?.value ?? prev.bpPrice, petPrice: ptp?.value ?? prev.petPrice,
   };
 }
 
@@ -195,7 +201,7 @@ export function exchangeAction(ui, action, data, root, form, setForm) {
     setForm({ ...form, view: data.v });
     if (data.v === 'market') mk.refresh().then(() => ui.refresh(true));
   } else if (action === 'exSide') setForm({ ...exchangeForm(root, form), side: data.v, key: undefined });
-  else if (ui.exBusy && ['exPost', 'exPostItem', 'exPostBp', 'mkBuy', 'mkSell', 'exCancel', 'exCollect'].includes(action)) return true;
+  else if (ui.exBusy && ['exPost', 'exPostItem', 'exPostBp', 'exPostPet', 'mkBuy', 'mkSell', 'exCancel', 'exCollect'].includes(action)) return true;
   else if (action === 'exPost') {
     const f = exchangeForm(root, form);
     setForm(f);
@@ -210,6 +216,10 @@ export function exchangeAction(ui, action, data, root, form, setForm) {
     const f = exchangeForm(root, form);
     setForm(f);
     run(mk.post({ side: 'sell', bpId: data.id, price: f.bpPrice }));
+  } else if (action === 'exPostPet') {
+    const f = exchangeForm(root, form);
+    setForm(f);
+    run(mk.post({ side: 'sell', petId: data.id, price: f.petPrice }));
   } else if (action === 'mkBuy') run(mk.buy(data.id, qtyOf(data.id)));
   else if (action === 'mkSell') run(mk.sellTo(data.id, qtyOf(data.id)));
   else if (action === 'exCancel') {
