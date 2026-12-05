@@ -1,5 +1,6 @@
 /**
- * 地圖建築圖示（2.5D 等距 SVG）。viewBox 0 0 100 100，同一個畫布中規模越大的建築佔的面積越大。
+ * 地圖建築與地圖事件圖示（2.5D 等距 SVG，v18.7 建築／避難所、v18.8 殭屍群、空投、限時事件、世界事件與據點）。
+ * viewBox 0 0 100 100，同一個畫布中規模越大的建築佔的面積越大；地圖上使用時裁到圖示本身。
  * 規則：沒有圓圈底盤、沒有文字；最外圍 #1E1E24 粗外框（2.5）；底部微弱橢圓投影；牆面與屋頂用 linearGradient。
  */
 const OUT = '#1E1E24';
@@ -26,7 +27,7 @@ class Scene {
     if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y;
   }
 
-  P(x, y, z = 0) { return [CX + (x - y) * 0.866, CY + (x + y) * 0.5 - z]; }
+  P(x, y, z = 0) { const k = this.k || 1; return [CX + (x - y) * 0.866 * k, CY + ((x + y) * 0.5 - z) * k]; }
 
   grad(c, k = 'R') {
     const key = `${c}${k}`;
@@ -856,7 +857,7 @@ function shelterFlag(S, x, y, z, o, h = 14) {
 }
 
 /** 避難所的圍牆、柵欄顏色跟旗幟一樣（自己金黃、友好綠、其他玩家青、敵對紅） */
-const wallColor = (o) => o.flag || '#ffb300';
+const wallColor = (o) => o.wall || o.flag || '#ffb300';
 
 B.shelter = {
   small(S, o) {
@@ -919,6 +920,249 @@ B.shelter = {
   },
 };
 
+// ================= v18.8：地圖事件圖示（同建築風格；S.k 為放大倍率，讓小物件的外框比例一致） =================
+
+/** 方塊小人（殭屍、掠奪者）：s 為比例，c = { skin, shirt, pants, eye } */
+function fig(S, x, y, s, c = {}, o = {}) {
+  const skin = c.skin || '#8bc34a';
+  const shirt = c.shirt || '#5d6b7a';
+  const pants = c.pants || '#4e4a5e';
+  const d0 = o.depth ?? x + y;
+  box(S, { x: x - 0.9 * s, y: y - 0.55 * s, w: 1.8 * s, d: 1.1 * s, h: 3 * s, wall: pants, depth: d0 });
+  const t = box(S, { x: x - 1.05 * s, y: y - 0.65 * s, w: 2.1 * s, d: 1.3 * s, h: 3 * s, z: 3 * s, wall: shirt, depth: d0 + 0.01 });
+  // 手往前伸（朝畫面左下）
+  box(S, { x: x - 1.05 * s, y: y + 0.65 * s, w: 0.6 * s, d: 2 * s, h: 0.6 * s, z: 5 * s, wall: skin, depth: d0 + 0.6 * s + 0.02 });
+  box(S, { x: x + 0.45 * s, y: y + 0.65 * s, w: 0.6 * s, d: 2 * s, h: 0.6 * s, z: 5 * s, wall: skin, depth: d0 + 0.6 * s + 0.03 });
+  const h = box(S, { x: x - 0.85 * s, y: y - 0.75 * s, w: 1.7 * s, d: 1.5 * s, h: 1.7 * s, z: 6 * s, wall: skin, depth: d0 + 0.04 });
+  faceRect(S, h, 'L', 0.25 * s, 0.75 * s, 0.6 * s, 1.1 * s, c.eye || '#d32f2f', { stroke: 'none' });
+  faceRect(S, h, 'L', 1.05 * s, 0.75 * s, 1.4 * s, 1.1 * s, c.eye || '#d32f2f', { stroke: 'none' });
+  if (o.crown) {
+    const [cx, cy] = S.P(x, y, 7.7 * s + 0.3);
+    S.poly(h.g, [[cx - 2.4 * s, cy], [cx - 2.4 * s, cy - 2 * s], [cx - 1.2 * s, cy - 0.9 * s], [cx, cy - 2.4 * s], [cx + 1.2 * s, cy - 0.9 * s], [cx + 2.4 * s, cy - 2 * s], [cx + 2.4 * s, cy]], '#ffca28');
+  }
+  return t;
+}
+
+/** 地面光圈（菁英、首領、事件範圍） */
+function glow(S, x, y, rx, color, op = 0.45) {
+  const g = S.group(-999);
+  const [cx, cy] = S.P(x, y);
+  S.poly(g, null, color, { ell: [cx, cy, rx, rx * 0.5], deco: true, op, stroke: dk(color, 0.2), sw: 1 });
+}
+
+/** 板條箱（空投、物資） */
+function crate(S, x, y, s, color = '#8d6e63', o = {}) {
+  const b = box(S, { x, y, w: s, d: s, h: s * 0.85, z: o.z || 0, wall: color, roof: lt(color, 0.1), depth: o.depth });
+  faceRect(S, b, 'L', 0, s * 0.35, s, s * 0.5, o.band || '#1e88e5', { stroke: 'none' });
+  faceRect(S, b, 'R', 0, s * 0.35, s, s * 0.5, o.band || '#1e88e5', { stroke: 'none' });
+  return b;
+}
+
+function flame(S, x, y, z, s, depth = 50) {
+  const g = S.group(depth);
+  const [cx, cy] = S.P(x, y, z);
+  S.poly(g, [[cx - s, cy], [cx - s * 0.5, cy - s * 1.4], [cx - s * 0.1, cy - s * 0.8], [cx + s * 0.3, cy - s * 2], [cx + s, cy]], '#ff7043');
+  S.poly(g, [[cx - s * 0.5, cy], [cx, cy - s * 1.1], [cx + s * 0.5, cy]], '#ffd54f', { deco: true });
+}
+
+function smoke(S, x, y, z, s, depth = 60, color = '#9e9e9e') {
+  const g = S.group(depth);
+  const [cx, cy] = S.P(x, y, z);
+  [[0, 0, 1], [1.4, -2.2, 1.25], [0.4, -4.8, 1.5]].forEach(([dx, dy, k]) => S.poly(g, null, color, { circle: [cx + dx * s, cy + dy * s, s * k], deco: true, op: 0.75 }));
+  S.ext(cx - s * 2, cy - s * 6.5);
+}
+
+B.zombie = {
+  normal(S, o) {
+    S.k = 1.9;
+    glow(S, 0, 0, 14, '#c62828', 0.4);
+    const c = { skin: o.skin || '#8bc34a' };
+    fig(S, -5, -4, 1.4, c); fig(S, 3, -6, 1.3, c); fig(S, -1, 3, 1.5, c);
+  },
+  elite(S, o) {
+    S.k = 1.6;
+    glow(S, 0, 0, 22, '#ab47bc', 0.4);
+    const c = { skin: o.skin || '#9575cd', shirt: '#4a148c', eye: '#ffeb3b' };
+    fig(S, -7, -4, 1.3, c); fig(S, 6, -6, 1.3, c); fig(S, 0, 2, 2.1, { ...c, shirt: '#6a1b9a' });
+  },
+  boss(S, o) {
+    S.k = 1.35;
+    glow(S, 0, 0, 28, '#e53935', 0.4);
+    fig(S, -9, -2, 1.2, { skin: '#8bc34a' }); fig(S, 7, -9, 1.2, { skin: '#8bc34a' });
+    fig(S, 0, 0, 3, { skin: o.skin || '#795548', shirt: '#4e342e', pants: '#3e2723', eye: '#ff1744' }, { crown: true });
+  },
+};
+
+B.drop = {
+  falling(S) {
+    S.k = 1.25;
+    crate(S, -4, -4, 8, '#8d6e63', { z: 14, depth: 0 });
+    const g = S.group(10);
+    const [cx, cy] = S.P(0, 0, 40);
+    S.ground.push(S.P(-6, -6), S.P(6, 6));
+    const rx = 16;
+    S.poly(g, null, '#ef5350', { d: `M${f1(cx - rx)},${f1(cy)} Q${f1(cx)},${f1(cy - 20)} ${f1(cx + rx)},${f1(cy)} Q${f1(cx + rx * 0.5)},${f1(cy - 3)} ${f1(cx)},${f1(cy)} Q${f1(cx - rx * 0.5)},${f1(cy - 3)} ${f1(cx - rx)},${f1(cy)} Z`, bounds: [[cx - rx, cy - 12], [cx + rx, cy]] });
+    S.poly(g, null, '#ffffff', { d: `M${f1(cx - 5)},${f1(cy - 1)} Q${f1(cx)},${f1(cy - 14)} ${f1(cx + 5)},${f1(cy - 1)} Q${f1(cx)},${f1(cy - 2.5)} ${f1(cx - 5)},${f1(cy - 1)} Z`, deco: true, op: 0.9 });
+    const [ax, ay] = S.P(-4, 4, 20.8); const [bx, by] = S.P(4, -4, 20.8);
+    [[cx - rx + 1, ax, ay], [cx + rx - 1, bx, by]].forEach(([sx, ex, ey]) => S.poly(g, null, '#eceff1', { d: `M${f1(sx)},${f1(cy)} L${f1(ex)},${f1(ey)}`, line: true, sw: 0.7, deco: true }));
+  },
+  landed(S) {
+    S.k = 1.9;
+    crate(S, -6, -5, 11, '#8d6e63');
+    crate(S, 6, -2, 7, '#795548', { band: '#ffb300' });
+    cyl(S, 6, 8, 0.8, 4, '#e53935', { depth: 40 });
+    smoke(S, 6, 8, 7, 2, 41, '#ef9a9a');
+  },
+  taken(S) {
+    S.k = 1.7;
+    const b = box(S, { x: -6, y: -5, w: 11, d: 11, h: 7, wall: '#9e9e9e', roof: '#616161' });
+    void b;
+    box(S, { x: -8, y: -11, w: 11, d: 1, h: 8, z: 3, wall: '#bdbdbd', depth: -20 });
+  },
+};
+
+B.mev = {
+  sos(S) {
+    S.k = 1.4;
+    const h = box(S, { x: -12, y: -2, w: 10, d: 8, h: 7, wall: '#90a4ae', roof: '#546e7a', roofType: 'gable', rh: 3 });
+    door(S, h, 'L', 3.5, 2.5, 4.5, '#37474f');
+    [[2, -10], [8, -10], [2, -4], [8, -4]].forEach(([x, y], i) => box(S, { x: x + (i % 2 ? -1.5 : 1.5) * 0, y, w: 1, d: 1, h: 26, wall: '#b0bec5', depth: x + y }));
+    box(S, { x: 1.5, y: -10.5, w: 7.5, d: 7.5, h: 1, z: 13, wall: '#78909c', depth: 10 });
+    box(S, { x: 1.5, y: -10.5, w: 7.5, d: 7.5, h: 1, z: 26, wall: '#78909c', depth: 11 });
+    const [tx, ty] = S.P(5, -7, 27);
+    const g = S.group(80);
+    S.poly(g, null, '#e53935', { circle: [tx, ty - 6, 1.6] });
+    S.poly(g, null, '#eceff1', { d: `M${f1(tx)},${f1(ty)} L${f1(tx)},${f1(ty - 5)}`, line: true, sw: 1 });
+    [5, 9, 13].forEach((r, i) => {
+      S.poly(g, null, '#29b6f6', { d: `M${f1(tx + r * 0.7)},${f1(ty - 6 - r * 0.7)} A${r},${r} 0 0 1 ${f1(tx + r * 0.7)},${f1(ty - 6 + r * 0.7)}`, line: true, sw: 1.6 - i * 0.2, deco: true, bounds: [[tx + r, ty - 6 - r]] });
+      S.poly(g, null, '#29b6f6', { d: `M${f1(tx - r * 0.7)},${f1(ty - 6 - r * 0.7)} A${r},${r} 0 0 0 ${f1(tx - r * 0.7)},${f1(ty - 6 + r * 0.7)}`, line: true, sw: 1.6 - i * 0.2, deco: true, bounds: [[tx - r, ty - 6 - r]] });
+    });
+  },
+  caravan(S) {
+    S.k = 1.6;
+    const cargo = box(S, { x: -14, y: -4, w: 16, d: 8, h: 9, z: 1.5, wall: '#ffca28', roof: '#ffe082' });
+    faceRect(S, cargo, 'L', 1, 2, 15, 3.5, '#8d6e63', { stroke: 'none' });
+    const cab = box(S, { x: 3, y: -4, w: 7, d: 8, h: 7, z: 1.5, wall: '#e53935', roof: '#ef9a9a' });
+    faceRect(S, cab, 'R', 1, 3.5, 7, 6, '#bfe3ff');
+    faceRect(S, cab, 'L', 3.5, 3.5, 6.5, 6, '#9cc9ea');
+    [[-11, 4], [-3, 4], [7, 4]].forEach(([x, y]) => { const [cx, cy] = S.P(x, y, 1.5); S.poly(cargo.g, null, '#263238', { ell: [cx, cy, 2.4, 2.6] }); S.poly(cargo.g, null, '#90a4ae', { ell: [cx, cy, 1, 1.1], deco: true }); });
+    crate(S, -12, -12, 6, '#a1887f', { band: '#ffb300' });
+    crate(S, -5, -12, 5, '#8d6e63', { band: '#43a047' });
+  },
+  nest(S) {
+    S.k = 1.3;
+    const g = S.group(-50);
+    const [cx, cy] = S.P(0, 0);
+    S.ground.push([cx - 22, cy], [cx + 22, cy]);
+    S.poly(g, null, '#6d4c41', { ell: [cx, cy, 22, 11] });
+    S.poly(g, null, '#4a148c', { ell: [cx, cy + 0.5, 15, 7.5], deco: true });
+    S.poly(g, null, '#ce93d8', { ell: [cx, cy + 1, 7, 3.4], deco: true, op: 0.9 });
+    [[-14, -6, 9], [-4, -16, 12], [10, -12, 8], [16, 2, 10], [-16, 10, 7]].forEach(([x, y, h]) => {
+      const gg = S.group(x + y);
+      const [px, py] = S.P(x * 0.9, y * 0.9);
+      S.poly(gg, [[px - 2.6, py], [px + 2.6, py], [px + 0.8, py - h], [px - 0.4, py - h * 0.6]], S.grad('#8e24aa', 'H'));
+    });
+    const [ex, ey] = S.P(0, 0);
+    S.poly(S.group(40), [[ex - 3, ey + 1], [ex - 6, ey - 9], [ex - 1, ey - 5], [ex + 1, ey - 13], [ex + 3, ey - 4], [ex + 7, ey - 8], [ex + 3, ey + 1]], S.grad('#ab47bc', 'H'));
+  },
+  crash(S) {
+    S.k = 1.5;
+    const f = box(S, { x: -16, y: -3, w: 24, d: 6, h: 6, wall: '#eceff1', roof: '#cfd8dc', roofType: 'gable', rh: 2 });
+    windows(S, f, 'L', 1, 6, { color: '#90caf9', bottom: 2.5, top: 1.6, hpct: 1 });
+    faceRect(S, f, 'L', 0, 0.8, 24, 1.6, '#1e88e5', { stroke: 'none' });
+    box(S, { x: -6, y: 3, w: 7, d: 13, h: 1, z: 1, wall: '#b0bec5', depth: 30 });
+    box(S, { x: -6, y: -15, w: 6, d: 12, h: 1, z: 0, wall: '#90a4ae', depth: -30 });
+    box(S, { x: -16, y: -1, w: 4, d: 1.4, h: 8, z: 6, wall: '#cfd8dc', depth: 5 });
+    [[10, 2, 0], [13, -4, 0]].forEach(([x, y]) => box(S, { x, y, w: 3, d: 3, h: 1.5, wall: '#78909c', depth: x + y }));
+    flame(S, 8, 0, 4, 4, 60);
+    smoke(S, 6, -2, 14, 3, 61, '#616161');
+  },
+  migrate(S) {
+    S.k = 1.4;
+    const g = S.group(-60);
+    const P = (x, y) => S.P(x, y);
+    S.poly(g, [P(-22, 12), P(10, -20), P(6, -24), P(22, -22), P(20, -6), P(16, -10), P(-16, 18)], '#ef5350', { op: 0.8, noOut: true, stroke: '#b71c1c' });
+    S.ground.push(P(-22, 12), P(22, -22));
+    const c = { skin: '#8bc34a' };
+    [[-10, 4, 1.2], [-3, -2, 1.3], [4, -9, 1.2], [-6, -8, 1.1], [1, 5, 1.3], [8, -2, 1.1]].forEach(([x, y, s]) => fig(S, x, y, s, c));
+  },
+};
+
+B.cm = {
+  target(S) {
+    S.k = 2;
+    const b = box(S, { x: -9, y: -2, w: 14, d: 1.4, h: 9, z: 4, wall: '#8d6e63', roof: '#a1887f' });
+    faceRect(S, b, 'L', 1, 1, 6, 7.5, '#fff8e1');
+    faceRect(S, b, 'L', 7.5, 1.5, 12.5, 7, '#e3f2fd');
+    [-8, 3].forEach((x) => box(S, { x, y: -1.5, w: 1, d: 1, h: 13, wall: '#6d4c41', depth: x - 1 }));
+    crate(S, 4, 4, 6, '#a1887f', { band: '#4fc3f7' });
+    flag(S, null, -8, -1, 13, '#4fc3f7', 8);
+  },
+};
+
+B.boss = {
+  beast(S) {
+    S.k = 1.2;
+    glow(S, 0, 0, 34, '#d50000', 0.35);
+    const body = box(S, { x: -14, y: -8, w: 22, d: 14, h: 14, z: 7, wall: '#558b2f', roof: '#7cb342' });
+    void body;
+    [[-12, 4], [4, 4], [-12, -8], [4, -8]].forEach(([x, y]) => box(S, { x, y, w: 4, d: 3.5, h: 8, wall: '#33691e', depth: x + y }));
+    const head = box(S, { x: 6, y: -6, w: 12, d: 10, h: 10, z: 14, wall: '#689f38', roof: '#8bc34a' });
+    faceRect(S, head, 'R', 1.5, 6, 3.5, 7.8, '#ff1744', { stroke: 'none' });
+    faceRect(S, head, 'R', 6.5, 6, 8.5, 7.8, '#ff1744', { stroke: 'none' });
+    faceRect(S, head, 'R', 1, 1.5, 9, 3.5, '#3e2723');
+    [[2, 2.6], [4.5, 2.6], [7, 2.6]].forEach(([u, v]) => faceRect(S, head, 'R', u, v - 1, u + 1, v + 0.6, '#ffffff', { stroke: 'none' }));
+    [[-10, -4], [-4, -4], [2, -4]].forEach(([x, y], i) => {
+      const [px, py] = S.P(x + 3, y + 3, 21);
+      S.poly(S.group(20 + i), [[px - 2.4, py], [px + 2.4, py], [px, py - 7]], S.grad('#9e9d24', 'H'));
+    });
+  },
+};
+
+B.blockade = {
+  zone(S) {
+    S.k = 1.6;
+    [[-14, 6], [-2, 12], [10, -2]].forEach(([x, y]) => {
+      const b = box(S, { x, y, w: 10, d: 1.6, h: 6, z: 0, wall: '#eceff1', depth: x + y });
+      for (let i = 0; i < 4; i += 1) faceRect(S, b, 'L', 0.5 + i * 2.5, 0.8, 1.7 + i * 2.5, 5.2, '#e53935', { stroke: 'none' });
+    });
+    [[-10, -8], [-4, -12], [2, -14]].forEach(([x, y]) => {
+      const g = S.group(x + y);
+      const [cx, cy] = S.P(x, y);
+      S.ground.push([cx - 3, cy], [cx + 3, cy]);
+      S.poly(g, [[cx - 3, cy], [cx + 3, cy], [cx, cy - 8]], S.grad('#ff9100', 'H'));
+      S.poly(g, [[cx - 1.7, cy - 3.6], [cx + 1.7, cy - 3.6], [cx + 1.1, cy - 5], [cx - 1.1, cy - 5]], '#ffffff', { deco: true });
+    });
+    [[-16, -4], [-12, -2]].forEach(([x, y]) => box(S, { x, y, w: 4, d: 3, h: 2, wall: '#c8b27a', roof: '#d7c38e', depth: x + y }));
+  },
+};
+
+B.infected = {
+  base(S) {
+    S.k = 1.25;
+    glow(S, 0, 0, 30, '#76ff03', 0.25);
+    const b = box(S, { x: -12, y: -10, w: 18, d: 14, h: 16, wall: '#78909c', roof: '#546e7a', rim: true });
+    windows(S, b, 'L', 2, 3, { color: '#b2ff59' });
+    windows(S, b, 'R', 2, 2, { color: '#b2ff59' });
+    const [cx, cy] = S.P(-3, -3, 16);
+    const g = S.group(60);
+    S.poly(g, null, '#ffeb3b', { circle: [cx, cy - 9, 6] });
+    [0, 120, 240].forEach((a) => { const r = (a - 90) * Math.PI / 180; S.poly(g, null, '#212121', { circle: [cx + Math.cos(r) * 2.6, cy - 9 + Math.sin(r) * 2.6, 2.1], deco: true }); });
+    S.poly(g, null, '#ffeb3b', { circle: [cx, cy - 9, 1.2], deco: true });
+    [[8, 2], [11, -3]].forEach(([x, y]) => cyl(S, x, y, 2, 5, '#689f38', { band: '#33691e' }));
+    const gp = S.group(-40);
+    const [px, py] = S.P(2, 8);
+    S.poly(gp, null, '#64dd17', { ell: [px, py, 9, 3.6], deco: true, op: 0.85, stroke: '#33691e', sw: 0.6 });
+  },
+};
+
+/** NPC 據點：深棕色要塞、黑旗 */
+B.npc = {
+  base(S) {
+    B.shelter.huge(S, { flag: '#212121', wall: '#5d4037' });
+  },
+};
+
 export const ICON_SIZES = Object.fromEntries(Object.entries(B).map(([k, v]) => [k, Object.keys(v)]));
 
 /** 回傳 { svg, w, h, ay }：crop 時裁到建築範圍，ay 為地面中心在圖中的高度比例（地圖錨點） */
@@ -951,4 +1195,19 @@ export function poiIconUrl(type, size, o = {}) {
     urlCache.set(key, r ? { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`, w: r.w, h: r.h } : null);
   }
   return urlCache.get(key);
+}
+
+/** 地圖標記用的圖片 HTML：寬度 w，回傳 { html, w, h, ay }（ay：地面錨點在圖中的高度比例） */
+const imgCache = new Map();
+export function poiIconImg(type, size, w, o = {}) {
+  const key = `${type}|${size}|${o.flag || ''}|${o.wall || ''}|${o.primary ? 1 : 0}`;
+  let it = imgCache.get(key);
+  if (!it) {
+    const r = poiIcon(type, size, { px: 200, id: `m${key.replace(/[^a-z0-9]/gi, '')}`, ...o });
+    it = r ? { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`, rw: r.w, rh: r.h, ay: r.ay } : null;
+    imgCache.set(key, it);
+  }
+  if (!it) return null;
+  const h = Math.round((w * it.rh) / it.rw);
+  return { html: `<img class="map-svg" src="${it.src}" width="${w}" height="${h}" alt="">`, w, h, ay: Math.round(h * it.ay) };
 }

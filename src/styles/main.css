@@ -213,13 +213,13 @@ h4 { margin: 14px 0 6px; font-size: 14px; color: #c5e1a5; }
 .shelter-svg { display: block; pointer-events: auto; filter: drop-shadow(0 1px 1px #0006); }
 .poi-pin { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 17px; border-radius: 50%; background: #111c; border: 2px solid var(--c); box-shadow: 0 0 8px #0009; }
 .poi-pin.sm { width: 30px; height: 30px; flex: 0 0 30px; }
-.zombie-pin { position: relative; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 15px; border-radius: 50%; background: #7f0000cc; border: 2px solid #ff5252; }
-.zombie-pin span { position: absolute; bottom: -4px; right: -6px; font-size: 10px; background: #000; color: #fff; border-radius: 6px; padding: 0 3px; }
-.zombie-pin.elite { border-color: #ffd54f; }
-.zombie-pin.boss { width: 40px; height: 40px; font-size: 22px; border-color: #e040fb; background: #4a148ccc; }
+.zombie-pin { position: relative; display: block; cursor: pointer; }
+.zombie-pin .map-svg, .npc-pin .map-svg, .inf-pin .map-svg { display: block; }
+.zombie-pin span { position: absolute; bottom: 2px; right: -2px; font-size: 10px; font-weight: 700; background: #000; color: #fff; border: 1px solid #ffffff55; border-radius: 6px; padding: 0 3px; }
+.zombie-pin.boss span { background: #b71c1c; }
 .route-line { }
 .legend-row { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
-.legend-svg { flex: 0 0 34px; display: block; }
+.legend-svg, .legend-row .map-svg { flex: 0 0 34px; display: block; }
 .danger { color: #ef5350; letter-spacing: -1px; }
 .poi-detail { display: flex; gap: 12px; align-items: flex-start; line-height: 1.7; }
 .poi-big { flex: 0 0 56px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 30px; border-radius: 14px; border: 2px solid var(--c); background: #0006; }
@@ -516,13 +516,13 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .account-name { font-size: 16px; }
 .size-chip { display: inline-block; padding: 0 6px; margin-right: 2px; border-radius: 8px; border: 1px solid var(--sc); color: var(--sc); font-weight: 700; }
 .zone-tag { display: inline-block; padding: 0 6px; border-radius: 8px; border: 1px solid var(--zc); background: color-mix(in srgb, var(--zc) 22%, transparent); color: #fff; font-size: 12px; }
-.npc-pin { position: relative; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; font-size: 18px; border-radius: 30%; background: #3e2723e6; border: 2px solid #e53935; box-shadow: 0 0 10px #e5393588; }
+.npc-pin { position: relative; display: block; cursor: pointer; }
 .npc-tag { white-space: nowrap; transform: translate(-50%, 22px); background: rgba(0,0,0,.75); color: #fff; font-size: 11px; padding: 1px 5px; border-radius: 4px; display: inline-block; pointer-events: none; }
 .npc-box { border: 1px solid #b71c1c88; background: #b71c1c14; border-radius: 8px; padding: 6px 10px; margin: 8px 0; }
 .npc-box p { margin: 3px 0; }
 .npc-acc { height: 8px; background: #333; border-radius: 4px; overflow: hidden; margin: 4px 0; } .npc-acc i { display: block; height: 100%; background: #ffb300; }
 .npc-lv { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 6px; background: #b71c1c; color: #fff; white-space: nowrap; }
-.inf-pin { position: relative; width: var(--d); height: var(--d); display: flex; align-items: center; justify-content: center; font-size: 26px; border-radius: 50%; background: radial-gradient(#4a148c, #1a0033); border: 3px solid #aeea00; box-shadow: 0 0 14px #aeea00aa; }
+.inf-pin { position: relative; display: block; cursor: pointer; }
 .inf-pur { position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 6px; background: #33691e; color: #fff; white-space: nowrap; }
 .vehicle-card.broken { opacity: .75; border-color: var(--danger); }
 /* 倖存者背包與倉庫（固定格子） */
@@ -1800,12 +1800,12 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 
 /* v15.19：全服空投地圖圖示 */
 .drop-pin { display: flex; flex-direction: column; align-items: center; gap: 2px; filter: drop-shadow(0 2px 4px #000c); cursor: pointer; }
-.drop-pin .ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: #3e2723; border: 3px solid #ffca28; box-shadow: 0 0 12px #ffca28aa; }
-.drop-pin.fall .ic { border-style: dashed; background: #263238; animation: drop-pulse 1.4s infinite; }
-.drop-pin.gone .ic { filter: grayscale(1); opacity: 0.6; border-color: #9e9e9e; box-shadow: none; }
+.drop-pin .ic, .mev-pin .ic, .wb-pin .ic, .bz-pin .ic { display: block; line-height: 0; }
+.drop-pin.fall .ic { animation: drop-bob 2s ease-in-out infinite; }
+.drop-pin.gone .ic { opacity: 0.75; }
 .drop-pin i { font-style: normal; font-size: 11px; font-weight: 700; color: #fff8e1; background: #000b; border: 1px solid #ffca2888; border-radius: 8px; padding: 1px 6px; white-space: nowrap; }
 .drop-pin.gone i { color: #bdbdbd; border-color: #9e9e9e66; }
-@keyframes drop-pulse { 50% { box-shadow: 0 0 22px #ffca28; } }
+@keyframes drop-bob { 50% { transform: translateY(-4px); } }
 
 /* v16：特質、個人任務與轉職 */
 .trait-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
@@ -1853,13 +1853,10 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 
 /* v17.3：屍王降臨、封鎖區撤離 */
 .wb-pin { display: flex; flex-direction: column; align-items: center; gap: 2px; filter: drop-shadow(0 2px 4px #000c); cursor: pointer; }
-.wb-pin .ic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; background: #3b0a0a; border: 3px solid #ff5252; box-shadow: 0 0 18px #ff1744cc; animation: wb-pulse 1.8s infinite; }
 .wb-pin .hp { width: 80px; height: 7px; border-radius: 4px; background: #000b; border: 1px solid #ff525288; overflow: hidden; }
 .wb-pin .hp b { display: block; height: 100%; background: linear-gradient(90deg, #b71c1c, #ff5252); }
 .wb-pin i, .bz-pin i { font-style: normal; font-size: 11px; font-weight: 700; color: #ffebee; background: #000c; border: 1px solid #ff525288; border-radius: 8px; padding: 1px 6px; white-space: nowrap; }
-@keyframes wb-pulse { 50% { box-shadow: 0 0 28px #ff1744; } }
 .bz-pin { display: flex; flex-direction: column; align-items: center; gap: 2px; filter: drop-shadow(0 2px 4px #000c); cursor: pointer; }
-.bz-pin .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 22px; background: #3e2100; border: 3px solid #ff9100; }
 .bz-pin i { color: #fff3e0; border-color: #ff910088; }
 .bz-pin em { font-style: normal; font-size: 11px; font-weight: 700; background: #1b5e20; color: #fff; border: 1px solid #a5d6a7; border-radius: 8px; padding: 1px 6px; white-space: nowrap; }
 .ev-sec { margin: 10px 0 4px; font-weight: 700; color: #ffcc80; }
@@ -1907,7 +1904,6 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 
 /* v17.7：地圖限時事件 */
 .mev-pin { display: flex; flex-direction: column; align-items: center; gap: 2px; filter: drop-shadow(0 2px 4px #000c); cursor: pointer; }
-.mev-pin .ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; border: 3px solid var(--c); background: #1d1d1d; box-shadow: 0 0 12px var(--c); }
 .mev-pin i { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: #000c; border: 1px solid var(--c); border-radius: 8px; padding: 1px 6px; white-space: nowrap; }
 .mev-list { position: absolute; right: 70px; bottom: 22px; z-index: 5; background: #151a16ee; border: 1px solid #ffffff22; border-radius: 10px; padding: 6px 8px; font-size: 12.5px; min-width: 190px; }
 .mev-list:not(.open) { min-width: 0; }

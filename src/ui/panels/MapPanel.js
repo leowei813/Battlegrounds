@@ -8,7 +8,7 @@ import {
   DG_PIN_SVG, hudHtml, hudOpen, openStatus, openDungeon,
 } from '../DungeonView.js';
 import { MapService } from '../../map/MapService.js';
-import { poiIconUrl } from '../../map/poiIcons.js';
+import { poiIconUrl, poiIconImg } from '../../map/poiIcons.js';
 import { POI_TYPES, LOOT_CATS } from '../../config/poiTypes.js';
 import { ALL_ENEMIES } from '../../config/enemies.js';
 import { BASE_SIZES } from '../../config/civilization.js';
@@ -867,7 +867,7 @@ export class MapPanel {
     // v18.7：圖例用地圖上的等距建築圖示（中型；只有固定規模的用該規模）
     const rows = Object.entries(POI_TYPES).filter(([, p]) => !p.removed).map(([k, p]) => `<div class="legend-row">${legendIcon(k, p)} ${p.name} <span class="danger">${stars(p.danger)}</span><small>${Object.keys(p.loot).map((k) => LOOT_CATS[k].icon).join('')}</small></div>`).join('');
     // v15.18：避難所沒有大小之分、只能建在安全區，圖例不再列據點規模與各區屍潮倍率
-    this.ui.modal.open({ title: '🧾 圖例', body: `${rows}<h4>區域危險度</h4>${ZONES.map((z) => `<div class="legend-row"><span class="zone-tag" style="--zc:${z.color}">${z.name}</span><small>物資 ×${z.lootMul}</small></div>`).join('')}<div class="legend-row"><span class="npc-pin" style="width:28px;height:28px;font-size:14px">🏴‍☠️</span> NPC 據點：會升級、探索與掠奪，可攻打搶奪資源</div><p class="muted">據點的旗幟與圍牆顏色：金黃是你的據點（旗上白星為主要據點）、綠色是友好玩家、青色是其他玩家、紅色是敵對玩家。</p><p class="muted">☠ 越多越危險；距離避難所越遠危險度越高。紅框為探索範圍。</p><p class="muted">地圖底色代表區域危險度，區域交界有細邊界線；縮小地圖時建築以色點表示（顏色代表建築類型），放大後顯示建築圖示，造型越大代表據點規模越大。右側 ☣️ 按鈕可開關危險度圖層。</p>` });
+    this.ui.modal.open({ title: '🧾 圖例', body: `${rows}<h4>區域危險度</h4>${ZONES.map((z) => `<div class="legend-row"><span class="zone-tag" style="--zc:${z.color}">${z.name}</span><small>物資 ×${z.lootMul}</small></div>`).join('')}<div class="legend-row">${poiIconImg('npc', 'base', 34)?.html || '🏴‍☠️'} NPC 據點：會升級、探索與掠奪，可攻打搶奪資源</div><p class="muted">據點的旗幟與圍牆顏色：金黃是你的據點（旗上白星為主要據點）、綠色是友好玩家、青色是其他玩家、紅色是敵對玩家。</p><p class="muted">☠ 越多越危險；距離避難所越遠危險度越高。紅框為探索範圍。</p><p class="muted">地圖底色代表區域危險度，區域交界有細邊界線；縮小地圖時建築以色點表示（顏色代表建築類型），放大後顯示建築圖示，造型越大代表據點規模越大。右側 ☣️ 按鈕可開關危險度圖層。</p>` });
   }
 
   poiBody(poi) {

@@ -7563,8 +7563,8 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(MES.total(recN) > 0, `巢穴：傷害寫入共同耐久（${MES.total(recN)}）`);
   ga.exploration.update(na.exp.endAt + 1, { silent: true });
   void realStatus;
-  // 沒打掉的巢穴：附近夜間殭屍群增加
-  const ns2 = Object.values(found).length && (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  // 沒打掉的巢穴：附近夜間殭屍群增加（挑一個開始前附近沒有其他剛結束巢穴的，避免依時間偶爾重疊）
+  const ns2 = Object.values(found).length && (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest' && ga.mapEvents.burstMul(x.lat, x.lon, x.start + 60000) === 1); if (e) return e; } return null; })();
   assert(ns2 && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.end + 60000) === NS.burst.count && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.start + 60000) === 1, '沒打掉的巢穴結束後，附近夜間殭屍群數量增加');
   // 打掉的巢穴：結算
   if (MES.total(ga.mapEvents.record(ns)) >= 3000) {
@@ -8226,6 +8226,28 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const star = poiIcon('shelter', 'large', { flag: '#ffb300', primary: true, id: 'a' }).svg;
   const noStar = poiIcon('shelter', 'large', { flag: '#ffb300', primary: false, id: 'a' }).svg;
   assert(star.length > noStar.length && star.includes('#ffffff'), '主要據點的旗子多一顆白星');
+}
+
+// ---- v18.8：地圖事件改用等距 SVG 圖示 ----
+{
+  const { poiIcon, poiIconImg, ICON_SIZES } = await import('../src/map/poiIcons.js');
+  const { MAP_EVENT_TYPES: MET } = await import('../src/config/mapEvents.js');
+  const need = {
+    zombie: ['normal', 'elite', 'boss'], drop: ['falling', 'landed', 'taken'], mev: Object.keys(MET), cm: ['target'], boss: ['beast'], blockade: ['zone'], infected: ['base'], npc: ['base'],
+  };
+  const miss = Object.entries(need).flatMap(([t, l]) => l.filter((sz) => !ICON_SIZES[t]?.includes(sz)).map((sz) => `${t}/${sz}`));
+  assert(!miss.length, `每種地圖事件都有圖示（缺：${miss.join('、') || '無'}）`);
+  let bad = '';
+  Object.entries(need).forEach(([t, l]) => l.forEach((sz) => {
+    const r = poiIcon(t, sz, { id: `e${t}${sz}` });
+    if (!r || !r.svg.includes('#1E1E24') || !r.svg.includes('<linearGradient') || /<text/.test(r.svg) || !(r.ay > 0 && r.ay <= 1)) bad += `${t}/${sz} `;
+  }));
+  assert(!bad, `事件圖示和建築同風格：深色外框、漸層、沒有文字（${bad || '全部正常'}）`);
+  const im = poiIconImg('zombie', 'boss', 58);
+  assert(im && im.w === 58 && im.h > 0 && im.ay > 0 && im.ay <= im.h && /^<img /.test(im.html), '地圖標記圖片：寬度固定、錨點在地面');
+  // NPC 據點：要塞的圍牆是深棕色、旗子是黑色（和玩家據點分開）
+  const npc = poiIcon('npc', 'base', { id: 'n' }).svg;
+  assert(npc.includes('#212121') && npc !== poiIcon('shelter', 'huge', { flag: '#212121', id: 'n' }).svg, 'NPC 據點用黑旗與不同顏色的圍牆');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

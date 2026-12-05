@@ -48,14 +48,14 @@ export function eventPins(game, now = Date.now()) {
     if (e.type === 'crash' || e.type === 'sos') label = `${T.name}・建議 ${fmtWan(game.mapEvents.guardDef(e, now).power)}・${left}`;
     if (e.type === 'migrate') ({ lat, lon } = game.mapEvents.migratePos(e, now));
     out.push({
-      kind: 'mev', id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
+      kind: 'mev', type: e.type, id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
     });
   });
   // v18.4：廣播塔情報：即將出現的事件
   (game.mapEvents?.upcoming?.(now) || []).forEach((e) => {
     const T = MAP_EVENT_TYPES[e.type];
     out.push({
-      kind: 'mev', id: e.id, lat: e.lat, lon: e.lon, icon: T.icon, color: T.color, label: `${T.name}・⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後出現`,
+      kind: 'mev', type: e.type, id: e.id, lat: e.lat, lon: e.lon, icon: T.icon, color: T.color, label: `${T.name}・⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後出現`,
     });
   });
   // v18.1：進行中的委託目的地
