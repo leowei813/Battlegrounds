@@ -1964,3 +1964,17 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .dn-list { max-height: 50vh; overflow-y: auto; }
 .mk-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px dashed #ffffff1a; font-size: 13px; }
 .mk-row.me { background: #66bb6a1f; border-radius: 6px; padding: 5px 6px; }
+
+/* v18.4：廣播塔各級效果、情報、商隊收購單、市場行情 */
+.fac2-more { margin-top: 4px; }
+.lv-row { display: grid; grid-template-columns: 56px 1fr; gap: 8px; padding: 6px 4px; border-bottom: 1px dashed #ffffff1a; font-size: 13px; }
+.lv-row.ok { color: #c8e6c9; }
+.lv-row.ok b { color: #81c784; }
+.lv-row.next { background: #ffd54f14; border-radius: 6px; }
+.bc-intel { padding: 10px; border-radius: 10px; background: linear-gradient(135deg, #2a1b1b, #1f1a24); border: 1px solid #ef535088; font-size: 13px; margin-bottom: 10px; line-height: 1.7; }
+.cv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.cv-card { padding: 10px; border-radius: 10px; background: #1f1d17; border: 1px solid #ffb74d55; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.cv-card.done { opacity: .55; }
+.cv-card .p { color: #ffe082; font-size: 14px; }
+.cv-card small { color: #bdbdbd; }
+.mkt { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #17262e; border: 1px solid #4fc3f755; font-size: 12.5px; line-height: 1.7; }

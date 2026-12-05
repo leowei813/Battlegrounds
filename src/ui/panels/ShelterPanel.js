@@ -9,7 +9,10 @@ import { battlesSectionHtml } from '../BattleLog.js';
 import {
   btn, costHtml, needHtml, timerBar, progressBar, metaOf, affordable,
 } from '../components.js';
-import { formatDuration, formatNumber } from '../../utils/math.js';
+import { formatDuration, formatNumber, haversine } from '../../utils/math.js';
+import { BROADCAST, BROADCAST_LEVELS } from '../../config/broadcast.js';
+import { MAP_EVENT_TYPES } from '../../config/mapEvents.js';
+import { zoneAt } from '../../config/zones.js';
 import { BUILD_QUEUE_SIZE } from '../../config/constants.js';
 import { SUPPLIES } from '../../config/supplies.js';
 
@@ -26,7 +29,7 @@ const STOCK_LOW = { ammo: 50, med: 10 };
 /** 避難所面板的分頁 */
 const SHELTER_TABS = ['overview', 'facilities', 'defense', 'storage', 'garage'];
 /** 避難所面板本身處理的操作（其餘在倉庫、車庫分頁時交給倉庫面板） */
-const SHELTER_ACTIONS = ['shareDefense', 'gotoMap', 'upgrade', 'slot', 'viewBase', 'abandon', 'cancelBuild', 'toggleAlert', 'facFilter', 'gotoTab', 'defBuild', 'defDemolish', 'defGarrison'];
+const SHELTER_ACTIONS = ['bcLevels', 'shareDefense', 'gotoMap', 'upgrade', 'slot', 'viewBase', 'abandon', 'cancelBuild', 'toggleAlert', 'facFilter', 'gotoTab', 'defBuild', 'defDemolish', 'defGarrison'];
 
 export class ShelterPanel {
   constructor(ui) {
@@ -82,6 +85,49 @@ export class ShelterPanel {
     </section>`;
   }
 
+  /** v18.4：廣播塔下一級（集結隊伍 +1，或下一個新效果） */
+  bcNextText(lv) {
+    const parts = [];
+    if (lv + 2 <= BROADCAST.rallyMax) parts.push(`集結最多 ${lv + 2} 支隊伍`);
+    const n = BROADCAST_LEVELS.find((x) => x.lv === lv + 1 && x.lv > 1);
+    if (n) parts.push(n.text);
+    if (parts.length) return parts.join('・');
+    const f = BROADCAST_LEVELS.find((x) => x.lv > lv + 1);
+    return f ? `沒有新效果（Lv${f.lv}：${f.text}）` : '沒有新效果';
+  }
+
+  /** v18.4：廣播塔各級效果 */
+  openBroadcastLevels() {
+    const lv = this.game.shelter.maxLevel('broadcast');
+    const next = BROADCAST_LEVELS.find((x) => x.lv > lv);
+    const done = BROADCAST_LEVELS.filter((x) => x.lv <= lv).length;
+    this.ui.modal.open({
+      title: '📡 廣播塔各級效果',
+      body: `<p>📡 廣播塔 <b>Lv${lv}</b>：已開啟 ${done} 項效果。</p>${BROADCAST_LEVELS.map((x) => `<div class="lv-row ${x.lv <= lv ? 'ok' : x === next ? 'next' : ''}"><b>${x.lv <= lv ? '✓ ' : ''}Lv${x.lv}</b><span>${x.text}${x === next ? ' <small class="muted">（下一個）</small>' : ''}</span></div>`).join('')}`,
+    });
+  }
+
+  /** v18.4：廣播塔情報（屍潮預警、即將出現的限時事件與空投） */
+  intelHtml(sh, siege) {
+    const g = this.game;
+    if (!sh || !g.shelter.isPrimary(sh)) return '';
+    const lv = g.shelter.maxLevel('broadcast');
+    const now = Date.now();
+    const lines = [];
+    if (lv >= BROADCAST.siegeWarn && !g.time.phase(now).zombies) {
+      const f = siege.forecast();
+      lines.push(`🌙 今晚屍潮預警：<b>${f.waves} 波</b>、殭屍 <b>Lv${f.level}</b>、每波約 ${f.first === f.last ? f.first : `${f.first}～${f.last}`} 隻（整晚約 ${f.total} 隻）`);
+    }
+    if (lv >= BROADCAST.early) {
+      (g.mapEvents?.upcoming?.(now) || []).forEach((e) => {
+        const T = MAP_EVENT_TYPES[e.type];
+        lines.push(`${T.icon} 「${T.name}」將在 <b>${Math.max(1, Math.ceil((e.start - now) / 60000))} 分鐘後</b>出現在 <span class="zone-tag" style="--zc:${zoneAt(e.lat, e.lon).color}">${zoneAt(e.lat, e.lon).name}</span>（距避難所 ${(haversine(sh.lat, sh.lon, e.lat, e.lon) / 1000).toFixed(1)} 公里）`);
+      });
+    }
+    if (!lines.length) return '';
+    return `<div class="bc-intel">📡 <b>廣播塔情報</b>${lines.map((l) => `<div>${l}</div>`).join('')}</div>`;
+  }
+
   waveText(siege) {
     const w = siege.waveInfo();
     if (siege.quiet()) return '💥 防線已破，今晚不再來襲';
@@ -128,7 +174,7 @@ export class ShelterPanel {
       return `
       <div class="fac-card2 ${lv === 0 ? 'unbuilt' : ''}">
         <div class="fac2-head"><span class="fac-icon">${def.icon}</span><b>${def.name}</b><span class="muted">Lv ${lv}</span></div>
-        <div class="fac2-effect">${lv > 0 ? def.effectText(lv) : '尚未建造'}${max ? '' : `<small class="muted block">下一級：${def.effectText(lv + 1)}</small>`}</div>
+        <div class="fac2-effect">${lv > 0 ? def.effectText(lv) : '尚未建造'}${max ? '' : `<small class="muted block">下一級：${id === 'broadcast' ? this.bcNextText(lv) : def.effectText(lv + 1)}</small>`}${id === 'broadcast' ? btn('📋 各級效果', 'bcLevels', {}, { cls: 'btn-xs fac2-more' }) : ''}</div>
         ${id === 'cellar' && lv > 0 ? this.cellarNowHtml() : ''}
         ${max ? '<div class="tag">已達最高等級</div>' : `<div class="fac2-cost">
           <small class="muted">${busy ? '施工中（材料已扣除）' : `${lv === 0 ? '建造' : `升級到 Lv ${lv + 1}`}需要（擁有/需要）`}</small>
@@ -188,6 +234,7 @@ export class ShelterPanel {
     const sections = {
       overview: `
         <div class="alert-strip ${g.shelter.alert ? 'on' : ''}"><span>${g.shelter.alert ? '🚨 <b>警戒中</b>・全部倖存者暫時為防禦駐守' : '🟢 正常・倖存者依指派的工作行動'}</span>${btn(g.shelter.alert ? '解除警戒' : '🚨 切換警戒', 'toggleAlert', {}, { cls: `btn-sm ${g.shelter.alert ? '' : 'btn-danger'}` })}</div>
+        ${this.intelHtml(sh, siege)}
         ${g.shelter.hasShelter() ? '' : `<div class="card warn">🏚️ 目前沒有避難所，無法生產與探索。${btn('🗺️ 到地圖選擇新的避難所', 'gotoMap', {}, { cls: 'btn-sm btn-primary' })}</div>`}
         <div class="kpi-grid">
           <div class="kpi wide"><div class="row-between"><small>圍牆</small><span><b>${Math.floor(g.shelter.wallHp(sh))}</b> / ${g.shelter.wallMax(sh)}</span></div>${progressBar(wallRatio, wallRatio < 0.3 ? 'danger' : '')}<small class="muted">不會自行修復・修繕 ${repairers} 人・每秒 +${g.shelter.repairRate().toFixed(1)}</small></div>
@@ -289,6 +336,7 @@ export class ShelterPanel {
     if (action === 'gotoMap') this.ui.switchTab('map');
     const base = this.ui.viewBase();
     if (action === 'upgrade') this.ui.result(g.shelter.upgradeFacility(base, data.id));
+    if (action === 'bcLevels') this.openBroadcastLevels();
     if (action === 'cancelBuild' && confirm('取消施工？依完成度退還材料，完成度越高退得越少。')) this.ui.result(g.shelter.cancelBuild(base, +data.i));
     if (action === 'slot') this.openSlot(+data.slot);
     if (action === 'defBuild') this.ui.result(g.shelter.buildDefense(base, +data.slot, data.type));

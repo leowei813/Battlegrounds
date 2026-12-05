@@ -1264,7 +1264,10 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(icRep?.success && Object.keys(icRep.resources).length > 0, '攔截成功搶走對方身上的物資');
 
   // 自己的隊伍被其他玩家攔截：撤回、背包物資被搶、不公開返程
+  // 這段測攔截，不測 NPC 封鎖（隨機出現的 NPC 據點可能封鎖測試地點）
+  gk.npcs.blockerOf = () => null;
   const e3 = gk.exploration.start(exploreTarget.id, [lead.id], 5);
+  assert(e3.ok, `派隊探索（${e3.reason || ''}）`);
   lead.bag = { food: 30, nail: 5 };
   const sent = [];
   gk.territory.send = async (to, type, data) => { sent.push({ to, type, data }); return true; };
@@ -7894,9 +7897,153 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(goalsOk && appears && wkStart(WG.commissions.from) > now - 7 * 86400000, '本週目標「完成 NPC 委託」從改版下一週開始');
   // 存檔遷移
   const mg = SaveManager.migrate({ ...JSON.parse(JSON.stringify(ga.state)), version: 43, cm: undefined, goal: undefined });
-  assert(Array.isArray(mg.cm.offers) && mg.goal && mg.version === 44, '存檔 44：委託與全服目標欄位');
+  assert(Array.isArray(mg.cm.offers) && mg.goal && mg.version >= 44, '存檔 44：委託與全服目標欄位');
   const kept = SaveManager.migrate(JSON.parse(JSON.stringify(ga.state)));
   assert(kept.cm.rep.trade === ga.state.cm.rep.trade && kept.cm.offers.length === ga.state.cm.offers.length, '委託與聲望會存檔');
+}
+
+// ---- v18.4：廣播塔（無線電中心）、交易所（商隊貿易站）、地窖容量 ----
+{
+  const BC = await import('../src/config/broadcast.js');
+  const FC = await import('../src/config/facilities.js');
+  const ZC = await import('../src/config/zones.js');
+  const { MemoryObjects: MO184 } = await import('../src/multiplayer/SharedWorld.js');
+  const { CommissionSystem: CMS4 } = await import('../src/systems/CommissionSystem.js');
+  const { amountOf: amountOf4 } = await import('../src/systems/costUtils.js');
+  const { listingEnd: lEnd, LISTING_MS: LMS } = await import('../src/systems/MarketSystem.js');
+  const { quoteOf } = await import('../src/ui/ExchangeDialog.js');
+  const { SUPPLIES: SP4 } = await import('../src/config/supplies.js');
+  const mem = new MO184();
+  const mk = (name) => {
+    const g = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
+    g.state.map.pois = fillPois([], 25.03, 121.56);
+    g.shelter.establish(g.state.map.pois.find((p) => ZC.inPlayerSafe(p.lat, p.lon) && g.shelter.canEstablish(p).ok));
+    g.shared.backend = mem;
+    g.world = { others: [], myId: name, identity: () => ({ id: name, token: 't' }) };
+    return g;
+  };
+  const g = mk('BC1');
+  const sh = g.shelter.primary();
+  const setBc = (lv) => { sh.facilities.broadcast.level = lv; };
+  const setEx = (lv) => { sh.facilities.exchange.level = lv; };
+  // 集結隊伍上限：等級 +1，最多 6 支
+  assert([1, 4, 5, 9, 15].map((lv) => g.rally.maxTeams(lv)).join() === '2,5,6,6,6', 'v18.4：集結隊伍數 = 廣播塔等級 + 1，最多 6 支');
+  // 委託：Lv3 每天 +1、Lv7 換委託 +1、Lv13 同時進行 +1
+  const cm = g.commissions;
+  const day0 = Date.now();
+  setBc(2); cm.ensure(day0);
+  assert(cm.list().length === 3 && cm.maxRerolls() === 1 && cm.maxActive() === 2, '廣播塔 Lv2：每天 3 個委託、換 1 次、同時 2 個');
+  setBc(3); g.state.cm.day = null; g.state.cm.offers = []; cm.ensure(day0);
+  assert(cm.list().length === 4 && cm.dailyCount() === 4, `廣播塔 Lv3：每天 4 個委託（${cm.list().length}）`);
+  setBc(7);
+  assert(cm.maxRerolls() === 2 && cm.maxActive() === 2, '廣播塔 Lv7：每天免費換委託 2 次');
+  const ids = cm.list().filter((c) => c.state === 'open' && !c.special).map((c) => c.id);
+  assert(cm.reroll(ids[0]).ok && cm.reroll(ids[1]).ok && !cm.reroll(ids[2]).ok, '廣播塔 Lv7：可以換 2 次，第 3 次不行');
+  setBc(13);
+  assert(cm.maxActive() === 3, '廣播塔 Lv13：同時進行 3 個委託');
+  // Lv11：委託聲望 +15%
+  setBc(11);
+  const col = cm.make('trade');
+  col.type = 'collect';
+  col.star = 3;
+  col.reward.rep = 35;
+  const ck = CMS4.surplus(1);
+  col.give = { [ck]: 5 };
+  g.state.cm.offers.push(col);
+  g.grant(col.give, true);
+  const rep0 = cm.repOf('trade');
+  assert(cm.deliver(col.id).ok && cm.repOf('trade') - rep0 === Math.round(35 * BC.BROADCAST.repMul), `廣播塔 Lv11：委託聲望 +15%（+${cm.repOf('trade') - rep0}）`);
+  // Lv15：集結全隊攻擊、生命 ×1.1
+  const team = [{ player: 'BC1', name: 'A', units: [{ i: 0, name: 'x', maxHp: 1000, hp: 1000, atk: 100, def: 5 }] }];
+  const u0 = g.rally.fightUnits({ teams: team })[0];
+  const u1 = g.rally.fightUnits({ teams: team, boost: 1 })[0];
+  assert(u0.atk === 100 && u1.atk === 110 && u1.maxHp === 1100 && u1.hp === 1100, '廣播塔 Lv15：集結全隊攻擊、生命 +10%');
+  // 設施說明
+  setBc(1);
+  assert(!/預警/.test(FC.FACILITIES.broadcast.effectText(8)) && /屍潮預警/.test(FC.FACILITIES.broadcast.effectText(9)) && /集結戰力/.test(FC.FACILITIES.broadcast.effectText(15)), '廣播塔效果文字依等級列出已開啟的項目');
+  // Lv5：空投、限時事件提早 15 分鐘出現
+  const AD = g.airdrop;
+  let drop = null;
+  for (let k = 0; k < 40 && !drop; k += 1) {
+    const slot = Math.floor(Date.now() / 10800000) + k;
+    drop = AD.slotDrops(slot).find((d) => Math.floor((d.announceAt - BC.BROADCAST.earlyMs + 60000) / 10800000) >= slot - 1) || null;
+  }
+  const tA = drop.announceAt - 5 * 60000;
+  setBc(4);
+  const seen4 = AD.list(tA).some((d) => d.id === drop.id);
+  setBc(5);
+  const seen5 = AD.list(tA).some((d) => d.id === drop.id);
+  assert(drop && !seen4 && seen5 && !AD.list(drop.announceAt - BC.BROADCAST.earlyMs - 60000).some((d) => d.id === drop.id), '廣播塔 Lv5：空投落點提早 15 分鐘出現在地圖上');
+  const MV = g.mapEvents;
+  const ev = MV.slotEvents(Math.floor(Date.now() / 7200000) + 2)[0];
+  const tE = ev.start - 5 * 60000;
+  setBc(4);
+  const up4 = MV.upcoming(tE).some((e) => e.id === ev.id);
+  setBc(5);
+  const up5 = MV.upcoming(tE).some((e) => e.id === ev.id);
+  const goEarly = MV.canGo(ev, tE);
+  assert(!up4 && up5 && !MV.upcoming(ev.start - 20 * 60000).some((e) => e.id === ev.id), '廣播塔 Lv5：限時事件提早 15 分鐘看到（20 分鐘前還看不到）');
+  assert(!up4 && up5 && !goEarly.ok && goEarly.reason.includes('還沒開始'), `即將出現的事件還不能派隊（${goEarly.reason}）`);
+  // Lv9：屍潮預警
+  setHour(g, 10);
+  const f = g.siege.of(sh.id).forecast();
+  assert(f.waves === g.siege.of(sh.id).maxWaves() && f.level >= 2 && f.total >= f.waves * 2 && f.last >= f.first, `屍潮預警：${f.waves} 波、Lv${f.level}、每波 ${f.first}～${f.last} 隻`);
+  const SP = (await import('../src/ui/panels/ShelterPanel.js')).ShelterPanel;
+  const fakePanel = Object.create(SP.prototype);
+  fakePanel.game = g;
+  setBc(8);
+  const noWarn = fakePanel.intelHtml(sh, g.siege.of(sh.id));
+  setBc(9);
+  const warn = fakePanel.intelHtml(sh, g.siege.of(sh.id));
+  assert(!/屍潮預警/.test(noWarn) && /屍潮預警/.test(warn) && warn.includes(`${f.waves} 波`), '廣播塔 Lv9：避難所總覽顯示今晚屍潮預警');
+  // 交易所：掛單期限、黑市回收價
+  assert([1, 8, 15].map((lv) => BC.TRADE_POST.listDays(lv)).join() === '3,5,7', '交易所：掛單期限 3 天起，Lv8 5 天、Lv15 7 天');
+  assert(lEnd({ at: 0 }) === LMS && lEnd({ at: 0, life: 99 * 86400000 }) === 7 * 86400000, '舊刊登沒有期限欄位：3 天；最長 7 天');
+  setEx(0);
+  const bb0 = g.blackMarket.buybackUnit('nail');
+  setEx(10);
+  assert(Math.abs(g.blackMarket.buybackUnit('nail') / bb0 - 1.1) < 1e-9, '交易所 Lv10：黑市回收價 +10%');
+  // 商隊收購單
+  setEx(1);
+  g.state.caravan = {};
+  const cv = g.caravan;
+  const o1 = cv.orders(day0);
+  assert(o1.length === 2 && o1.every((o) => [1, 2].includes(SP4[o.key].tier) && o.qty >= 5 && o.coins >= 10), `交易所 Lv1：每天 2 張 1～2 階收購單（${o1.map((o) => `${o.key}×${o.qty}→${o.coins}`).join('、')}）`);
+  assert(new Set(o1.map((o) => o.key)).size === o1.length, '同一天的收購單材料不重複');
+  const unit = (k, lv) => g.blackMarket.baseSupplyPrice(k) * g.blackMarket.buybackRate(k) * BC.TRADE_POST.priceMul(lv);
+  assert(o1.every((o) => Math.abs(o.coins - o.qty * unit(o.key, 1)) <= 10) && Math.abs(BC.TRADE_POST.priceMul(1) - 8) < 1e-9 && Math.abs(BC.TRADE_POST.priceMul(15) - 12) < 1e-9, '收購價：黑市回收價 ×8（Lv1）～×12（Lv15）');
+  assert(o1.every((o) => unit(o.key, 15) < g.blackMarket.supplyPrice(o.key)), '收購價低於黑市售價（不能套利）');
+  // 升級：當天補上新增的張數
+  setEx(9);
+  assert(cv.orders(day0).length === 5 && cv.orders(day0).slice(2).every((o) => [2, 3].includes(SP4[o.key].tier)), '當天升級交易所：補上新增的收購單（Lv9 5 張）');
+  // 賣出
+  const o = cv.orders(day0)[0];
+  const lack = cv.sell(o.id, day0);
+  g.grant({ [o.key]: o.qty }, true);
+  const c0 = g.state.player.coins;
+  const a0 = amountOf4(g.state, o.key);
+  const r = cv.sell(o.id, day0);
+  assert(!lack.ok || a0 >= o.qty, '材料不足不能賣');
+  assert(r.ok && g.state.player.coins === c0 + o.coins && amountOf4(g.state, o.key) === a0 - o.qty && !cv.sell(o.id, day0).ok && g.state.stats.caravanSold === 1, `賣給商隊：材料扣除、得到 💰${o.coins}，每張只能賣一次`);
+  // 優先挑倉庫裡夠交、比較多的材料
+  setEx(1);
+  g.state.caravan = {};
+  const rich = Object.keys(SP4).filter((k) => ['part', 'fabric'].includes(SP4[k].cat) && SP4[k].tier === 1 && CMS4.valueOf(k) > 0)[0];
+  g.grant({ [rich]: 5000 }, true);
+  const picks = new Set();
+  for (let i = 0; i < 20; i += 1) { g.state.caravan = {}; picks.add(cv.orders(day0)[0].key); }
+  assert(picks.has(rich), '收購單會挑倉庫裡比較多的材料');
+  // 隔天刷新
+  const next = cv.orders(day0 + 86400000);
+  assert(next.every((x) => !x.done) && next.length === 2 && g.state.caravan.day !== undefined, '每天 00:00 刷新收購單');
+  // 市場行情
+  const q0 = quoteOf(g, 'nail');
+  assert(q0.sell === null && q0.buy === null && q0.sellN === 0, '沒有刊登時行情是空的');
+  // 地窖容量：食物等 ×20、金錢 ×100、零件布料 ×30
+  assert(FC.cellarCap(5) === 13500 && FC.cellarCoins(5) === 50000 && FC.cellarMatCap(5) === 840, `地窖 Lv5：食物等 13,500、金錢 50,000、零件布料每種 840（${FC.cellarCap(5)}／${FC.cellarCoins(5)}／${FC.cellarMatCap(5)}）`);
+  // 存檔遷移
+  const mg = SaveManager.migrate({ ...JSON.parse(JSON.stringify(g.state)), version: 44, caravan: undefined });
+  assert(mg.caravan && Array.isArray(mg.caravan.orders) && mg.version === 45, '存檔 45：商隊收購單欄位');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

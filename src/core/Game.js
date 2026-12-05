@@ -31,6 +31,7 @@ import { BlockadeSystem } from '../systems/BlockadeSystem.js';
 import { WeeklySystem } from '../systems/WeeklySystem.js';
 import { MapEventSystem } from '../systems/MapEventSystem.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
+import { CaravanSystem } from '../systems/CaravanSystem.js';
 import { GoalSystem } from '../systems/GoalSystem.js';
 import { AutoHomeSystem } from '../systems/AutoHomeSystem.js';
 import { POI_TYPES } from '../config/poiTypes.js';
@@ -97,6 +98,7 @@ export class Game {
     this.weekly = new WeeklySystem(this);
     this.mapEvents = new MapEventSystem(this);
     this.commissions = new CommissionSystem(this);
+    this.caravan = new CaravanSystem(this);
     this.goal = new GoalSystem(this);
     this.assist = new AssistSystem(this);
     this.rebirth = new RebirthSystem(this);

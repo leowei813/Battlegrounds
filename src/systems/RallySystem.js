@@ -1,3 +1,4 @@
+import { BROADCAST } from '../config/broadcast.js';
 import { AssistSystem, ASSIST_TRAVEL_MUL } from './AssistSystem.js';
 import { pathLength, pointAlong } from '../map/routing.js';
 import { uid, pick, randInt } from '../utils/math.js';
@@ -63,7 +64,8 @@ export class RallySystem {
   }
 
   maxTeams(lv = this.level()) {
-    return lv > 0 ? lv + 1 : 0;
+    // v18.4：最多 BROADCAST.rallyMax 支
+    return lv > 0 ? Math.min(BROADCAST.rallyMax, lv + 1) : 0;
   }
 
   get(id) {
@@ -225,6 +227,8 @@ export class RallySystem {
     const data = {
       owner: me, ownerName: g.state.player.name || '倖存者', target, status: 'gathering', at: now,
       departAt: now + Number(delayMin) * 60000, travelMs: dep.exp.travelMs, maxTeams: this.maxTeams(),
+      // v18.4：廣播塔 Lv15 集結全隊戰力加成
+      ...(this.level() >= BROADCAST.rally ? { boost: 1 } : {}),
       // v12.1：集結點（發起人的避難所）與部隊從集結點前往目標的路線
       home: { lat: sh.lat, lon: sh.lon }, ...(dep.exp.path?.length > 2 ? { path: dep.exp.path.slice(0, 20) } : {}),
       teams: [{ player: me, name: g.state.player.name || '倖存者', units: this.units(memberIds), at: now, travelMs: dep.exp.travelMs || 0, from: { lat: sh.lat, lon: sh.lon }, arriveAt: now }],
@@ -601,12 +605,25 @@ export class RallySystem {
     return x;
   }
 
+  /** 集結的戰鬥單位；v18.4：發起人的廣播塔 Lv15，全隊攻擊、生命 ×rallyMul */
+  fightUnits(d) {
+    const units = (d.teams || []).flatMap((t) => (t.units || []).slice(0, 6).map((u) => AssistSystem.unitOf({ id: t.player, name: t.name }, u)));
+    if (d.boost) {
+      units.forEach((u) => {
+        u.atk = Math.round(u.atk * BROADCAST.rallyMul);
+        u.maxHp = Math.round(u.maxHp * BROADCAST.rallyMul);
+        u.hp = Math.round(u.hp * BROADCAST.rallyMul);
+      });
+    }
+    return units;
+  }
+
   /** 集結戰鬥：所有隊伍的隊員一起上場 */
   // （各隊戰況摘要見 teamLines）
   async fight(d, now) {
     const g = this.game;
     const teams = d.teams || [];
-    const units = teams.flatMap((t) => (t.units || []).slice(0, 6).map((u) => AssistSystem.unitOf({ id: t.player, name: t.name }, u)));
+    const units = this.fightUnits(d);
     const people = units.length;
     const empty = () => Object.fromEntries(teams.map((t) => [t.player, { units: [], coins: 0, items: [], mats: {} }]));
     const res = { victory: false, summary: '', teams: empty() };
