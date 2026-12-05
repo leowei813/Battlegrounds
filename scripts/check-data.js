@@ -8046,6 +8046,23 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(mg.caravan && Array.isArray(mg.caravan.orders) && mg.version === 45, '存檔 45：商隊收購單欄位');
 }
 
+// ---- v18.5：限時事件獎勵提高（以同區空投為基準） ----
+{
+  const { MAP_EVENT_REWARD: MR, MAP_EVENT_GUARD: MGd, MAP_EVENT: MEv } = await import('../src/config/mapEvents.js');
+  const { AIRDROP_ZONE: AZ } = await import('../src/config/airdrops.js');
+  for (const z of Object.keys(MEv.zones)) {
+    const R = AZ[z].reward;
+    assert(MR.crashBoxes / R >= 1.05 && MR.crashBoxes / R <= 1.25, `墜機殘骸（${z}）約同區空投 115%`);
+    assert(MR.migrateBoxes / R >= 0.45 && (MR.migrateBoxes * MGd.migrateGrow) / R <= 0.85, `屍群遷徙（${z}）每人約空投 53～79%`);
+    assert(MR.nestBoxes / R >= 1.05 && MR.sosBoxes / R >= 0.5 && MR.sosBoxes / R <= 0.7, `巢穴合計超過一箱空投、求救訊號滿員約 60%（${z}）`);
+  }
+  assert(MR.crashBp === 0.6, '墜機殘骸設計圖機率 60%');
+  // 實際發放：墜機殘骸的物資金錢約為同區空投主材料的 1.1 倍以上
+  const gm = Game.newGame({ playerName: 'V185', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const crashLoot = gm.mapEvents.boxLoot('danger', MR.crashBoxes, 'v185');
+  assert(crashLoot.coins >= Math.round(((AZ.danger.coins[0] + AZ.danger.coins[1]) / 2) * AZ.danger.reward * 1.1), '墜機殘骸的金錢比同區空投多');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 
