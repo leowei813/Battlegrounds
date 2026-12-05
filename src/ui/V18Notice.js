@@ -28,10 +28,10 @@ export function v18Body(g) {
       <li>避難所所在區域越危險，屍潮越強</li>
     </ul>
     ${zone ? `<p>🏠 你的避難所目前在 <span class="zone-tag" style="--zc:${zone.color}">${zone.name}</span>${siege}</p>` : ''}
-    ${st.freeRelocate ? '<p>✨ 這次更新可以<b>免費重選一次避難所</b>（只能選安全區，隊伍都在家時才能搬）。</p>' : ''}
+    ${st.freeRelocate ? '<p>✨ 這次更新可以<b>免費重選一次避難所</b>（任何區域都可以，區域越危險屍潮越強；隊伍都在家時才能搬）。</p>' : ''}
     ${refund}
     <div class="btn-row">${st.freeRelocate ? '<button class="btn btn-primary" data-action="v18Go">🗺️ 前往地圖重選避難所</button>' : ''}<button class="btn" data-action="close">${st.freeRelocate ? '之後再說' : '知道了'}</button></div>
-    ${st.freeRelocate ? '<p class="muted" style="font-size:12px">之後也可以在地圖上點安全區的建築，選「🏠 免費搬到這裡」。</p>' : ''}`;
+    ${st.freeRelocate ? '<p class="muted" style="font-size:12px">之後也可以在地圖上點建築，選「🏠 免費搬到這裡」。</p>' : ''}`;
 }
 
 /** 需要時顯示；有顯示回傳 true */
@@ -49,7 +49,7 @@ export function showV18Notice(ui, { onClose } = {}) {
       if (action === 'v18Go') {
         m.close();
         ui.switchTab('map');
-        ui.toastEl?.show('🏠 點地圖上安全區的建築，選「免費搬到這裡」', 'info', 6000);
+        ui.toastEl?.show('🏠 點地圖上的建築，選「免費搬到這裡」', 'info', 6000);
       }
     },
   });

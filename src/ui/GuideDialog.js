@@ -13,7 +13,7 @@ const TABS = [
     name: '🆕 地圖與 NPC 據點',
     html: `<ol>
       <li><b>地圖分區</b>（v18）：安全區、一般、警戒、危險、致死、深淵區<b>隨機分布在整張地圖</b>（所有玩家相同）。區域越危險，物資越豐富、殭屍越強。</li>
-      <li><b>避難所</b>只能建在安全區。避難所所在的區域越危險，夜晚屍潮越強（安全區、一般區不變）。</li>
+      <li><b>避難所</b>第一次只能建在安全區，之後搬遷可以選任何區域。避難所所在的區域越危險，夜晚屍潮越強（安全區、一般區不變）。</li>
       <li><b>NPC 據點</b>：全地圖同時最多 ${NPC_BASE.max} 個，位置隨機、不會離玩家據點太近。守軍約 ${Math.round(NPC_BASE.power / 10000)} 萬戰力，約需 3 位玩家集結才能消滅。</li>
       <li><b>封鎖範圍</b>：NPC 據點方圓 ${NPC_BASE.blockM} 公尺內的建築不能採集，探索路線與自動探索也會避開。</li>
       <li><b>累積物資</b>：NPC 會在據點方圓 ${NPC_BASE.gatherM} 公尺內外出採集，物資最多累積 ${NPC_BASE.accumDays} 天；消滅時掠奪 ${Math.round(NPC_BASE.lootPct * 100)}%（集結時依集結規則分配），${Math.round(NPC_BASE.respawnMs / 3600000)} 小時後在別處重新出現。</li>
@@ -72,7 +72,7 @@ export function openGuide(ui, { tab = 'new', onClose } = {}) {
   let cur = tab;
   const body = () => {
     const t = TABS.find((x) => x.id === cur) || TABS[0];
-    const reloc = g.state.freeRelocate ? `<div class="guide-reloc">🏠 地圖已重新規劃（v18）：你有<b>一次免費</b>重新選擇避難所的機會（只能選安全區），設施、資源、防禦建築全部保留。
+    const reloc = g.state.freeRelocate ? `<div class="guide-reloc">🏠 地圖已重新規劃（v18）：你有<b>一次免費</b>重新選擇避難所的機會（任何區域都可以），設施、資源、防禦建築全部保留。
       <div class="btn-row"><button class="btn btn-primary" data-action="relocGo">前往選擇位置</button><button class="btn btn-ghost" data-action="relocLater">稍後再說</button><button class="btn btn-ghost" data-action="relocSkip">留在原地</button></div></div>` : '';
     return `<div class="guide"><div class="chips guide-tabs">${TABS.map((x) => `<button class="chip ${x.id === cur ? 'active' : ''}" data-action="guideTab" data-t="${x.id}">${x.name}</button>`).join('')}</div>
       <div class="guide-body">${t.html}</div>${reloc}</div>`;
@@ -88,7 +88,7 @@ export function openGuide(ui, { tab = 'new', onClose } = {}) {
       if (action === 'relocGo') {
         md.close();
         ui.switchTab('map');
-        ui.toastEl?.show('🏠 點地圖上安全區的建築，選「免費搬到這裡」', 'info', 6000);
+        ui.toastEl?.show('🏠 點地圖上的建築，選「免費搬到這裡」', 'info', 6000);
         return;
       }
       if (action === 'relocLater') { md.close(); return; }
