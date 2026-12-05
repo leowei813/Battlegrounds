@@ -4599,6 +4599,8 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     gx.shared.backend = store;
     gx.world = { others: [], myId: name, identity: () => ({ id: name, token: 't' }) };
     setHour(gx, 10);
+    // 這段測試共用地點，不測 NPC 封鎖（NPC 隨機出現會讓測試地點被封鎖）
+    gx.npcs.blockerOf = () => null;
     const L = gx.survivors.leader();
     L.level = 60;
     gx.survivors.becomeSevere = () => {};
