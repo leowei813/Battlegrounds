@@ -26,26 +26,28 @@ export const AIRDROP_GUARD_MIX = ['infected', 'berserker', 'mutant', 'infected']
  * 各區域的空投內容與守衛：
  *  - tiers：零件、布料的階級範圍；kinds：材料種類數；mul：數量倍率
  *  - coins／parts：金錢、稀有材料範圍；bp：設計圖機率（bpMin：保底品級）
+ *  - reward：v18 空投獎勵倍率（材料、金錢、稀有材料、設計圖機率；限時事件的「一箱空投」不套用）
+ *  - low：v18 額外的低階物品（階級範圍、種類數、數量倍率）
  *  - power：建議隊伍總戰力（剛好達到時勝率約六成，低兩成打不贏）
  *  - guard：守衛等級、數量、生命與攻擊倍率（依實際戰鬥模擬校準到 power）
  */
 export const AIRDROP_ZONE = {
   safe: {
-    tiers: [1, 2], kinds: 3, mul: 1, coins: [40, 80], parts: [1, 2], bp: 0, power: 15000, guard: { lv: 12, n: 5, mul: 11.17 },
+    tiers: [1, 2], kinds: 3, mul: 1, coins: [40, 80], parts: [1, 2], bp: 0, reward: 1.6, low: { tiers: [1, 1], kinds: 2, mul: 0.6 }, power: 100000, guard: { lv: 12, n: 5, mul: 81.76 },
   },
   normal: {
-    tiers: [1, 2], kinds: 3, mul: 1.2, coins: [60, 120], parts: [1, 3], bp: 0, power: 35000, guard: { lv: 20, n: 6, mul: 14.22 },
+    tiers: [1, 2], kinds: 3, mul: 1.2, coins: [60, 120], parts: [1, 3], bp: 0, reward: 1.6, low: { tiers: [1, 1], kinds: 2, mul: 0.7 }, power: 150000, guard: { lv: 20, n: 6, mul: 67.83 },
   },
   alert: {
-    tiers: [2, 3], kinds: 3, mul: 1.4, coins: [100, 180], parts: [2, 4], bp: 0.1, power: 65000, guard: { lv: 27, n: 6, mul: 22.82 },
+    tiers: [2, 3], kinds: 3, mul: 1.4, coins: [100, 180], parts: [2, 4], bp: 0.1, reward: 1.7, low: { tiers: [1, 2], kinds: 2, mul: 0.8 }, power: 250000, guard: { lv: 27, n: 6, mul: 87.86 },
   },
   danger: {
-    tiers: [3, 4], kinds: 4, mul: 1.6, coins: [150, 260], parts: [3, 6], bp: 0.2, power: 120000, guard: { lv: 35, n: 7, mul: 30.04 },
+    tiers: [3, 4], kinds: 4, mul: 1.6, coins: [150, 260], parts: [3, 6], bp: 0.2, reward: 1.7, low: { tiers: [1, 2], kinds: 3, mul: 0.9 }, power: 350000, guard: { lv: 35, n: 7, mul: 79.91 },
   },
   lethal: {
-    tiers: [3, 5], kinds: 4, mul: 1.8, coins: [220, 380], parts: [4, 8], bp: 0.2, bpMin: 'rare', power: 200000, guard: { lv: 43, n: 8, mul: 45.4 },
+    tiers: [3, 5], kinds: 4, mul: 1.8, coins: [220, 380], parts: [4, 8], bp: 0.2, bpMin: 'rare', reward: 1.8, low: { tiers: [1, 2], kinds: 3, mul: 1 }, power: 450000, guard: { lv: 43, n: 8, mul: 78.09 },
   },
   abyss: {
-    tiers: [4, 5], kinds: 4, mul: 2, coins: [300, 500], parts: [6, 10], bp: 0.2, bpMin: 'rare', power: 300000, guard: { lv: 50, n: 8, mul: 59.2 },
+    tiers: [4, 5], kinds: 4, mul: 2, coins: [300, 500], parts: [6, 10], bp: 0.2, bpMin: 'rare', reward: 1.8, low: { tiers: [2, 3], kinds: 3, mul: 1 }, power: 600000, guard: { lv: 50, n: 8, mul: 89.39 },
   },
 };

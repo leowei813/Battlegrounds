@@ -1,5 +1,5 @@
 import { POI_TYPES } from '../config/poiTypes.js';
-import { zoneIndexAt, inNpcHome } from '../config/zones.js';
+import { zoneIndexAt } from '../config/zones.js';
 import { WORLD_CENTER, WORLD_HALF_DIAG_M, inWorld } from '../config/world.js';
 
 /**
@@ -12,10 +12,10 @@ import { WORLD_CENTER, WORLD_HALF_DIAG_M, inWorld } from '../config/world.js';
  */
 export const WORLD_GEN = {
   cellM: 48,
-  /** 有地點的格子比例：v15 縮小後的固定世界地圖約 1,300 個地點（密度不變） */
-  fill: 0.73,
-  /** 軍事基地在深淵區內的比例（v15：深淵區約佔 25%，調整後軍事基地仍約佔全部地點 0.6%） */
-  militaryInAbyss: 0.012,
+  /** 有地點的格子比例：v18 整張地圖約 1,000 個地點 */
+  fill: 0.495,
+  /** 軍事基地在深淵區內的比例（v18：地點減為 1,000 個後提高，軍事基地約佔全部地點 0.5%） */
+  militaryInAbyss: 0.025,
 };
 
 /**
@@ -49,8 +49,6 @@ export function poiAtCell(r, c) {
   const lonStep = lonStepOf(r);
   const lat = (r + 0.1 + 0.8 * hash(c, r, 2)) * LAT_STEP;
   const lon = (c + 0.1 + 0.8 * hash(c, r, 3)) * lonStep;
-  // v15：最右側三大勢力領地沒有可探索的建築
-  if (inNpcHome(lat, lon)) return null;
   const z = zoneIndexAt(lat, lon);
   let type = null;
   if (z === ABYSS && hash(c, r, 6) < WORLD_GEN.militaryInAbyss) type = 'military';

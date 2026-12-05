@@ -9,7 +9,7 @@ import { Modal } from './Modal.js';
 import { openSiegeResult, openRaidResult } from './SiegeResult.js';
 import { progressBar, metaOf, rallyFlag } from './components.js';
 import { NotifyStack } from './NotifyStack.js';
-import { openWeather } from './WeatherDialog.js';
+import { openWeather, openWeek } from './WeatherDialog.js';
 import { MapPanel } from './panels/MapPanel.js';
 import { ShelterPanel } from './panels/ShelterPanel.js';
 import { ExplorePanel } from './panels/ExplorePanel.js';
@@ -24,6 +24,7 @@ import { WORLD_EVT } from '../multiplayer/WorldSync.js';
 import { APP_VERSION } from '../config/version.js';
 import { showChangelog } from './ChangelogView.js';
 import { ChatView } from './ChatView.js';
+import { openCmGo } from './CommissionView.js';
 
 /** 可左右捲動的分頁列與標籤列（重畫時保留捲動位置） */
 const H_SCROLL = '.sh-nav-list, .chips, .craft-kinds, .sv-tabs, .bt-wrap';
@@ -175,6 +176,7 @@ export class UIManager {
       if (action === 'openSurvivors') this.switchTab('survivors');
       if (action === 'openChangelog') showChangelog(this);
       if (action === 'openWeather') openWeather(this);
+      if (action === 'openWeek') openWeek(this);
     });
 
     bus.on(EVT.TOAST, ({ msg, type }) => this.toastEl.show(msg, type));
@@ -194,12 +196,11 @@ export class UIManager {
     bus.on('ui:openPlayer', ({ playerId }) => this.panels.map.openPlayer(playerId));
     bus.on('ui:openNpc', ({ npcId }) => this.panels.map.openNpc(npcId));
     bus.on('ui:openInfected', ({ id }) => this.panels.map.openInfected(id));
-    bus.on('ui:openCp', ({ id }) => this.panels.map.openCp(id));
-    bus.on('ui:openHq', ({ f }) => this.panels.map.openHq(f));
-    bus.on('ui:openConvoy', ({ id }) => this.panels.map.openConvoy(id));
     bus.on('ui:openDrop', ({ id }) => this.panels.map.openDrop(id));
     bus.on('ui:openBoss', ({ id }) => this.panels.map.openBoss(id));
     bus.on('ui:openBz', ({ id }) => this.panels.map.openBz(id));
+    bus.on('ui:openMev', ({ id }) => this.panels.map.openMev(id));
+    bus.on('ui:openCm', ({ id }) => openCmGo(this, id, () => this.refresh(true)));
     bus.on('ui:openDungeon', ({ id }) => openDungeon(this, id));
     bus.on('ui:openTeam', (team) => this.panels.map.openTeam(team));
     // 點避難所畫面上的設施：展開管理面板的「設施」分頁
@@ -400,6 +401,7 @@ export class UIManager {
         <button class="ver-badge" data-action="openChangelog" title="查看更新內容">v${APP_VERSION}</button>
         ${st.starving ? '<button class="starve-badge" data-action="openSurvivors" title="食物耗盡，人員持續扣血">🍽️ 飢餓中</button>' : ''}
         ${this.weatherBadge()}
+        ${this.weekBadge()}
         <button class="civ-badge" data-action="openCiv" title="文明度：建築、玩家等級、裝備越高，屍潮越強">${tier.icon} 文明 ${g.civilization.value()}</button>
         </div>
         <div class="wallhp" title="主要據點圍牆耐久">🧱${progressBar(wallRatio, wallRatio < 0.3 ? 'danger' : '', hasBase ? `${Math.floor(g.shelter.wallHp())}/${g.shelter.wallMax()}` : '—')}</div>
@@ -454,6 +456,13 @@ export class UIManager {
     });
   }
 
+  /** v17.6：狀態列的本週主題標籤 */
+  weekBadge() {
+    const t = this.game.weekly?.theme();
+    if (!t) return '';
+    return `<button class="wk-badge" data-action="openWeek" title="本週主題：${t.name}（${t.short}）">${t.icon} ${t.name}</button>`;
+  }
+
   /** v15.18：狀態列的今日天候標籤 */
   weatherBadge() {
     const w = this.game.worldEvent?.today();
@@ -464,7 +473,7 @@ export class UIManager {
   renderBadges() {
     const g = this.game;
     const counts = {
-      quests: g.quests.claimableCount(),
+      quests: g.quests.claimableCount() + (g.commissions?.claimableCount() || 0) + (g.goal?.rewardReady() ? 1 : 0),
       survivors: g.state.recruitPool.length,
     };
     counts.more = MORE_TABS.reduce((s, id) => s + (counts[id] || 0), 0);

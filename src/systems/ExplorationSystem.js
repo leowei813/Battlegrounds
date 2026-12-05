@@ -1,5 +1,4 @@
 import { fmtQty } from '../utils/math.js';
-import { cpAt as hqCpAt, hqNeighbors, FACTIONS, FACTION_KEYS, FACTION_BASE, factionHq } from '../config/controlPoints.js';
 import { ASSIST_TRAVEL_MUL } from './AssistSystem.js';
 
 /** 再次探索同一地點：剩餘搜索時間的下限比例、回去拿帶不走物資的時間（分鐘） */
@@ -57,19 +56,6 @@ const AMBUSH_CHANCE = 0.6;
  * 行程進度（純函式）：去程 → 搜索 → 返程。自己的探索隊與其他玩家的隊伍共用。
  * @param {{from?:{lat,lon}, to:{lat,lon}, startAt:number, endAt:number, travelMs?:number, searchMs?:number, distanceM?:number}} trip
  */
-/** v15.4：鄰接大本營的控制點，探索時被大本營襲擊 */
-export const HQ_AMBUSH = { chance: 0.25, lootLoss: 0.5 };
-
-/** 建築所在的控制點鄰接哪個勢力的大本營（最東側一排；都不是時回傳 null） */
-export function hqFactionOf(poi) {
-  const c = poi && hqCpAt(poi.lat, poi.lon);
-  if (!c) return null;
-  const list = FACTION_KEYS.filter((f) => hqNeighbors(f).includes(c.id));
-  if (!list.length) return null;
-  const d = (f) => { const h = factionHq(f); return Math.hypot(h.lat - c.lat, h.lon - c.lon); };
-  return list.sort((a, b) => d(a) - d(b))[0];
-}
-
 export function tripProgress(trip, now = Date.now()) {
   const { to } = trip;
   // 舊存檔沒有行程資料：視為一直在目標地點搜索
@@ -123,15 +109,15 @@ export const EXP_PHASES = {
   returning: { name: '返程中', icon: '🏃' },
 };
 
-/** 抵達後是交戰的行動（攻打控制點、NPC 據點、玩家、感染據點、攔截、獵殺） */
-const FIGHT_KINDS = ['cp', 'raid', 'pvp', 'infect', 'intercept', 'hunt', 'drop', 'boss'];
+/** 抵達後是交戰的行動（攻打 NPC 據點、玩家、感染據點、攔截、獵殺） */
+const FIGHT_KINDS = ['raid', 'pvp', 'infect', 'intercept', 'hunt', 'drop', 'boss', 'mev', 'cm'];
 
 /** 隊伍狀態圖示：交戰中改為兩把交叉劍 */
 export function phaseIcon(exp, phase) {
   if (phase === 'searching' && exp?.kind === 'drop' && exp.dropWait && !exp.dropDone) return '⏳';
   if (phase === 'searching' && exp?.kind === 'bz') return exp.bz?.exitAt != null ? '🚁' : '🚧';
   if (phase === 'searching' && FIGHT_KINDS.includes(exp?.kind)) return '⚔️';
-  if (phase === 'searching' && (exp?.kind === 'cpGuard' || exp?.kind === 'assist')) return '🛡️';
+  if (phase === 'searching' && exp?.kind === 'assist') return '🛡️';
   return EXP_PHASES[phase]?.icon || '🚶';
 }
 
@@ -140,7 +126,6 @@ export function phaseName(exp, phase) {
   if (phase === 'searching' && exp?.kind === 'drop' && exp.dropWait && !exp.dropDone) return '等待空投降落';
   if (phase === 'searching' && exp?.kind === 'bz') return exp.bz?.exitAt != null ? '撤離中' : `封鎖區搜刮・第 ${exp.bz?.round || 0} 輪`;
   if (phase === 'searching' && FIGHT_KINDS.includes(exp?.kind)) return '戰鬥中';
-  if (phase === 'searching' && exp?.kind === 'cpGuard') return '駐防中';
   return EXP_PHASES[phase]?.name || '';
 }
 
@@ -199,8 +184,8 @@ export class ExplorationSystem {
 
   poi(id) {
     return this.game.state.map.pois.find((p) => p.id === id) || this.game.npcs?.asPoi(id) || this.game.territory?.asPoi(id)
-      || this.game.intercept?.asPoi(id) || this.game.assist?.asPoi(id) || this.game.infected?.asPoi(id) || this.game.rally?.asPoi(id) || this.game.cp?.asPoi(id) || this.huntPoi(id) || this.dropPoi(id)
-      || this.game.worldBoss?.asPoi(id) || this.game.blockade?.asPoi(id) || null;
+      || this.game.intercept?.asPoi(id) || this.game.assist?.asPoi(id) || this.game.infected?.asPoi(id) || this.game.rally?.asPoi(id) || this.huntPoi(id) || this.dropPoi(id)
+      || this.game.worldBoss?.asPoi(id) || this.game.blockade?.asPoi(id) || this.game.mapEvents?.asPoi(id) || this.game.commissions?.asPoi(id) || null;
   }
 
   /**
@@ -298,9 +283,9 @@ export class ExplorationSystem {
     return tripProgress({ ...exp, to: { lat: poi.lat, lon: poi.lon } }, at);
   }
 
-  /** 同時在外的隊伍數（v17.1：駐防控制點的隊伍不計） */
+  /** 同時在外的隊伍數 */
   teamCount() {
-    return this.list.filter((e) => e.kind !== 'cpGuard').length;
+    return this.list.length;
   }
 
   validate(poiId, memberIds) {
@@ -308,8 +293,7 @@ export class ExplorationSystem {
     if (!poi) return { ok: false, reason: '找不到地點' };
     if (!this.game.shelter.hasShelter()) return { ok: false, reason: '請先建立避難所' };
     if (!memberIds.length) return { ok: false, reason: '請至少選擇一名隊員' };
-    // v17.1：駐防控制點的隊伍不算在同時在外的隊伍數裡，派駐防也不受這個上限限制
-    if (!String(poiId).startsWith('cpguard:') && this.teamCount() >= MAX_EXPEDITIONS) return { ok: false, reason: `同時最多派出 ${MAX_EXPEDITIONS} 支隊伍（駐防不計）` };
+    if (this.teamCount() >= MAX_EXPEDITIONS) return { ok: false, reason: `同時最多派出 ${MAX_EXPEDITIONS} 支隊伍` };
     if (memberIds.length > MAX_TEAM_SIZE) return { ok: false, reason: `隊伍最多 ${MAX_TEAM_SIZE} 人` };
     const members = memberIds.map((id) => this.game.survivors.get(id));
     if (members.some((m) => !m || !this.game.survivors.isAvailable(m))) return { ok: false, reason: '有隊員無法出發' };
@@ -379,7 +363,8 @@ export class ExplorationSystem {
     if (!exp || exp.kind !== 'explore' || exp.recalled || exp.defeated) return { ok: false, reason: '這支小隊無法加入佇列' };
     const poi = this.poi(poiId);
     if (!poi || !POI_TYPES[poi.type] || poi.npc || poi.pvp) return { ok: false, reason: '只能加入一般建築的探索' };
-    if (!this.explorable(poi)) return this.game.cp.canExplore(poi);
+    const ce = this.canExplore(poi);
+    if (!ce.ok) return ce;
     exp.queue = exp.queue || [];
     if (exp.queue.length >= this.queueLimit()) return { ok: false, reason: `探索佇列已滿（${this.queueLimit()} 個，研究「行動規劃」可增加）` };
     if (exp.poiId === poiId || exp.queue.includes(poiId)) return { ok: false, reason: '這個地點已經在佇列中' };
@@ -387,10 +372,14 @@ export class ExplorationSystem {
     return { ok: true, msg: `已加入探索佇列（${exp.queue.length}/${this.queueLimit()}）：${poi.name}` };
   }
 
-  /** v14：這棟建築目前能不能探索（控制點要自己或好友佔領、勢力領地不能探索；舊地圖一律可以） */
+  /** v18：這棟建築目前能不能探索（NPC 據點封鎖範圍內的建築不能採集） */
+  canExplore(poi) {
+    const n = poi && POI_TYPES[poi.type] && !poi.npc ? this.game.npcs?.blockerOf?.(poi) : null;
+    return n ? { ok: false, reason: `「${poi.name}」在 NPC 據點「${n.name}」的封鎖範圍內，不能採集` } : { ok: true };
+  }
+
   explorable(poi) {
-    if (this.game.state.map?.source !== 'generated' || !this.game.cp) return true;
-    return this.game.cp.canExplore(poi).ok;
+    return this.canExplore(poi).ok;
   }
 
   /** 從佇列移除 */
@@ -528,20 +517,17 @@ export class ExplorationSystem {
   } = {}) {
     const v = this.validate(poiId, memberIds);
     if (!v.ok) return v;
-    if (kind === 'raid' && this.game.npcs.get?.(poiId)?.hq) return { ok: false, reason: '大本營不能攻打' };
     // 搜索時間由地點決定（攻打 NPC 為固定 5 分鐘）
-    durationMin = kind === 'intercept' || kind === 'hunt' || kind === 'drop' || kind === 'boss' || kind === 'bz' || kind === 'assist' || kind === 'rally' || kind === 'cpGuard' ? 0 : kind === 'pvp' || kind === 'infect' ? 2 : kind === 'raid' || kind === 'cp' ? 0 : this.searchMinutes(v.poi); // v15.9.2：攻打 NPC 據點、控制點抵達就交戰（同集結）
+    durationMin = kind === 'intercept' || kind === 'hunt' || kind === 'drop' || kind === 'boss' || kind === 'bz' || kind === 'mev' || kind === 'cm' || kind === 'assist' || kind === 'rally' ? 0 : kind === 'pvp' || kind === 'infect' ? 2 : kind === 'raid' ? 0 : this.searchMinutes(v.poi); // v15.9.2：攻打 NPC 據點抵達就交戰（同集結）
     const draft = this.plan(v.poi, v.members, durationMin, startAt, [], { avoidHostile, from });
     const car = this.game.vehicles.validate(vehicleIds, v.members, draft.distanceM);
     if (!car.ok) return car;
     const plan = this.plan(v.poi, v.members, durationMin, startAt, car.vehicles, { avoidHostile, from });
-    // v14：控制點區域要自己或好友佔領才能探索；勢力領地不能探索
-    if (kind === 'explore' && POI_TYPES[v.poi.type] && !v.poi.npc && this.game.state.map?.source === 'generated') {
-      const ce = this.game.cp?.canExplore(v.poi);
-      if (ce && !ce.ok) return ce;
+    // v18：NPC 據點封鎖範圍內的建築不能採集
+    if (kind === 'explore') {
+      const ce = this.canExplore(v.poi);
+      if (!ce.ok) return ce;
     }
-    // v15.3：路線只能走可探索的區域，完全繞不過去就不能出發（集結另外判斷：參加者到集結點、發起人從集結點到目標）
-    if (plan.path?.noWay && kind !== 'rally') return { ok: false, reason: `沒有路可以到「${v.poi.name}」：中間被未佔領的控制點擋住，要先佔領沿路的控制點` };
     // v10 佔用規則：玩家手動派遣時，確定會撲空（已搜空、或抵達時有人在搜索）就不出發，避免白跑
     if (kind === 'explore' && !from && !carried && Math.abs(startAt - Date.now()) < 5000 && POI_TYPES[v.poi.type] && !v.poi.npc) {
       const block = this.game.poiShare?.blockerAt(v.poi, startAt + plan.travelMs);
@@ -620,6 +606,8 @@ export class ExplorationSystem {
     this.checkDrops(now);
     this.game.worldBoss?.check(now);
     this.game.blockade?.check(now);
+    this.game.mapEvents?.check(now);
+    this.game.commissions?.check(now);
     this.list.forEach((exp) => this.runCheckpoints(exp, now));
     const out = [];
     const groups = this.game.state.map.zombieGroups;
@@ -818,6 +806,8 @@ export class ExplorationSystem {
     // v17.3：封鎖區內的隊伍：召回＝撤離（要打追擊戰）；屍王還沒交戰就召回：退回出擊次數
     if (exp.kind === 'bz' && exp.bz && now >= exp.startAt + (exp.travelMs || 0)) return this.game.blockade.extract(exp, now);
     if (exp.kind === 'boss') this.game.worldBoss?.refund(exp);
+    if (exp.kind === 'mev') this.game.mapEvents?.refund(exp);
+    if (exp.kind === 'cm') this.game.commissions?.refund(exp);
     // 已經到達的檢核點先結算，撤回時帶回已取得的物資
     this.runCheckpoints(exp, now);
     if (!this.turnBack(exp, now)) return { ok: false, reason: '找不到隊伍的位置' };
@@ -940,7 +930,7 @@ export class ExplorationSystem {
    * @returns {object[]} 這次產生的報告
    */
   /**
-   * v15.9.1：目前的地點不能再探索（所在控制點被佔領），佇列中還有可以探索的地點：
+   * v15.9.1：目前的地點不能再探索，佇列中還有可以探索的地點：
    * 從目前位置直接改去佇列的下一個地點（已找到的物資繼續背著），不先回家。
    * @returns {object|null} 這一站的報告；沒有可前往的地點時回傳 null（照原本撤回）
    */
@@ -1079,11 +1069,11 @@ export class ExplorationSystem {
 
   updateNow(now, { silent = false } = {}) {
     const reports = [];
-    // v15.5：結算前先檢查探索中的控制點是否已被佔領（離線回來時也一樣），被佔領的隊伍從那一刻起撤回
-    this.game.cp?.recallLostExplores?.(now);
     // v17.3：屍王交戰、封鎖區輪次（離線回來時依序補算）
     this.game.worldBoss?.check(now);
     this.game.blockade?.check(now);
+    this.game.mapEvents?.check(now);
+    this.game.commissions?.check(now);
     // v15.9.1：改道前往佇列下一站的隊伍，這一站的報告
     if (this.pendingReports?.length) reports.push(...this.pendingReports.splice(0));
     let guard = 0;
@@ -1113,9 +1103,10 @@ export class ExplorationSystem {
         this.game.state.expeditions = this.list.filter((e) => e.id !== exp.id);
         const report = this.game.combat.within(exp, () => (exp.kind === 'rally' ? this.game.rally.report(exp)
           : exp.kind === 'bz' && !exp.defeated ? this.game.blockade.report(exp)
+          : exp.kind === 'mev' && !exp.defeated && !(exp.recalled && !exp.mev?.ok) ? this.game.mapEvents.report(exp)
+          : exp.kind === 'cm' && !exp.defeated && !(exp.recalled && !exp.cm?.ok && !exp.cm?.events) ? this.game.commissions.report(exp)
           : exp.kind === 'boss' && !exp.defeated && !(exp.recalled && !exp.bossResult?.dmg) ? this.game.worldBoss.report(exp)
           : exp.kind === 'assist' && !exp.defeated ? this.game.assist.report(exp)
-          : exp.kind === 'cpGuard' ? this.game.cp.guardReport(exp)
           : exp.recalled ? (exp.kind === 'explore' ? this.finishExplore(exp, { recalled: true }) : this.recalledReport(exp))
           : exp.defeated ? this.game.intercept.defeatedReport(exp)
           : exp.kind === 'hunt' ? this.huntReport(exp)
@@ -1123,7 +1114,6 @@ export class ExplorationSystem {
           : exp.kind === 'intercept' ? this.game.intercept.report(exp)
             : exp.kind === 'raid' ? (exp.raidReport ? { ...exp.raidReport, at: exp.endAt } : this.game.npcs.resolveRaid(exp))
             : exp.kind === 'infect' ? this.game.infected.resolveAttack(exp)
-            : exp.kind === 'cp' ? this.game.cp.report(exp)
               : exp.kind === 'pvp' ? this.game.territory.resolvePvp(exp) : this.resolve(exp)));
         // 召回（手動召回、自動回家、集結取消走回家）：標記為召回，不是探索失敗
         if (exp.recalled && !report.success && !exp.defeated) report.recalled = true;
@@ -1356,6 +1346,7 @@ export class ExplorationSystem {
     });
     if (o.win) {
       exp.carried = { gained: { ...(o.mats || {}), coins: o.coins || 0 }, items: [], blueprints: (o.bps || []).map((b) => ({ ...b })) };
+      g.state.stats.airdrops = (g.state.stats.airdrops || 0) + 1; // v17.6：本週目標
       exp.memberIds.forEach((id) => g.survivors.pqAdd(g.survivors.get(id), 'hunts')); // v16：個人任務
       events.push('📦 搶到空投！戰利品依人數平分，隊伍正背著物資返回避難所');
       g.log('📦 搶到空投！隊伍正背著物資返回', 'success');
@@ -1397,6 +1388,7 @@ export class ExplorationSystem {
       exp.dropResult.pending = false;
       if (r?.ok) {
         exp.memberIds.forEach((id) => this.game.survivors.pqAdd(this.game.survivors.get(id), 'hunts')); // v16：個人任務
+        this.game.state.stats.airdrops = (this.game.state.stats.airdrops || 0) + 1; // v17.6：本週目標
         exp.dropResult.events.push('📦 搶到空投！隊伍正背著物資返回避難所');
         this.game.log('📦 搶到空投！隊伍正背著物資返回', 'success');
         this.game.toast('📦 搶到空投！', 'success');
@@ -1556,7 +1548,7 @@ export class ExplorationSystem {
       phase,
       level: this.game.zombies.buildingLevel(poi, phase),
       zoneMul: phase.zombies ? this.game.zombies.encounterMul(poi.lat, poi.lon) : DAY_ZONE.encounter[zoneAt(poi.lat, poi.lon).id] ?? 1,
-      lootMul: phase.lootMul * ctx.lootBase * WorldEventSystem.fx('loot', at), // v15.18：酸雨搜刮量 +20%
+      lootMul: phase.lootMul * ctx.lootBase * WorldEventSystem.fx('loot', at) * (this.game.goal?.buff('loot', at) || 1), // v15.18：酸雨搜刮量 +20%；v18.1：全服目標加成
     };
   }
 
@@ -1879,43 +1871,11 @@ export class ExplorationSystem {
     delete poi.depletion;
     poi.lastVisit = exp.endAt;
     this.game.state.stats.explorations += 1;
+    this.game.commissions?.onExplore(poi, exp.endAt); // v18.1：偵察委託
     if (poi.type === 'forest') this.game.state.stats.forestVisits = (this.game.state.stats.forestVisits || 0) + 1;
   }
 
   /** 結算一次探索（補算檢核點後帶回物資） */
-  /**
-   * v15.4：大本營的部隊抵達探索點（由 ControlPointSystem.hqAmbushes 排程，移動時間比照攻打玩家避難所）。
-   * 敵人：隊伍人數 +1 名、大本營出兵等級的掠奪者。打贏繼續探索並得到經驗；打輸這一站目前找到的資源被搶走一半，倒下的人重傷。
-   */
-  hqAmbushFight(exp, poi, a) {
-    const g = this.game;
-    const members = exp.memberIds.map((id) => g.survivors.get(id)).filter(Boolean);
-    if (!members.length) return null;
-    const f = a.f;
-    const cb = g.combat;
-    const level = Math.max(FACTION_BASE.hqLevel, g.npcs?.list?.find((n) => n.hq && n.faction === f)?.level || 0);
-    const foes = Array.from({ length: members.length + 1 }, (_, i) => {
-      const e = cb.createEnemy(i === 0 ? 'raiderChief' : 'raider', level);
-      e.name = `${FACTIONS[f].name}${e.name}`;
-      return e;
-    });
-    const result = cb.within(exp, () => cb.simulate(members, foes, { title: `🏯 ${FACTIONS[f].name}大本營的部隊襲擊探索隊`, ref: exp }));
-    cb.applyOutcome(members, result, a.hitAt);
-    exp.travelKills = (exp.travelKills || 0) + result.kills.length;
-    exp.travelXp = (exp.travelXp || 0) + (result.xpEach || 0);
-    let msg;
-    if (result.victory) {
-      msg = `🏯 ${FACTIONS[f].name}大本營的部隊（${foes.length} 人・Lv${level}）襲擊「${poi?.name || ''}」的探索隊，被擊退了！每人經驗 +${result.xpEach || 0}`;
-    } else {
-      Object.keys(exp.cp?.gained || {}).filter(isLootKey).forEach((k) => { exp.cp.gained[k] *= HQ_AMBUSH.lootLoss; });
-      const down = result.team.filter((u) => u.down).length;
-      msg = `🏯 ${FACTIONS[f].name}大本營的部隊（${foes.length} 人・Lv${level}）襲擊「${poi?.name || ''}」的探索隊，我方戰敗：目前找到的資源被搶走一半${down ? `，${down} 人重傷` : ''}`;
-    }
-    exp.travelEvents = [...(exp.travelEvents || []), msg];
-    g.log(msg, result.victory ? 'success' : 'danger');
-    return result;
-  }
-
   resolve(exp) {
     this.runCheckpoints(exp, this.checkpointAt(exp, exp.cp?.total || this.checkpointCount(this.poi(exp.poiId) || {})));
     return this.finishExplore(exp);

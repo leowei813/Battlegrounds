@@ -1,5 +1,3 @@
-import { WORLD_BOUNDS } from './world.js';
-
 /**
  * 區域危險度：整張世界地圖依座標劃分為 6 種區域（所有玩家看到的都一樣）。
  * 區域越危險，物資越豐富、裝備品級越高，但殭屍與屍潮也越強。
@@ -9,19 +7,20 @@ import { WORLD_BOUNDS } from './world.js';
  *  - danger       探索／地圖殭屍的區域危險度加成
  *  - siegeLevel   據點屍潮殭屍等級加成
  *  - siegeMul     據點屍潮數量倍率
+ * v18：致死區、深淵區物資 −20%（高危險區離安全區變近）；警戒區以上的屍潮依危險度加強（安全區、一般區不變）
  */
 export const ZONES = [
   { id: 'safe', name: '安全區', color: '#43a047', alpha: 0.07, lootMul: 0.6, rarityBoost: 0, danger: -1, siegeLevel: 0, siegeMul: 0.75 },
   { id: 'normal', name: '一般區', color: '#9ccc65', alpha: 0.07, lootMul: 1, rarityBoost: 0.05, danger: 0, siegeLevel: 0, siegeMul: 1 },
-  { id: 'alert', name: '警戒區', color: '#fdd835', alpha: 0.09, lootMul: 1.3, rarityBoost: 0.15, danger: 1, siegeLevel: 1, siegeMul: 1.2 },
-  { id: 'danger', name: '危險區', color: '#e53935', alpha: 0.1, lootMul: 1.7, rarityBoost: 0.3, danger: 2, siegeLevel: 3, siegeMul: 1.45 },
-  { id: 'lethal', name: '致死區', color: '#8e24aa', alpha: 0.12, lootMul: 2.2, rarityBoost: 0.5, danger: 3, siegeLevel: 5, siegeMul: 1.75 },
-  { id: 'abyss', name: '深淵區', color: '#000000', alpha: 0.22, lootMul: 3, rarityBoost: 0.8, danger: 5, siegeLevel: 8, siegeMul: 2.2 },
+  { id: 'alert', name: '警戒區', color: '#fdd835', alpha: 0.09, lootMul: 1.3, rarityBoost: 0.15, danger: 1, siegeLevel: 2, siegeMul: 1.4 },
+  { id: 'danger', name: '危險區', color: '#e53935', alpha: 0.1, lootMul: 1.7, rarityBoost: 0.3, danger: 2, siegeLevel: 4, siegeMul: 1.75 },
+  { id: 'lethal', name: '致死區', color: '#8e24aa', alpha: 0.12, lootMul: 1.76, rarityBoost: 0.5, danger: 3, siegeLevel: 6, siegeMul: 2.2 },
+  { id: 'abyss', name: '深淵區', color: '#000000', alpha: 0.22, lootMul: 2.4, rarityBoost: 0.8, danger: 5, siegeLevel: 9, siegeMul: 2.8 },
 ];
 
-/** 兩層雜訊的格點間距（度）：大區塊約 900 公尺、細節約 350 公尺 */
-const COARSE = 0.008;
-const FINE = 0.0032;
+/** v18：兩層雜訊的格點間距（度）：區塊約 500 公尺、細節約 200 公尺 */
+const COARSE = 0.005;
+const FINE = 0.002;
 
 function hash2(x, y) {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ 0x5bd1e995;
@@ -52,36 +51,20 @@ export function zoneValue(lat, lon) {
 }
 
 /**
- * v15：區域依東西位置劃分（所有玩家相同）：
- * 左側安全區（玩家據點區）→ 一般 → 警戒 → 危險 → 致死 → 深淵（緊鄰勢力領地）→ 最右側三大勢力大本營領地。
- * 交界用雜訊做成不規則的形狀。
+ * v18：區域改回整張地圖隨機分布（所有玩家相同）：門檻依 1,000 個地點校正，
+ * 各區地點比例與 v15～v17 相同（安全 14%、一般 13%、警戒 15%、危險 16%、致死 16%、深淵 25%）。
  */
-export const ZONE_BANDS = [[0.12, 0], [0.24, 1], [0.38, 2], [0.52, 3], [0.67, 4], [0.9, 5]];
-/** 最右側三大勢力大本營領地的起點（東西位置） */
-export const NPC_HOME_X = 0.9;
-const BOUNDS = { w: WORLD_BOUNDS.w, e: WORLD_BOUNDS.e };
-/** 經度換算成地圖上的東西位置（0 = 最西、1 = 最東） */
-export const normX = (lon) => (lon - BOUNDS.w) / (BOUNDS.e - BOUNDS.w);
-/** 交界的不規則偏移（約 ±0.02） */
-const edgeNoise = (lat, lon) => (valueNoise(lat, lon, FINE) - 0.5) * 0.035 + (valueNoise(lat + 3.1, lon - 1.7, COARSE) - 0.5) * 0.02;
-const bandX = (lat, lon) => normX(lon) + edgeNoise(lat, lon);
+export const ZONE_THRESHOLDS = [0.2582, 0.3337, 0.4213, 0.5101, 0.596];
 
-/** 是否在三大勢力大本營領地（最右側：不能探索、沒有建築） */
-export const inNpcHome = (lat, lon) => bandX(lat, lon) >= NPC_HOME_X;
-
-/** 座標所在區域的索引（0 = 安全區 … 5 = 深淵區；勢力領地算安全區） */
+/** 座標所在區域的索引（0 = 安全區 … 5 = 深淵區） */
 export function zoneIndexAt(lat, lon) {
-  const x = bandX(lat, lon);
-  if (x >= NPC_HOME_X) return 0;
-  for (const [t, z] of ZONE_BANDS) if (x < t) return z;
-  return 5;
+  const v = zoneValue(lat, lon);
+  const i = ZONE_THRESHOLDS.findIndex((t) => v < t);
+  return i === -1 ? ZONES.length - 1 : i;
 }
 
-/** 在地圖的哪一側：玩家側（西）或勢力側（東） */
-export const zoneSide = (lat, lon) => (normX(lon) < 0.6 ? 'player' : 'npc');
-
-/** 是否在玩家據點區（左側安全區，可以建立避難所） */
-export const inPlayerSafe = (lat, lon) => zoneIndexAt(lat, lon) === 0 && !inNpcHome(lat, lon);
+/** 是否可以建立避難所（安全區） */
+export const inPlayerSafe = (lat, lon) => zoneIndexAt(lat, lon) === 0;
 
 /** @returns {typeof ZONES[number]} */
 export const zoneAt = (lat, lon) => ZONES[zoneIndexAt(lat, lon)];

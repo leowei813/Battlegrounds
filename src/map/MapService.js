@@ -8,8 +8,8 @@ import { bus, EVT } from '../core/EventBus.js';
 import { escapeHtml } from '../utils/dom.js';
 import { SiegeMapLayer } from './SiegeMapLayer.js';
 import { PoiCanvasLayer } from './PoiCanvasLayer.js';
-import { ZoneLayer, ZONE_MODES, ZONE_MODE_ORDER, FACTION_COLORS } from './ZoneLayer.js';
-import * as CP_CONFIG from '../config/controlPoints.js';
+import { ZoneLayer, ZONE_MODES, ZONE_MODE_ORDER } from './ZoneLayer.js';
+import { NPC_BASE } from '../config/npcs.js';
 
 const ZONE_MODE_KEY = 'jdqs.zoneMode';
 /** 危險度圖層模式（每台裝置各自記住） */
@@ -21,14 +21,11 @@ export function savedZoneMode() {
     return 'light';
   }
 }
-import { npcAlert } from '../systems/TerritorySystem.js';
 
 /**
  * 真實地圖（Leaflet + OpenStreetMap 圖磚）。
  * 只負責呈現與互動；點擊事件透過 EventBus 交給 UI 層處理。
  */
-/** 控制點圓點內的圖案：交叉劍 */
-const CP_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2 L10 10 M10 2 L2 10" stroke="#111" stroke-width="1.6" stroke-linecap="round"/><path d="M1.5 8.5 l2 2 M8.5 10.5 l2-2" stroke="#111" stroke-width="1.6"/></svg>';
 
 export class MapService {
   /**
@@ -90,11 +87,8 @@ export class MapService {
     this.layers.others = L.layerGroup().addTo(this.map);
     this.layers.npcs = L.layerGroup().addTo(this.map);
     this.layers.infected = L.layerGroup().addTo(this.map);
-    this.layers.cps = L.layerGroup().addTo(this.map);
-    this.layers.convoys = L.layerGroup().addTo(this.map);
     this.layers.drops = L.layerGroup().addTo(this.map);
     this.layers.events = L.layerGroup().addTo(this.map);
-    this.cpConfig = CP_CONFIG;
     this.layers.dungeons = L.layerGroup().addTo(this.map);
     this.siegeLayer = new SiegeMapLayer(this.game).addTo(this.map);
     this.poiLayer.teamHit = (pt) => {
@@ -138,13 +132,10 @@ export class MapService {
     // v10：地點狀態（有人探索中、搜過一部分、已搜空）由共用紀錄決定
     const ps = this.game?.poiShare;
     const npcTrips = (this.game?.npcs?.list || []).filter((n) => n.trip?.kind === 'explore').map((n) => n.trip.poiId).join(',');
-    // v15：不可探索的區域（未佔領的控制點、勢力領地）不顯示建築，地圖上變黑、只顯示控制點
-    const cpSys = state.map.source === 'generated' ? this.game?.cp : null;
-    const cpSig = cpSys ? (this.cpConfig?.CONTROL_POINTS || []).map((c) => (cpSys.canEnter(c.id) ? 1 : 0)).join('') : '';
-    const poiKey = `${state.map.fetchedAt}|${pois.length}|${[...basePoiIds].join(',')}|${[...marked].join(',')}|${ps?.signature() || ''}|${npcTrips}|${cpSig}`;
+    const poiKey = `${state.map.fetchedAt}|${pois.length}|${[...basePoiIds].join(',')}|${[...marked].join(',')}|${ps?.signature() || ''}|${npcTrips}`;
     if (poiKey !== this.poiKey) {
       this.poiKey = poiKey;
-      this.poiLayer.setData(pois.filter((p) => !basePoiIds.has(p.id) && (!cpSys || cpSys.canExplore(p).ok)), { marked, statusOf: ps ? (p) => ps.view(p) : null });
+      this.poiLayer.setData(pois.filter((p) => !basePoiIds.has(p.id)), { marked, statusOf: ps ? (p) => ps.view(p) : null });
     }
 
     const zombieKey = zombieGroups.map((g) => `${g.id}:${g.count}`).join(',');
@@ -177,7 +168,7 @@ export class MapService {
     return { icon: this.icon(html, 'shelter-icon', d), d };
   }
 
-  /** 切換圖層：危險度 ⇄ 勢力圖 */
+  /** 切換圖層（v18 只剩危險度） */
   cycleZoneMode() {
     const cur = this.zoneLayer?.mode || savedZoneMode();
     const next = ZONE_MODE_ORDER[(ZONE_MODE_ORDER.indexOf(cur) + 1) % ZONE_MODE_ORDER.length];
@@ -194,104 +185,36 @@ export class MapService {
     return this.zoneLayer?.mode || savedZoneMode();
   }
 
-  /** NPC 據點（紅色骷髏旗，標示等級） */
+  /** NPC 據點（紅色骷髏旗，標示等級）：v18 紅色封鎖範圍（裡面的建築不能採集）、橘色虛線採集範圍、名稱與累積天數 */
   renderNpcs(list = []) {
     if (!this.map) return;
-    const iv = (n) => this.game.npcs.intelView(n).levelShort;
-    const key = list.map((n) => `${n.id}:${iv(n)}`).join('|');
+    const iv = (n) => this.game.npcs.intelView(n);
+    const accum = (v) => (v.accum == null ? '?' : (Math.floor(v.accum * 10) / 10).toFixed(1));
+    const key = list.map((n) => { const v = iv(n); return `${n.id}:${v.levelShort}:${accum(v)}`; }).join('|');
     if (key === this.npcKey) return;
     this.npcKey = key;
     this.layers.npcs.clearLayers();
     list.forEach((n) => {
-      if (n.hq) return; // 大本營另外顯示（renderCps）
-      // NPC 一律敵對：紅色警戒範圍
+      const v = iv(n);
       L.circle([n.lat, n.lon], {
-        radius: npcAlert(n), color: '#e53935', weight: 1, dashArray: '3 5', fillColor: '#e53935', fillOpacity: 0.05, interactive: false,
+        radius: NPC_BASE.gatherM, color: '#ff8a65', weight: 1.5, dashArray: '6 6', fill: false, interactive: false,
+      }).addTo(this.layers.npcs);
+      L.circle([n.lat, n.lon], {
+        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 2, fillColor: '#b71c1c', fillOpacity: 0.28, interactive: false,
       }).addTo(this.layers.npcs);
       L.marker([n.lat, n.lon], {
-        icon: this.icon(`<div class="npc-pin">🏴‍☠️<i class="npc-lv">${iv(n)}</i></div>`, 'shelter-icon', 34),
+        icon: this.icon(`<div class="npc-pin">🏴‍☠️<i class="npc-lv">${v.levelShort}</i></div>`, 'shelter-icon', 34),
         zIndexOffset: 850,
       }).on('click', () => bus.emit('ui:openNpc', { npcId: n.id }))
-        .bindTooltip(`🏴‍☠️ ${escapeHtml(n.name)}（${iv(n)}）`, { direction: 'top', offset: [0, -17] })
+        .bindTooltip(`🏴‍☠️ ${escapeHtml(n.name)}（${v.levelShort}）`, { direction: 'top', offset: [0, -17] })
         .addTo(this.layers.npcs);
+      L.marker([n.lat, n.lon], {
+        icon: L.divIcon({ className: '', html: `<div class="npc-tag">${escapeHtml(n.name)}・📦 累積 ${accum(v)} 天</div>`, iconSize: [0, 0] }),
+        interactive: false,
+      }).addTo(this.layers.npcs);
     });
   }
 
-
-  /** 重度感染據點（比巨型據點略大，標示淨化度） */
-  /** v14 控制點：圓形點位（依佔領狀態上色），點擊打開控制點資訊；勢力圖底色一併更新 */
-  renderCps(game) {
-    if (!this.map || !this.layers.cps) return;
-    const { CONTROL_POINTS } = this.cpConfig || {};
-    if (!CONTROL_POINTS) return;
-    const cols = { mine: '#4fc3f7', other: '#9e9e9e', hostile: '#ef9a9a', neutral: '#bdbdbd', faction: '#ef5350' };
-    const z = this.map.getZoom();
-    const guardsOf = (id) => game.cp.guardsAt(id).reduce((n, h) => n + ((h.units || []).length || 1), 0);
-    const st = `${z}|${CONTROL_POINTS.map((c) => `${c.id}:${game.cp.statusOf(c.id)}:${game.cp.factionOf(c.id) || ''}:${guardsOf(c.id)}:${game.cp.shielded?.(c.id) ? 1 : 0}`).join('|')}`;
-    if (st === this.cpKey) return;
-    this.cpKey = st;
-    this.layers.cps.clearLayers();
-    CONTROL_POINTS.forEach((c) => {
-      const s = game.cp.statusOf(c.id);
-      const col = s === 'faction' ? FACTION_COLORS[game.cp.factionOf(c.id)] : cols[s];
-      // 控制點：與巨型資源點一樣大的圓形點位（隨縮放），位置避開其他建築；顏色＝佔領狀態、外圈慢速呼吸光；點這個點才打開控制點資訊
-      const size = Math.max(10, Math.round((this.poiLayer?.radius?.() || 6) * 1.25 * 2) + 4);
-      const spot = game.cp.markerSpot(c.id);
-      L.marker([spot.lat, spot.lon], {
-        icon: this.icon(`<div class="cp-dot" style="--c:${col || '#bdbdbd'};--s:${size}px">${CP_ICON}${guardsOf(c.id) ? `<i class="cp-guard">🛡️${guardsOf(c.id)}</i>` : ''}${game.cp.shielded?.(c.id) ? '<i class="cp-shield" title="剛被打下，保護中">🛡️</i>' : ''}</div>`, 'shelter-icon', size),
-        zIndexOffset: 850,
-      }).on('click', () => bus.emit('ui:openCp', { id: c.id }))
-        .bindTooltip(`🚩 控制點・${game.cp.summary(c.id).label}${game.cp.shielded?.(c.id) ? '・🛡️ 保護中' : ''}`, { direction: 'top', offset: [0, -size / 2] })
-        .addTo(this.layers.cps);
-    });
-    // 三大勢力大本營（不能攻打；沒有 NPC 據點時從這裡出兵），點擊顯示勢力資訊
-    if (game.state.map?.source === 'generated') {
-      const { FACTIONS: FX, FACTION_KEYS: FK, factionHq: hqOf } = this.cpConfig;
-      FK.forEach((f) => {
-        const p = hqOf(f);
-        L.marker([p.lat, p.lon], {
-          icon: L.divIcon({ className: '', iconSize: [96, 80], iconAnchor: [48, 28], html: `<div class="hq-pin" style="--c:${FX[f].color}"><b>🏯</b><span>${FX[f].name}大本營</span></div>` }),
-          zIndexOffset: 900,
-        }).on('click', () => bus.emit('ui:openHq', { f })).addTo(this.layers.cps);
-      });
-    }
-    if (this.zoneLayer) {
-      // v15：危險度圖層把不可探索的控制點區域塗黑
-      this.zoneLayer.cpLocked = game.state.map?.source === 'generated' ? (i) => { const c = CONTROL_POINTS[i]; return !!c && !game.cp.canEnter(c.id); } : null;
-      this.zoneLayer.factionColor = (i) => {
-        const c = CONTROL_POINTS[i];
-        const s = c ? game.cp.statusOf(c.id) : 'neutral';
-        if (s === 'faction') return FACTION_COLORS[game.cp.factionOf(c.id)] || FACTION_COLORS.red;
-        return FACTION_COLORS[s] || FACTION_COLORS.neutral;
-      };
-      if (this.zoneLayer.mode !== 'off') this.zoneLayer.redraw();
-    }
-  }
-
-  /** v14 控制點運輸隊（乙：發光物資箱＋小字倒數，淡金色虛線路線）；每秒更新位置 */
-  renderConvoys(list = []) {
-    if (!this.map || !this.layers.convoys) return;
-    const ids = list.map((c) => c.id).join('|');
-    if (ids !== this.convoyIds) {
-      this.convoyIds = ids;
-      this.layers.convoys.clearLayers();
-      this.convoyMarks = new Map();
-      list.forEach((c) => {
-        L.polyline([[c.from.lat, c.from.lon], [c.to.lat, c.to.lon]], { color: '#ffd54f', weight: 1.5, dashArray: '2 6', opacity: 0.7, interactive: false }).addTo(this.layers.convoys);
-        const mk = L.marker([c.lat, c.lon], { icon: this.icon('<div class="convoy-pin">📦<i></i></div>', 'shelter-icon', 24), zIndexOffset: 870 })
-          .on('click', () => bus.emit('ui:openConvoy', { id: c.id }))
-          .addTo(this.layers.convoys);
-        this.convoyMarks.set(c.id, mk);
-      });
-    }
-    list.forEach((c) => {
-      const mk = this.convoyMarks?.get(c.id);
-      if (!mk) return;
-      mk.setLatLng([c.lat, c.lon]);
-      const el = mk.getElement()?.querySelector('.convoy-pin i');
-      if (el) el.textContent = formatDuration(c.left);
-    });
-  }
 
   /**
    * v15.19：全服空投。list：[{ id, lat, lon, state, label }]；state：falling、landed、taken、npc
@@ -320,6 +243,18 @@ export class MapService {
     this.eventSig = sig;
     this.layers.events.clearLayers();
     list.forEach((d) => {
+      if (d.kind === 'mev' && d.path) {
+        L.polyline(d.path.map((q) => [q.lat, q.lon]), {
+          color: d.color, weight: 3, dashArray: '8 6', opacity: 0.85, interactive: false,
+        }).addTo(this.layers.events);
+      }
+      if (d.kind === 'mev' || d.kind === 'cm') {
+        L.marker([d.lat, d.lon], {
+          icon: L.divIcon({ className: '', iconSize: [150, 70], iconAnchor: [75, 22], html: `<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${d.icon}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          zIndexOffset: 885,
+        }).on('click', () => bus.emit(d.kind === 'cm' ? 'ui:openCm' : 'ui:openMev', { id: d.id })).addTo(this.layers.events);
+        return;
+      }
       if (d.kind === 'bz') {
         L.circle([d.lat, d.lon], {
           radius: d.r, color: '#ff9100', weight: 3, dashArray: '8 6', fillColor: '#ff9100', fillOpacity: 0.12, interactive: false,
@@ -459,8 +394,6 @@ export class MapService {
         if (!p) return;
         const from = ex.from || sh;
         const phase = this.game.exploration.progress(ex, now)?.phase;
-        // 駐防隊抵達控制點後不再畫路線（撤回時才畫回程）
-        if (ex.kind === 'cpGuard' && phase === 'searching' && !ex.recalled && !ex.defeated) return;
         const ll = (pts) => pts.map((q) => [q.lat, q.lon]);
         const route = (latlngs, style) => L.polyline(latlngs, { pane: 'routePane', renderer: this.routeRenderer, ...style }).addTo(this.layers.routes);
         const YELLOW = { color: '#ffd54f', weight: 3, opacity: 0.3, dashArray: '4 8', className: 'route-line' };

@@ -68,6 +68,8 @@ export class AirdropSystem {
         if (!inWorld(lat, lon)) { lat = base.lat; lon = base.lon; }
         const zone = zoneAt(lat, lon).id;
         const Z = AIRDROP_ZONE[zone] || AIRDROP_ZONE.safe;
+        // v18：空投獎勵倍率（材料、金錢、稀有材料、設計圖機率）
+        const R = Z.reward || 1;
         const landAt = t0 + AIRDROP.announceMs + randFloat(0, AIRDROP.slotMs - AIRDROP.stayMs - AIRDROP.announceMs);
         const mats = {};
         for (let k = 0; k < Z.kinds; k += 1) {
@@ -76,14 +78,25 @@ export class AirdropSystem {
           const keys = SUPPLY_KEYS.filter((s) => SUPPLIES[s].cat === cat && SUPPLIES[s].tier === tier && SUPPLIES[s].tag !== 'ammo').sort();
           if (!keys.length) continue;
           const sk = weightedPick(Object.fromEntries(keys.map((s) => [s, baseSupplyWeight(s)])));
-          const n = Math.max(1, Math.round(AIRDROP_AMOUNT[tier] * (cat === 'fabric' ? AIRDROP_FABRIC_MUL[tier] ?? 1 : 1) * Z.mul * randFloat(0.8, 1.2)));
+          const n = Math.max(1, Math.round(AIRDROP_AMOUNT[tier] * (cat === 'fabric' ? AIRDROP_FABRIC_MUL[tier] ?? 1 : 1) * Z.mul * R * randFloat(0.8, 1.2)));
+          mats[sk] = (mats[sk] || 0) + n;
+        }
+        // v18：額外的低階物品
+        const low = Z.low;
+        for (let k = 0; low && k < low.kinds; k += 1) {
+          const tier = randInt(low.tiers[0], low.tiers[1]);
+          const cat = chance(0.65) ? 'part' : 'fabric';
+          const keys = SUPPLY_KEYS.filter((s) => SUPPLIES[s].cat === cat && SUPPLIES[s].tier === tier && SUPPLIES[s].tag !== 'ammo').sort();
+          if (!keys.length) continue;
+          const sk = weightedPick(Object.fromEntries(keys.map((s) => [s, baseSupplyWeight(s)])));
+          const n = Math.max(1, Math.round(AIRDROP_AMOUNT[tier] * (cat === 'fabric' ? AIRDROP_FABRIC_MUL[tier] ?? 1 : 1) * low.mul * randFloat(0.8, 1.2)));
           mats[sk] = (mats[sk] || 0) + n;
         }
         out.push({
           id: `ad_${slot}_${key.replace(':', '_')}`, slot, lat, lon, zone,
           announceAt: landAt - AIRDROP.announceMs, landAt, expireAt: landAt + AIRDROP.stayMs,
           npcAt: landAt + randInt(AIRDROP.npcMin[0], AIRDROP.npcMin[1]) * 60000,
-          mats, coins: randInt(Z.coins[0], Z.coins[1]), parts: randInt(Z.parts[0], Z.parts[1]), bp: chance(Z.bp),
+          mats, coins: Math.round(randInt(Z.coins[0], Z.coins[1]) * R), parts: Math.round(randInt(Z.parts[0], Z.parts[1]) * R), bp: chance(Math.min(1, Z.bp * R)),
         });
       });
     });

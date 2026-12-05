@@ -141,6 +141,7 @@ export class InterceptSystem {
         out.win = true;
         g.state.stats.battlesWon += 1;
         g.state.stats.intercepts = (g.state.stats.intercepts || 0) + 1;
+        g.state.stats.npcHunts = (g.state.stats.npcHunts || 0) + 1; // v18.1：委託「獵殺掠奪者」
         const loot = this.npcCarried(n, at);
         Object.assign(out.resources, loot);
         enemies.forEach(() => {

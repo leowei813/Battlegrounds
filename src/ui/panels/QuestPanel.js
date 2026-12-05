@@ -2,6 +2,11 @@ import { ACHIEVEMENTS, MAIN_QUESTS } from '../../config/quests.js';
 import { btn, progressBar } from '../components.js';
 import { formatNumber } from '../../utils/math.js';
 import { escapeHtml } from '../../utils/dom.js';
+import { WEEK_GOALS } from '../../config/weekly.js';
+import { weekHead, weekSpan } from '../WeatherDialog.js';
+import {
+  commissionsHtml, goalHtml, openDonate, openGoalRank, openCmGo,
+} from '../CommissionView.js';
 
 /**
  * 任務分頁：主線、每日、成就。
@@ -19,6 +24,31 @@ export class QuestPanel {
       <div class="q2-top"><b>${def.name}</b><small class="muted q2-desc">${def.desc}</small>${claimed ? '<span class="tag">已領取</span>' : btn(claimable ? '領取' : '進行中', claimAction, data, { cls: 'btn-xs btn-primary', disabled: !claimable })}</div>
       <div class="q2-bot">${progressBar(prog.cur / prog.max, 'q2-bar', `${formatNumber(Math.min(prog.cur, prog.max))}/${formatNumber(prog.max)}`)}<small class="reward q2-rw">🎁 ${q.rewardText(def.reward)}</small></div>
     </div>`;
+  }
+
+  /** v17.6：本週目標（主題橫幅、5 個目標、每週物資箱） */
+  weekHtml() {
+    const g = this.game;
+    const wk = g.weekly;
+    if (!wk) return '';
+    wk.ensure();
+    const t = wk.theme();
+    const sp = t ? weekSpan(t) : null;
+    const ids = wk.goals();
+    const rows = ids.map((id) => {
+      const d = WEEK_GOALS[id];
+      const p = wk.progress(id);
+      const done = p.cur >= p.max;
+      const claimed = wk.claimed(id);
+      const act = claimed ? '<span class="tag">已領取</span>' : btn(done ? '領取' : '進行中', 'claimWeek', { id }, { cls: `btn-xs ${done ? 'btn-primary' : ''}`, disabled: !done });
+      return `<div class="wk-goal ${claimed ? 'done' : ''}"><span class="gi">${d.icon}</span><span><b>${d.name} ${d.value.toLocaleString()} ${d.unit}</b>${t?.goal === id ? ' <span class="tag tag-red">主題</span>' : ''}<small class="block">🎁 ${wk.rewardText(id)}</small></span>${progressBar(p.cur / p.max, 'q2-bar', `${Math.floor(Math.min(p.cur, p.max)).toLocaleString()}/${p.max.toLocaleString()}`)}${act}</div>`;
+    }).join('');
+    const n = ids.filter((id) => wk.claimed(id)).length;
+    const chest = `<div class="wk-chest"><div><b>🎁 每週物資箱</b> <small class="muted">完成並領取全部 ${ids.length} 個本週目標（${n}/${ids.length}）可開啟・約 3 個每日物資箱的量，保底 1 件精良以上裝備</small></div>
+      ${wk.st.chest ? '<span class="tag">本週已開啟</span>' : btn('開啟', 'openWeekChest', {}, { cls: 'btn-xs btn-primary', disabled: !wk.chestReady() })}</div>`;
+    return `<h3>📅 本週目標 <small class="muted">${sp ? `剩 ${sp.left}・` : ''}每週一 00:00 重置</small></h3>
+      ${t ? weekHead(t, `${t.short}・與每日天候效果疊加`) : ''}
+      <div class="card">${rows}</div>${chest}`;
   }
 
   render() {
@@ -49,6 +79,9 @@ export class QuestPanel {
     return `<div class="panel-inner">
       <h2>📜 任務</h2>
       <h3>主線 <small>${Math.min(g.state.quests.mainIndex + 1, MAIN_QUESTS.length)}/${MAIN_QUESTS.length}</small></h3>${mainHtml}
+      ${commissionsHtml(g)}
+      ${goalHtml(g)}
+      ${this.weekHtml()}
       <h3>每日任務 <small class="muted">每天 00:00 重置</small></h3><div class="grid q2-grid">${dailies}</div>${chest}
       <h3>成就 <small>${doneAch}/${ACHIEVEMENTS.length}</small></h3><div class="grid q2-grid">${ach}</div>${doneHtml}
     </div>`;
@@ -62,6 +95,25 @@ export class QuestPanel {
     if (action === 'toggleDoneAch') {
       this.showDone = !this.showDone;
       this.ui.refresh(true);
+    }
+    const cm = this.game.commissions;
+    if (action === 'cmAccept') this.ui.result(cm.accept(data.id));
+    if (action === 'cmDeliver') this.ui.result(cm.deliver(data.id));
+    if (action === 'cmReroll') this.ui.result(cm.reroll(data.id));
+    if (action === 'cmClaim') this.ui.result(cm.claim(data.id));
+    if (action === 'cmGo') openCmGo(this.ui, data.id, () => this.ui.refresh(true));
+    if (action === 'cmMap') {
+      const c = cm.get(data.id);
+      if (c?.target) { this.ui.switchTab('map'); this.ui.panels.map.service.focus(c.target.lat, c.target.lon, 16); }
+    }
+    if (action === 'goalDonate') openDonate(this.ui);
+    if (action === 'goalRank') openGoalRank(this.ui);
+    if (action === 'goalClaim') this.ui.result(this.game.goal.claimReward());
+    if (action.startsWith('cm') || action.startsWith('goal')) this.ui.refresh(true);
+    if (action === 'claimWeek') this.ui.result(this.game.weekly.claim(data.id));
+    if (action === 'openWeekChest') {
+      const r = this.ui.result(this.game.weekly.openChest());
+      if (r.ok) this.ui.modal.open({ title: '🎁 每週物資箱', body: `<ul class="event-list">${r.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('') || '<li>倉庫已滿，什麼都放不下</li>'}</ul>` });
     }
     if (action === 'openChest') {
       const r = this.ui.result(q.openChest());

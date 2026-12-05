@@ -357,6 +357,7 @@ export class BlockadeSystem {
     const gained = Object.fromEntries(Object.entries(b.gained).filter(([, v]) => v > 0));
     exp.carried = Object.keys(gained).length || b.bps.length ? { gained, items: [], blueprints: b.bps.map((x) => ({ ...x })) } : null;
     const g = this.game;
+    if (result === 'ok') g.state.stats.bzExtracts = (g.state.stats.bzExtracts || 0) + 1; // v17.6：本週目標
     const msg = result === 'ok' ? '🚧 封鎖區撤離成功！隊伍帶著物資返回' : result === 'half' ? '🚧 封鎖區撤離：追擊戰失敗，丟失一半物資' : '💀 封鎖區的隊伍被屍群擊潰，物資全部丟失';
     g.log(msg, result === 'ok' ? 'success' : 'danger');
     g.toast?.(msg, result === 'ok' ? 'success' : 'danger');
