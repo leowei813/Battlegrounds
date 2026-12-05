@@ -28,6 +28,14 @@ const STOCK_LOW = { ammo: 50, med: 10 };
  * 避難所分頁（側邊/底部抽屜）：設施升級、施工佇列、防禦建築、事件紀錄。
  */
 /** 避難所面板的分頁 */
+/** v18.6：屍潮預警和前一晚比較（沒有前一晚紀錄時不顯示） */
+export function siegeCompare(f, last) {
+  if (!last || !(last.waves > 0)) return '';
+  const d = (a, b, unit) => (a === b ? '' : `${a > b ? '<span class="neg">' : '<span class="pos">'}${unit}${a > b ? '+' : '−'}${Math.abs(a - b)}</span>`);
+  const parts = [d(f.waves, last.waves, '波數 '), d(f.level, last.level, '等級 '), d(f.total, last.total, '數量 ')].filter(Boolean);
+  return `<br><small class="muted">比前一晚：</small>${parts.length ? parts.join('・') : '<small class="muted">和前一晚相同</small>'}`;
+}
+
 const SHELTER_TABS = ['overview', 'facilities', 'defense', 'storage', 'garage', 'pets'];
 /** 避難所面板本身處理的操作（其餘在倉庫、車庫分頁時交給倉庫面板） */
 const SHELTER_ACTIONS = ['bcLevels', 'shareDefense', 'gotoMap', 'upgrade', 'slot', 'viewBase', 'abandon', 'cancelBuild', 'toggleAlert', 'facFilter', 'gotoTab', 'defBuild', 'defDemolish', 'defGarrison'];
@@ -117,7 +125,7 @@ export class ShelterPanel {
     const lines = [];
     if (lv >= BROADCAST.siegeWarn && !g.time.phase(now).zombies) {
       const f = siege.forecast();
-      lines.push(`🌙 今晚屍潮預警：<b>${f.waves} 波</b>、殭屍 <b>Lv${f.level}</b>、每波約 ${f.first === f.last ? f.first : `${f.first}～${f.last}`} 隻（整晚約 ${f.total} 隻）`);
+      lines.push(`🌙 今晚屍潮預警：<b>${f.waves} 波</b>、殭屍 <b>Lv${f.level}</b>、每波約 ${f.first === f.last ? f.first : `${f.first}～${f.last}`} 隻（整晚約 ${f.total} 隻）${siegeCompare(f, sh.lastSiege)}`);
     }
     if (lv >= BROADCAST.early) {
       (g.mapEvents?.upcoming?.(now) || []).forEach((e) => {

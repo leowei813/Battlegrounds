@@ -8176,6 +8176,26 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(mg.version === 46 && Array.isArray(mg.pets.list) && Array.isArray(mg.pets.strays) && mg.bases.every((b) => b.facilities.petHouse), '存檔 46：寵物欄位與寵物屋');
 }
 
+// ---- v18.6：屍潮預警和前一晚比較、流浪動物保留 4 小時 ----
+{
+  const { siegeCompare } = await import('../src/ui/panels/ShelterPanel.js');
+  const { PET: PT } = await import('../src/config/pets.js');
+  assert(PT.strayMs === 4 * 3600 * 1000, '流浪動物在待收養名單保留 4 小時');
+  const f = { waves: 5, level: 12, total: 80 };
+  assert(siegeCompare(f, null) === '', '沒有前一晚紀錄時不比較');
+  assert(/和前一晚相同/.test(siegeCompare(f, { waves: 5, level: 12, total: 80 })), '和前一晚相同');
+  const c = siegeCompare(f, { waves: 4, level: 13, total: 70 });
+  assert(/波數 \+1/.test(c) && /等級 −1/.test(c) && /數量 \+10/.test(c), `比前一晚：多 1 波、等級低 1、多 10 隻（${c.replace(/<[^>]+>/g, '')}）`);
+  const gs = Game.newGame({ playerName: 'SG1', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gs.state.map.pois = fillPois([], 25.03, 121.56);
+  gs.shelter.establish(gs.state.map.pois.find((p) => gs.shelter.canEstablish(p).ok));
+  const sg = gs.siege.of(gs.shelter.primary().id);
+  sg.base.nightStats = null;
+  sg.startNight();
+  const fc = sg.forecast();
+  assert(sg.base.lastSiege && sg.base.lastSiege.waves === fc.waves && sg.base.lastSiege.level === fc.level, '入夜時記下這一晚的屍潮規模');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 
