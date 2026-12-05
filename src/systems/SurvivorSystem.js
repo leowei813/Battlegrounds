@@ -137,6 +137,9 @@ export class SurvivorSystem {
     this.activeSkills(sv).forEach((sk) => add(sk.effect));
     this.traitsOf(sv).forEach((k) => add(TRAITS[k].fx));
     add(this.advOf(sv)?.fx);
+    // v18.6：寵物技能
+    const pet = this.game.pets?.of(sv);
+    if (pet) add(this.game.pets.skillFx(pet));
     return fx;
   }
 
@@ -292,6 +295,16 @@ export class SurvivorSystem {
         else s[k] = (s[k] || 0) + v;
       });
     });
+    // v18.6：寵物能力
+    const pet = this.game.pets?.of(sv);
+    if (pet) {
+      Object.entries(this.game.pets.stats(pet)).forEach(([k, v]) => {
+        if (k === 'atkPct') atkPct += v;
+        else if (k === 'hpPct') hpPct += v;
+        else if (k === 'defPct') defPct += v;
+        else s[k] = (s[k] || 0) + v;
+      });
+    }
     const fx = this.skillEffects(sv);
     defPct += fx.defPct || 0;
     atkPct += fx.atkPct || 0;
@@ -504,6 +517,7 @@ export class SurvivorSystem {
     const sv = this.get(id);
     if (!sv) return;
     SLOT_KEYS.forEach((slot) => { sv.equipment[slot] = null; });
+    this.game.pets?.ownerGone(id);
     // v10.14.1：彈藥欄、藥品欄的彈藥與藥品歸還倉庫；倉庫放不下時放進在避難所的其他倖存者背包（還放不下才超出倉庫上限存入）
     const lo = this.loadout(sv);
     ['ammo', 'med'].forEach((kind) => {
@@ -553,6 +567,7 @@ export class SurvivorSystem {
   gainXp(sv, amount) {
     if (sv.level >= MAX_SURVIVOR_LEVEL) return;
     sv.xp += Math.round(amount * (1 + this.game.research.bonus('xpPct')));
+    this.game.pets?.gainXp(sv, amount * (1 + this.game.research.bonus('xpPct')));
     while (sv.level < MAX_SURVIVOR_LEVEL && sv.xp >= xpToNext(sv.level)) {
       sv.xp -= xpToNext(sv.level);
       sv.level += 1;

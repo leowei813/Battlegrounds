@@ -1,6 +1,7 @@
 import { BROADCAST, TRADE_POST } from './broadcast.js';
 import { materialize, tierFromLevel } from './supplies.js';
 import { REBIRTH } from './rebirth.js';
+import { PET } from './pets.js';
 import {
   MAX_LEVEL, timeCurve, costCurve, hardMul, HARD_PLAIN, HARD_MAT,
 } from './leveling.js';
@@ -107,6 +108,12 @@ export const FACILITIES = {
     desc: '藏起一部分食物、木材、燃料、金錢，以及每種零件與布料：數量在地窖容量以內的部分不會被掠奪或損失（NPC、玩家、屍潮都搶不走）。另外每級提高食物、木材、燃料的倉庫上限；屍潮突破圍牆時，等級最高的幾位駐守者會撤進地窖，不會受傷。',
     cost: (lv) => mat('cellar', ['struct'], { wood: 90, metal: 30, cloth: 15 }, lv),
     effectText: (lv) => `倉庫上限 +${Math.round(cellarStoragePct(lv) * 100)}%・屍潮突破時 ${cellarShelter(lv)} 位駐守者撤進地窖・食物、木材、燃料各藏 ${cellarCap(lv)}、金錢 ${cellarCoins(lv)}、零件與布料每種藏 ${cellarMatCap(lv)}`,
+  },
+  petHouse: {
+    name: '寵物屋', icon: '🐾', startLevel: 0,
+    desc: '收養探索時遇到的流浪動物。寵物跟著倖存者出門：戰鬥型提高戰力，探索型提高物資、探索速度與運載量。Lv1 可以養 2 隻，每升一級 +1 隻；每隻每小時吃 🥫1。',
+    cost: (lv) => mat('petHouse', ['struct'], { wood: 80, metal: 25, cloth: 40 }, lv),
+    effectText: (lv) => (lv > 0 ? `可以養 ${PET.cap(lv)} 隻寵物` : '尚未建造：不能收養寵物'),
   },
   clinic: {
     name: '醫療站', icon: '🏥', startLevel: 0,

@@ -668,6 +668,14 @@ export class SaveManager {
       data.stats = data.stats || {};
       data.stats.caravanSold = Number(data.stats.caravanSold) || 0;
     }
+    if (v < 46) {
+      // v18.6：寵物系統
+      if (!data.pets || typeof data.pets !== 'object') data.pets = {};
+      if (!Array.isArray(data.pets.list)) data.pets.list = [];
+      if (!Array.isArray(data.pets.strays)) data.pets.strays = [];
+      data.stats = data.stats || {};
+      data.stats.petsAdopted = Number(data.stats.petsAdopted) || 0;
+    }
     data.version = SAVE_VERSION;
     return data;
   }

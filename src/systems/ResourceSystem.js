@@ -80,6 +80,8 @@ export class ResourceSystem {
     const heads = st.survivors.reduce((s, sv) => s + foodLevelMul(sv.level) * Math.max(0, 1 + (this.game.survivors.skillEffects(sv).foodUse || 0)), 0);
     // 研究與宿舍居住品質都能減少食物消耗（最多減半）
     const dormLv = this.game.shelter.maxLevel('dormitory');
+    // v18.6：寵物每隻每小時吃的食物（不受研究、宿舍減免）
+    upkeep.food += this.game.pets?.foodPerHour() || 0;
     upkeep.food += heads * perHead * Math.max(0.5, 1 - (rb.foodUpkeepReduce || 0) - dormFoodReduce(dormLv)) * WorldEventSystem.fx('food'); // v15.18：熱浪 +25%
 
     // v16：轉職「生產家」在家時避難所所有產量 +20%（多位不疊加）

@@ -5,6 +5,7 @@ import { LOOT_CATS } from '../config/poiTypes.js';
 import { uid } from '../utils/math.js';
 import { OBJ_KEEP_MS } from '../multiplayer/SharedWorld.js';
 import { DG_CORES, isDgCore } from '../config/dungeons.js';
+import { PET_SPECIES, PET_RARITY, petRarityName } from '../config/pets.js';
 
 /** 交易市場查詢範圍（公里） */
 export const MARKET_KM = 20;
@@ -23,7 +24,11 @@ export const goodIcon = (k) => SUPPLIES[k]?.icon || DG_CORES[k]?.icon || LOOT_CA
 export const isGood = (k) => RESOURCE_KEYS.includes(k) || isSupply(k) || isDgCore(k);
 
 /** 裝備／設計圖刊登的名稱（材料刊登回傳空字串） */
-export const listingName = (d) => (d?.bp ? `📜「${d.bpName || '設計圖'}」` : d?.item ? `「${d.item.name}」` : '');
+export const listingName = (d) => (d?.pet ? `${PET_SPECIES[d.pet.species]?.icon || '🐾'}「${petRarityName(d.pet.rarity)} ${PET_SPECIES[d.pet.species]?.name || '寵物'}・${d.pet.name}」Lv${d.pet.level || 1}` : d?.bp ? `📜「${d.bpName || '設計圖'}」` : d?.item ? `「${d.item.name}」` : '');
+/** v18.6：寵物刊登資料是否有效 */
+export const isPetListing = (d) => !!(d?.pet && PET_SPECIES[d.pet.species] && PET_RARITY[d.pet.rarity]);
+/** 單件刊登（裝備、設計圖、寵物）：數量固定 1、價格為總價 */
+export const isSingle = (d) => !!(d?.item || d?.bp || d?.pet);
 
 const int = (v, min, max) => Math.min(max, Math.max(min, Math.floor(Number(v) || 0)));
 
@@ -86,8 +91,8 @@ export class MarketSystem {
     const me = this.myId();
     return this.game.shared.all('mk').map((o) => ({ id: o.id, ...o.data, mine: o.data?.owner === me }))
       .filter((d) => d && d.status === 'open' && d.qty > d.filled && now < listingEnd(d)
-        && (d.item || (d.bp && typeof d.bp.model === 'string') || isGood(d.key)))
-      .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (a.key || a.item?.name || a.bpName || '').localeCompare(b.key || b.item?.name || b.bpName || '') || a.price - b.price || a.at - b.at);
+        && (d.item || (d.bp && typeof d.bp.model === 'string') || isPetListing(d) || isGood(d.key)))
+      .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (a.key || a.item?.name || a.bpName || a.pet?.name || '').localeCompare(b.key || b.item?.name || b.bpName || b.pet?.name || '') || a.price - b.price || a.at - b.at);
   }
 
   refresh() {
@@ -133,7 +138,7 @@ export class MarketSystem {
    * price 為單價（裝備為總價）。
    */
   async post({
-    side, key, itemId, bpId, qty, price,
+    side, key, itemId, bpId, petId, qty, price,
   }) {
     const g = this.game;
     const sh = g.shelter.primary();
@@ -144,7 +149,13 @@ export class MarketSystem {
     const p = int(price, 0, MAX_LISTING_PRICE);
     let data;
     let undo;
-    if (side === 'sell' && bpId) {
+    if (side === 'sell' && petId) {
+      if (p <= 0) return { ok: false, reason: '請輸入價格' };
+      const t = g.pets.takeForListing(petId);
+      if (!t.ok) return t;
+      undo = () => { g.pets.put(t.pet); };
+      data = { pet: t.pet, qty: 1, price: p };
+    } else if (side === 'sell' && bpId) {
       const list = g.state.inventory.blueprints;
       const bp = list.find((b) => b.id === bpId);
       const info = g.equipment.blueprintInfo(bp);
@@ -187,10 +198,10 @@ export class MarketSystem {
     const r = await g.shared.update('mk', id, (cur) => (cur ? { fail: '刊登編號重複，請再試一次' } : { data: body }), { lat: null, lon: null }); // 全服可見（不限距離）
     if (!r.ok) { undo(); return r; }
     this.state.mine[id] = {
-      side, key: data.key || null, item: data.item || null, bp: data.bp || null, bpName: data.bpName || null, qty: data.qty, price: p, at: now, life: body.life, filled: 0, paid: 0,
+      side, key: data.key || null, item: data.item || null, bp: data.bp || null, bpName: data.bpName || null, pet: data.pet || null, qty: data.qty, price: p, at: now, life: body.life, filled: 0, paid: 0,
     };
     const what = listingName(data) || `${goodName(key)}×${data.qty}`;
-    g.log(`🏪 在交易市場刊登${side === 'sell' ? '賣出' : '收購'}${what}（${data.item || data.bp ? `💰${p}` : `每個 💰${p}`}）`, 'info');
+    g.log(`🏪 在交易市場刊登${side === 'sell' ? '賣出' : '收購'}${what}（${isSingle(data) ? `💰${p}` : `每個 💰${p}`}）`, 'info');
     g.changed?.();
     return { ok: true, id, msg: `已刊登${side === 'sell' ? '賣出' : '收購'}${what}` };
   }
@@ -205,18 +216,23 @@ export class MarketSystem {
     if (!cur || cur.status !== 'open' || cur.qty <= cur.filled) return { ok: false, reason: '這筆刊登已經結束了' };
     if (cur.owner === this.myId()) return { ok: false, reason: '不能和自己交易' };
     if (Date.now() >= listingEnd(cur)) return { ok: false, reason: '這筆刊登已經過期了' };
-    const n = cur.item || cur.bp ? 1 : int(qty, 1, cur.qty - cur.filled);
+    const n = isSingle(cur) ? 1 : int(qty, 1, cur.qty - cur.filled);
     const total = n * cur.price;
     let undo;
     let deliver;
     if (cur.side === 'sell') {
       if (g.state.player.coins < total) return { ok: false, reason: `金錢不足（需要 💰${total}）` };
-      if (cur.bp ? false : cur.item ? !g.equipment.fits(cur.item, 'store') : this.room(cur.key) < n) return { ok: false, reason: '倉庫空間不足' };
+      if (cur.pet) {
+        if (!isPetListing(cur)) return { ok: false, reason: '這筆寵物資料無效' };
+        if (g.pets.houseLevel() < 1) return { ok: false, reason: '需要先建造🐾寵物屋' };
+        if (g.pets.room() < 1) return { ok: false, reason: '寵物屋已滿，升級寵物屋或先放生一隻' };
+      } else if (cur.bp ? false : cur.item ? !g.equipment.fits(cur.item, 'store') : this.room(cur.key) < n) return { ok: false, reason: '倉庫空間不足' };
       g.state.player.coins -= total;
       undo = () => { g.state.player.coins += total; };
       deliver = (d) => {
         // 交易買來的設計圖不會被自動出售
-        if (d.bp) g.state.inventory.blueprints.push({ ...d.bp, id: uid('bp'), keep: true });
+        if (d.pet) g.pets.put(d.pet, true);
+        else if (d.bp) g.state.inventory.blueprints.push({ ...d.bp, id: uid('bp'), keep: true });
         else if (d.item) g.equipment.addItem({ ...JSON.parse(JSON.stringify(d.item)), id: uid('it') }, '交易市場');
         else this.give(d.key, n);
       };
@@ -287,7 +303,7 @@ export class MarketSystem {
     if (pending > 0) {
       if (m.side === 'sell') {
         g.state.player.coins += pending * m.price;
-        g.log(`🏪 交易市場：${what}${m.item || m.bp ? '' : `×${pending}`} 已售出，收到 💰${pending * m.price}`, 'loot');
+        g.log(`🏪 交易市場：${what}${isSingle(m) ? '' : `×${pending}`} 已售出，收到 💰${pending * m.price}`, 'loot');
       } else {
         this.give(m.key, pending);
         g.log(`🏪 交易市場：收購到 ${what}×${pending}`, 'loot');
@@ -295,13 +311,15 @@ export class MarketSystem {
     }
     if (remain > 0) {
       if (m.side === 'sell') {
-        if (m.bp) {
+        if (m.pet) {
+          g.pets.put(m.pet); // 下架的寵物回到寵物屋（超過容量也先放著，不能再收養）
+        } else if (m.bp) {
           if (!g.state.inventory.blueprints.some((b) => b.id === m.bp.id)) g.state.inventory.blueprints.push({ ...m.bp, keep: true }); // 撤回的設計圖不會被自動出售
         } else if (m.item) {
           const copy = { ...JSON.parse(JSON.stringify(m.item)), loc: 'store' };
           if (!g.equipment.getItem(copy.id)) g.equipment.items.push(copy);
         } else this.give(m.key, remain);
-        g.log(`🏪 交易市場：${what}${m.item || m.bp ? '' : `×${remain}`} 下架並退回${m.bp ? '設計圖' : '倉庫'}`, 'info');
+        g.log(`🏪 交易市場：${what}${isSingle(m) ? '' : `×${remain}`} 下架並退回${m.pet ? '寵物屋' : m.bp ? '設計圖' : '倉庫'}`, 'info');
       } else {
         g.state.player.coins += remain * m.price;
         g.log(`🏪 交易市場：收購 ${what} 下架，退還 💰${remain * m.price}`, 'info');

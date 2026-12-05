@@ -445,6 +445,7 @@ export class CommissionSystem {
     const rep = Math.round(R.rep * (this.bcLevel() >= BROADCAST.rep ? BROADCAST.repMul : 1));
     this.st.rep[c.fac] = this.repOf(c.fac) + rep;
     g.state.stats.commissions = (g.state.stats.commissions || 0) + 1;
+    g.pets?.rollBonus('commission', c.target?.zone || c.scout?.zone || 'normal', 'NPC 委託'); // v18.6
     g.goal?.add?.(R.goal);
     const F = CM_FACTIONS[c.fac];
     const lines = QuestSystem.chestLines(got, items, bps);

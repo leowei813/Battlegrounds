@@ -306,6 +306,11 @@ export class MapEventSystem {
     });
   }
 
+  /** v18.6：完成限時事件有小機率遇到流浪動物 */
+  petBonus(e) {
+    if (e) this.game.pets?.rollBonus('event', e.zone, MAP_EVENT_TYPES[e.type]?.name || '限時事件');
+  }
+
   countGoal() {
     const s = this.game.state.stats;
     s.mapEvents = (s.mapEvents || 0) + 1;
@@ -351,6 +356,7 @@ export class MapEventSystem {
       m.events = [`⚔️ 攔截遷徙的屍群（擊殺 ${r.kills.length}），背著戰利品返回`];
       m.ok = true;
       this.countGoal();
+      this.petBonus(e);
       return;
     }
     // 求救訊號、墜機殘骸：先到先得
@@ -377,6 +383,7 @@ export class MapEventSystem {
       if (res?.ok) {
         m.ok = true;
         this.countGoal();
+        this.petBonus(e);
         m.events.push(m.type === 'crash' ? '✈️ 搶到墜機殘骸的物資！隊伍正背著返回' : '📡 救出受困的倖存者！一起返回避難所');
         g.log(m.type === 'crash' ? '✈️ 搶到墜機殘骸的物資' : '📡 救出受困的倖存者', 'success');
         g.toast?.(m.type === 'crash' ? '✈️ 搶到墜機殘骸！' : '📡 救出受困的倖存者！', 'success');
@@ -411,6 +418,7 @@ export class MapEventSystem {
     m.ok = true;
     this.st.nestSv[e.id] = [...new Set([...(this.st.nestSv[e.id] || []), ...members.map((x) => x.id)])];
     this.countGoal();
+    this.petBonus(e);
     const me = this.me();
     const name = String(g.state.player?.name || '倖存者').slice(0, 16);
     const p = g.shared?.update(MAP_EVENT.kind, e.id, (cur) => {

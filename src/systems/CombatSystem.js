@@ -196,6 +196,9 @@ export class CombatSystem {
       } : {}),
     }));
     this.applyTeamTraits(team);
+    // v18.6：寵物技能「威嚇」：敵人攻擊降低（同隊取最高）
+    const down = Math.min(0.3, Math.max(0, ...team.map((u) => u.skills?.enemyAtkDown || 0)));
+    if (down > 0) foes.forEach((f) => { f.atk *= 1 - down; });
     // 戰前生命（戰鬥紀錄顯示戰前→戰後）
     [...team, ...foes].forEach((u) => { u.hpStart = u.hp; });
     const log = [];

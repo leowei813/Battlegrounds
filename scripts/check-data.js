@@ -8043,7 +8043,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(FC.cellarCap(5) === 13500 && FC.cellarCoins(5) === 50000 && FC.cellarMatCap(5) === 840, `地窖 Lv5：食物等 13,500、金錢 50,000、零件布料每種 840（${FC.cellarCap(5)}／${FC.cellarCoins(5)}／${FC.cellarMatCap(5)}）`);
   // 存檔遷移
   const mg = SaveManager.migrate({ ...JSON.parse(JSON.stringify(g.state)), version: 44, caravan: undefined });
-  assert(mg.caravan && Array.isArray(mg.caravan.orders) && mg.version === 45, '存檔 45：商隊收購單欄位');
+  assert(mg.caravan && Array.isArray(mg.caravan.orders) && mg.version >= 45, '存檔 45：商隊收購單欄位');
 }
 
 // ---- v18.5：限時事件獎勵提高（以同區空投為基準） ----
@@ -8061,6 +8061,119 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const gm = Game.newGame({ playerName: 'V185', classId: 'warrior', lat: 25.03, lon: 121.56 });
   const crashLoot = gm.mapEvents.boxLoot('danger', MR.crashBoxes, 'v185');
   assert(crashLoot.coins >= Math.round(((AZ.danger.coins[0] + AZ.danger.coins[1]) / 2) * AZ.danger.reward * 1.1), '墜機殘骸的金錢比同區空投多');
+}
+
+// ---- v18.6：寵物系統 ----
+{
+  const PC = await import('../src/config/pets.js');
+  const { MemoryObjects: MOp } = await import('../src/multiplayer/SharedWorld.js');
+  // 設定：稀有度機率每區合計 100%；史詩 ÷2、傳奇 ÷4（相對原規劃）；收養費 ×100
+  const orig = { safe: [0.5, 0], normal: [1, 0], alert: [2.7, 0.3], danger: [6, 1], lethal: [9, 2], abyss: [12, 4] };
+  assert(Object.entries(PC.PET_ODDS).every(([z, o]) => Math.abs(Object.values(o).reduce((a, b) => a + b, 0) - 100) < 1e-9 && Math.abs(o.epic - orig[z][0] / 2) < 1e-9 && Math.abs(o.legendary - orig[z][1] / 4) < 1e-9), '寵物稀有度機率：每區合計 100%，史詩 ÷2、傳奇 ÷4');
+  assert(['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'].map((r) => PC.PET_RARITY[r].fee).join() === '1500,2500,4000,6000,10000,15000', '收養費依稀有度 🥫1500～15000');
+  assert(PC.PET_ENCOUNTER.safe === 0.02 && PC.PET_ENCOUNTER.abyss === 0.05 && PC.PET.cap(1) === 2 && PC.PET.cap(3) === 4 && PC.PET.cap(0) === 0, '遇到機率 2～5%、寵物屋 Lv1 養 2 隻每級 +1');
+  const mkG = (name) => {
+    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
+    gx.state.map.pois = fillPois([], 25.03, 121.56);
+    gx.shelter.establish(gx.state.map.pois.find((p) => gx.shelter.canEstablish(p).ok));
+    return gx;
+  };
+  const gp = mkG('PET1');
+  const P = gp.pets;
+  // 能力：傳奇軍犬 Lv30 攻擊、生命各 +15%，Lv1 為 40%
+  const dog = { id: 'd1', species: 'dog', rarity: 'legendary', name: '阿黃', level: 30, xp: 0, owner: null };
+  const s30 = P.stats(dog);
+  const s1 = P.stats({ ...dog, level: 1 });
+  assert(Math.abs(s30.atkPct - 0.15) < 1e-9 && Math.abs(s30.hpPct - 0.15) < 1e-9 && Math.abs(s1.atkPct - 0.06) < 1e-9, '傳奇軍犬滿級攻擊、生命 +15%，Lv1 為 40%');
+  assert(Math.abs(P.stats({ ...dog, rarity: 'poor' }).atkPct - 0.03) < 1e-9 && Math.abs(P.stats({ species: 'cat', rarity: 'legendary', level: 30 }).lootBonus - 0.08) < 1e-9, '劣質戰鬥寵物 +3%、傳奇貓物資 +8%');
+  assert(P.skills({ ...dog, rarity: 'common' }).length === 0 && P.skills({ ...dog, rarity: 'uncommon' }).length === 1 && P.skills(dog).length === 2, '技能：優良以上 1 個、罕見以上 2 個');
+  // 收養：沒有寵物屋、食物不足、容量
+  P.addStray({ id: 's1', species: 'dog', rarity: 'legendary', name: '阿黃' }, '測試');
+  assert(!P.adopt('s1').ok, '沒有寵物屋不能收養');
+  gp.shelter.primary().facilities.petHouse.level = 1;
+  gp.state.resources.food = 100;
+  assert(/食物不足/.test(P.adopt('s1').reason || ''), '食物不足不能收養');
+  gp.state.resources.food = 50000;
+  const ad = P.adopt('s1');
+  assert(ad.ok && gp.state.resources.food === 35000 && P.list.length === 1 && !P.strays().length, '收養傳奇寵物花 🥫15000');
+  P.addStray({ id: 's2', species: 'horse', rarity: 'rare', name: '追風' });
+  P.addStray({ id: 's3', species: 'wolf', rarity: 'poor', name: '小黑' });
+  assert(P.adopt('s2').ok && !P.adopt('s3').ok && P.list.length === 2, '寵物屋 Lv1 只能養 2 隻');
+  // 待收養 24 小時後自己離開
+  assert(P.strays(Date.now() + PC.PET.strayMs + 1000).length === 0, '待收養的流浪動物 24 小時後離開');
+  // 指派：戰力、運載量、技能效果
+  const sv = gp.survivors.leader();
+  sv.status = 'idle';
+  const pw0 = gp.survivors.stats(sv);
+  const petDog = P.list.find((x) => x.species === 'dog');
+  petDog.level = 30;
+  assert(P.assign(petDog.id, sv.id).ok && P.of(sv) === petDog, '指派寵物給倖存者');
+  const pw1 = gp.survivors.stats(sv);
+  assert(Math.abs(pw1.power / pw0.power - 1.15) < 0.02, `傳奇軍犬讓戰力約 +15%（${((pw1.power / pw0.power - 1) * 100).toFixed(1)}%）`);
+  assert(gp.survivors.skillEffects(sv).teamDef > 0.049 && gp.survivors.skillEffects(sv).teamHp > 0.049, '寵物技能加進主人的技能效果');
+  const c0 = gp.vehicles.memberCarry(sv);
+  const horse = P.list.find((x) => x.species === 'horse');
+  assert(P.assign(horse.id, sv.id).ok && !petDog.owner && gp.vehicles.memberCarry(sv) > c0, '換成馬：原本的寵物回寵物屋、運載量增加');
+  // 食物：每隻每小時 1
+  const up0 = gp.resources.rates().upkeep.food;
+  const saved = gp.state.pets.list;
+  gp.state.pets.list = [];
+  const up1 = gp.resources.rates().upkeep.food;
+  gp.state.pets.list = saved;
+  assert(Math.abs(up0 - up1 - 2) < 1e-6, '兩隻寵物每小時多吃 🥫2');
+  // 升級：主人得到經驗，寵物也得到
+  const lv0 = horse.level;
+  gp.survivors.gainXp(sv, 50000);
+  assert(horse.level > lv0, '主人得到經驗，寵物也會升級');
+  // 主人離開，寵物回寵物屋；放生退回 2 成
+  assert(!P.release(horse.id).ok, '跟著主人的寵物要先收回才能放生');
+  P.ownerGone(sv.id);
+  const f0 = gp.state.resources.food;
+  assert(!horse.owner && P.release(horse.id).ok && gp.state.resources.food === f0 + 1200, '放生精良寵物退回 🥫1200');
+  // 遇到機率與稀有度分布
+  let hit = 0;
+  for (let i = 0; i < 4000; i += 1) if (P.rollExplore({ name: 'x' }, 'danger', null)) hit += 1;
+  gp.state.pets.strays = [];
+  assert(hit > 100 && hit < 230, `危險區每次探索約 4% 遇到流浪動物（${hit}/4000）`);
+  const cnt = {};
+  for (let i = 0; i < 40000; i += 1) { const r = P.roll('abyss').rarity; cnt[r] = (cnt[r] || 0) + 1; }
+  assert(Math.abs(cnt.legendary / 40000 - 0.01) < 0.004 && Math.abs(cnt.common / 40000 - 0.31) < 0.015 && !Object.keys(P.roll('safe')).includes('zone'), `深淵區傳奇約 1%（${cnt.legendary}）`);
+  assert(P.rollBonus('event', 'lethal', 'x', () => true).rarity && P.strays().length === 1, '限時事件完成時有機率遇到流浪動物');
+  // 戰鬥：熊「威嚇」降低敵人攻擊
+  const bear = { id: 'b1', species: 'bear', rarity: 'legendary', name: '大石', level: 30, xp: 0, owner: sv.id };
+  gp.state.pets.list.push(bear);
+  const foe = gp.combat.createEnemy('infected', 10, false);
+  const atk0 = foe.atk;
+  const res = gp.combat.simulate([sv], [foe], { title: 't' });
+  assert(res && gp.survivors.skillEffects(sv).enemyAtkDown > 0.059 && atk0 > 0, '熊的威嚇效果加進主人的技能效果');
+  // 交易所：刊登、購買、下架
+  const mem = new MOp();
+  const ga = mkG('PETA');
+  const gb = mkG('PETB');
+  [ga, gb].forEach((g, i) => { g.shared.backend = mem; g.world = { myId: `pet_${i}` }; g.market.level = () => 3; g.shelter.primary().facilities.petHouse.level = 2; });
+  ga.pets.st.list.push({ id: 'w1', species: 'wolf', rarity: 'epic', name: '疾風', level: 12, xp: 5, owner: null }, { id: 'w2', species: 'cat', rarity: 'rare', name: '咪咪', level: 3, xp: 0, owner: 'x' });
+  assert(!(await ga.market.post({ side: 'sell', petId: 'w2', price: 100 })).ok, '跟著主人的寵物不能刊登');
+  const post = await ga.market.post({ side: 'sell', petId: 'w1', price: 8000 });
+  assert(post.ok && !ga.pets.get('w1'), '刊登寵物：從寵物屋移到市場');
+  await gb.shared.list('mk', 20);
+  gb.state.player.coins = 10000;
+  const PL = gb.market.listings().find((d) => d.pet);
+  const pb = PL && await gb.market.buy(PL.id, 1);
+  assert(pb?.ok && gb.pets.list.some((x) => x.species === 'wolf' && x.level === 12 && x.rarity === 'epic' && !x.owner) && gb.state.player.coins === 2000, '買到寵物：保留等級與稀有度，住進寵物屋');
+  await ga.shared.list('mk', 20);
+  const cA = ga.state.player.coins;
+  await ga.market.settle();
+  assert(ga.state.player.coins === cA + 8000, '賣出寵物後收到貨款');
+  ga.pets.st.list.push({ id: 'w3', species: 'bear', rarity: 'common', name: '饅頭', level: 1, xp: 0, owner: null });
+  const p3 = await ga.market.post({ side: 'sell', petId: 'w3', price: 10 });
+  assert(p3.ok && (await ga.market.cancel(p3.id)).ok && ga.pets.get('w3'), '寵物刊登下架後回到寵物屋');
+  // 存檔遷移
+  const { SaveManager: SMp } = await import('../src/core/SaveManager.js');
+  const old = JSON.parse(JSON.stringify(gp.state));
+  delete old.pets;
+  old.version = 45;
+  const mg = SMp.migrate(old);
+  assert(mg.version === 46 && Array.isArray(mg.pets.list) && Array.isArray(mg.pets.strays) && mg.bases.every((b) => b.facilities.petHouse), '存檔 46：寵物欄位與寵物屋');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
