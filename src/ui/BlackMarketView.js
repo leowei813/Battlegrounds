@@ -6,7 +6,7 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, formatNumber } from '../utils/math.js';
 import { LOCK_ITEM } from '../config/rebirth.js';
 import { btn, itemCard, icoOf } from './components.js';
-import { iconImg } from './itemIcons.js';
+import { iconImg, gearIcon } from './itemIcons.js';
 
 /** 依階級與名稱排序（不依數量，賣出一部分後順序不會跳動） */
 const supplyOrder = (a, b) => SUPPLIES[b].tier - SUPPLIES[a].tier || SUPPLIES[a].name.localeCompare(SUPPLIES[b].name, 'zh-Hant') || a.localeCompare(b);
@@ -17,7 +17,7 @@ const bmRow = ({ icon, name, color, sub, right, cls = '' }) => `<div class="bm-r
 /** 裝備一行，點一下展開完整能力（和裝備卡片相同） */
 const gearRow = (it, right, cls = '') => {
   const r = RARITIES[it.rarity] || RARITIES.common;
-  const icon = ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔';
+  const icon = gearIcon(it, 20, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔');
   return `<div class="bm-gear ${cls}" data-action="bmGearInfo" data-id="${it.id}">${bmRow({ icon, name: escapeHtml(it.name), color: r.color, sub: `${r.name} ${ITEM_TYPES[it.type]?.name || ''}${it.tier ? ` T${it.tier}` : ''}・Lv${it.level}・戰力 ${it.power}・ⓘ`, right })}</div>`;
 };
 

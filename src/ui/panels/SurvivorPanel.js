@@ -807,7 +807,7 @@ export class SurvivorPanel {
       ...stacks.map((k) => `<button class="bag-tile ${this.bagSel === k ? 'on' : ''}" data-action="bagSel" data-k="${k}" title="${metaOf(k).name}">
         <span class="bag-ico">${icoOf(k, 24)}</span><small>${metaOf(k).name}</small><b>×${Math.floor(bag[k])}</b></button>`),
       ...items.map((it) => `<button class="bag-tile item ${this.bagSel === `item:${it.id}` ? 'on' : ''}" data-action="bagSel" data-k="item:${it.id}" style="--rc:${RARITIES[it.rarity].color}" title="${escapeHtml(it.name)}">
-        <span class="bag-ico">${ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔'}</span><small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
+        <span class="bag-ico">${gearIcon(it, 24, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span><small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
     ];
     const used = eq.bagSlotsUsed(sv);
     for (let i = used; i < slots; i += 1) cells.push('<span class="bag-tile empty"></span>');

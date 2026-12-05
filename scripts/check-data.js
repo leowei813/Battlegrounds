@@ -8288,6 +8288,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const st10 = { resources: { wood: 1 }, supplies: { nail: 3 }, player: { coins: 0 } };
   const h10 = C10.needHtml(st10, { nail: 5, wood: 2 });
   assert((h10.match(/<img /g) || []).length === 2 && h10.includes('釘子'), '所需材料標籤顯示新圖示與名稱');
+  assert(/ic-svg ic-inline/.test(II.gearIcon({ model: 'katana', type: 'melee', slot: 'melee' }, 18, '❔', 'ic-inline')), '拆解清單等文字行內的裝備圖示不會換行');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

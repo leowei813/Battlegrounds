@@ -1,6 +1,7 @@
 import { POI_TYPES } from '../../config/poiTypes.js';
 import { MAX_EXPEDITIONS } from '../../config/constants.js';
 import { VEHICLES } from '../../config/vehicles.js';
+import { iconImg } from '../itemIcons.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { formatDuration } from '../../utils/math.js';
 import {
@@ -26,7 +27,7 @@ export class ExplorePanel {
       const poi = g.exploration.poi(ex.poiId);
       const names = ex.memberIds.map((id) => g.survivors.get(id)?.name).filter(Boolean).map(escapeHtml).join('、');
       return `<div class="card">
-        <div class="row-between"><b>${poi ? poi.icon || POI_TYPES[poi.type].icon : '❔'} ${escapeHtml(poi?.name || '未知')}</b>${ex.kind === 'raid' ? '<span class="tag tag-red">⚔️ 攻打</span>' : ex.kind === 'intercept' ? '<span class="tag tag-red">⚔️ 攔截</span>' : ex.kind === 'hunt' ? '<span class="tag tag-red">🧟 獵殺</span>' : ex.kind === 'infect' ? '<span class="tag tag-red">☣️ 淨化</span>' : ex.kind === 'rally' ? '<span class="tag tag-blue">📡 集結</span>' : ex.kind === 'boss' ? '<span class="tag tag-red">⚔️ 屍王</span>' : ex.kind === 'bz' ? '<span class="tag tag-amber">🚧 封鎖區</span>' : ''}${ex.defeated ? '<span class="tag tag-red">🏳️ 撤回中</span>' : ex.recalled ? '<span class="tag">↩️ 召回中</span>' : ''}${(ex.vehicleIds || []).length ? `<span class="tag">${ex.vehicleIds.map((id) => { const v = g.vehicles.get(id); return v ? VEHICLES[v.type].icon : ''; }).join('')}</span>` : ''}${ex.auto ? '<span class="tag tag-blue">🔁 自動</span>' : ''}</div>
+        <div class="row-between"><b>${poi ? poi.icon || POI_TYPES[poi.type].icon : '❔'} ${escapeHtml(poi?.name || '未知')}</b>${ex.kind === 'raid' ? '<span class="tag tag-red">⚔️ 攻打</span>' : ex.kind === 'intercept' ? '<span class="tag tag-red">⚔️ 攔截</span>' : ex.kind === 'hunt' ? '<span class="tag tag-red">🧟 獵殺</span>' : ex.kind === 'infect' ? '<span class="tag tag-red">☣️ 淨化</span>' : ex.kind === 'rally' ? '<span class="tag tag-blue">📡 集結</span>' : ex.kind === 'boss' ? '<span class="tag tag-red">⚔️ 屍王</span>' : ex.kind === 'bz' ? '<span class="tag tag-amber">🚧 封鎖區</span>' : ''}${ex.defeated ? '<span class="tag tag-red">🏳️ 撤回中</span>' : ex.recalled ? '<span class="tag">↩️ 召回中</span>' : ''}${(ex.vehicleIds || []).length ? `<span class="tag">${ex.vehicleIds.map((id) => { const v = g.vehicles.get(id); return v ? iconImg(v.type, 18, VEHICLES[v.type].icon, 'ic-inline') : ''; }).join('')}</span>` : ''}${ex.auto ? '<span class="tag tag-blue">🔁 自動</span>' : ''}</div>
         <div class="muted">隊員：${names}・搜索 ${ex.durationMin} 分鐘</div>
         ${this.progressHtml(ex, now)}
         ${ex.kind === 'rally' && !ex.rallyResult ? '' : timerBar(ex.startAt, ex.endAt, now)}

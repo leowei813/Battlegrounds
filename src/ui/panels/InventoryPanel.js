@@ -514,7 +514,7 @@ export class InventoryPanel {
     const items = [...this.qdSel].map((id) => eq.getItem(id)).filter(Boolean);
     if (!items.length) return;
     const gain = eq.dismantlePreview(items.map((i) => i.id));
-    const rows = items.map((it) => `<div class="sr-row"><span>${ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔'} <span style="color:${RARITIES[it.rarity].color}">${RARITIES[it.rarity].name}</span> ${escapeHtml(it.name)} Lv${it.level}</span><span class="muted">戰力 ${it.power}</span></div>`).join('');
+    const rows = items.map((it) => `<div class="sr-row"><span>${gearIcon(it, 18, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔', 'ic-inline')} <span style="color:${RARITIES[it.rarity].color}">${RARITIES[it.rarity].name}</span> ${escapeHtml(it.name)} Lv${it.level}</span><span class="muted">戰力 ${it.power}</span></div>`).join('');
     this.ui.modal.open({
       title: `🔨 確定拆解 ${items.length} 件裝備？`,
       body: `<div class="qd-list">${rows}</div>

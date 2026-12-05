@@ -236,4 +236,4 @@ export function gearIconKey(model, type, slot) {
   if (type && ICONS[type]) return type;
   return SLOT_ICON[slot] || SLOT_ICON[type] || null;
 }
-export const gearIcon = (item, px = 24, fallback = '❔') => iconImg(gearIconKey(item?.model, item?.type, item?.slot), px, fallback);
+export const gearIcon = (item, px = 24, fallback = '❔', cls = '') => iconImg(gearIconKey(item?.model, item?.type, item?.slot), px, fallback, cls);
