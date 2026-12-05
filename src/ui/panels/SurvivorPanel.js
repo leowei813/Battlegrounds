@@ -20,7 +20,7 @@ export function traitChips(game, sv) {
 }
 import { LOADOUT_MAX, AMMO_CAP_OPTIONS, MED_NONE, KEEP_ORDER } from '../../systems/SurvivorSystem.js';
 import {
-  btn, costHtml, survivorCard, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, affixChips, towerTag, rallyFlag,
+  btn, costHtml, survivorCard, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, icoOf, affixChips, towerTag, rallyFlag,
 } from '../components.js';
 import {
   RARITIES, ITEM_MODELS, ITEM_TYPES, itemWeight, STACK_MAX,
@@ -571,7 +571,7 @@ export class SurvivorPanel {
     const lvMul = 1 + sv.level * 0.03;
     const rows = Object.entries(JOBS).map(([jid, j]) => {
       const mul = (j.classBonus?.[sv.classId] || 1) * lvMul;
-      const out = Object.entries(j.produce).map(([k, v]) => `${metaOf(k).icon}${metaOf(k).name} ${(v * mul).toFixed(1)}`).join('、');
+      const out = Object.entries(j.produce).map(([k, v]) => `${icoOf(k)}${metaOf(k).name} ${(v * mul).toFixed(1)}`).join('、');
       return `<li class="${sv.job === jid ? 'on' : ''}"><b>${j.icon} ${j.name}</b>${j.classBonus?.[sv.classId] ? ` <span class="tag">本職業 ×${j.classBonus[sv.classId]}</span>` : ''}：${j.desc || ''}${out ? `<small class="muted block">每小時約：${out}</small>` : ''}</li>`;
     }).join('');
     const cur = JOBS[sv.job] || JOBS.idle;
@@ -725,7 +725,7 @@ export class SurvivorPanel {
     const sp = SUPPLIES[need.ammo];
     const ratio = qty / max;
     const warn = qty < max && store <= 0 && !(sv.bag?.[need.ammo] > 0) ? `<span class="neg">・倉庫沒有${escapeHtml(sp.name)}了</span>` : '';
-    return `<div class="ammo-row ${ratio < 0.3 ? 'low' : ''}">${sp.icon} ${escapeHtml(sp.name)} <b>${qty}</b>/${max}<span class="ammo-bar"><i style="width:${Math.round(ratio * 100)}%"></i></span>${this.ammoCapChip(sv, max)}<span class="auto-tag">🔄 自動補給</span>${warn}</div>`;
+    return `<div class="ammo-row ${ratio < 0.3 ? 'low' : ''}">${icoOf(need.ammo, 18)} ${escapeHtml(sp.name)} <b>${qty}</b>/${max}<span class="ammo-bar"><i style="width:${Math.round(ratio * 100)}%"></i></span>${this.ammoCapChip(sv, max)}<span class="auto-tag">🔄 自動補給</span>${warn}</div>`;
   }
 
   /** 彈藥攜帶數量：小標籤，點一下跳出原生選單（透明的下拉選單蓋在標籤上） */
@@ -805,7 +805,7 @@ export class SurvivorPanel {
     if (this.bagSel && !stacks.includes(this.bagSel) && !items.some((it) => `item:${it.id}` === this.bagSel)) this.bagSel = null;
     const cells = [
       ...stacks.map((k) => `<button class="bag-tile ${this.bagSel === k ? 'on' : ''}" data-action="bagSel" data-k="${k}" title="${metaOf(k).name}">
-        <span class="bag-ico">${metaOf(k).icon}</span><small>${metaOf(k).name}</small><b>×${Math.floor(bag[k])}</b></button>`),
+        <span class="bag-ico">${icoOf(k, 24)}</span><small>${metaOf(k).name}</small><b>×${Math.floor(bag[k])}</b></button>`),
       ...items.map((it) => `<button class="bag-tile item ${this.bagSel === `item:${it.id}` ? 'on' : ''}" data-action="bagSel" data-k="item:${it.id}" style="--rc:${RARITIES[it.rarity].color}" title="${escapeHtml(it.name)}">
         <span class="bag-ico">${ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔'}</span><small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
     ];
@@ -817,7 +817,7 @@ export class SurvivorPanel {
       const have = Math.floor(bag[k]);
       const q = Math.min(have, Math.max(1, Math.floor(this.bagQty || have)));
       action = `<div class="bag-act">
-        <div class="row-between"><b>${metaOf(k).icon} ${metaOf(k).name} ×${have}</b><small class="muted">每個重 ${unitWeight(k)}</small></div>
+        <div class="row-between"><b>${icoOf(k)} ${metaOf(k).name} ×${have}</b><small class="muted">每個重 ${unitWeight(k)}</small></div>
         <div class="bag-qty-row">${btn('−', 'bagStep', { d: -1 }, { cls: 'btn-sm', title: '減少' })}<input class="bag-qty" type="number" min="1" max="${have}" value="${q}" inputmode="numeric" aria-label="數量">${btn('+', 'bagStep', { d: 1 }, { cls: 'btn-sm', title: '增加' })}${btn('全部', 'bagMax', {}, { cls: 'btn-sm btn-ghost' })}</div>
         <div class="bag-act-btns">${home ? btn('存入倉庫', 'bagIn', { key: k }, { cls: 'btn-sm btn-primary' }) : '<small class="muted">不在避難所，無法存入倉庫</small>'}${btn('🗑️ 丟棄', 'bagDrop', { key: k }, { cls: 'btn-sm btn-danger' })}</div>
       </div>`;
@@ -846,7 +846,7 @@ export class SurvivorPanel {
       const head = `<div class="btn-row">${btn('← 完成', 'back', {}, { cls: 'btn-sm' })}</div><p class="muted">${escapeHtml(sv?.name || '')} 的背包 ${eq.bagSlotsUsed(sv)} / ${eq.bagSlotCap(sv)} 格・負重 ${Math.floor(g.survivors.bagLoad(sv))} / ${g.survivors.bagCap(sv)}</p>`;
       const stack = (k, have) => `
         <div class="slot-cell stack">
-          <div class="slot-main"><span class="slot-icon">${metaOf(k).icon}</span><b>${metaOf(k).name}</b><span class="slot-qty">倉庫 ${Math.floor(have)}</span></div>
+          <div class="slot-main"><span class="slot-icon">${icoOf(k, 20)}</span><b>${metaOf(k).name}</b><span class="slot-qty">倉庫 ${Math.floor(have)}</span></div>
           <div class="slot-ctrl"><input type="number" min="1" step="1" value="10" inputmode="numeric" aria-label="數量">
             ${btn('放入背包', 'take', { key: k }, { cls: 'btn-xs btn-primary' })}${btn('全部', 'takeAll', { key: k }, { cls: 'btn-xs btn-ghost' })}</div>
         </div>`;

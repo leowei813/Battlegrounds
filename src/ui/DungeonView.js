@@ -1,6 +1,6 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn, metaOf } from './components.js';
+import { btn, metaOf, icoOf } from './components.js';
 import { DungeonSystem } from '../systems/DungeonSystem.js';
 import {
   DUNGEONS, DUNGEON_KEYS, DG_TIME, DG_FLOORS, DG_TEAM, DG_CLASS_NOTES, DG_OBSTACLES, DG_BOSSES, DG_FINAL_SKILL, DG_DROPS,
@@ -424,7 +424,7 @@ export function dungeonReportHtml(g, r, open, fresh, NEW, hhmm) {
   const core = Object.entries(r.cores || {}).map(([k, n]) => `<span class="c core">${DG_CORES[k]?.icon} ${DG_CORES[k]?.name} ×${n}</span>`).join('');
   const bps = (r.bps || []).map((m) => `<span class="c bp">📜 副本圖紙「${escapeHtml(DG_GEAR[m]?.name || m)}」</span>`).join('');
   const mats = Object.entries(r.mats || {}).sort((a, b) => (SUPPLIES[b[0]]?.tier || 0) - (SUPPLIES[a[0]]?.tier || 0)).slice(0, open ? 99 : 6)
-    .map(([k, n]) => `<span class="c">${metaOf(k).icon} ${metaOf(k).name} +${n}</span>`).join('');
+    .map(([k, n]) => `<span class="c">${icoOf(k)} ${metaOf(k).name} +${n}</span>`).join('');
   const more = !open && Object.keys(r.mats || {}).length > 6 ? `<span class="c muted">…共 ${Object.keys(r.mats).length} 種</span>` : '';
   const chips = `${bps}${core}<span class="xp-chip">⭐ 經驗 +${fmt(r.xpGot)}</span><span class="c">💰 +${fmt(r.coins)}</span>${mats}${more}`;
   let detail = '';
@@ -471,7 +471,7 @@ export function dgCraftHtml(g) {
     if ((cores[coreKey] || 0) < needCore) lack.push(`${DG_CORES[coreKey].name} ${needCore - (cores[coreKey] || 0)}`);
     if (g.state.player.coins < DG_CRAFT.coins[def.slot]) lack.push(`金錢 ${fmt(DG_CRAFT.coins[def.slot] - g.state.player.coins)}`);
     Object.entries(cost).forEach(([k, v]) => { if (have(k) < v) lack.push(`${SUPPLIES[k].name} ${fmt(v - have(k))}`); });
-    const mats = Object.entries(cost).sort((a, b2) => SUPPLIES[a[0]].tier - SUPPLIES[b2[0]].tier).map(([k, v]) => `<span class="${have(k) < v ? 'lack' : ''}">${SUPPLIES[k].tier} 品・${SUPPLIES[k].icon} ${SUPPLIES[k].name} ${fmt(have(k))}/${fmt(v)}</span>`).join('');
+    const mats = Object.entries(cost).sort((a, b2) => SUPPLIES[a[0]].tier - SUPPLIES[b2[0]].tier).map(([k, v]) => `<span class="${have(k) < v ? 'lack' : ''}">${SUPPLIES[k].tier} 品・${icoOf(k)} ${SUPPLIES[k].name} ${fmt(have(k))}/${fmt(v)}</span>`).join('');
     const set = DungeonSystem.setText(def.cls).map((t) => `<span class="i">${t}</span>`).join('<br>');
     return `<div class="dg-item dg-glow">
       <div class="row-between"><b class="dg-name">${escapeHtml(def.name)}</b><span class="dg-tag">副本</span><small class="muted push">${CLASSES[def.cls].icon} ${CLASSES[def.cls].name}專用・製作後綁定</small></div>

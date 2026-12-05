@@ -7,7 +7,7 @@ import { siegeDetailHtml, raidRewardHtml } from '../SiegeResult.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { battlesSectionHtml } from '../BattleLog.js';
 import {
-  btn, costHtml, needHtml, timerBar, progressBar, metaOf, affordable,
+  btn, costHtml, needHtml, timerBar, progressBar, metaOf, icoOf, affordable,
 } from '../components.js';
 import { formatDuration, formatNumber, haversine } from '../../utils/math.js';
 import { BROADCAST, BROADCAST_LEVELS } from '../../config/broadcast.js';
@@ -84,7 +84,7 @@ export class ShelterPanel {
         const n = Math.floor(store[k] || 0);
         const b = Math.floor(bag[k] || 0);
         const cls = n <= 0 ? 'zero' : n < STOCK_LOW[cat] ? 'low' : '';
-        return `<span class="stk-c ${cls}" title="${escapeHtml(d.name)}${d.heal ? `・回復 ${Math.round(d.heal * 100)}%` : ''}">${d.icon} ${escapeHtml(STOCK_SHORT[k] || d.name)} <b>${formatNumber(n)}</b>${b > 0 ? `<i>+${formatNumber(b)}</i>` : ''}</span>`;
+        return `<span class="stk-c ${cls}" title="${escapeHtml(d.name)}${d.heal ? `・回復 ${Math.round(d.heal * 100)}%` : ''}">${icoOf(k)} ${escapeHtml(STOCK_SHORT[k] || d.name)} <b>${formatNumber(n)}</b>${b > 0 ? `<i>+${formatNumber(b)}</i>` : ''}</span>`;
       }).join('');
       return `<div class="stk-line"><span class="stk-lab">${label}</span>${tail}${chips}</div>`;
     };
@@ -239,7 +239,7 @@ export class ShelterPanel {
 
     const queueBox = `<section class="sh-card"><h3>施工佇列 ${sh.buildQueue.length}/${BUILD_QUEUE_SIZE}</h3>${queue || ''}${Array.from({ length: Math.max(0, BUILD_QUEUE_SIZE - sh.buildQueue.length) }, () => '<div class="queue-empty">空位：點設施的「升級」加入</div>').join('')}</section>`;
     const rates = g.resources.rates().net;
-    const ratesBox = `<section class="sh-card sh-rates"><h3>每小時產出</h3>${Object.entries(rates).filter(([, v]) => Math.round(v) !== 0).map(([k, v]) => `<div class="row-between"><span>${metaOf(k).icon} ${metaOf(k).name}</span><span class="${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : ''}${Math.round(v)}</span></div>`).join('') || '<p class="muted">沒有產出</p>'}</section>`;
+    const ratesBox = `<section class="sh-card sh-rates"><h3>每小時產出</h3>${Object.entries(rates).filter(([, v]) => Math.round(v) !== 0).map(([k, v]) => `<div class="row-between"><span>${icoOf(k)} ${metaOf(k).name}</span><span class="${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : ''}${Math.round(v)}</span></div>`).join('') || '<p class="muted">沒有產出</p>'}</section>`;
 
     const sections = {
       overview: `
@@ -295,7 +295,7 @@ export class ShelterPanel {
   /** 地窖目前實際藏起了多少 */
   cellarNowHtml() {
     const c = this.game.shelter.cellarStatus();
-    const res = Object.entries(c.res).map(([k, v]) => `${metaOf(k).icon} ${formatNumber(v)}`).join('・');
+    const res = Object.entries(c.res).map(([k, v]) => `${icoOf(k)} ${formatNumber(v)}`).join('・');
     return `<div class="cellar-now">🕳️ 目前藏起：${res}・💰 ${formatNumber(c.coins)}${c.matKinds ? `<small class="block">🔩 零件與布料 ${c.matKinds} 種，共藏起 ${formatNumber(c.mats)} 個（每種最多 ${c.matCap}）</small>` : ''}</div>`;
   }
 
@@ -318,7 +318,7 @@ export class ShelterPanel {
         <small class="muted block">目標：「${escapeHtml(e.baseName)}」・沒有交戰</small>
       </div>`;
       }
-      const lost = Object.entries(e.lost || {}).map(([k, v]) => `${metaOf(k).icon}${metaOf(k).name} −${v}`);
+      const lost = Object.entries(e.lost || {}).map(([k, v]) => `${icoOf(k)}${metaOf(k).name} −${v}`);
       if (e.coins) lost.push(`💰 −${e.coins}`);
       const lines = [
         e.waves ? `🌊 擋下 ${e.waves} 波` : '',
@@ -529,7 +529,7 @@ export class ShelterPanel {
   repairWarn() {
     const g = this.game;
     const rs = g.shelter.repairStatus();
-    if (rs.mode === 'woodOnly') return `<small class="block" style="color:#ffb74d">⚠️ 缺少${rs.missing.map((k) => `${metaOf(k).icon}${metaOf(k).name}`).join('、')}，改用純木材修繕（每點耗木材 ×1.5、速度減半）</small>`;
+    if (rs.mode === 'woodOnly') return `<small class="block" style="color:#ffb74d">⚠️ 缺少${rs.missing.map((k) => `${icoOf(k)}${metaOf(k).name}`).join('、')}，改用純木材修繕（每點耗木材 ×1.5、速度減半）</small>`;
     if (rs.mode === 'noWood') return '<small class="neg block">⚠️ 木材不足，無法修繕圍牆</small>';
     return '';
   }

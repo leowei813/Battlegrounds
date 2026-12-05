@@ -15,6 +15,8 @@ import { iconImg, gearIcon, SLOT_ICON } from './itemIcons.js';
 const META = { ...RESOURCES, ...CURRENCIES, ...SUPPLIES };
 /** 資源、貨幣、材料物品的名稱與圖示 */
 export const metaOf = (k) => META[k] || { name: k, icon: '❔' };
+/** 資源、貨幣、材料物品的行內圖示（v18.10：有新圖示就用新圖示，否則用原本的 emoji） */
+export const icoOf = (k, px = 16) => iconImg(k, px, metaOf(k).icon, 'ic-inline');
 
 export function costHtml(state, cost = {}) {
   return Object.entries(cost)
@@ -23,7 +25,7 @@ export function costHtml(state, cost = {}) {
       const ok = have >= v;
       const m = metaOf(k);
       // 材料物品顯示名稱，避免只看圖示分不出種類
-      const label = SUPPLIES[k] ? `${m.icon}${m.name}×` : m.icon;
+      const label = SUPPLIES[k] ? `${icoOf(k)}${m.name}×` : icoOf(k);
       return `<span class="cost ${ok ? '' : 'lack'}" title="${m.name}（擁有 ${formatNumber(have)}）">${label}${formatNumber(v)}</span>`;
     })
     .join('');
@@ -35,7 +37,7 @@ export function needHtml(state, cost = {}, highlight = []) {
     .map(([k, v]) => {
       const have = amountOf(state, k);
       const m = metaOf(k);
-      return `<span class="need ${have >= v ? (highlight.includes(k) ? 'prev' : '') : 'lack'}" title="${m.name}：擁有 ${formatNumber(have)}，需要 ${formatNumber(v)}">${m.icon} ${m.name} <b>${formatNumber(Math.floor(have))}</b>/${formatNumber(v)}</span>`;
+      return `<span class="need ${have >= v ? (highlight.includes(k) ? 'prev' : '') : 'lack'}" title="${m.name}：擁有 ${formatNumber(have)}，需要 ${formatNumber(v)}">${icoOf(k)} ${m.name} <b>${formatNumber(Math.floor(have))}</b>/${formatNumber(v)}</span>`;
     })
     .join('');
 }
@@ -43,7 +45,7 @@ export function needHtml(state, cost = {}, highlight = []) {
 export function gainsHtml(gains = {}) {
   const parts = Object.entries(gains)
     .filter(([, v]) => Math.round(v) !== 0)
-    .map(([k, v]) => `<span class="gain ${v < 0 ? 'neg' : ''}" title="${metaOf(k).name}">${metaOf(k).icon}${SUPPLIES[k] ? metaOf(k).name : ''}${v > 0 ? '+' : ''}${formatNumber(v)}</span>`);
+    .map(([k, v]) => `<span class="gain ${v < 0 ? 'neg' : ''}" title="${metaOf(k).name}">${icoOf(k)}${SUPPLIES[k] ? metaOf(k).name : ''}${v > 0 ? '+' : ''}${formatNumber(v)}</span>`);
   return parts.length ? parts.join('') : '<span class="muted">無</span>';
 }
 

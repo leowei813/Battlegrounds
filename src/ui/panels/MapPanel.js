@@ -17,7 +17,7 @@ import { haversine, formatDuration } from '../../utils/math.js';
 import { POI_SHARE } from '../../systems/PoiShareSystem.js';
 import { EXP_PHASES, phaseIcon, tripProgress } from '../../systems/ExplorationSystem.js';
 import {
-  btn, costHtml, metaOf, itemCard, progressBar,
+  btn, costHtml, metaOf, icoOf, itemCard, progressBar,
   rallyFlag,
 } from '../components.js';
 import { SUPPLIES, SUPPLY_CATS } from '../../config/supplies.js';
@@ -305,7 +305,7 @@ export class MapPanel {
     const garrison = v.garrison
       ? `${v.garrison.map((e) => `${e.icon}${e.name}`).join('、')}${v.wounded ? `<span class="neg">（${v.wounded} 名守軍傷亡中，約 ${formatDuration(Math.max(0, (n.healAt || now) - now))} 後補回 1 名）</span>` : ''}`
       : unknown;
-    const loot = v.resources ? `💰${v.coins} ${v.resources.map(([k, x]) => `${metaOf(k).icon}${x}`).join(' ')}` : unknown;
+    const loot = v.resources ? `💰${v.coins} ${v.resources.map(([k, x]) => `${icoOf(k)}${x}`).join(' ')}` : unknown;
     const B = NPC_BASE;
     const accPct = v.accum != null ? Math.round((v.accum / B.accumDays) * 100) : 0;
     return `
@@ -408,7 +408,7 @@ export class MapPanel {
     const carried = Object.entries(ex.carried?.gained || {}).filter(([, v]) => v > 0);
     const on = ex.chain !== false;
     return `<div class="chain-box">
-      ${carried.length ? `<small class="muted block">🎒 背著前幾站的物資（回到避難所才入庫）：${carried.map(([k, v]) => `${metaOf(k).icon}${metaOf(k).name}×${fmtQty(v)}`).join('、')}</small>` : ''}
+      ${carried.length ? `<small class="muted block">🎒 背著前幾站的物資（回到避難所才入庫）：${carried.map(([k, v]) => `${icoOf(k)}${metaOf(k).name}×${fmtQty(v)}`).join('、')}</small>` : ''}
       <small class="muted block">🎒 隊伍負重 ${Math.round(load.used)}/${load.cap}</small>${progressBar(load.used / Math.max(1, load.cap), load.used >= load.cap * 0.9 ? 'danger' : 'hp')}
       ${btn(`${on ? '✅' : '⬜'} 有空間就直接前往下一個地點`, 'toggleChain', {}, { cls: 'btn-sm btn-ghost', title: on ? '負重未達 90% 時，探索完直接前往佇列中的下一個地點' : '關閉：每個地點探索完都先回避難所' })}
     </div>`;
@@ -578,7 +578,7 @@ export class MapPanel {
       if (v.left) {
         const left = Math.max(0, (v.left.total || 1) - (v.left.done || 0));
         rows.push(left ? `<div class="poi-st part">⏳ 已被搜過一部分：剩 <b>${left} / ${v.left.total}</b> 個檢核點（從剩下的檢核點繼續，只找得到剩下的物資）</div>`
-          : `<div class="poi-st part">📦 已搜完，裡面還有帶不走留下的物資：${Object.entries(v.left.res || {}).map(([k, n]) => `${metaOf(k).icon}${metaOf(k).name} ${n}`).join('、')}</div>`);
+          : `<div class="poi-st part">📦 已搜完，裡面還有帶不走留下的物資：${Object.entries(v.left.res || {}).map(([k, n]) => `${icoOf(k)}${metaOf(k).name} ${n}`).join('、')}</div>`);
       } else {
         const list = Object.keys(POI_TYPES[poi.type].loot).map((k) => `${LOOT_CATS[k].icon}${LOOT_CATS[k].name}`).join('、')
           + (PLASTIC_SPOTS[poi.type] ? '、📦塑膠外殼（少量）' : '') + (poi.type === 'recycling' ? '（電子零件較多）' : '');

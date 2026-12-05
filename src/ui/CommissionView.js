@@ -5,7 +5,7 @@ import { SUPPLIES } from '../config/supplies.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, haversine, fmtQty } from '../utils/math.js';
 import { GoalSystem } from '../systems/GoalSystem.js';
-import { btn, progressBar } from './components.js';
+import { btn, progressBar, icoOf } from './components.js';
 import { openTeamPicker } from './TeamPicker.js';
 
 const stars = (n) => `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>`;
@@ -105,7 +105,7 @@ export function goalHtml(g, now = Date.now()) {
 export function openDonate(ui) {
   const g = ui.game;
   const body = () => {
-    const rows = g.goal.donatable().map((x) => `<div class="dn-row"><span>${SUPPLIES[x.key].icon} ${SUPPLIES[x.key].name}（${x.tier} 階）・倉庫 ${fmtQty(x.have)}</span><small>每個 💠${x.value}</small><input type="number" min="0" max="${x.have}" step="1" value="0" data-key="${x.key}"></div>`).join('');
+    const rows = g.goal.donatable().map((x) => `<div class="dn-row"><span>${icoOf(x.key)} ${SUPPLIES[x.key].name}（${x.tier} 階）・倉庫 ${fmtQty(x.have)}</span><small>每個 💠${x.value}</small><input type="number" min="0" max="${x.have}" step="1" value="0" data-key="${x.key}"></div>`).join('');
     return `<p>捐出的零件、布料依黑市交換的價值換算成 💠 點數（不會退還）。每天最多捐 ${GOAL.dailyCap} 點，今天還能捐 <b>💠${g.goal.dayLeft()}</b>。</p>
       <div class="dn-list">${rows || '<p class="muted">倉庫裡沒有可以捐的零件或布料。</p>'}</div>
       <p>合計 <b class="dn-total">💠 0</b></p>

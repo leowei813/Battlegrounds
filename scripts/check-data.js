@@ -8273,6 +8273,23 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(/^<img /.test(II.iconImg('food', 20)) && II.iconImg('nope', 20, '🥫') === '🥫', '沒有圖示時退回原本的符號');
 }
 
+// ---- v18.10：物資圖示 ----
+{
+  const II = await import('../src/ui/itemIcons.js');
+  const { SUPPLIES: SP10 } = await import('../src/config/supplies.js');
+  const lack = Object.keys(SP10).filter((k) => !II.ICONS[k]);
+  assert(!lack.length, `65 種物資都有新圖示（缺：${lack.join('、') || '無'}）`);
+  const names = Object.keys(SP10).filter((k) => II.ICONS[k].name !== SP10[k].name);
+  assert(!names.length, `物資圖示名稱和物資名稱一致（不一致：${names.join('、') || '無'}）`);
+  const svgs = Object.keys(SP10).map((k) => II.itemSvg(k));
+  assert(new Set(svgs.map((v) => v.replace(/id="[^"]*"|url\(#[^)]*\)/g, ''))).size === svgs.length, '每種物資的圖示都不一樣');
+  const C10 = await import('../src/ui/components.js');
+  assert(/<img class="ic-svg ic-inline"/.test(C10.icoOf('bandage')) && C10.icoOf('nope') === '❔', '材料標籤用新圖示，沒有圖示時退回符號');
+  const st10 = { resources: { wood: 1 }, supplies: { nail: 3 }, player: { coins: 0 } };
+  const h10 = C10.needHtml(st10, { nail: 5, wood: 2 });
+  assert((h10.match(/<img /g) || []).length === 2 && h10.includes('釘子'), '所需材料標籤顯示新圖示與名稱');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 

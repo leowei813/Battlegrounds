@@ -4,7 +4,7 @@ import { VEHICLES } from '../../config/vehicles.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { formatDuration } from '../../utils/math.js';
 import {
-  btn, timerBar, metaOf, flagText,
+  btn, timerBar, metaOf, icoOf, flagText,
 } from '../components.js';
 
 /**
@@ -102,7 +102,7 @@ export class ExplorePanel {
       prog = `<div class="pos">🔍 搜索進度 ${Math.round(((off + done) / all) * 100)}%${all > 1 ? `（檢核點 ${off + done}/${all}）` : ''}</div>`;
     }
     const found = Object.entries(cp?.gained || {}).map(([k, v]) => [k, Math.floor(v + 1e-9)]).filter(([, v]) => v > 0)
-      .map(([k, v]) => `${metaOf(k).icon}${metaOf(k).name} ${v}`);
+      .map(([k, v]) => `${icoOf(k)}${metaOf(k).name} ${v}`);
     (cp?.items || []).forEach((it) => found.push(`🎁「${escapeHtml(it.name)}」`));
     if (cp?.blueprints?.length) found.push(`📜×${cp.blueprints.length}`);
     const got = found.length

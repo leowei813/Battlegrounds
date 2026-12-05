@@ -4,7 +4,7 @@ import {
 } from '../../config/equipment.js';
 import { escapeHtml } from '../../utils/dom.js';
 import {
-  btn, itemCard, costHtml, needHtml, progressBar, statRangeLine, affordable, metaOf,
+  btn, itemCard, costHtml, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
 } from '../components.js';
 import { VEHICLES } from '../../config/vehicles.js';
 import {
@@ -138,7 +138,7 @@ export class InventoryPanel {
       : st === 'lack' ? `<small class="neg">${lackName}不足${max > 0 ? `：最多可做 ${max} 批` : ''}</small>` : '<span></span>';
     const label = n > 1 ? `製作 ×${n}` : '製作';
     return `<div class="fac-card2 ${st === 'lock' ? 'unbuilt' : ''}">
-      <div class="fac2-head"><span class="fac-icon">${sp.icon}</span><b>${sp.name} ×${rc.batch}／批</b>${o.tag || ''}<span class="muted">倉庫 ${g.state.supplies?.[key] || 0}</span></div>
+      <div class="fac2-head"><span class="fac-icon">${iconImg(key, 26, sp.icon)}</span><b>${sp.name} ×${rc.batch}／批</b>${o.tag || ''}<span class="muted">倉庫 ${g.state.supplies?.[key] || 0}</span></div>
       <div class="fac2-effect"><small class="muted">${o.effect}</small></div>
       ${qtyRow}
       <div class="fac2-cost"><small class="muted">所需材料（擁有/需要${n > 1 ? ` ×${n} 批` : ''}）</small><div class="needs">${needHtml(g.state, cost, o.highlight || [])}</div>
@@ -416,7 +416,7 @@ export class InventoryPanel {
       if (!sp || have <= 0) { this.sel = null; return this.renderSelected(); }
       const qty = Math.min(have, Math.max(1, Math.floor(this.dropQty || 1)));
       return `<div class="card inv-detail">
-        <div class="row-between"><b>${sp.icon} ${sp.name}</b><span class="muted">共 ${have} 個・佔 ${Math.ceil(have / STACK_MAX)} 格</span></div>
+        <div class="row-between"><b>${icoOf(sel.key, 22)} ${sp.name}</b><span class="muted">共 ${have} 個・佔 ${Math.ceil(have / STACK_MAX)} 格</span></div>
         <small class="muted block">${iconImg(SUPPLY_CAT_ICON[sp.cat], 16, SUPPLY_CATS[sp.cat].icon, 'ic-inline')} ${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier || 1)}${sp.heal ? `・回復 ${Math.round(sp.heal * 100)}% 生命` : ''}</small>
         <div class="inv-drop">🗑️ 丟棄數量
           <input id="inv-drop-qty" type="number" min="1" max="${have}" value="${qty}" inputmode="numeric">
@@ -454,11 +454,11 @@ export class InventoryPanel {
       if (c.kind === 'supply') {
         if (qd) {
           const sp = SUPPLIES[c.key];
-          return `<div class="inv-cell cat-${c.cat} qd-off"><span class="inv-ic">${sp.icon}</span><span class="inv-nm">${sp.name}</span><b class="inv-qty">${c.qty}</b></div>`;
+          return `<div class="inv-cell cat-${c.cat} qd-off"><span class="inv-ic">${iconImg(c.key, 30, sp.icon)}</span><span class="inv-nm">${sp.name}</span><b class="inv-qty">${c.qty}</b></div>`;
         }
         const sp = SUPPLIES[c.key];
         return `<button class="inv-cell cat-${c.cat} ${isSel(c) ? 'sel' : ''}" data-action="selSupply" data-key="${c.key}" title="${sp.name} ×${c.qty}">
-          <span class="inv-ic">${sp.icon}</span><span class="inv-nm">${sp.name}</span><b class="inv-qty">${c.qty}</b></button>`;
+          <span class="inv-ic">${iconImg(c.key, 30, sp.icon)}</span><span class="inv-nm">${sp.name}</span><b class="inv-qty">${c.qty}</b></button>`;
       }
       const it = c.item;
       const r = RARITIES[it.rarity];
@@ -495,7 +495,7 @@ export class InventoryPanel {
     const eq = this.game.equipment;
     const ids = [...this.qdSel];
     const gain = eq.dismantlePreview(ids);
-    const chips = Object.entries(gain).map(([k, v]) => `<span class="sr-chip">${metaOf(k).icon} ${metaOf(k).name} +${v}</span>`).join('');
+    const chips = Object.entries(gain).map(([k, v]) => `<span class="sr-chip">${icoOf(k)} ${metaOf(k).name} +${v}</span>`).join('');
     // v12.2：預計回收預設收合成一行（種類與總數），點一下展開材料清單
     const kinds = Object.keys(gain).length;
     const total = Object.values(gain).reduce((x, v) => x + v, 0);
@@ -518,7 +518,7 @@ export class InventoryPanel {
     this.ui.modal.open({
       title: `🔨 確定拆解 ${items.length} 件裝備？`,
       body: `<div class="qd-list">${rows}</div>
-        <p class="muted">預計回收：</p><div class="sr-items">${Object.entries(gain).map(([k, v]) => `<span class="sr-chip">${metaOf(k).icon} ${metaOf(k).name} +${v}</span>`).join('')}</div>
+        <p class="muted">預計回收：</p><div class="sr-items">${Object.entries(gain).map(([k, v]) => `<span class="sr-chip">${icoOf(k)} ${metaOf(k).name} +${v}</span>`).join('')}</div>
         <p class="warn-text">⚠️ 拆解後無法復原</p>
         <div class="btn-row end">${btn('取消', 'close', {}, { cls: 'btn-ghost' })}${btn('確認拆解', 'qdDo', {}, { cls: 'btn-danger' })}</div>`,
       onAction: (a, _d, m) => {

@@ -7,7 +7,7 @@ import { formatNumber } from '../utils/math.js';
 import { Toast } from './Toast.js';
 import { Modal } from './Modal.js';
 import { openSiegeResult, openRaidResult } from './SiegeResult.js';
-import { progressBar, metaOf, rallyFlag } from './components.js';
+import { progressBar, metaOf, icoOf, rallyFlag } from './components.js';
 import { NotifyStack } from './NotifyStack.js';
 import { openWeather, openWeek } from './WeatherDialog.js';
 import { MapPanel } from './panels/MapPanel.js';
@@ -535,7 +535,7 @@ export class UIManager {
   showRates() {
     const { gross, upkeep, net } = this.game.resources.rates();
     const cel = this.game.shelter.cellarStatus();
-    const rows = Object.keys(net).map((k) => `<tr><td>${metaOf(k).icon} ${metaOf(k).name}</td><td>+${gross[k].toFixed(1)}</td><td>-${upkeep[k].toFixed(1)}</td><td class="${net[k] < 0 ? 'neg' : 'pos'}">${net[k].toFixed(1)}</td>${cel.lv ? `<td>${cel.res[k] != null ? formatNumber(cel.res[k]) : ''}</td>` : ''}</tr>`).join('');
+    const rows = Object.keys(net).map((k) => `<tr><td>${icoOf(k)} ${metaOf(k).name}</td><td>+${gross[k].toFixed(1)}</td><td>-${upkeep[k].toFixed(1)}</td><td class="${net[k] < 0 ? 'neg' : 'pos'}">${net[k].toFixed(1)}</td>${cel.lv ? `<td>${cel.res[k] != null ? formatNumber(cel.res[k]) : ''}</td>` : ''}</tr>`).join('');
     this.modal.open({
       title: '📊 每小時產出',
       body: `<table class="table"><thead><tr><th>資源</th><th>產出</th><th>消耗</th><th>淨值</th>${cel.lv ? '<th>🕳️ 地窖</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>

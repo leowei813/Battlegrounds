@@ -2,7 +2,7 @@ import {
   RESEARCH, RESEARCH_BRANCHES, labLevelFor, effectText,
 } from '../../config/research.js';
 import {
-  btn, needHtml, timerBar, affordable, metaOf,
+  btn, needHtml, timerBar, affordable, metaOf, icoOf,
 } from '../components.js';
 import { formatDuration } from '../../utils/math.js';
 import { PARALLEL_LAB } from '../../systems/ResearchSystem.js';
@@ -236,7 +236,7 @@ export class ResearchPanel {
     }
     const refund = {};
     [q, ...dropped].forEach((x) => Object.entries(x.cost || {}).forEach(([k, v]) => { refund[k] = (refund[k] || 0) + v; }));
-    const chips = Object.entries(refund).map(([k, v]) => `<span class="sr-chip">${metaOf(k).icon} ${metaOf(k).name} +${v}</span>`).join('');
+    const chips = Object.entries(refund).map(([k, v]) => `<span class="sr-chip">${icoOf(k)} ${metaOf(k).name} +${v}</span>`).join('');
     this.ui.modal.open({
       title: `取消「${RESEARCH[q.id].name} Lv${q.level}」？`,
       body: `<p class="muted">還沒開始研究，材料全額退還：</p><div class="sr-items">${chips || '<span class="muted">（沒有材料）</span>'}</div>
