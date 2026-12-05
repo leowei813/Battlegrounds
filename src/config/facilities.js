@@ -1,3 +1,4 @@
+import { BROADCAST, TRADE_POST } from './broadcast.js';
 import { materialize, tierFromLevel } from './supplies.js';
 import { REBIRTH } from './rebirth.js';
 import {
@@ -91,15 +92,15 @@ export const FACILITIES = {
   },
   exchange: {
     name: '交易所', icon: '🏪', startLevel: 0,
-    desc: '建好才能使用交易市場：刊登賣出或收購，與其他玩家即時成交。Lv1 可同時刊登賣出、收購各 2 筆，每升一級各 +1。',
+    desc: '建好才能使用交易市場（與其他玩家即時成交）與商隊收購單（每天用高於黑市的價格收購材料）。每升一級：刊登筆數 +1、黑市回收價 +1%、收購價提高；掛單期限 3 天起（Lv15 7 天），收購單每 3 級 +1 張。',
     cost: (lv) => mat('exchange', ['struct', 'elec'], { wood: 110, metal: 50, cloth: 30 }, lv),
-    effectText: (lv) => (lv > 0 ? `賣出、收購各可刊登 ${lv + 1} 筆` : '尚未建造'),
+    effectText: (lv) => (lv > 0 ? `賣出、收購各 ${lv + 1} 筆・掛單 ${TRADE_POST.listDays(lv)} 天・🚚 商隊收購單每天 ${TRADE_POST.orders(lv)} 張（黑市回收價 ×${TRADE_POST.priceMul(lv).toFixed(1)}）・黑市回收價 +${Math.round(lv * TRADE_POST.buybackPct * 100)}%` : '尚未建造'),
   },
   broadcast: {
     name: '廣播塔', icon: '📡', startLevel: 0,
-    desc: '可以對 NPC 據點或重度感染據點發起集結，好友會收到通知並派隊參加。Lv1 可集結 2 支隊伍（含自己），每升一級 +1；同時可以發起的集結：Lv1 起 1 個、Lv5 起 2 個、Lv10 起 3 個。',
+    desc: '無線電中心：可以發起集結（好友派隊參加），並與 NPC 委託、地圖情報連動。等級越高效果越多：委託數量、提早看到限時事件與空投、屍潮預警、集結戰力等（見「各級效果」）。',
     cost: (lv) => mat('broadcast', ['elec', 'struct'], { wood: 90, metal: 80, cloth: 20 }, lv),
-    effectText: (lv) => (lv > 0 ? `集結最多 ${lv + 1} 支隊伍` : '尚未建造'),
+    effectText: (lv) => broadcastEffectText(lv),
   },
   cellar: {
     name: '地窖', icon: '🕳️', startLevel: 0,
@@ -153,10 +154,11 @@ export const housingCap = (lv) => 3 + lv * 2;
 export const cellarStoragePct = (lv) => (lv > 0 ? 0.02 * lv : 0);
 /** 屍潮突破時可撤進地窖的駐守者人數：Lv1 1 人，每 2 級多 1 人（Lv15 8 人） */
 export const cellarShelter = (lv) => (lv > 0 ? 1 + Math.floor((lv - 1) / 2) : 0);
-export const cellarCap = (lv) => (lv > 0 ? 60 * lv + 15 * lv * lv : 0);
-export const cellarCoins = (lv) => (lv > 0 ? 50 * lv + 10 * lv * lv : 0);
+/** v18.4：地窖容量大幅提高（食物、木材、燃料 ×20、金錢 ×100、零件與布料 ×30） */
+export const cellarCap = (lv) => (lv > 0 ? 20 * (60 * lv + 15 * lv * lv) : 0);
+export const cellarCoins = (lv) => (lv > 0 ? 100 * (50 * lv + 10 * lv * lv) : 0);
 /** 地窖容量：每一種零件與布料可藏的數量（屍潮突破時不會損失） */
-export const cellarMatCap = (lv) => (lv > 0 ? 4 * lv + Math.floor((lv * lv) / 3) : 0);
+export const cellarMatCap = (lv) => (lv > 0 ? 30 * (4 * lv + Math.floor((lv * lv) / 3)) : 0);
 /** 宿舍可住人數（含領袖）：沒有宿舍最多 3 人，每升一級 +1 */
 export const dormCap = (lv) => Math.min(DORM_FULL_CAP, 3 + Math.max(0, lv));
 /** 宿舍住滿的等級：之後升級改為提升居住品質 */
@@ -179,3 +181,17 @@ export function dormEffectText(lv) {
 }
 /** 醫療站：在據點休息時每分鐘回復最大生命的比例（沒有醫療站不會自然回復） */
 export const clinicRegen = (lv) => (lv > 0 ? (0.002 + 0.0015 * (lv - 1)) * 3 : 0); // v15.11：回復速度 ×3
+
+/** v18.4：廣播塔目前的效果（已開啟的項目） */
+export function broadcastEffectText(lv) {
+  if (lv <= 0) return '尚未建造';
+  const out = [`集結最多 ${Math.min(BROADCAST.rallyMax, lv + 1)} 支隊伍`, `同時 ${lv >= 10 ? 3 : lv >= 5 ? 2 : 1} 個集結`];
+  if (lv >= BROADCAST.cmDaily) out.push('每日委託 +1');
+  if (lv >= BROADCAST.early) out.push(`限時事件與空投提早 ${BROADCAST.earlyMs / 60000} 分鐘`);
+  if (lv >= BROADCAST.reroll) out.push('換委託 +1 次');
+  if (lv >= BROADCAST.siegeWarn) out.push('屍潮預警');
+  if (lv >= BROADCAST.rep) out.push(`委託聲望 +${Math.round((BROADCAST.repMul - 1) * 100)}%`);
+  if (lv >= BROADCAST.active) out.push('同時進行委託 +1');
+  if (lv >= BROADCAST.rally) out.push(`集結戰力 +${Math.round((BROADCAST.rallyMul - 1) * 100)}%`);
+  return out.join('・');
+}

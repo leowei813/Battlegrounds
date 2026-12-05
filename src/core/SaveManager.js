@@ -662,6 +662,12 @@ export class SaveManager {
       data.stats.commissions = Number(data.stats.commissions) || 0;
       data.stats.npcHunts = Number(data.stats.npcHunts) || 0;
     }
+    // v18.4：交易所商隊收購單
+    if (v < 45) {
+      if (!data.caravan || typeof data.caravan !== 'object') data.caravan = { orders: [] };
+      data.stats = data.stats || {};
+      data.stats.caravanSold = Number(data.stats.caravanSold) || 0;
+    }
     data.version = SAVE_VERSION;
     return data;
   }

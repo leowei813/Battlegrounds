@@ -1,3 +1,4 @@
+import { BROADCAST } from '../config/broadcast.js';
 import {
   AIRDROP, AIRDROP_ZONE, AIRDROP_AMOUNT, AIRDROP_GUARD_MIX, AIRDROP_FABRIC_MUL,
 } from '../config/airdrops.js';
@@ -108,7 +109,14 @@ export class AirdropSystem {
   /** 地圖上目前看得到的空投（預告中、已降落、剛被搶走）：前一輪與這一輪 */
   list(now = Date.now()) {
     const s = AirdropSystem.slotOf(now);
-    return [...this.slotDrops(s - 1), ...this.slotDrops(s)].filter((d) => now >= d.announceAt && now < d.expireAt);
+    // v18.4：廣播塔 Lv5 提早看到落點
+    const early = this.earlyMs();
+    return [...this.slotDrops(s - 1), ...this.slotDrops(s), ...(early ? this.slotDrops(s + 1) : [])].filter((d) => now >= d.announceAt - early && now < d.expireAt);
+  }
+
+  /** v18.4：廣播塔 Lv5 起，空投與限時事件提早出現的時間 */
+  earlyMs() {
+    return (this.game.shelter?.maxLevel?.('broadcast') || 0) >= BROADCAST.early ? BROADCAST.earlyMs : 0;
   }
 
   get(id, now = Date.now()) {

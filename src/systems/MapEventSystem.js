@@ -101,6 +101,14 @@ export class MapEventSystem {
     return [...this.slotEvents(s - 1), ...this.slotEvents(s)].filter((e) => now >= e.start && now < e.end && this.status(e, now).state === 'active');
   }
 
+  /** v18.4：廣播塔 Lv5 起，即將出現的事件（提早 15 分鐘看到） */
+  upcoming(now = Date.now()) {
+    const early = this.game.airdrop?.earlyMs?.() || 0;
+    if (!early) return [];
+    const s = MapEventSystem.slotOf(now);
+    return [...this.slotEvents(s), ...this.slotEvents(s + 1)].filter((e) => e.start > now && e.start - now <= early);
+  }
+
   get(id) {
     const m = String(id || '').match(/^mev_(-?\d+)_(\d+)/);
     if (!m) return null;
@@ -208,6 +216,7 @@ export class MapEventSystem {
   // ---------- 出發 ----------
 
   canGo(e, now = Date.now()) {
+    if (e && this.status(e, now).state === 'upcoming') return { ok: false, reason: `事件還沒開始（${Math.max(1, Math.ceil((e.start - now) / 60000))} 分鐘後出現）` };
     if (!e || this.status(e, now).state !== 'active') return { ok: false, reason: '事件已經結束了' };
     if (!this.game.shelter.hasShelter()) return { ok: false, reason: '請先建立避難所' };
     if (this.myTeam(e)) return { ok: false, reason: '已經有隊伍前往這個事件' };
@@ -516,6 +525,17 @@ export class MapEventSystem {
 
   /** 新事件出現的提示（線上） */
   notify(now = Date.now()) {
+    // v18.4：廣播塔情報：即將出現的事件
+    const soon = this.upcoming(now).filter((e) => !this.st.seen.includes(`u:${e.id}`));
+    if (soon.length) {
+      this.st.seen = [...this.st.seen, ...soon.map((e) => `u:${e.id}`)].slice(-40);
+      if (this.game.started) {
+        soon.forEach((e) => {
+          const T = MAP_EVENT_TYPES[e.type];
+          this.game.toast?.(`📡 廣播塔情報：${T.icon} ${T.name}將在 ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分鐘後出現（${zoneAt(e.lat, e.lon).name}）`, 'info');
+        });
+      }
+    }
     const fresh = this.list(now).filter((e) => !this.st.seen.includes(e.id));
     if (!fresh.length) return;
     this.st.seen = [...this.st.seen, ...fresh.map((e) => e.id)].slice(-40);

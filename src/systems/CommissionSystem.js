@@ -7,6 +7,7 @@ import { SUPPLIES, SUPPLY_KEYS } from '../config/supplies.js';
 import { RARITY_ORDER, ITEM_TYPES } from '../config/equipment.js';
 import { zoneAt, ZONES } from '../config/zones.js';
 import { EXCHANGE } from './BlackMarketSystem.js';
+import { BROADCAST } from '../config/broadcast.js';
 import { pickTierSupply } from './WorldBossSystem.js';
 import { canAfford, payCost, amountOf } from './costUtils.js';
 import { QuestSystem } from './QuestSystem.js';
@@ -180,6 +181,8 @@ export class CommissionSystem {
     st.rerolls = 0;
     st.offers = st.offers.filter((c) => c.state === 'active' || c.state === 'done');
     CM_FACTION_KEYS.forEach((fac) => st.offers.push(this.make(fac, now)));
+    // v18.4：廣播塔 Lv3 每天多 1 個委託（隨機聚落）
+    for (let i = CM_FACTION_KEYS.length; i < this.dailyCount(); i += 1) st.offers.push(this.make(pick(CM_FACTION_KEYS), now));
     // 聲望 5 級：每週 1 個特別委託
     const w = weekIndex(now);
     CM_FACTION_KEYS.forEach((fac) => {
@@ -190,6 +193,27 @@ export class CommissionSystem {
     });
     this.game.bus?.emit?.('cm:changed');
     return true;
+  }
+
+  // ---------- v18.4：廣播塔加成 ----------
+
+  bcLevel() {
+    return this.game.shelter?.maxLevel?.('broadcast') || 0;
+  }
+
+  /** 每天的委託數 */
+  dailyCount() {
+    return CM.daily + (this.bcLevel() >= BROADCAST.cmDaily ? 1 : 0);
+  }
+
+  /** 每天免費換委託次數 */
+  maxRerolls() {
+    return CM.rerolls + (this.bcLevel() >= BROADCAST.reroll ? 1 : 0);
+  }
+
+  /** 同時進行的委託上限 */
+  maxActive() {
+    return CM.active + (this.bcLevel() >= BROADCAST.active ? 1 : 0);
   }
 
   get(id) {
@@ -215,7 +239,7 @@ export class CommissionSystem {
     const c = this.get(id);
     if (!c || c.state !== 'open') return { ok: false, reason: '委託已經不在了' };
     if (c.type === 'collect') return { ok: false, reason: '收集交付直接交出材料就完成' };
-    if (this.activeCount() >= CM.active) return { ok: false, reason: `同時最多進行 ${CM.active} 個委託` };
+    if (this.activeCount() >= this.maxActive()) return { ok: false, reason: `同時最多進行 ${this.maxActive()} 個委託` };
     c.state = 'active';
     c.expAt = now + CM.expireMs;
     if (c.type === 'hunt') c.hunt.base = Number(this.game.state.stats.npcHunts) || 0;
@@ -239,7 +263,7 @@ export class CommissionSystem {
   reroll(id, now = Date.now()) {
     const c = this.get(id);
     if (!c || c.state !== 'open' || c.special) return { ok: false, reason: '只能換還沒接受的一般委託' };
-    if (this.st.rerolls >= CM.rerolls) return { ok: false, reason: '今天已經換過了' };
+    if (this.st.rerolls >= this.maxRerolls()) return { ok: false, reason: '今天的免費換委託次數已經用完' };
     const n = this.make(c.fac, now, { avoid: c.type });
     this.st.offers = this.st.offers.map((x) => (x.id === id ? n : x));
     this.st.rerolls += 1;
@@ -417,14 +441,16 @@ export class CommissionSystem {
       const it = g.equipment.generate({ level, type: pick(Object.keys(ITEM_TYPES)), rarity: RARITY_ORDER.indexOf(R.gearFloor) >= 0 ? R.gearFloor : 'rare' });
       if (g.equipment.addItem(it, '特別委託')) items.push(it);
     }
-    this.st.rep[c.fac] = this.repOf(c.fac) + R.rep;
+    // v18.4：廣播塔 Lv11 委託聲望加成
+    const rep = Math.round(R.rep * (this.bcLevel() >= BROADCAST.rep ? BROADCAST.repMul : 1));
+    this.st.rep[c.fac] = this.repOf(c.fac) + rep;
     g.state.stats.commissions = (g.state.stats.commissions || 0) + 1;
     g.goal?.add?.(R.goal);
     const F = CM_FACTIONS[c.fac];
     const lines = QuestSystem.chestLines(got, items, bps);
-    g.log(`📻 ${F.icon}${F.name}的委託酬勞：${lines.join('、')}・聲望 +${R.rep}`, 'loot');
+    g.log(`📻 ${F.icon}${F.name}的委託酬勞：${lines.join('、')}・聲望 +${rep}`, 'loot');
     g.bus?.emit?.('cm:changed');
-    return { ok: true, msg: `📻 領取委託酬勞（聲望 +${R.rep}、全服目標 💠+${R.goal}）`, lines };
+    return { ok: true, msg: `📻 領取委託酬勞（聲望 +${rep}、全服目標 💠+${R.goal}）`, lines };
   }
 
   // ---------- 文字 ----------

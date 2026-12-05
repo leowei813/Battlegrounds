@@ -336,6 +336,22 @@ export class BaseSiege {
     return Math.max(2, Math.round(n * randFloat(0.85, 1.15)));
   }
 
+  /**
+   * v18.4：廣播塔屍潮預警：今晚的波數、殭屍等級與每波數量（估算，不含隨機浮動）
+   * @returns {{waves:number, level:number, first:number, last:number, total:number}}
+   */
+  forecast() {
+    const night = TIME_PHASES.night;
+    const dangerBonus = Math.floor((this.danger() - 1) * SIEGE_SCALING.dangerLevelMul);
+    const level = Math.max(1, Math.min(SIEGE_SCALING.maxZombieLevel ?? Infinity, 1 + this.game.civilization.levelBonus() + dangerBonus + this.zone().siegeLevel + 1));
+    const waves = this.maxWaves();
+    const cut = 1 - VARIANT_WEIGHT.sizeCut * SIEGE_VARIANT_KEYS.filter((k) => this.game.civilization.unlocked(k)).length;
+    const size = (w) => Math.max(2, Math.round((WAVE_SIZE_SECS / this.spawnInterval(night)) * (1 + Math.min(0.6, w * (SIEGE_SCALING.waveGrowth ?? 0.08))) * this.game.civilization.waveSizeMul() * cut));
+    let total = 0;
+    for (let w = 0; w < waves; w += 1) total += size(w);
+    return { waves, level, first: size(0), last: size(Math.max(0, waves - 1)), total };
+  }
+
   /** 今晚最多幾波（依文明度） */
   maxWaves() {
     return this.game.civilization.maxWaves();

@@ -51,6 +51,13 @@ export function eventPins(game, now = Date.now()) {
       kind: 'mev', id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
     });
   });
+  // v18.4：廣播塔情報：即將出現的事件
+  (game.mapEvents?.upcoming?.(now) || []).forEach((e) => {
+    const T = MAP_EVENT_TYPES[e.type];
+    out.push({
+      kind: 'mev', id: e.id, lat: e.lat, lon: e.lon, icon: T.icon, color: T.color, label: `${T.name}・⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後出現`,
+    });
+  });
   // v18.1：進行中的委託目的地
   out.push(...cmPins(game, now));
   return out;
@@ -58,12 +65,13 @@ export function eventPins(game, now = Date.now()) {
 
 /** v17.7：地圖上的限時事件清單（網頁版直接列出，手機版收成小標籤） */
 export function mevListHtml(panel, now = Date.now()) {
-  const list = panel.game.mapEvents?.list(now) || [];
+  const soon = panel.game.mapEvents?.upcoming?.(now) || [];
+  const list = [...(panel.game.mapEvents?.list(now) || []), ...soon];
   if (!list.length) return '';
   const open = panel.mevOpen ?? (typeof window === 'undefined' || window.innerWidth >= 700);
   const rows = list.map((e) => {
     const T = MAP_EVENT_TYPES[e.type];
-    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${T.icon} ${T.name}</span><small>${Math.max(1, Math.ceil((e.end - now) / 60000))} 分</small></button>`;
+    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${T.icon} ${T.name}</span><small>${soon.includes(e) ? `⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後` : `${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`}</small></button>`;
   }).join('');
   return `<div class="mev-list ${open ? 'open' : ''}"><button class="mev-head" data-action="mevFold">⏱️ 限時事件 ${list.length} ${open ? '▴' : '▾'}</button>${open ? rows : ''}</div>`;
 }
@@ -262,7 +270,8 @@ function mevBody(game, e, sel) {
   const st = mv.status(e, now);
   const T = MAP_EVENT_TYPES[e.type];
   const live = st.state === 'active';
-  const head = `<p>${live ? '<span class="tag tag-amber">🔥 進行中</span>' : '<span class="tag">已結束</span>'} ${live ? `剩 <b>${left(e.end - now)}</b>・` : ''}${zoneTag(e.lat, e.lon)}・距避難所 ${mv.distanceTo(e).toLocaleString()} 公尺</p>`;
+  const soon = st.state === 'upcoming';
+  const head = `<p>${live ? '<span class="tag tag-amber">🔥 進行中</span>' : soon ? '<span class="tag tag-blue">📡 廣播塔情報</span>' : '<span class="tag">已結束</span>'} ${live ? `剩 <b>${left(e.end - now)}</b>・` : soon ? `<b>${left(e.start - now)}</b>後出現・` : ''}${zoneTag(e.lat, e.lon)}・距避難所 ${mv.distanceTo(e).toLocaleString()} 公尺</p>`;
   const can = mv.canGo(e, now);
   const team = mv.myTeam(e);
   const teamLine = team ? `<p class="muted">🚶 你的隊伍正在前往（${left(team.startAt + (team.travelMs || 0) - now)}後抵達）</p>` : '';

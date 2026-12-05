@@ -1,3 +1,4 @@
+import { TRADE_POST } from '../config/broadcast.js';
 import {
   withOwnSeed, chance, pick, weightedPick, randFloat, randInt, uid,
 } from '../utils/math.js';
@@ -241,16 +242,21 @@ export class BlackMarketSystem {
     return (0.8 + 0.1 * (tier - 1)) / 8;
   }
 
+  /** v18.4：回收價倍率：研究「以物易物」＋交易所每級 +1% */
+  sellMul() {
+    return 1 + this.game.research.bonus('sellPct') + (this.game.shelter?.maxLevel?.('exchange') || 0) * TRADE_POST.buybackPct;
+  }
+
   /** 回收單價（可能有小數，成交時總價取整數）；研究「以物易物」提高回收價 */
   buybackUnit(key) {
-    return this.baseSupplyPrice(key) * this.buybackRate(key) * (1 + this.game.research.bonus('sellPct')) * WorldEventSystem.fx('bmBuy'); // v15.18：黑市大促收購 +20%
+    return this.baseSupplyPrice(key) * this.buybackRate(key) * this.sellMul() * WorldEventSystem.fx('bmBuy'); // v15.18：黑市大促收購 +20%
   }
 
   /** 裝備回收價：約為商人賣價的 1/8，品級越高比例越好（劣質 10% → 傳奇 15%） */
   gearBuyback(item) {
     const idx = Math.max(0, RARITY_ORDER.indexOf(item.rarity));
     const rate = (0.8 + 0.08 * idx) / 8;
-    return Math.max(1, Math.round(this.baseGearPrice(item) * rate * (1 + this.game.research.bonus('sellPct')) * WorldEventSystem.fx('bmBuy')));
+    return Math.max(1, Math.round(this.baseGearPrice(item) * rate * this.sellMul() * WorldEventSystem.fx('bmBuy')));
   }
 
   /**
@@ -258,7 +264,7 @@ export class BlackMarketSystem {
    * 副本圖紙固定 BLUEPRINT_DUNGEON_PRICE。研究「以物易物」提高回收價。
    */
   blueprintBuyback(bp) {
-    const bonus = (1 + this.game.research.bonus('sellPct')) * WorldEventSystem.fx('bmBuy'); // v15.18：黑市大促收購 +20%
+    const bonus = this.sellMul() * WorldEventSystem.fx('bmBuy'); // v15.18：黑市大促收購 +20%
     if (bp?.dg) return Math.round(BLUEPRINT_DUNGEON_PRICE * bonus);
     const md = ITEM_MODELS[bp?.model];
     if (!md || !RARITIES[bp.rarity]) return 0;
@@ -411,7 +417,7 @@ export class BlackMarketSystem {
 
   /** 基礎物資賣出總價（研究「以物易物」提高回收價） */
   resourcePrice(key, qty) {
-    return Math.floor((RESOURCE_BUYBACK.price[key] || 0) * qty * (1 + this.game.research.bonus('sellPct')) * WorldEventSystem.fx('bmBuy'));
+    return Math.floor((RESOURCE_BUYBACK.price[key] || 0) * qty * this.sellMul() * WorldEventSystem.fx('bmBuy'));
   }
 
   /** v15.11：把基礎物資（食物、木材、燃料）賣到黑市 */

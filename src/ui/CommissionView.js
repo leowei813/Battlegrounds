@@ -39,8 +39,8 @@ function cardHtml(g, c, now) {
     status = c.special ? '<span class="tag tag-amber">✨ 特別委託</span>' : '';
     act = c.type === 'collect'
       ? btn('📦 交付', 'cmDeliver', { id: c.id }, { cls: 'btn-xs btn-primary' })
-      : btn(cm.activeCount() >= CM.active ? `接受（同時最多 ${CM.active} 個）` : '接受', 'cmAccept', { id: c.id }, { cls: 'btn-xs btn-primary', disabled: cm.activeCount() >= CM.active });
-    if (!c.special) act += ` ${btn('🔄 換一個', 'cmReroll', { id: c.id }, { cls: 'btn-xs btn-ghost', disabled: cm.st.rerolls >= CM.rerolls })}`;
+      : btn(cm.activeCount() >= cm.maxActive() ? `接受（同時最多 ${cm.maxActive()} 個）` : '接受', 'cmAccept', { id: c.id }, { cls: 'btn-xs btn-primary', disabled: cm.activeCount() >= cm.maxActive() });
+    if (!c.special) act += ` ${btn('🔄 換一個', 'cmReroll', { id: c.id }, { cls: 'btn-xs btn-ghost', disabled: cm.st.rerolls >= cm.maxRerolls() })}`;
   } else if (c.state === 'active') {
     status = `<span class="tag tag-blue">進行中・剩 ${left(c.expAt - now)}</span>`;
     if (c.type === 'scout' || c.type === 'hunt') status += ` <small class="muted">進度 ${p.cur}/${p.max}</small>`;
@@ -73,10 +73,10 @@ export function commissionsHtml(g, now = Date.now()) {
   const list = cm.list();
   const order = { done: 0, active: 1, open: 2 };
   const cards = [...list].sort((a, b) => (order[a.state] ?? 3) - (order[b.state] ?? 3)).map((c) => cardHtml(g, c, now)).join('');
-  return `<h3 class="cm-head">📻 NPC 委託 <small class="muted">進行中 ${cm.activeCount()}/${CM.active}・每天 00:00 刷新</small></h3>
+  return `<h3 class="cm-head">📻 NPC 委託 <small class="muted">進行中 ${cm.activeCount()}/${cm.maxActive()}・每天 00:00 刷新</small></h3>
     ${repHtml(g)}
     <div class="cm-grid">${cards || '<p class="muted">今天的委託都完成了，明天 00:00 會有新的委託。</p>'}</div>
-    <p class="muted cm-note">每天 ${CM.daily} 個委託・同時進行 ${CM.active} 個・每天可免費換 ${CM.rerolls} 次（今天${cm.st.rerolls >= CM.rerolls ? '已換過' : '還沒換'}）・接受後 24 小時內完成・完成委託也會為全服目標加 💠 點數</p>`;
+    <p class="muted cm-note">每天 ${cm.dailyCount()} 個委託・同時進行 ${cm.maxActive()} 個・每天可免費換 ${cm.maxRerolls()} 次（今天還能換 ${Math.max(0, cm.maxRerolls() - (cm.st.rerolls || 0))} 次）・接受後 24 小時內完成・完成委託也會為全服目標加 💠 點數</p>`;
 }
 
 /** 任務頁：全服共同目標 */

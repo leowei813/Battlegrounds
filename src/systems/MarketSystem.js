@@ -1,3 +1,4 @@
+import { TRADE_POST } from '../config/broadcast.js';
 import { RESOURCE_KEYS } from '../config/constants.js';
 import { SUPPLIES, isSupply } from '../config/supplies.js';
 import { LOOT_CATS } from '../config/poiTypes.js';
@@ -9,6 +10,9 @@ import { DG_CORES, isDgCore } from '../config/dungeons.js';
 export const MARKET_KM = 20;
 /** 刊登有效時間：到期自動下架並退還 */
 export const LISTING_MS = 3 * 24 * 3600 * 1000;
+/** v18.4：掛單期限依交易所等級延長，最多 7 天（刊登資料的 life） */
+export const LISTING_MAX_MS = 7 * 24 * 3600 * 1000;
+export const listingEnd = (d) => (Number(d?.at) || 0) + Math.min(LISTING_MAX_MS, Math.max(LISTING_MS, Number(d?.life) || 0));
 /** 單筆刊登的數量與單價上限 */
 export const MAX_LISTING_QTY = 9999;
 export const MAX_LISTING_PRICE = 1000000;
@@ -57,6 +61,11 @@ export class MarketSystem {
     return this.game.shelter.maxLevel('exchange');
   }
 
+  /** v18.4：這次刊登的期限（依交易所等級） */
+  listingMs() {
+    return TRADE_POST.listDays(this.level()) * 86400000;
+  }
+
   /** 每一邊可同時刊登的筆數 */
   limit() {
     const lv = this.level();
@@ -76,7 +85,7 @@ export class MarketSystem {
   listings(now = Date.now()) {
     const me = this.myId();
     return this.game.shared.all('mk').map((o) => ({ id: o.id, ...o.data, mine: o.data?.owner === me }))
-      .filter((d) => d && d.status === 'open' && d.qty > d.filled && now < (d.at || 0) + LISTING_MS
+      .filter((d) => d && d.status === 'open' && d.qty > d.filled && now < listingEnd(d)
         && (d.item || (d.bp && typeof d.bp.model === 'string') || isGood(d.key)))
       .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (a.key || a.item?.name || a.bpName || '').localeCompare(b.key || b.item?.name || b.bpName || '') || a.price - b.price || a.at - b.at);
   }
@@ -173,12 +182,12 @@ export class MarketSystem {
     const id = uid('mk');
     const now = Date.now();
     const body = {
-      side, owner: this.myId(), ownerName: g.state.player.name || '倖存者', ...data, filled: 0, paid: 0, status: 'open', at: now, fills: [],
+      side, owner: this.myId(), ownerName: g.state.player.name || '倖存者', ...data, filled: 0, paid: 0, status: 'open', at: now, life: this.listingMs(), fills: [],
     };
     const r = await g.shared.update('mk', id, (cur) => (cur ? { fail: '刊登編號重複，請再試一次' } : { data: body }), { lat: null, lon: null }); // 全服可見（不限距離）
     if (!r.ok) { undo(); return r; }
     this.state.mine[id] = {
-      side, key: data.key || null, item: data.item || null, bp: data.bp || null, bpName: data.bpName || null, qty: data.qty, price: p, at: now, filled: 0, paid: 0,
+      side, key: data.key || null, item: data.item || null, bp: data.bp || null, bpName: data.bpName || null, qty: data.qty, price: p, at: now, life: body.life, filled: 0, paid: 0,
     };
     const what = listingName(data) || `${goodName(key)}×${data.qty}`;
     g.log(`🏪 在交易市場刊登${side === 'sell' ? '賣出' : '收購'}${what}（${data.item || data.bp ? `💰${p}` : `每個 💰${p}`}）`, 'info');
@@ -195,7 +204,7 @@ export class MarketSystem {
     const cur = g.shared.get('mk', id);
     if (!cur || cur.status !== 'open' || cur.qty <= cur.filled) return { ok: false, reason: '這筆刊登已經結束了' };
     if (cur.owner === this.myId()) return { ok: false, reason: '不能和自己交易' };
-    if (Date.now() >= (cur.at || 0) + LISTING_MS) return { ok: false, reason: '這筆刊登已經過期了' };
+    if (Date.now() >= listingEnd(cur)) return { ok: false, reason: '這筆刊登已經過期了' };
     const n = cur.item || cur.bp ? 1 : int(qty, 1, cur.qty - cur.filled);
     const total = n * cur.price;
     let undo;
@@ -329,7 +338,7 @@ export class MarketSystem {
           delete this.state.mine[id];
           continue;
         }
-        const expired = d.status === 'open' && now >= d.at + LISTING_MS;
+        const expired = d.status === 'open' && now >= listingEnd(d);
         if (d.filled > (d.paid || 0) || expired) {
           // eslint-disable-next-line no-await-in-loop
           await this.collect(id, expired);
