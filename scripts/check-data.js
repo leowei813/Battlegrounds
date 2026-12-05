@@ -6293,10 +6293,15 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const mig = SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 33 });
   assert(mig.freeRelocate === true && mig.guideSeen === 0, 'v18：舊存檔（有據點）升級後獲得一次免費重選，仍顯示新玩法說明');
   gf.state.freeRelocate = true;
-  assert(!gf.shelter.canFreeMove(abyss).ok, '免費重選只能選安全區');
-  const r = gf.shelter.freeMove(safe[1]);
+  // v18.2：免費重選不限區域，但不能搬進 NPC 據點的封鎖範圍
+  const abyss2 = gf.state.map.pois.find((p) => Z.zoneIndexAt(p.lat, p.lon) === 5 && p.id !== abyss.id);
+  gf.state.npcs.list.push({ id: 'npcB', name: '封鎖幫', lat: abyss2.lat, lon: abyss2.lon, level: 1, resources: {}, coins: 0 });
+  const blockedMove = gf.shelter.canFreeMove(abyss2);
+  assert(!blockedMove.ok && blockedMove.reason.includes('封鎖幫'), `v18.2：免費重選不能搬進 NPC 封鎖範圍（${blockedMove.reason}）`);
+  gf.state.npcs.list = gf.state.npcs.list.filter((n) => n.id !== 'npcB');
+  const r = gf.shelter.freeMove(abyss2);
   const nb = gf.shelter.primary();
-  assert(r.ok && Z.inPlayerSafe(nb.lat, nb.lon) && nb.size === 'huge' && nb.facilities.farm.level === 14 && gf.state.resources.food === 777, '免費重選：整座搬到安全區，規模、設施、資源全部保留');
+  assert(r.ok && Z.zoneIndexAt(nb.lat, nb.lon) === 5 && nb.size === 'huge' && nb.facilities.farm.level === 14 && gf.state.resources.food === 777, 'v18.2：免費重選可以搬到深淵區，規模、設施、資源全部保留');
   assert(!gf.state.freeRelocate && !gf.shelter.canFreeMove(safe[2]).ok, '免費重選只能用一次');
   const { GUIDE_VERSION } = await import('../src/ui/GuideDialog.js');
   assert(GUIDE_VERSION === 17, 'v17：遊戲說明版本 17（改版後重新顯示）');
@@ -6311,7 +6316,13 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const normalPoi = gf.state.map.pois.find((p) => Z.zoneIndexAt(p.lat, p.lon) === 1);
   Object.assign(mv, { lat: normalPoi.lat, lon: normalPoi.lon, poiId: normalPoi.id, name: normalPoi.name });
   const moved = gf.shelter.moveIntoWorld();
-  assert(moved && Z.inPlayerSafe(mv.lat, mv.lon) && mv.facilities.farm.level === 14, 'v15：不在左側安全區的避難所整座搬進安全區（設施保留）');
+  assert(!moved && mv.poiId === normalPoi.id, 'v18.2：地圖範圍內、不在安全區的避難所不會被強制搬回安全區');
+  // v18.2：一般搬遷（放棄後重建）也不限區域；第一次建立仍只能在安全區（上面已測）
+  const rl = gf.shelter.abandon(mv.id);
+  const lethal = gf.state.map.pois.find((p) => Z.zoneIndexAt(p.lat, p.lon) === 4 && !gf.npcs.blockerOf(p));
+  const re = gf.shelter.establish(lethal);
+  const nb2 = gf.shelter.primary();
+  assert(rl.ok !== false && re.ok && nb2.poiId === lethal.id && nb2.facilities.farm.level === 14, `v18.2：搬遷避難所可以搬到致死區，設施保留（${re.reason || ''}）`);
 }
 
 // ---- v15.7：屍潮波次間隔約 15 秒（每波數量不變） ----

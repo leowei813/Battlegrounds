@@ -201,8 +201,12 @@ export class ShelterSystem {
     // v14：避難所一律比照巨型的警戒範圍
     const inf = this.game.infected?.blocking(poi, BASE_SIZES[this.primary() ? baseSizeOf(poi) : 'huge']?.alert || 80);
     if (inf) return { ok: false, reason: `這裡太靠近重度感染據點「${inf.name}」，無法建立據點` };
-    // v14：避難所只能建在安全區（v18：安全區隨機分布在整張地圖）
-    if (this.game.state.map?.source === 'generated' && !inPlayerSafe(poi.lat, poi.lon)) return { ok: false, reason: '避難所只能建在安全區' };
+    // v14：第一次建立避難所只能在安全區（v18.2：搬遷不限區域）
+    const moving = !!this.game.state.relocation;
+    if (!moving && this.game.state.map?.source === 'generated' && !inPlayerSafe(poi.lat, poi.lon)) return { ok: false, reason: '避難所只能建在安全區' };
+    // v18.2：不能搬進 NPC 據點的封鎖範圍
+    const npc = moving && !poi.npc ? this.game.npcs?.blockerOf?.(poi) : null;
+    if (npc) return { ok: false, reason: `這裡在 NPC 據點「${npc.name}」的封鎖範圍內` };
     // v12：前哨站已移除，只能有一座避難所（搬遷時先放棄原本的避難所）
     if (this.primary()) return { ok: false, reason: '已經有避難所了' };
     if (!canAfford(this.game.state, this.establishCost())) return { ok: false, reason: '資源不足' };
@@ -254,8 +258,8 @@ export class ShelterSystem {
   moveIntoWorld(rnd = Math.random) {
     const sh = this.primary();
     const g = this.game;
-    // v15：新地圖的避難所只能在安全區：範圍外或不在安全區的都搬進安全區
-    const ok = inWorld(sh?.lat, sh?.lon) && (g.state.map?.source !== 'generated' || inPlayerSafe(sh.lat, sh.lon));
+    // v15：範圍外的避難所搬進安全區（v18.2：搬遷不限區域，範圍內的避難所不再強制搬回安全區）
+    const ok = inWorld(sh?.lat, sh?.lon);
     if (!sh || ok) return null;
     const others = (g.world?.others || []).flatMap((p) => p.bases || []);
     const alert = BASE_SIZES[sh.size]?.alert || 80;
@@ -277,7 +281,7 @@ export class ShelterSystem {
   }
 
   /**
-   * v14／v18：改版後一次免費重新選擇避難所（只能選安全區）。
+   * v14／v18：改版後一次免費重新選擇避難所（v18.2：不限區域）。
    * 整座搬過去：設施、防禦建築、圍牆、倉庫資源全部保留，規模沿用原本的避難所。
    */
   canFreeMove(poi) {
@@ -285,7 +289,8 @@ export class ShelterSystem {
     if (!this.game.state.freeRelocate) return { ok: false, reason: '已經使用過免費重選' };
     if (!sh) return { ok: false, reason: '還沒有避難所' };
     if (!poi || this.baseAtPoi(poi.id)) return { ok: false, reason: '這裡已經是你的避難所' };
-    if (!inPlayerSafe(poi.lat, poi.lon)) return { ok: false, reason: '避難所只能建在安全區' };
+    const npc = !poi.npc ? this.game.npcs?.blockerOf?.(poi) : null;
+    if (npc) return { ok: false, reason: `這裡在 NPC 據點「${npc.name}」的封鎖範圍內` };
     if (this.game.state.expeditions.length) return { ok: false, reason: '有隊伍在外，等隊伍回來再搬' };
     const inf = this.game.infected?.blocking(poi, BASE_SIZES[sh.size]?.alert || 80);
     if (inf) return { ok: false, reason: `這裡太靠近重度感染據點「${inf.name}」` };

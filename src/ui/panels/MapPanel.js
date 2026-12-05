@@ -371,7 +371,7 @@ export class MapPanel {
     const has = this.game.shelter.hasShelter();
     const src = { overpass: 'OpenStreetMap', generated: '隨機地圖', none: '—' }[st.map.source] || st.map.source;
     const html = `
-      ${has ? (st.freeRelocate ? '<div class="map-hint reloc">🏠 地圖已重新規劃：點<b>安全區</b>的建築可以<b>免費</b>重新選擇避難所（全部保留）</div>' : '') : '<div class="map-hint">👆 點選地圖上<b>安全區</b>的建築，將它設為你的<b>避難所</b></div>'}
+      ${has ? (st.freeRelocate ? '<div class="map-hint reloc">🏠 地圖已重新規劃：點任何區域的建築都可以<b>免費</b>重新選擇避難所（全部保留）</div>' : '') : '<div class="map-hint">👆 點選地圖上<b>安全區</b>的建築，將它設為你的<b>避難所</b></div>'}
       <div class="map-tools">
         ${btn('🏰', 'gotoShelter', {}, { cls: 'btn-icon', disabled: !has, title: '回到避難所' })}
         ${btn(`🔔<small class="alert-lbl ${this.game.shelter.alert ? 'on' : ''}">${this.game.shelter.alert ? '警戒中' : '正常'}</small>`, 'mapAlert', {}, { cls: `btn-icon alert-btn ${this.game.shelter.alert ? 'on' : ''}`, disabled: !has, title: this.game.shelter.alert ? '警戒中：按一下解除警戒' : '按一下切換警戒（全部倖存者暫時防禦駐守）' })}
@@ -877,6 +877,8 @@ export class MapPanel {
     const z = g.shelter.sizeInfo(poi);
     void z;
     // v15.18：避難所沒有大小之分（一律 11 格防禦）；只有建築危險度會影響屍潮
+    // v18.2：搬遷不限區域，危險區域提醒屍潮較強
+    const warn = zone.id === 'safe' || zone.id === 'normal' ? '' : `<small class="block neg">⚠️ ${zone.name}：夜晚屍潮數量約為安全區的 ${(zone.siegeMul / ZONES[0].siegeMul).toFixed(1)} 倍、殭屍等級 +${zone.siegeLevel}</small>`;
     const sizeLine = `<small class="muted block">🏠 建立後一律為避難所：防禦欄位 ${BASE_SIZES.huge.slots} 格・警戒範圍 ${BASE_SIZES.huge.alert} 公尺・據點危險度 ${pt.danger} 起（隨文明度增加；越高屍潮殭屍等級與頻率越高）</small>`;
     if (base) {
       actions.push(btn('🏠 進入據點', 'enterShelter', {}, { cls: 'btn-primary' }));
@@ -884,7 +886,7 @@ export class MapPanel {
     } else if (!g.shelter.hasShelter()) {
       actions.push(btn('🏠 設為避難所', 'setShelter', {}, { cls: 'btn-primary' }));
       // 搬遷中：這個地點較小時，超過上限的設施會降級
-      establish = `${sizeLine}${g.state.relocation ? '<small class="block pos">✅ 搬遷保留的設施等級全部不變</small>' : ''}`;
+      establish = `${sizeLine}${g.state.relocation ? '<small class="block pos">✅ 搬遷保留的設施等級全部不變</small>' : ''}${g.state.relocation ? warn : ''}`;
     } else {
       {
         const ve = g.poiShare.view(poi);
@@ -893,12 +895,12 @@ export class MapPanel {
         actions.push(btn(ve.empty ? '🕸️ 已搜空' : ve.left ? '🧭 繼續探索' : '🧭 派遣探索', 'explore', {}, { cls: 'btn-primary', disabled: ve.empty || !ce.ok, title: ce.reason || '' }));
         if (!ce.ok) establish += `<small class="block neg">🚫 ${escapeHtml(ce.reason)}</small>`;
       }
-      // v18：改版後一次免費重新選擇避難所（只能選安全區）
+      // v18：改版後一次免費重新選擇避難所（v18.2：不限區域）
       if (g.state.freeRelocate) {
         const fm = g.shelter.canFreeMove(poi);
         actions.push(btn('🏠 免費搬到這裡', 'freeMove', {}, { cls: 'btn-primary', disabled: !fm.ok, title: fm.reason || '' }));
         if (!fm.ok) establish = `<small class="block muted">🏠 免費重選避難所：${escapeHtml(fm.reason)}</small>`;
-        else establish = '<small class="block pos">🏠 整座搬過來：設施、防禦建築、資源全部保留（只能使用一次）</small>';
+        else establish = `<small class="block pos">🏠 整座搬過來：設施、防禦建築、資源全部保留（只能使用一次）</small>${warn}`;
       }
     }
     return `
