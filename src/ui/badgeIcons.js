@@ -11,6 +11,9 @@ const CL = { warrior: '#e57373', medic: '#81c784', engineer: '#ffb74d', farmer: 
 /** key → [外框（round/hex/square/shield）, 底色, 圖案, 剪影底色（省略則依底色）, 金框]
  *  或 ['glyph', 圖案顏色, 圖案, 'bronze'|'silver']：v18.13 不加外框，只沿著圖案加粗銅色／銀色框線 */
 export const BADGES = {
+  // v19.2：地圖右側按鈕
+  mapShelter: ['glyph', '#ffb300', 'position-marker', 'bronze'], mapAlert: ['glyph', '#ef5350', 'ringing-bell', 'bronze'], mapLog: ['glyph', '#d7a86e', 'scroll-unfurled', 'bronze'],
+  mapChat: ['glyph', '#64b5f6', 'talk', 'bronze'], mapHome: ['glyph', '#66bb6a', 'return-arrow', 'bronze'], mapLegend: ['glyph', '#bcaaa4', 'notebook', 'bronze'],
   enWalker: ['glyph', Z, 'shambling-zombie', 'bronze'], enInfected: ['glyph', Z, 'raise-zombie', 'bronze'], enBerserker: ['glyph', SP, 'brute', 'bronze'], enMutant: ['glyph', SP, 'goo-skull', 'bronze'],
   enNightStalker: ['glyph', SP, 'bat', 'bronze'], enTankBoss: ['glyph', BO, 'gorilla', 'silver'], enWitchBoss: ['glyph', BO, 'witch-face', 'silver'], enGeneralBoss: ['glyph', BO, 'crowned-skull', 'silver'],
   enExploder: ['glyph', SP, 'goo-explosion', 'bronze'], enArmored: ['glyph', SP, 'brutal-helm', 'bronze'], enScreamer: ['glyph', SP, 'screaming', 'bronze'], enBreaker: ['glyph', SP, 'hammer-break', 'bronze'],

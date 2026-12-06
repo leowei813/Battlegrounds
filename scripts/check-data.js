@@ -2545,7 +2545,9 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   H2.ambushChance = 5;
   const t0 = Date.now();
   const st = ga.exploration.start(tgt.id, [lead.id], 0, false, t0, {});
-  ga.state.map.zombieGroups.forEach((z) => { z.count = 3; z.level = 1; z.boss = false; z.minions = 0; });
+  ga.state.map.zombieGroups.forEach((z) => { z.count = 3; z.level = 1; z.elite = false; z.boss = false; z.minions = 0; z.moon = false; });
+  lead.level = 30;
+  ga.survivors.setHp(lead, ga.survivors.maxHp(lead));
   const r0 = ga.state.reports.length;
   let fights = [];
   for (let s2 = t0; s2 < st.exp.endAt && !fights.length; s2 += 1000) fights = ga.exploration.checkAmbush(s2);
