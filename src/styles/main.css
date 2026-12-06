@@ -1945,7 +1945,7 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .rep b { font-size: 13px; }
 .rep .bar { height: 8px; margin-top: 4px; }
 .rep small { color: #bdbdbd; }
-.cm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+.cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
 .cm-card { padding: 10px; border-radius: 10px; background: #1b211c; border: 1px solid #ffffff22; display: flex; flex-direction: column; gap: 5px; font-size: 13px; min-width: 0; }
 .cm-card.on { border-color: #66bb6a88; background: #1d2a1f; }
 .cm-card.ready { border-color: #ffca28aa; }
