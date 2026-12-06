@@ -72,7 +72,7 @@ export function mevListHtml(panel, now = Date.now()) {
   const open = panel.mevOpen ?? (typeof window === 'undefined' || window.innerWidth >= 700);
   const rows = list.map((e) => {
     const T = MAP_EVENT_TYPES[e.type];
-    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${T.icon} ${T.name}</span><small>${soon.includes(e) ? `⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後` : `${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`}</small></button>`;
+    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${badge('mev', e.type, 20, T.icon)} ${T.name}</span><small>${soon.includes(e) ? `⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後` : `${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`}</small></button>`;
   }).join('');
   return `<div class="mev-list ${open ? 'open' : ''}"><button class="mev-head" data-action="mevFold">⏱️ 限時事件 ${list.length} ${open ? '▴' : '▾'}</button>${open ? rows : ''}</div>`;
 }

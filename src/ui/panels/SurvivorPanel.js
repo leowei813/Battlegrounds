@@ -25,7 +25,7 @@ import {
 import {
   RARITIES, ITEM_MODELS, ITEM_TYPES, itemWeight, STACK_MAX,
 } from '../../config/equipment.js';
-import { iconImg, gearIcon, SLOT_ICON, badge, svIcon } from '../itemIcons.js';
+import { iconImg, gearIcon, SLOT_ICON, badge, svIcon, statIcons } from '../itemIcons.js';
 
 /**
  * 倖存者分頁：招募、隊員列表、詳細資料（技能/裝備/工作指派）。
@@ -63,7 +63,7 @@ export class SurvivorPanel {
     const val = {
       hp: s.hp, atk: s.atk, def: s.def, crit: `${(s.crit * 100).toFixed(1)}%`, dodge: `${(s.dodge * 100).toFixed(1)}%`, atkSpeed: s.atkSpeed,
     };
-    const icon = { hp: '❤️', atk: '⚔️', def: '🛡️', crit: '💥', dodge: '💨', atkSpeed: '⚡' };
+    const icon = statIcons(16);
     const cls = (q) => (q >= 100 ? 'max' : q >= 70 ? 'hi' : q >= 40 ? 'mid' : 'lo');
     // 兩欄：左欄生命／攻擊／防禦，右欄暴擊／閃避／攻速
     const order = ['hp', 'crit', 'atk', 'dodge', 'def', 'atkSpeed'].filter((k) => QUALITY_KEYS.includes(k));
@@ -103,7 +103,7 @@ export class SurvivorPanel {
     const cls = CLASSES[c.classId];
     const r = RARITIES[c.rarity] || RARITIES.common;
     const val = { hp: s.hp, atk: s.atk, def: s.def, crit: `${(s.crit * 100).toFixed(1)}%`, dodge: `${(s.dodge * 100).toFixed(1)}%`, atkSpeed: s.atkSpeed };
-    const icon = { hp: '❤️', atk: '⚔️', def: '🛡️', crit: '💥', dodge: '💨', atkSpeed: '⚡' };
+    const icon = statIcons(13);
     const lv = (q) => (q >= 100 ? 'max' : q >= 70 ? 'hi' : q >= 40 ? 'mid' : 'lo');
     const order = ['hp', 'crit', 'atk', 'dodge', 'def', 'atkSpeed'].filter((k) => QUALITY_KEYS.includes(k));
     const rows = order.map((k) => { const q = g.survivors.qualityOf(c, k); return `<span class="cm-s"><i>${icon[k]}</i><b>${val[k]}</b><em class="${lv(q)}">${q}%</em></span>`; }).join('');
@@ -215,7 +215,7 @@ export class SurvivorPanel {
     // v12.1：集結中的倖存者顯示「集結」（打完返程時顯示「返程」）
     const rs = exp?.kind === 'rally' ? g.rally.statusOf(exp) : null;
     const act = k === 'hurt'
-      ? '<span class="sv-mini-job hurt">🩸 重傷・需要治療</span>'
+      ? `<span class="sv-mini-job hurt">${badge('sts', 'severe', 16, '🩸')} 重傷・需要治療</span>`
       : rs
         ? `<span class="sv-mini-job cd">${escapeHtml(rs.line2.replace(/^⏱ /, '⏱ '))}</span>`
       : exp
@@ -702,7 +702,7 @@ export class SurvivorPanel {
     const p = g.pets.of(sv);
     const others = g.pets.list.filter((x) => x.id !== p?.id).length;
     const pct = p ? Math.round(g.pets.powerPct(p) * 100) : 0;
-    const chips = p ? g.pets.skills(p).map((k) => `<span class="chip">${k.icon} ${k.name}</span>`).join(' ') : '';
+    const chips = p ? g.pets.skills(p).map((k) => `<span class="chip">${badge('ps', k.id, 16, k.icon)} ${k.name}</span>`).join(' ') : '';
     return `<div class="gear-cell has-ic pet-cell ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#666'}">
       <span class="gear-ic">${iconImg(p ? p.species : 'dog', 44, p ? PET_SPECIES[p.species].icon : '🐾')}</span>
       <small class="muted">🐾 寵物</small>

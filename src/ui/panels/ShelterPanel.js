@@ -16,7 +16,7 @@ import { zoneAt } from '../../config/zones.js';
 import { BUILD_QUEUE_SIZE } from '../../config/constants.js';
 import { SUPPLIES } from '../../config/supplies.js';
 import { petsTabHtml, petAction } from '../PetView.js';
-import { facIcon, defIcon, tabIcon, iconImg, svIcon } from '../itemIcons.js';
+import { facIcon, defIcon, tabIcon, iconImg, svIcon, badge } from '../itemIcons.js';
 
 /** 總覽的彈藥・藥品庫存：短名稱與偏低門檻 */
 const STOCK_SHORT = {
@@ -131,7 +131,7 @@ export class ShelterPanel {
     if (lv >= BROADCAST.early) {
       (g.mapEvents?.upcoming?.(now) || []).forEach((e) => {
         const T = MAP_EVENT_TYPES[e.type];
-        lines.push(`${T.icon} 「${T.name}」將在 <b>${Math.max(1, Math.ceil((e.start - now) / 60000))} 分鐘後</b>出現在 <span class="zone-tag" style="--zc:${zoneAt(e.lat, e.lon).color}">${zoneAt(e.lat, e.lon).name}</span>（距避難所 ${(haversine(sh.lat, sh.lon, e.lat, e.lon) / 1000).toFixed(1)} 公里）`);
+        lines.push(`${badge('mev', e.type, 18, T.icon)} 「${T.name}」將在 <b>${Math.max(1, Math.ceil((e.start - now) / 60000))} 分鐘後</b>出現在 <span class="zone-tag" style="--zc:${zoneAt(e.lat, e.lon).color}">${zoneAt(e.lat, e.lon).name}</span>（距避難所 ${(haversine(sh.lat, sh.lon, e.lat, e.lon) / 1000).toFixed(1)} 公里）`);
       });
     }
     if (!lines.length) return '';

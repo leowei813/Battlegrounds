@@ -5309,7 +5309,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   go.state.expeditions = [{ id: 'x', kind: 'rally', memberIds: [lead.id] }];
   assert(outLabel(go, lead).includes('集結中') && outLabel(go, lead).includes('rally-flag'), '集結隊伍顯示戰旗＋集結中');
   go.state.expeditions = [{ id: 'x', kind: 'explore', memberIds: [lead.id] }];
-  assert(outLabel(go, lead) === '探索中', '一般探索顯示探索中');
+  assert(outLabel(go, lead).endsWith(' 探索中') && outLabel(go, lead).startsWith('<img '), '一般探索顯示探索中（v18.13：前面加上探索中徽章）');
   go.state.expeditions = [];
 }
 
@@ -8324,6 +8324,8 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const DG = await import('../src/config/dungeons.js');
   const EM = await import('../src/config/eventModes.js');
   const CM = await import('../src/config/commissions.js');
+  const PE13 = await import('../src/config/pets.js');
+  const ME13 = await import('../src/config/mapEvents.js');
   const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
   const ks = (o, pre) => Object.keys(o).map((k) => `${pre}${cap(k)}`);
   const need = [
@@ -8332,6 +8334,10 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     ...CV.CIV_TIERS.map((_, i) => `civ${i}`), ...ks(CV.BASE_SIZES, 'size'), ...ks(DG.DG_OBSTACLES, 'dgo'), ...Object.keys(DG.DG_BOSSES).map((f) => `dgb${f}`),
     ...ks(DG.DUNGEONS, 'dgf'), ...Object.keys(DG.DG_CORES), ...EM.WORLD_BOSS_ROSTER.map((_, i) => `wb${i}`), ...EM.WORLD_BOSS_PHASES.map((p) => `wbp${cap(p.id)}`),
     ...ks(EM.WORLD_BOSS_REWARD.box, 'chest'), ...ks(CM.CM_FACTIONS, 'cmf'), ...ks(CM.CM_TYPES, 'cmt'), ...ks(TR.TRAITS, 'tr'), ...ks(WK.WEEK_GOALS, 'go'),
+    // v18.13：能力數值、寵物技能、限時事件類型、倖存者狀態
+    ...['hp', 'atk', 'def', 'crit', 'dodge', 'atkSpeed'].map((k) => `st${cap(k)}`),
+    ...Object.values(PE13.PET_SPECIES).flatMap((sp) => sp.skills.map((x) => `ps${cap(x.id)}`)),
+    ...ks(ME13.MAP_EVENT_TYPES, 'mev'), 'stsSevere', 'stsStarving', 'stsDeath', 'stsOut',
   ];
   const lack = need.filter((k) => !BI.BADGES[k]);
   assert(!lack.length, `敵人、職業、工作、研究、事件、時段、每週主題、文明度、地下感染區、屍王、委託、特質、每週目標都有徽章圖示（${need.length} 個，缺：${lack.join('、') || '無'}）`);
@@ -8349,6 +8355,12 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(g12.survivors.classBadgeKey(sv12) === 'advBerserker' && II.svIcon(g12, sv12).includes(encodeURIComponent('<svg')), '轉職後改用轉職職業徽章');
   const tier = g12.civilization.tier();
   assert(CV.CIV_TIERS.findIndex((x) => x.min === tier.min) >= 0, '狀態列文明度找得到對應的階段徽章');
+  const si = II.statIcons(16);
+  assert(['hp', 'atk', 'def', 'crit', 'dodge', 'atkSpeed'].every((k) => /^<img /.test(si[k])), 'v18.13：能力數值都有徽章');
+  sv12.severe = true;
+  const CO13 = await import('../src/ui/components.js');
+  assert(CO13.survivorStatus(g12, sv12).includes('<img'), 'v18.13：重傷標籤用新徽章');
+  sv12.severe = false;
   const fs12 = await import('fs');
   assert(fs12.readFileSync(new URL('../src/ui/panels/SettingsPanel.js', import.meta.url), 'utf8').includes('game-icons.net'), '設定頁有標註圖庫作者與授權');
 }

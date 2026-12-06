@@ -193,15 +193,15 @@ const OUT_LABELS = {
 export function outLabel(game, sv) {
   const ex = (game.state.expeditions || []).find((e) => e.memberIds?.includes(sv.id));
   if (sv.dungeon && !ex) return `<span class="dg-ic-inline">${DG_PIN_SVG}</span>副本中`;
-  return flagText(OUT_LABELS[ex?.kind] || '探索中');
+  return OUT_LABELS[ex?.kind] ? flagText(OUT_LABELS[ex.kind]) : `${badge('sts', 'out', 14, '')} 探索中`;
 }
 
 export function survivorStatus(game, sv, now = Date.now()) {
   const tags = [];
   const death = game.survivors.deathCountdown(sv, now);
-  if (death != null) tags.push(`<span class="tag tag-red blink">⚰️ ${formatDuration(death)} 後死亡</span>`);
-  if (sv.severe) tags.push('<span class="tag tag-red">🩸 重傷</span>');
-  if (game.survivors.isStarving()) tags.push('<span class="tag tag-red">🍽️ 飢餓</span>');
+  if (death != null) tags.push(`<span class="tag tag-red blink">${badge('sts', 'death', 14, '⚰️')} ${formatDuration(death)} 後死亡</span>`);
+  if (sv.severe) tags.push(`<span class="tag tag-red">${badge('sts', 'severe', 14, '🩸')} 重傷</span>`);
+  if (game.survivors.isStarving()) tags.push(`<span class="tag tag-red">${badge('sts', 'starving', 14, '🍽️')} 飢餓</span>`);
   if (sv.status === 'exploring') tags.push(`<span class="tag tag-blue">${outLabel(game, sv)}</span>`);
   else if (!sv.severe) tags.push(`<span class="tag">${badge('job', JOBS[sv.job] ? sv.job : 'idle', 14, JOBS[sv.job]?.icon || '')} ${JOBS[sv.job]?.name || '閒置'}</span>`);
   // 副本：今天已報名（還沒結算）

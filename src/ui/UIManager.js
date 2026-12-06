@@ -407,7 +407,7 @@ export class UIManager {
         <div class="hud-badges">
         ${this.cloudBadge()}
         <button class="ver-badge" data-action="openChangelog" title="查看更新內容">v${APP_VERSION}</button>
-        ${st.starving ? '<button class="starve-badge" data-action="openSurvivors" title="食物耗盡，人員持續扣血">🍽️ 飢餓中</button>' : ''}
+        ${st.starving ? `<button class="starve-badge" data-action="openSurvivors" title="食物耗盡，人員持續扣血">${badge('sts', 'starving', 16, '🍽️')} 飢餓中</button>` : ''}
         ${this.weatherBadge()}
         ${this.weekBadge()}
         <button class="civ-badge" data-action="openCiv" title="文明度：建築、玩家等級、裝備越高，屍潮越強">${iconImg(`civ${CIV_TIERS.findIndex((x) => x.min === tier.min)}`, 18, tier.icon, 'ic-inline')} 文明 ${g.civilization.value()}</button>

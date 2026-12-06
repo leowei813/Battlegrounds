@@ -2,7 +2,7 @@ import { escapeHtml } from '../utils/dom.js';
 import {
   PET, PET_SPECIES, PET_STAT_NAMES, petRarityName, petRarityColor, petXpToNext,
 } from '../config/pets.js';
-import { iconImg } from './itemIcons.js';
+import { iconImg, badge } from './itemIcons.js';
 
 const fmt = (k, v) => (k === 'carry' ? `+${Math.round(v)}` : `+${+(v * 100).toFixed(1)}%`);
 
@@ -17,7 +17,7 @@ export function petStatText(g, p) {
 export function petSkillHtml(g, p, cls = 'pet-sk') {
   const sk = g.pets.skills(p);
   if (!sk.length) return `<div class="${cls} muted">優良以上才有技能</div>`;
-  return sk.map((x) => `<div class="${cls}"><b>${x.icon} ${x.name}</b>：${escapeHtml(x.desc)}</div>`).join('');
+  return sk.map((x) => `<div class="${cls}"><b>${badge('ps', x.id, 18, x.icon)} ${x.name}</b>：${escapeHtml(x.desc)}</div>`).join('');
 }
 
 /** 寵物標題：🐺 傳奇 狼「疾風」 */

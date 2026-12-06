@@ -1,10 +1,12 @@
 /**
  * v18.12：徽章圖示（敵人、職業、工作、研究、事件、時段、每週主題、文明度、地下感染區、屍王、委託、特質、每週目標）
+ * v18.13：能力數值、寵物技能、限時事件類型、倖存者狀態
  * 圖案來自 Game-icons.net（CC BY 3.0），外框、底色與漸層為本遊戲繪製。
  */
 import { GI_PATHS } from './gameIconsData.js';
 
 const Z = '#558b2f', SP = '#6a1b9a', BO = '#b71c1c', RA = '#455a64';
+const PB = '#8d4b2e', PE = '#00796b';
 const CL = { warrior: '#e57373', medic: '#81c784', engineer: '#ffb74d', farmer: '#aed581', scout: '#64b5f6' };
 /** key → [外框（round/hex/square/shield）, 底色, 圖案, 剪影底色（省略則依底色）, 金框] */
 export const BADGES = {
@@ -48,6 +50,15 @@ export const BADGES = {
   goSiegeKills: ['round', '#37474f', 'evil-moon'], goFieldKills: ['round', '#37474f', 'bloody-sword'], goExplore: ['round', '#37474f', 'magnifying-glass'], goBattles: ['round', '#37474f', 'crossed-swords'],
   goCraft: ['round', '#37474f', 'anvil-impact'], goChest: ['round', '#37474f', 'present'], goAirdrop: ['round', '#37474f', 'parachute'], goBoss: ['round', '#37474f', 'crowned-skull'],
   goBlockade: ['round', '#37474f', 'barricade'], goDungeon: ['round', '#37474f', 'dungeon-gate'], goMapEvents: ['round', '#37474f', 'stopwatch'], goCommissions: ['round', '#37474f', 'pocket-radio'],
+  // v18.13：能力數值（6）、寵物技能（12）、限時事件類型（5）、倖存者狀態（4）
+  stHp: ['round', '#c62828', 'hearts'], stAtk: ['round', '#e65100', 'broadsword'], stDef: ['round', '#1565c0', 'shield'],
+  stCrit: ['round', '#f9a825', 'spiky-explosion'], stDodge: ['round', '#00838f', 'dodge'], stAtkSpeed: ['round', '#6a1b9a', 'lightning-helix'],
+  psGuard: ['round', PB, 'bordered-shield'], psLoyal: ['round', PB, 'paw-heart'], psPounce: ['round', PB, 'fangs'], psPack: ['round', PB, 'wolf-head'],
+  psRoar: ['round', PB, 'bear-head'], psHide: ['round', PB, 'rock'], psTreasure: ['round', PE, 'sniffing-dog'], psNight: ['round', PE, 'night-vision'],
+  psScout: ['round', PE, 'eye-target'], psSwift: ['round', PE, 'feathered-wing'], psHaul: ['round', PE, 'knapsack'], psStamina: ['round', PE, 'paw-print'],
+  mevSos: ['square', '#0277bd', 'distress-signal'], mevCaravan: ['square', '#f9a825', 'old-wagon'], mevNest: ['square', '#7b1fa2', 'spiky-pit'],
+  mevCrash: ['square', '#e64a19', 'airplane'], mevMigrate: ['square', '#c62828', 'shambling-zombie'],
+  stsSevere: ['round', '#b71c1c', 'bleeding-wound'], stsStarving: ['round', '#e65100', 'knife-fork'], stsDeath: ['round', '#37474f', 'coffin'], stsOut: ['round', '#1565c0', 'walking-boot'],
 };
 
 const mix = (c, t, a) => { const n = parseInt(c.slice(1), 16); const f = (v) => Math.round(v + (t - v) * a).toString(16).padStart(2, '0'); return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`; };

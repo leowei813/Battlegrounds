@@ -269,6 +269,9 @@ export function iconImg(key, px = 24, fallback = '', cls = '') {
 
 /** v18.12：依前綴與 id 取徽章圖示（例如 badge('job', 'farm')），沒有時回傳 fallback */
 export const badge = (prefix, id, px = 18, fallback = '', cls = 'ic-inline') => iconImg(`${prefix}${String(id).charAt(0).toUpperCase()}${String(id).slice(1)}`, px, fallback, cls);
+/** v18.13：能力數值徽章（生命、攻擊、防禦、暴擊、閃避、攻速） */
+const STAT_EMOJI = { hp: '❤️', atk: '⚔️', def: '🛡️', crit: '💥', dodge: '💨', atkSpeed: '⚡' };
+export const statIcons = (px = 16) => Object.fromEntries(Object.entries(STAT_EMOJI).map(([k, e]) => [k, badge('st', k, px, e)]));
 /** v18.12：倖存者職業徽章（轉職後用轉職職業） */
 export const svIcon = (game, sv, px = 20, cls = 'ic-inline') => iconImg(game.survivors.classBadgeKey(sv), px, game.survivors.classIcon(sv), cls);
 
