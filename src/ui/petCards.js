@@ -2,7 +2,7 @@ import { escapeHtml } from '../utils/dom.js';
 import {
   PET, PET_SPECIES, PET_STAT_NAMES, petRarityName, petRarityColor, petXpToNext,
 } from '../config/pets.js';
-import { iconImg, badge } from './itemIcons.js';
+import { badge, petIcon } from './itemIcons.js';
 
 const fmt = (k, v) => (k === 'carry' ? `+${Math.round(v)}` : `+${+(v * 100).toFixed(1)}%`);
 
@@ -23,7 +23,7 @@ export function petSkillHtml(g, p, cls = 'pet-sk') {
 /** 寵物標題：🐺 傳奇 狼「疾風」 */
 export function petTitle(p) {
   const sp = PET_SPECIES[p.species];
-  return `${iconImg(p.species, 20, sp?.icon || '🐾', 'ic-inline')} <span style="color:${petRarityColor(p.rarity)}">${petRarityName(p.rarity)} ${sp?.name || '寵物'}「${escapeHtml(p.name)}」</span>`;
+  return `${petIcon(p, 20, sp?.icon || '🐾', 'ic-inline')} <span style="color:${petRarityColor(p.rarity)}">${petRarityName(p.rarity)} ${sp?.name || '寵物'}「${escapeHtml(p.name)}」</span>`;
 }
 
 /** 寵物卡片（寵物屋、交易所共用）；opts.xp 顯示經驗條、opts.owner 主人文字、opts.actions 按鈕 */
@@ -33,7 +33,7 @@ export function petCard(g, p, { xp = false, owner = '', actions = '', extra = ''
   const need = petXpToNext(lv);
   const xpPct = lv >= PET.maxLevel ? 100 : Math.min(100, Math.round(((p.xp || 0) / need) * 100));
   return `<div class="pet-card" style="--rc:${petRarityColor(p.rarity)}">
-    <div class="pet-top"><span class="pet-ic">${iconImg(p.species, 40, sp?.icon || '🐾')}</span><div><b>${petRarityName(p.rarity)} ${sp?.name || '寵物'}「${escapeHtml(p.name)}」</b><small>${sp?.type === 'combat' ? '⚔️ 戰鬥型' : '🧭 探索型'}・Lv ${lv}/${PET.maxLevel}${xp && lv < PET.maxLevel ? `・經驗 ${p.xp || 0}/${need}` : ''}</small></div></div>
+    <div class="pet-top"><span class="pet-ic">${petIcon(p, 40, sp?.icon || '🐾')}</span><div><b>${petRarityName(p.rarity)} ${sp?.name || '寵物'}「${escapeHtml(p.name)}」</b><small>${sp?.type === 'combat' ? '⚔️ 戰鬥型' : '🧭 探索型'}・Lv ${lv}/${PET.maxLevel}${xp && lv < PET.maxLevel ? `・經驗 ${p.xp || 0}/${need}` : ''}</small></div></div>
     ${xp ? `<div class="bar xp"><div class="bar-fill" style="width:${xpPct}%"></div></div>` : ''}
     <div class="pet-st">${petStatText(g, p)}</div>
     ${petSkillHtml(g, p)}

@@ -8464,6 +8464,29 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(m17.vehicles[0].durability === 60 && m17.vehicles[1].durability === 500 && m17.vehicles[2].durability === 100, '存檔 47：跑車與大貨車耐久依比例換算');
 }
 
+// ---- v18.18.0：載具 4 種配色、寵物圖示依稀有度 ----
+{
+  const { VEHICLES: V18 } = await import('../src/config/vehicles.js');
+  const IM18 = await import('../src/ui/itemIcons.js');
+  const { BADGES: BD18 } = await import('../src/ui/badgeIcons.js');
+  const { PET_SPECIES: PS18, PET_RARITY_KEYS: PR18 } = await import('../src/config/pets.js');
+  const miss = Object.keys(V18).filter((k) => !IM18.VEHICLE_PALETTES[k] || [0, 1, 2, 3].some((i) => !IM18.ICONS[`${k}__c${i}`]));
+  assert(!miss.length, `每種載具都有 4 種配色（缺：${miss.join('、')}）`);
+  const same = Object.keys(V18).filter((k) => new Set([0, 1, 2, 3].map((i) => IM18.itemSvg(`${k}__c${i}`, { id: 'x' }))).size < 4);
+  assert(!same.length, `4 種配色都不一樣（相同：${same.join('、')}）`);
+  const g18 = Game.newGame({ playerName: 'V18', classId: 'warrior', lat: 25, lon: 121 });
+  const cs = new Set(Array.from({ length: 80 }, () => g18.vehicles.create('car').color));
+  assert(cs.size === 4 && [...cs].every((c) => c >= 0 && c <= 3), '取得載具時隨機一種配色');
+  const v2 = g18.vehicles.create('jeep'); v2.color = 2;
+  assert(IM18.vehicleIcon(v2, 24) === IM18.iconImg('jeep__c2', 24), '載具圖示依配色顯示');
+  const oldV = { id: 'vh_old', type: 'car' };
+  assert(IM18.vehicleIcon(oldV, 24) === IM18.vehicleIcon(oldV, 24) && IM18.vehicleColor(oldV) >= 0 && IM18.vehicleColor(oldV) <= 3, '舊存檔沒有配色的載具也有固定配色');
+  const missP = Object.keys(PS18).flatMap((s) => PR18.filter((r) => BD18[`pet${s.charAt(0).toUpperCase()}${s.slice(1)}${r.charAt(0).toUpperCase()}${r.slice(1)}`]?.[0] !== 'glyph').map((r) => `${s}-${r}`));
+  assert(!missP.length, `每種寵物每種稀有度都有描邊圖示（缺：${missP.join('、')}）`);
+  assert(BD18.petDogLegendary[3] === 'silver' && BD18.petDogRare[3] === 'bronze' && BD18.petDogEpic[1] !== BD18.petDogRare[1], '罕見、傳奇用銀框，不同稀有度不同顏色');
+  assert(IM18.petIcon({ species: 'wolf', rarity: 'epic' }, 30).startsWith('<img ') && IM18.petIcon({ species: 'wolf' }, 30) === IM18.petIcon({ species: 'wolf', rarity: 'common' }, 30), '寵物圖示依稀有度顯示');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 

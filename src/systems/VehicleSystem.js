@@ -71,7 +71,7 @@ export class VehicleSystem {
   create(type, durabilityRatio = 1) {
     const def = VEHICLES[type];
     return {
-      id: uid('vh'), type, durability: Math.max(1, Math.round(def.durability * durabilityRatio)), status: 'idle',
+      id: uid('vh'), type, durability: Math.max(1, Math.round(def.durability * durabilityRatio)), status: 'idle', color: randInt(0, 3),
     };
   }
 

@@ -111,6 +111,38 @@ Object.assign(ICONS, {
   bus: { name: '巴士', s: [['r', 2, 10, 44, 24, 3, '#fb8c00'], ['r', 5, 14, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 14, 14, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 23, 14, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 32, 14, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 41, 14, 4, 12, 1, '#90caf9', { flat: true }], ['r', 2, 25, 44, 3, 0, '#fff3e0', { flat: true }], ...wheel(11, 36, 5), ...wheel(37, 36, 5)] },
 });
 
+/**
+ * v18.17：每種載具 4 種配色（第 1 組＝原色）。[要替換的原色, [配色1, 配色2, 配色3, 配色4]]，
+ * 圖示鍵名為 `${type}__c${i}`；載具的 color 欄位（0～3）決定用哪一組。
+ */
+export const VEHICLE_PALETTES = {
+  kickScooter: [['#26a69a'], [['#26a69a'], ['#e53935'], ['#8e24aa'], ['#37474f']]],
+  bicycle: [['#e53935'], [['#e53935'], ['#1e88e5'], ['#43a047'], ['#fdd835']]],
+  moped50: [['#4fc3f7'], [['#4fc3f7'], ['#f48fb1'], ['#a5d6a7'], ['#fff59d']]],
+  scooter100: [['#e53935'], [['#e53935'], ['#eceff1'], ['#37474f'], ['#1e88e5']]],
+  motorcycle150: [['#ff7043', '#ef6c00'], [['#ff7043', '#ef6c00'], ['#42a5f5', '#1565c0'], ['#66bb6a', '#2e7d32'], ['#546e7a', '#263238']]],
+  heavyBike: [['#37474f', '#c62828'], [['#37474f', '#c62828'], ['#37474f', '#1565c0'], ['#eceff1', '#2e7d32'], ['#fbc02d', '#212121']]],
+  dirtBike: [['#fbc02d', '#f57f17'], [['#fbc02d', '#f57f17'], ['#e53935', '#b71c1c'], ['#7cb342', '#33691e'], ['#1e88e5', '#0d47a1']]],
+  car: [['#1e88e5'], [['#1e88e5'], ['#e53935'], ['#eceff1'], ['#37474f']]],
+  sportsCar: [['#e53935'], [['#e53935'], ['#fdd835'], ['#263238'], ['#1e88e5']]],
+  jeep: [['#689f38', '#33691e'], [['#689f38', '#33691e'], ['#d7b46a', '#8d6e3f'], ['#455a64', '#263238'], ['#c62828', '#7f0000']]],
+  van: [['#eceff1', '#ff7043'], [['#eceff1', '#ff7043'], ['#eceff1', '#1e88e5'], ['#b0bec5', '#e53935'], ['#fdd835', '#37474f']]],
+  pickup: [['#558b2f', '#689f38'], [['#558b2f', '#689f38'], ['#b71c1c', '#e53935'], ['#1565c0', '#1e88e5'], ['#b0bec5', '#eceff1']]],
+  truck: [['#ffca28', '#f9a825', '#e53935'], [['#ffca28', '#f9a825', '#e53935'], ['#eceff1', '#cfd8dc', '#1e88e5'], ['#81c784', '#66bb6a', '#eceff1'], ['#ff9800', '#ef6c00', '#37474f']]],
+  semiTruck: [['#1565c0'], [['#1565c0'], ['#c62828'], ['#2e7d32'], ['#263238']]],
+  bus: [['#fb8c00'], [['#fb8c00'], ['#fdd835'], ['#43a047'], ['#1e88e5']]],
+  armored: [['#4e5b31', '#3b4724'], [['#4e5b31', '#3b4724'], ['#b59b6a', '#8d7748'], ['#607d8b', '#455a64'], ['#37474f', '#263238']]],
+};
+const recolor = (shapes, from, to) => JSON.parse(JSON.stringify(shapes), (k, v) => {
+  const i = typeof v === 'string' ? from.indexOf(v.toLowerCase()) : -1;
+  return i >= 0 ? to[i] : v;
+});
+Object.entries(VEHICLE_PALETTES).forEach(([type, [from, sets]]) => {
+  if (!ICONS[type]) return;
+  const f = from.map((c) => c.toLowerCase());
+  sets.forEach((to, i) => { ICONS[`${type}__c${i}`] = { ...ICONS[type], s: recolor(ICONS[type].s, f, to) }; });
+});
+
 // ---------- 寵物（正面頭像） ----------
 const eyes = (y, dx = 6, c = '#1E1E24') => [['c', 24 - dx, y, 1.9, c, D], ['c', 24 + dx, y, 1.9, c, D], ['c', 24 - dx + 0.6, y - 0.6, 0.6, '#ffffff', D], ['c', 24 + dx + 0.6, y - 0.6, 0.6, '#ffffff', D]];
 Object.assign(ICONS, {
@@ -285,6 +317,17 @@ const capKey = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** v18.15：設施改用圖庫描邊圖示（沒有時退回原本的圖示） */
 export const facIcon = (id, px = 30, fallback = '', cls = '') => iconImg(BADGES[`fac${capKey(id)}`] ? `fac${capKey(id)}` : id, px, fallback, cls);
 export const defIcon = (type, px = 30, fallback = '', cls = '') => iconImg(BADGES[`dfn${capKey(type)}`] ? `dfn${capKey(type)}` : `def${capKey(type)}`, px, fallback, cls);
+/** 載具圖示（依這台車的配色） */
+export const vehicleColor = (v) => {
+  if (Number.isInteger(v?.color)) return ((v.color % 4) + 4) % 4;
+  return [...String(v?.id || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 4;
+};
+export const vehicleIcon = (v, px = 24, fallback = '', cls = '') => iconImg(ICONS[`${v.type}__c${vehicleColor(v)}`] ? `${v.type}__c${vehicleColor(v)}` : v.type, px, fallback, cls);
+/** 寵物圖示（描邊徽章，顏色依稀有度）；沒有稀有度時用「一般」 */
+export const petIcon = (p, px = 24, fallback = '', cls = '') => {
+  const key = `pet${capKey(p?.species || '')}${capKey(p?.rarity || 'common')}`;
+  return iconImg(BADGES[key] ? key : p?.species, px, fallback, cls);
+};
 export const tabIcon = (id, px = 26, fallback = '', cls = '') => iconImg(`tab${capKey(id)}`, px, fallback, cls);
 
 /** 裝備欄位的代表圖示 */
