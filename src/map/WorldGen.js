@@ -74,7 +74,11 @@ function roadside(lat, lon, h) {
   // 落在河邊：改放到道路另一側；還是不行就往遠離河的方向推
   let q = [x, y];
   if (!ok(q)) q = [nr.q[0] - (nx / l) * d, nr.q[1] - (ny / l) * d];
+  if (!ok(q)) q = awayFromRiver([x, y]);
   if (!ok(q)) q = awayFromRiver(p);
+  // 正好在河道中心（推不出方向）：往東或往西移到河岸
+  if (!ok(q)) q = [p[0] + RS.river + 45, p[1]];
+  if (!ok(q)) q = [p[0] - RS.river - 45, p[1]];
   if (!ok(q)) return { lat, lon };
   const ll = fromM(q[0], q[1]);
   return { lat: +ll.lat.toFixed(7), lon: +ll.lon.toFixed(7) };

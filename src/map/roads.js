@@ -352,6 +352,16 @@ export function edgeMid(id) {
 }
 
 /** 世界範圍內的路口與路段（產生事件用，依編號排序確保決定性） */
+/** 路段兩端的經緯度（畫在地圖上） */
+export function edgeLine(id) {
+  const net = roadNet();
+  const e = net.edges.get(id);
+  if (!e) return null;
+  const a = net.nodes.get(e.a);
+  const b = net.nodes.get(e.b);
+  return [fromM(a.x, a.y), fromM(b.x, b.y)];
+}
+
 export function worldNodes(pad = 60) {
   return [...roadNet().nodes.values()].filter((n) => n.x > pad && n.y > pad && n.x < WORLD_W - pad && n.y < WORLD_H - pad).sort((a, b) => (a.key < b.key ? -1 : 1));
 }

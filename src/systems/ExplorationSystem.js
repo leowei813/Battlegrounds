@@ -188,7 +188,7 @@ export class ExplorationSystem {
   poi(id) {
     return this.game.state.map.pois.find((p) => p.id === id) || this.game.npcs?.asPoi(id) || this.game.territory?.asPoi(id)
       || this.game.intercept?.asPoi(id) || this.game.assist?.asPoi(id) || this.game.infected?.asPoi(id) || this.game.rally?.asPoi(id) || this.huntPoi(id) || this.dropPoi(id)
-      || this.game.worldBoss?.asPoi(id) || this.game.blockade?.asPoi(id) || this.game.mapEvents?.asPoi(id) || this.game.commissions?.asPoi(id) || null;
+      || this.game.worldBoss?.asPoi(id) || this.game.blockade?.asPoi(id) || this.game.mapEvents?.asPoi(id) || this.game.roadEvents?.asPoi(id) || this.game.commissions?.asPoi(id) || null;
   }
 
   /**
@@ -335,39 +335,58 @@ export class ExplorationSystem {
     const queue = (exp.queue || []).map((id) => this.poi(id)).filter(Boolean);
     const members = exp.memberIds.map((id) => this.game.survivors.get(id)).filter(Boolean);
     const vehicles = (exp.vehicleIds || []).map((id) => this.game.vehicles.get(id)).filter(Boolean);
+    // v19：每一段（含回程）沿道路的距離、主幹道、橋與屍群路口
+    const ropt = { routeMode: exp.routeMode || 'road', avoidHorde: !!exp.avoidHorde };
+    const legOf = (pl) => ({
+      distanceM: pl.distanceM || 0, mainM: pl.mainM || 0, bridges: (pl.bridges || []).length, hordes: (pl.hordes || []).length, cut: ropt.routeMode === 'cut',
+    });
+    const cur = legOf(exp);
+    let back = exp.backPath ? legOf({ ...(exp.backInfo || {}), distanceM: exp.backDistanceM }) : legOf({ ...exp, hordes: [] });
     // v15.8.1：背包滿了先回家、回家後接著跑佇列：總計＝返程＋之後每一站（從避難所出發）＋最後回家
     if (phase === 'returning' && queue.length && exp.kind === 'explore' && !exp.recalled && !exp.defeated) {
       let from = null;
       let t = now + remaining;
       let backMs = 0;
       const stops = queue.map((poi) => {
-        const pl = this.plan(poi, members, this.searchMinutes(poi), t, vehicles, from ? { from: { lat: from.lat, lon: from.lon } } : {});
+        const pl = this.plan(poi, members, this.searchMinutes(poi), t, vehicles, { ...ropt, ...(from ? { from: { lat: from.lat, lon: from.lon } } : {}) });
         t += pl.travelMs + pl.searchMs;
         backMs = pl.backMs ?? pl.travelMs;
+        back = legOf(pl.back ? { ...pl.back, distanceM: pl.backDistanceM } : pl);
         from = poi;
-        return { poi, travelMs: pl.travelMs, searchMs: pl.searchMs, totalMs: pl.travelMs + pl.searchMs };
+        return {
+          poi, travelMs: pl.travelMs, searchMs: pl.searchMs, totalMs: pl.travelMs + pl.searchMs, leg: legOf(pl),
+        };
       });
       const totalMs = remaining + stops.reduce((sum, x) => sum + x.totalMs, 0) + backMs;
-      return { phase, currentMs: remaining, stops: [], holdStops: stops, backMs, totalMs, endAt: now + totalMs, queueOnHold: true };
+      return {
+        phase, currentMs: remaining, stops: [], holdStops: stops, backMs, totalMs, endAt: now + totalMs, queueOnHold: true, back, cur,
+      };
     }
     // 返程中、召回、或沒有佇列：剩餘時間就是到家的時間
     if (phase === 'returning' || !queue.length || exp.kind !== 'explore') {
-      return { phase, currentMs: remaining, stops: [], backMs: phase === 'returning' ? remaining : 0, totalMs: remaining, endAt: now + remaining, queueOnHold: false };
+      return {
+        phase, currentMs: remaining, stops: [], backMs: phase === 'returning' ? remaining : 0, totalMs: remaining, endAt: now + remaining, queueOnHold: false, back, cur,
+      };
     }
     const currentMs = Math.max(0, exp.startAt + (exp.travelMs || 0) + (exp.searchMs || 0) - now);
     let from = this.poi(exp.poiId);
     let t = now + currentMs;
     let backMs = 0;
     const stops = queue.map((poi) => {
-      const pl = this.plan(poi, members, this.searchMinutes(poi), t, vehicles, { from: { lat: from.lat, lon: from.lon } });
+      const pl = this.plan(poi, members, this.searchMinutes(poi), t, vehicles, { ...ropt, from: { lat: from.lat, lon: from.lon } });
       const totalMs = pl.travelMs + pl.searchMs;
       t += totalMs;
       backMs = pl.backMs;
+      back = legOf({ ...(pl.back || {}), distanceM: pl.backDistanceM });
       from = poi;
-      return { poi, travelMs: pl.travelMs, searchMs: pl.searchMs, totalMs };
+      return {
+        poi, travelMs: pl.travelMs, searchMs: pl.searchMs, totalMs, leg: legOf(pl),
+      };
     });
     const totalMs = currentMs + stops.reduce((sum, x) => sum + x.totalMs, 0) + backMs;
-    return { phase, currentMs, stops, backMs, totalMs, endAt: now + totalMs };
+    return {
+      phase, currentMs, stops, backMs, totalMs, endAt: now + totalMs, back, cur,
+    };
   }
 
   /** 每支臨時小隊的探索佇列上限：基本 2 個，研究「行動規劃」每級 +1（最多 5 個） */
@@ -541,7 +560,7 @@ export class ExplorationSystem {
     const v = this.validate(poiId, memberIds);
     if (!v.ok) return v;
     // 搜索時間由地點決定（攻打 NPC 為固定 5 分鐘）
-    durationMin = kind === 'intercept' || kind === 'hunt' || kind === 'drop' || kind === 'boss' || kind === 'bz' || kind === 'mev' || kind === 'cm' || kind === 'assist' || kind === 'rally' ? 0 : kind === 'pvp' || kind === 'infect' ? 2 : kind === 'raid' ? 0 : this.searchMinutes(v.poi); // v15.9.2：攻打 NPC 據點抵達就交戰（同集結）
+    durationMin = kind === 'intercept' || kind === 'hunt' || kind === 'drop' || kind === 'boss' || kind === 'bz' || kind === 'mev' || kind === 'rev' || kind === 'cm' || kind === 'assist' || kind === 'rally' ? 0 : kind === 'pvp' || kind === 'infect' ? 2 : kind === 'raid' ? 0 : this.searchMinutes(v.poi); // v15.9.2：攻打 NPC 據點抵達就交戰（同集結）
     const ropt = {
       avoidHostile, from, routeMode: routeMode === 'cut' ? 'cut' : 'road', avoidHorde: !!avoidHorde,
     };
@@ -578,7 +597,7 @@ export class ExplorationSystem {
       startAt, endAt: startAt + plan.totalMs, phaseAtStart: this.game.time.phaseId(startAt),
       from: plan.from, distanceM: plan.distanceM, travelMs: plan.travelMs, searchMs: plan.searchMs,
       path: plan.path, avoidHostile, threats,
-      routeMode: plan.routeMode, avoidHorde: ropt.avoidHorde, mainM: plan.mainM, bridges: plan.bridges, wearDiv: plan.wearDiv,
+      routeMode: plan.routeMode, avoidHorde: ropt.avoidHorde, mainM: plan.mainM, bridges: plan.bridges, hordes: plan.hordes, wearDiv: plan.wearDiv,
       ...(plan.backPath ? {
         backPath: plan.backPath, backDistanceM: plan.backDistanceM, backMs: plan.backMs, backInfo: plan.back,
       } : {}),
@@ -636,6 +655,7 @@ export class ExplorationSystem {
     this.game.worldBoss?.check(now);
     this.game.blockade?.check(now);
     this.game.mapEvents?.check(now);
+    this.game.roadEvents?.check(now);
     this.game.commissions?.check(now);
     this.list.forEach((exp) => this.runCheckpoints(exp, now));
     const out = [];
@@ -854,6 +874,7 @@ export class ExplorationSystem {
     if (exp.kind === 'bz' && exp.bz && now >= exp.startAt + (exp.travelMs || 0)) return this.game.blockade.extract(exp, now);
     if (exp.kind === 'boss') this.game.worldBoss?.refund(exp);
     if (exp.kind === 'mev') this.game.mapEvents?.refund(exp);
+    if (exp.kind === 'rev') this.game.roadEvents?.refund(exp);
     if (exp.kind === 'cm') this.game.commissions?.refund(exp);
     // 已經到達的檢核點先結算，撤回時帶回已取得的物資
     this.runCheckpoints(exp, now);
@@ -1120,6 +1141,7 @@ export class ExplorationSystem {
     this.game.worldBoss?.check(now);
     this.game.blockade?.check(now);
     this.game.mapEvents?.check(now);
+    this.game.roadEvents?.check(now);
     this.game.commissions?.check(now);
     // v15.9.1：改道前往佇列下一站的隊伍，這一站的報告
     if (this.pendingReports?.length) reports.push(...this.pendingReports.splice(0));
@@ -1151,6 +1173,7 @@ export class ExplorationSystem {
         const report = this.game.combat.within(exp, () => (exp.kind === 'rally' ? this.game.rally.report(exp)
           : exp.kind === 'bz' && !exp.defeated ? this.game.blockade.report(exp)
           : exp.kind === 'mev' && !exp.defeated && !(exp.recalled && !exp.mev?.ok) ? this.game.mapEvents.report(exp)
+          : exp.kind === 'rev' && !exp.defeated && !(exp.recalled && !exp.rev?.ok) ? this.game.roadEvents.report(exp)
           : exp.kind === 'cm' && !exp.defeated && !(exp.recalled && !exp.cm?.ok && !exp.cm?.events) ? this.game.commissions.report(exp)
           : exp.kind === 'boss' && !exp.defeated && !(exp.recalled && !exp.bossResult?.dmg) ? this.game.worldBoss.report(exp)
           : exp.kind === 'assist' && !exp.defeated ? this.game.assist.report(exp)

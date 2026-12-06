@@ -208,6 +208,7 @@ export class UIManager {
     bus.on('ui:openBoss', ({ id }) => this.panels.map.openBoss(id));
     bus.on('ui:openBz', ({ id }) => this.panels.map.openBz(id));
     bus.on('ui:openMev', ({ id }) => this.panels.map.openMev(id));
+    bus.on('ui:openRev', ({ id }) => this.panels.map.openRev(id));
     bus.on('ui:openCm', ({ id }) => openCmGo(this, id, () => this.refresh(true)));
     bus.on('ui:openDungeon', ({ id }) => openDungeon(this, id));
     bus.on('ui:openTeam', (team) => this.panels.map.openTeam(team));

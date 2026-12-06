@@ -150,9 +150,13 @@ export class TerritorySystem {
       };
     }
     const rs = this.game.roadEvents?.routeState?.() || {};
+    // 前往清除路障、車禍時，目的地那段路本身不算封住
+    let { blocked } = rs;
+    const own = [from?.roadEdge, to?.roadEdge].filter(Boolean);
+    if (blocked && own.length) blocked = new Set([...blocked].filter((x) => !own.includes(x)));
     const hordes = this.game.zombies?.hordeNodes?.() || new Set();
     return roadRoute(from, to, {
-      vehicle, blocked: rs.blocked, damaged: rs.damaged, hordes, avoidHorde, avoid,
+      vehicle, blocked, damaged: rs.damaged, hordes, avoidHorde, avoid,
     });
   }
 

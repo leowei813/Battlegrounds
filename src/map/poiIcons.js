@@ -1189,6 +1189,56 @@ B.npc = {
   },
 };
 
+
+// ======== v19：道路事件（路障、車禍、損壞路段） ========
+function roadBase(S, len = 30, wid = 11, color = '#6d6a64') {
+  const x = -len / 2; const y = -wid / 2;
+  const b = slab(S, x, y, len, wid, color);
+  const g = S.group(-49);
+  for (let i = 0; i < 5; i += 1) { const a = x + 2 + i * (len / 5); S.poly(g, [S.P(a, -0.35, 0.4), S.P(a + len / 10, -0.35, 0.4), S.P(a + len / 10, 0.35, 0.4), S.P(a, 0.35, 0.4)], '#ffd54f', { deco: true, op: 0.9 }); }
+  return b;
+}
+function cone(S, x, y, s = 1) {
+  const g = S.group(x + y + 0.5);
+  const [bx, by] = S.P(x, y, 0.4); const [tx, ty] = S.P(x, y, 5 * s);
+  S.poly(g, [[bx - 2.4 * s, by + 0.6], [bx + 2.4 * s, by + 0.6], [bx + 2.4 * s, by - 0.4], [bx - 2.4 * s, by - 0.4]], '#37474f');
+  S.poly(g, [[bx - 1.7 * s, by - 0.4], [tx, ty], [bx + 1.7 * s, by - 0.4]], '#ff7043');
+  S.poly(g, [[bx - 1.15 * s, by - 2.2 * s], [bx + 1.15 * s, by - 2.2 * s], [bx + 0.75 * s, by - 3.3 * s], [bx - 0.75 * s, by - 3.3 * s]], '#ffffff', { deco: true });
+}
+function stripeBoard(S, x, y, w, z, h, depth) {
+  const b = box(S, { x, y, w, d: 0.8, h, z, wall: '#ffffff', depth });
+  const n = 5; for (let i = 0; i < n; i += 2) faceRect(S, b, 'L', (w / n) * i, 0, (w / n) * (i + 1), h, '#e53935', { stroke: 'none' });
+  return b;
+}
+function lamp(S, x, y, z, color = '#ffb300') {
+  const g = S.group(x + y + 30); const [cx, cy] = S.P(x, y, z);
+  S.poly(g, null, color, { circle: [cx, cy, 1.6] });
+  S.poly(g, null, color, { circle: [cx, cy, 4], deco: true, op: 0.3 });
+}
+function crack(S, pts, w = 0.8) {
+  const g = S.group(-48);
+  const q = pts.map(([x, y]) => S.P(x, y, 0.42));
+  S.poly(g, null, '#1E1E24', { d: `M${q.map((p) => `${f1(p[0])},${f1(p[1])}`).join(' L')}`, line: true, sw: w, deco: true });
+}
+function hole(S, x, y, r, deep = '#2b2622') {
+  const g = S.group(-47); const [cx, cy] = S.P(x, y, 0.42);
+  const pts = []; for (let i = 0; i < 9; i += 1) { const a = (i / 9) * Math.PI * 2; const k = 0.75 + ((i * 37) % 7) / 20; pts.push([cx + Math.cos(a) * r * k * 1.6, cy + Math.sin(a) * r * k * 0.8]); }
+  S.poly(g, pts, deep, { stroke: '#1E1E24', sw: 0.9 });
+  S.poly(g, pts.map(([a, b]) => [a, b + 1]).slice(0, 5), '#4e443c', { deco: true, op: 0.8 });
+}
+function rubble(S, x, y, n = 5, c = '#9e9a92') { for (let i = 0; i < n; i += 1) { const s = 1.2 + ((i * 7) % 5) * 0.35; box(S, { x: x + ((i * 13) % 7) - 3, y: y + ((i * 5) % 5) - 2, w: s, d: s * 0.9, h: s * 0.7, z: 0.4, wall: c, roof: lt(c, 0.15) }); } }
+function carAt(S, x, y, color, o = {}) {
+  const z = o.z ?? 0.4;
+  const b = box(S, { x, y, w: o.w || 6, d: o.d || 3.2, h: 1.8, z, wall: color, roof: color, depth: o.depth });
+  box(S, { x: x + 1.3, y: y + 0.3, w: 3, d: (o.d || 3.2) - 0.6, h: 1.4, z: z + 1.8, wall: '#bfe3ff', roof: lt(color, 0.12), depth: (o.depth ?? x + y) + 0.5 });
+  return b;
+}
+B.rev = {
+  block(S) { S.k = 1.55; roadBase(S); stripeBoard(S, -8, -1, 16, 3, 2.6, 5); box(S, { x: -7.5, y: -0.8, w: 0.7, d: 0.7, h: 5.6, z: 0.4, wall: '#5d4037', depth: 4 }); box(S, { x: 6.8, y: -0.8, w: 0.7, d: 0.7, h: 5.6, z: 0.4, wall: '#5d4037', depth: 4.1 }); lamp(S, -7, -0.5, 7); lamp(S, 7, -0.5, 7, '#ff5252'); cone(S, -11, 3); cone(S, 11, 2.5); },
+  crash(S) { S.k = 1.5; roadBase(S); carAt(S, -9, -2.5, '#e53935', { depth: 2 }); carAt(S, -1, 0.5, '#1e88e5', { w: 3.4, d: 6, depth: 5 }); smoke(S, -3, 0, 4.5, 1.6, 40); rubble(S, 5, 4, 4, '#b0bec5'); cone(S, 11, 3); },
+  damage(S) { S.k = 1.5; roadBase(S); hole(S, 0, 0, 5, '#1f1a17'); const g = S.group(3); S.poly(g, [S.P(-6, -5.5, 0.4), S.P(-1, -5.5, 0.4), S.P(-1, -1, 3.4), S.P(-6, -1, 2.4)], S.grad('#7d7a73', 'T')); const g2 = S.group(6); S.poly(g2, [S.P(2, 1, 2.6), S.P(7, 1, 0.4), S.P(7, 5.5, 0.4), S.P(2, 5.5, 3)], S.grad('#7d7a73', 'T')); crack(S, [[-14, 2], [-9, 1], [-6, 3]]); crack(S, [[7, -3], [11, -2], [15, -4]]); stripeBoard(S, -14, -6, 5, 0.4, 2, 1); cone(S, 12, 3.5); },
+};
+
 export const ICON_SIZES = Object.fromEntries(Object.entries(B).map(([k, v]) => [k, Object.keys(v)]));
 
 /** 回傳 { svg, w, h, ay }：crop 時裁到建築範圍，ay 為地面中心在圖中的高度比例（地圖錨點） */
