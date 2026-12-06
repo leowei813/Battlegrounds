@@ -6,13 +6,13 @@ import { escapeHtml } from '../../utils/dom.js';
 import {
   btn, itemCard, costHtml, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
 } from '../components.js';
-import { VEHICLES } from '../../config/vehicles.js';
+import { VEHICLES, VEHICLE_CATS, VEHICLE_TRAITS } from '../../config/vehicles.js';
 import {
   SUPPLIES, SUPPLY_KEYS, SUPPLY_CATS, AMMO_RECIPES, MED_RECIPES, AMMO_FOR, AMMO_RECOVER,
 } from '../../config/supplies.js';
 import { STACK_MAX } from '../../config/equipment.js';
 import { DG_GEAR } from '../../config/dungeons.js';
-import { iconImg, gearIcon, gearIconKey, SUPPLY_CAT_ICON, svIcon } from '../itemIcons.js';
+import { iconImg, gearIcon, gearIconKey, SUPPLY_CAT_ICON, svIcon, vehicleIcon } from '../itemIcons.js';
 
 /** 設計圖的裝備部位標籤（遠程武器另外標示槍種） */
 function slotTag(type, slot = ITEM_TYPES[type]?.slot) {
@@ -221,13 +221,15 @@ export class InventoryPanel {
   renderGarage() {
     const g = this.game;
     const vs = g.vehicles;
-    const cards = g.state.vehicles.map((v) => {
+    const order = Object.keys(VEHICLES);
+    const groups = Object.keys(VEHICLE_CATS).map((c) => [c, g.state.vehicles.filter((v) => VEHICLES[v.type].cat === c).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type))]).filter(([, l]) => l.length);
+    const card = (v) => {
       const def = VEHICLES[v.type];
       const max = vs.maxDurability(v);
       const ratio = v.durability / max;
       const cost = vs.repairCostOf(v);
       return `<div class="card vehicle-card ${vs.isBroken(v) ? 'broken' : ''}">
-        <div class="row-between"><b>${iconImg(v.type, 28, def.icon, 'ic-inline')} ${def.name}</b><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
+        <div class="row-between"><b>${vehicleIcon(v, 28, def.icon, 'ic-inline')} ${def.name}</b>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}<span class="grow"></span><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
         <small class="muted block">🪑 ${def.seats} 座・🏎️ 速度 ×${def.speed}・📦 運載 ${def.cargo}・⛽ ${def.fuelPerKm ? `${def.fuelPerKm}/公里` : '不耗油'}</small>
         ${progressBar(ratio, ratio < 0.3 ? 'danger' : '', `耐久 ${v.durability}/${max}`)}
         <div class="row-between">${Object.keys(cost).length ? `<div class="costs">${costHtml(g.state, cost)}</div>` : '<span></span>'}
@@ -237,11 +239,13 @@ export class InventoryPanel {
     title: !Object.keys(cost).length ? '耐久已滿' : v.status === 'reserved' ? '已指定給臨時小隊，無法維修' : v.status !== 'idle' ? '出勤中不能維修' : !affordable(g.state, cost) ? '材料不足' : '',
   })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-xs btn-ghost', disabled: v.status !== 'idle' })}</span></div>
       </div>`;
-    }).join('');
+    };
+    const cards = groups.map(([c, l]) => `<h4 class="vh-cat">${VEHICLE_CATS[c].icon} ${VEHICLE_CATS[c].name} <small class="muted">${l.length} 台</small></h4><div class="grid">${l.map(card).join('')}</div>`).join('');
+    const traitNote = `<div class="vh-legend muted">${Object.values(VEHICLE_TRAITS).map((t) => `<span class="vh-lg"><span class="vh-trait">${t.icon}${t.name}</span> ${t.desc}</span>`).join('')}</div>`;
     return `
       <p class="muted">🔧 維修：載具耐久會因行駛與遇襲下降，耐久歸零就不能出車。按「維修」會一次修到滿，需要的材料列在每台載具下方（缺少的會標紅），材料足夠時按鈕才會亮起；出勤中的載具不能維修。研究「維修技術」可降低維修費用。</p>
       <p class="muted">探索時可帶載具：所有隊員都有座位時全隊以載具速度移動；運載量讓隊伍帶回更多物資（每人徒步 ${g.vehicles.personCarry()}，背包可再增加）。每台至少一人駕駛，除滑板車與腳踏車外都會耗油，行駛與遇襲會磨損耐久。更多載具主要在探索修車廠時找到（需要維修），或到「製作」頁製作。</p>
-      <div class="grid">${cards || '<p class="muted">車庫是空的。</p>'}</div>`;
+      ${traitNote}${cards || '<p class="muted">車庫是空的。</p>'}`;
   }
 
   /** 載具製作 */

@@ -1,5 +1,5 @@
 import {
-  VEHICLES, PERSON_CARRY, GARAGE_SIZE, WEAR_PER_KM, AMBUSH_WEAR, repairCost, VEHICLE_FIND_BY_POI,
+  VEHICLES, PERSON_CARRY, GARAGE_SIZE, WEAR_PER_KM, AMBUSH_WEAR, repairCost, VEHICLE_FIND_BY_POI, VEHICLE_TRAITS,
 } from '../config/vehicles.js';
 import { canAfford, payCost } from './costUtils.js';
 import {
@@ -11,6 +11,9 @@ import {
  */
 /** 載具耗油：每公里耗油倍率與每趟發動成本（每台有引擎的載具） */
 export const VEHICLE_FUEL = { perKmMul: 3, perTrip: 1 };
+
+/** 載具特性的倍率（多個特性相乘，沒有則 1） */
+export const traitMul = (def, key) => (def.traits || []).reduce((m, t) => m * (VEHICLE_TRAITS[t]?.[key] ?? 1), 1);
 
 export class VehicleSystem {
   constructor(game) {
@@ -68,7 +71,7 @@ export class VehicleSystem {
   create(type, durabilityRatio = 1) {
     const def = VEHICLES[type];
     return {
-      id: uid('vh'), type, durability: Math.max(1, Math.round(def.durability * durabilityRatio)), status: 'idle',
+      id: uid('vh'), type, durability: Math.max(1, Math.round(def.durability * durabilityRatio)), status: 'idle', color: randInt(0, 3),
     };
   }
 
@@ -84,7 +87,7 @@ export class VehicleSystem {
   /** 探索時找到的載具（依建築類型），耐久 20～70% */
   rollFind(poiType) {
     const mul = VEHICLE_FIND_BY_POI[poiType] ?? 1;
-    const type = weightedPick(Object.fromEntries(Object.entries(VEHICLES).map(([k, d]) => [k, d.find])));
+    const type = weightedPick(Object.fromEntries(Object.entries(VEHICLES).map(([k, d]) => [k, d.find * (d.findAt?.[poiType] ?? 1)])));
     return { type, chance: 0.06 * mul * (1 + this.game.research.bonus('vehicleFindPct')), vehicle: this.create(type, randFloat(0.2, 0.7)) };
   }
 
@@ -162,6 +165,9 @@ export class VehicleSystem {
       // 耗油：每公里耗油 × 倍率 × 往返距離，加上每台有引擎的載具每趟的發動成本
       fuel: Math.ceil((defs.reduce((s, d) => s + d.fuelPerKm, 0) * VEHICLE_FUEL.perKmMul * (distanceM / 1000) * 2
         + defs.filter((d) => d.fuelPerKm > 0).length * VEHICLE_FUEL.perTrip) * Math.max(0.3, 1 - (rb.vehicleFuelReduce || 0))),
+      // 特性：伏擊機率與受傷取最差的一台（沒有載具 = 1）
+      ambushMul: defs.length ? Math.max(...defs.map((d) => traitMul(d, 'ambush'))) : 1,
+      hurtMul: defs.length ? Math.max(...defs.map((d) => traitMul(d, 'hurt'))) : 1,
     };
   }
 
@@ -191,7 +197,8 @@ export class VehicleSystem {
       const v = this.get(id);
       if (!v) return;
       v.status = 'idle';
-      let wear = (distanceM / 1000) * 2 * WEAR_PER_KM * randFloat(0.7, 1.3) * Math.max(0.3, 1 - this.game.research.bonus('vehicleWearReduce'));
+      let wear = (distanceM / 1000) * 2 * WEAR_PER_KM * randFloat(0.7, 1.3) * Math.max(0.3, 1 - this.game.research.bonus('vehicleWearReduce'))
+        * traitMul(this.def(v), 'wear');
       for (let i = 0; i < ambushes; i += 1) wear += randInt(...AMBUSH_WEAR);
       v.durability = Math.max(0, Math.round(v.durability - wear));
       if (v.durability <= 0) out.push(`🔧 ${this.def(v).name} 損壞了，需要維修才能再出車`);

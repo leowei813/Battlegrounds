@@ -73,6 +73,16 @@ export const BADGES = {
   stsSevere: ['round', '#b71c1c', 'bleeding-wound'], stsStarving: ['round', '#e65100', 'knife-fork'], stsDeath: ['round', '#37474f', 'coffin'], stsOut: ['round', '#1565c0', 'walking-boot'],
 };
 
+/** v18.17：寵物圖示＝描邊徽章，顏色依稀有度（罕見、傳奇改銀框）；鍵名 pet + 物種 + 稀有度 */
+export const PET_GLYPHS = { dog: 'sitting-dog', wolf: 'wolf-head', bear: 'bear-head', cat: 'cat', eagle: 'eagle-head', horse: 'horse-head' };
+export const PET_RARITY_TINT = {
+  poor: ['#9e9e9e', 'bronze'], common: ['#f5f5f5', 'bronze'], uncommon: ['#66bb6a', 'bronze'], rare: ['#42a5f5', 'bronze'], epic: ['#ba68c8', 'silver'], legendary: ['#ffa726', 'silver'],
+};
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+Object.entries(PET_GLYPHS).forEach(([sp, gl]) => Object.entries(PET_RARITY_TINT).forEach(([r, [col, metal]]) => {
+  BADGES[`pet${cap(sp)}${cap(r)}`] = ['glyph', col, gl, metal];
+}));
+
 const mix = (c, t, a) => { const n = parseInt(c.slice(1), 16); const f = (v) => Math.round(v + (t - v) * a).toString(16).padStart(2, '0'); return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`; };
 const lt = (c, a) => mix(c, 255, a);
 const dk = (c, a) => mix(c, 0, a);

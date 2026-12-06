@@ -25,7 +25,7 @@ import {
 import {
   RARITIES, ITEM_MODELS, ITEM_TYPES, itemWeight, STACK_MAX,
 } from '../../config/equipment.js';
-import { iconImg, gearIcon, SLOT_ICON, badge, svIcon, statIcons } from '../itemIcons.js';
+import { iconImg, gearIcon, SLOT_ICON, badge, svIcon, statIcons, petIcon } from '../itemIcons.js';
 
 /**
  * 倖存者分頁：招募、隊員列表、詳細資料（技能/裝備/工作指派）。
@@ -704,7 +704,7 @@ export class SurvivorPanel {
     const pct = p ? Math.round(g.pets.powerPct(p) * 100) : 0;
     const chips = p ? g.pets.skills(p).map((k) => `<span class="chip">${badge('ps', k.id, 16, k.icon)} ${k.name}</span>`).join(' ') : '';
     return `<div class="gear-cell has-ic pet-cell ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#666'}">
-      <span class="gear-ic">${iconImg(p ? p.species : 'dog', 44, p ? PET_SPECIES[p.species].icon : '🐾')}</span>
+      <span class="gear-ic">${p ? petIcon(p, 44, PET_SPECIES[p.species].icon) : iconImg('dog', 44, '🐾')}</span>
       <small class="muted">🐾 寵物</small>
       <b>${p ? escapeHtml(g.pets.name(p)) : '— 空 —'}</b>
       <small class="muted">${p ? `${PET_SPECIES[p.species].type === 'combat' ? '⚔️ 戰鬥型' : '🧭 探索型'}・<b class="gear-lv">Lv${p.level}</b>${pct ? `・戰力 +${pct}%` : ''}` : g.pets.houseLevel() ? (others ? `寵物屋有 ${others} 隻可帶` : '寵物屋沒有寵物') : '需要先建造🐾寵物屋'}</small>

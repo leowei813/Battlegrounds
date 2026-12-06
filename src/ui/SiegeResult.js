@@ -13,13 +13,14 @@ const itemChips = (items, sign, cls = '') => Object.entries(items || {})
 /** v15.18：今晚擊殺的屍潮變種（與自爆次數） */
 function variantList(s) {
   const v = Object.entries(s?.variants || {}).filter(([k]) => SIEGE_VARIANTS[k]);
-  const out = v.map(([k, n]) => `${badge('en', k, 18, SIEGE_VARIANTS[k].icon)} ${SIEGE_VARIANTS[k].name} ×${n}`);
+  // v18.16.1：圖示是 HTML，只跳脫名稱，呼叫端不能再整段跳脫
+  const out = v.map(([k, n]) => `${badge('en', k, 18, SIEGE_VARIANTS[k].icon)} ${escapeHtml(SIEGE_VARIANTS[k].name)} ×${n}`);
   if (s?.blasts) out.push(`💥 自爆 ${s.blasts} 次`);
   return out;
 }
 function variantHtml(s) {
   const list = variantList(s);
-  return list.length ? `<div class="sr-sec">🧬 屍潮變種</div><div class="sr-items">${list.map((x) => chip(escapeHtml(x))).join('')}</div>` : '';
+  return list.length ? `<div class="sr-sec">🧬 屍潮變種</div><div class="sr-items">${list.map((x) => chip(x)).join('')}</div>` : '';
 }
 
 function bossHtml(boss, compact) {
@@ -86,7 +87,7 @@ function recordDetailHtml(e) {
       ${groupRow('📜 設計圖', null, (s.blueprints || []).map(escapeHtml).join('・'))}
       ${groupRow('🥉 戰後回收', sum(s.recovered || {}), plainList(s.recovered || {}))}
       ${s.boss ? groupRow(`👑 Boss「${escapeHtml(s.boss.name)}」`, null, boss || '（沒有戰利品）') : ''}
-      ${groupRow('🧬 屍潮變種', null, variantList(s).map(escapeHtml).join('・'))}
+      ${groupRow('🧬 屍潮變種', null, variantList(s).join('・'))}
       ${groupRow('🎖️ 駐守經驗', null, (s.xp || []).map((x) => `${escapeHtml(x.name)} Lv${x.level} <span class="pos">+${x.xp}</span>`).join('・'))}
       <small class="muted block">評價依城牆剩餘：≥80% 優秀 ×1.5・50～80% 良好 ×1.2・20～50% 普通 ×1.0・&lt;20% 勉強 ×0.7</small>
     </div>`;

@@ -3,7 +3,7 @@ import { formatDuration } from '../utils/math.js';
 import { btn } from './components.js';
 import { PET, PET_SPECIES, petRarityColor } from '../config/pets.js';
 import { petCard, petStatText, petSkillHtml } from './petCards.js';
-import { iconImg, svIcon } from './itemIcons.js';
+import { svIcon, petIcon } from './itemIcons.js';
 
 /** v18.6：避難所「🐾 寵物」分頁與寵物相關視窗的操作 */
 export const PET_ACTIONS = ['petFilter', 'petAdopt', 'petDismiss', 'petAssign', 'petRecall', 'petRelease', 'petSell', 'petStray', 'petPick'];
@@ -102,7 +102,7 @@ export function openStray(ui, id) {
   ui.modal.open({
     title: '🐾 遇到流浪動物',
     body: `<div class="adopt" style="--rc:${petRarityColor(s.rarity)}">
-      <div class="big">${iconImg(s.species, 72, sp.icon)}</div>
+      <div class="big">${petIcon(s, 72, sp.icon)}</div>
       <p>${s.where ? `探索「${escapeHtml(s.where)}」時，` : ''}一隻流浪的${sp.name}跟在隊伍旁邊……</p>
       <b class="n">${escapeHtml(g.pets.name(s))}</b>
       <p>${petStatText(g, pet)}（Lv1）<br><small class="muted">滿級：${petStatText(g, max)}</small></p>

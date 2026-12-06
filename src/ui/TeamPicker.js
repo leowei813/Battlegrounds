@@ -2,8 +2,9 @@ import { EXPLORE_DURATIONS, MAX_TEAM_SIZE } from '../config/constants.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, haversine } from '../utils/math.js';
 import { survivorStatus } from './components.js';
-import { VEHICLES } from '../config/vehicles.js';
-import { iconImg, svIcon } from './itemIcons.js';
+import { VEHICLES, VEHICLE_TRAITS } from '../config/vehicles.js';
+const traitChips = (def) => (def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('');
+import { iconImg, svIcon, vehicleIcon } from './itemIcons.js';
 
 /** 載具選擇：座位、速度、運載量、耗油。選了臨時小隊時以小隊成員與目前使用中的載具判定 */
 function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = false) {
@@ -33,7 +34,7 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
     const sep = i === firstOff && firstOff > 0 ? '<div class="pick-sep">無法使用</div>' : '';
     return `${sep}<button class="pick-row pk ${on ? 'on' : ''}" data-action="car" data-id="${v.id}" ${ok ? '' : 'disabled'}>
       <span class="check">${on ? '☑' : '☐'}</span>
-      <span class="pk-main"><b class="pk-nm">${iconImg(v.type, 22, def.icon, 'ic-inline')} ${def.name}</b><small class="pk-sub">🪑${def.seats}・速度 ×${def.speed}・📦${def.cargo}${why}</small></span>
+      <span class="pk-main"><b class="pk-nm">${vehicleIcon(v, 22, def.icon, 'ic-inline')} ${def.name}${traitChips(def)}</b><small class="pk-sub">🪑${def.seats}・速度 ×${def.speed}・📦${def.cargo}・⛽${def.fuelPerKm || '不耗油'}${why}</small></span>
       <span class="pk-side">耐久 ${v.durability}/${def.durability}</span>
     </button>`;
   }).join('') + (sorted.length > 1 && (hidden > 0 || showAll)

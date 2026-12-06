@@ -103,7 +103,44 @@ Object.assign(ICONS, {
   van: { name: '廂型車', s: [['d', 'M4 35 L4 12 Q4 9 7 9 L34 9 Q37 9 40 16 L44 22 L44 35 Z', '#eceff1'], ['r', 8, 13, 8, 7, 1, '#90caf9', { flat: true }], ['r', 19, 13, 8, 7, 1, '#90caf9', { flat: true }], ['p', '30,13 35,13 39,21 30,21', '#90caf9', { flat: true }], ['r', 4, 26, 40, 3, 0, '#ff7043', { flat: true }], ...wheel(12, 36, 5), ...wheel(36, 36, 5)] },
   pickup: { name: '小貨車', s: [['r', 3, 24, 22, 10, 1, '#558b2f'], ['d', 'M24 34 L24 14 L34 14 L40 22 L45 23 L45 34 Z', '#689f38'], ['p', '27,17 33,17 37,22 27,22', '#bbdefb', { flat: true }], ['r', 6, 19, 8, 6, 1, '#a1887f'], ['r', 14, 20, 7, 5, 1, '#8d6e63'], ...wheel(11, 36, 5), ...wheel(37, 36, 5)] },
   truck: { name: '大貨車', s: [['r', 2, 8, 30, 26, 1.5, '#ffca28'], ['l', 'M8 12 L8 30 M14 12 L14 30 M20 12 L20 30 M26 12 L26 30', '#f9a825', 1, D], ['d', 'M32 34 L32 14 L40 14 L45 22 L46 34 Z', '#e53935'], ['p', '34,17 39,17 43,23 34,23', '#bbdefb', { flat: true }], ...wheel(9, 37, 4.5), ...wheel(20, 37, 4.5), ...wheel(39, 37, 4.5)] },
+  heavyBike: { name: '重型機車', s: [['d', 'M7 30 L14 21 L30 18 L40 22 L43 30 L12 33 Z', '#37474f'], ['d', 'M14 21 Q22 12 32 15 L33 19 Z', '#c62828'], ['r', 9, 18, 11, 3.5, 1.5, '#212121'], ['l', 'M35 19 L39 11 L44 10', '#90a4ae', 2], ['r', 39, 21, 4, 3, 1, '#ffeb3b', D], ...wheel(11, 36, 7), ...wheel(38, 36, 7)] },
+  dirtBike: { name: '越野機車', s: [['d', 'M10 26 L18 20 L30 19 L36 24 L22 28 Z', '#fbc02d'], ['d', 'M18 20 Q24 13 31 16 L30 19 Z', '#f57f17'], ['r', 10, 17, 11, 3, 1.5, '#212121'], ['l', 'M33 20 L38 9 L43 9 M18 26 L12 34 M34 22 L37 34', '#455a64', 2], ['c', 12, 36, 7, '#263238'], ['c', 12, 36, 4, '#795548', D], ['c', 37, 36, 7, '#263238'], ['c', 37, 36, 4, '#795548', D]] },
+  jeep: { name: '吉普車', s: [['d', 'M4 34 L4 22 L12 22 L14 13 L33 13 L35 22 L44 23 L44 34 Z', '#689f38'], ['r', 16, 15, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 25, 15, 7, 7, 1, '#bbdefb', { flat: true }], ['c', 4, 27, 4.5, '#33691e'], ['r', 40, 25, 3, 2, 1, '#ffeb3b', D], ['r', 4, 22, 40, 2, 0, '#33691e', { flat: true }], ...wheel(13, 36, 5.5), ...wheel(36, 36, 5.5)] },
+  semiTruck: { name: '聯結車', s: [['r', 1, 10, 33, 23, 1, '#cfd8dc'], ['r', 1, 26, 33, 3, 0, '#1565c0', { flat: true }], ['d', 'M34 34 L34 13 L41 13 L46 21 L47 34 Z', '#1565c0'], ['p', '36,16 40,16 44,22 36,22', '#bbdefb', { flat: true }], ['r', 1, 33, 46, 2, 0, '#455a64'], ...wheel(6, 38, 4), ...wheel(15, 38, 4), ...wheel(30, 38, 4), ...wheel(41, 38, 4)] },
+  armored: { name: '裝甲車', s: [['d', 'M3 33 L3 22 L9 16 L38 16 L46 23 L46 33 Z', '#4e5b31'], ['r', 16, 9, 14, 7, 2, '#3b4724'], ['l', 'M30 12 L42 10', '#263238', 2.6], ['r', 36, 19, 6, 4, 1, '#263238', { flat: true }], ['l', 'M8 27 L42 27', '#3b4724', 1.2, D], ...wheel(9, 36, 4.5), ...wheel(20, 36, 4.5), ...wheel(30, 36, 4.5), ...wheel(41, 36, 4.5)] },
   bus: { name: '巴士', s: [['r', 2, 10, 44, 24, 3, '#fb8c00'], ['r', 5, 14, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 14, 14, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 23, 14, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 32, 14, 7, 7, 1, '#bbdefb', { flat: true }], ['r', 41, 14, 4, 12, 1, '#90caf9', { flat: true }], ['r', 2, 25, 44, 3, 0, '#fff3e0', { flat: true }], ...wheel(11, 36, 5), ...wheel(37, 36, 5)] },
+});
+
+/**
+ * v18.17：每種載具 4 種配色（第 1 組＝原色）。[要替換的原色, [配色1, 配色2, 配色3, 配色4]]，
+ * 圖示鍵名為 `${type}__c${i}`；載具的 color 欄位（0～3）決定用哪一組。
+ */
+export const VEHICLE_PALETTES = {
+  kickScooter: [['#26a69a'], [['#26a69a'], ['#e53935'], ['#8e24aa'], ['#37474f']]],
+  bicycle: [['#e53935'], [['#e53935'], ['#1e88e5'], ['#43a047'], ['#fdd835']]],
+  moped50: [['#4fc3f7'], [['#4fc3f7'], ['#f48fb1'], ['#a5d6a7'], ['#fff59d']]],
+  scooter100: [['#e53935'], [['#e53935'], ['#eceff1'], ['#37474f'], ['#1e88e5']]],
+  motorcycle150: [['#ff7043', '#ef6c00'], [['#ff7043', '#ef6c00'], ['#42a5f5', '#1565c0'], ['#66bb6a', '#2e7d32'], ['#546e7a', '#263238']]],
+  heavyBike: [['#37474f', '#c62828'], [['#37474f', '#c62828'], ['#37474f', '#1565c0'], ['#eceff1', '#2e7d32'], ['#fbc02d', '#212121']]],
+  dirtBike: [['#fbc02d', '#f57f17'], [['#fbc02d', '#f57f17'], ['#e53935', '#b71c1c'], ['#7cb342', '#33691e'], ['#1e88e5', '#0d47a1']]],
+  car: [['#1e88e5'], [['#1e88e5'], ['#e53935'], ['#eceff1'], ['#37474f']]],
+  sportsCar: [['#e53935'], [['#e53935'], ['#fdd835'], ['#263238'], ['#1e88e5']]],
+  jeep: [['#689f38', '#33691e'], [['#689f38', '#33691e'], ['#d7b46a', '#8d6e3f'], ['#455a64', '#263238'], ['#c62828', '#7f0000']]],
+  van: [['#eceff1', '#ff7043'], [['#eceff1', '#ff7043'], ['#eceff1', '#1e88e5'], ['#b0bec5', '#e53935'], ['#fdd835', '#37474f']]],
+  pickup: [['#558b2f', '#689f38'], [['#558b2f', '#689f38'], ['#b71c1c', '#e53935'], ['#1565c0', '#1e88e5'], ['#b0bec5', '#eceff1']]],
+  truck: [['#ffca28', '#f9a825', '#e53935'], [['#ffca28', '#f9a825', '#e53935'], ['#eceff1', '#cfd8dc', '#1e88e5'], ['#81c784', '#66bb6a', '#eceff1'], ['#ff9800', '#ef6c00', '#37474f']]],
+  semiTruck: [['#1565c0'], [['#1565c0'], ['#c62828'], ['#2e7d32'], ['#263238']]],
+  bus: [['#fb8c00'], [['#fb8c00'], ['#fdd835'], ['#43a047'], ['#1e88e5']]],
+  armored: [['#4e5b31', '#3b4724'], [['#4e5b31', '#3b4724'], ['#b59b6a', '#8d7748'], ['#607d8b', '#455a64'], ['#37474f', '#263238']]],
+};
+const recolor = (shapes, from, to) => JSON.parse(JSON.stringify(shapes), (k, v) => {
+  const i = typeof v === 'string' ? from.indexOf(v.toLowerCase()) : -1;
+  return i >= 0 ? to[i] : v;
+});
+Object.entries(VEHICLE_PALETTES).forEach(([type, [from, sets]]) => {
+  if (!ICONS[type]) return;
+  const f = from.map((c) => c.toLowerCase());
+  sets.forEach((to, i) => { ICONS[`${type}__c${i}`] = { ...ICONS[type], s: recolor(ICONS[type].s, f, to) }; });
 });
 
 // ---------- 寵物（正面頭像） ----------
@@ -280,6 +317,17 @@ const capKey = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** v18.15：設施改用圖庫描邊圖示（沒有時退回原本的圖示） */
 export const facIcon = (id, px = 30, fallback = '', cls = '') => iconImg(BADGES[`fac${capKey(id)}`] ? `fac${capKey(id)}` : id, px, fallback, cls);
 export const defIcon = (type, px = 30, fallback = '', cls = '') => iconImg(BADGES[`dfn${capKey(type)}`] ? `dfn${capKey(type)}` : `def${capKey(type)}`, px, fallback, cls);
+/** 載具圖示（依這台車的配色） */
+export const vehicleColor = (v) => {
+  if (Number.isInteger(v?.color)) return ((v.color % 4) + 4) % 4;
+  return [...String(v?.id || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 4;
+};
+export const vehicleIcon = (v, px = 24, fallback = '', cls = '') => iconImg(ICONS[`${v.type}__c${vehicleColor(v)}`] ? `${v.type}__c${vehicleColor(v)}` : v.type, px, fallback, cls);
+/** 寵物圖示（描邊徽章，顏色依稀有度）；沒有稀有度時用「一般」 */
+export const petIcon = (p, px = 24, fallback = '', cls = '') => {
+  const key = `pet${capKey(p?.species || '')}${capKey(p?.rarity || 'common')}`;
+  return iconImg(BADGES[key] ? key : p?.species, px, fallback, cls);
+};
 export const tabIcon = (id, px = 26, fallback = '', cls = '') => iconImg(`tab${capKey(id)}`, px, fallback, cls);
 
 /** 裝備欄位的代表圖示 */

@@ -2017,3 +2017,10 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .wb-head { display: flex; align-items: center; gap: 10px; }
 .wb-head > p { margin: 0; }
 .dg-lamp i .ic-svg { display: block; }
+.vh-trait { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; padding: 0 6px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; background: rgba(255, 193, 7, .14); color: #ffd54f; border: 1px solid rgba(255, 193, 7, .35); vertical-align: middle; white-space: nowrap; }
+.vh-cat { margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.vh-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; font-size: 13px; }
+.vh-lg { white-space: nowrap; }
+.vh-lg .vh-trait { margin-left: 0; }
+.vehicle-card .row-between > b + .vh-trait { margin-left: 6px; }
+.vehicle-card .grow { flex: 1; }
