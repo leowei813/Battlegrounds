@@ -8368,6 +8368,20 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(fs12.readFileSync(new URL('../src/ui/panels/SettingsPanel.js', import.meta.url), 'utf8').includes('game-icons.net'), '設定頁有標註圖庫作者與授權');
 }
 
+// ---- v18.14.0：今天的捐獻達到上限時，捐材料按鈕變灰 ----
+{
+  const { goalHtml: GH14 } = await import('../src/ui/CommissionView.js');
+  const g14 = Game.newGame({ playerName: 'G14', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  if (g14.goal) {
+    const btnOf = () => (GH14(g14).match(/<button[^>]*data-action="goalDonate"[^>]*>/) || [''])[0];
+    g14.goal.dayLeft();
+    g14.goal.st.dayPts = 0;
+    assert(!/disabled/.test(btnOf()) && /btn-primary/.test(btnOf()), '還能捐時捐材料按鈕可以按');
+    g14.goal.st.dayPts = 99999;
+    assert(/disabled/.test(btnOf()) && !/btn-primary/.test(btnOf()) && /已達上限/.test(btnOf()), '今天捐獻達上限時捐材料按鈕變灰');
+  } else assert(false, '全服目標系統存在');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 

@@ -97,7 +97,7 @@ export function goalHtml(g, now = Date.now()) {
     ${progressBar(s.pts / top, 'gl', `💠 ${s.pts.toLocaleString()} / ${top.toLocaleString()}（參與 ${s.players} 人）`)}
     <div class="gl-stages">${stages}</div>
     <div class="gl-me"><span>你的貢獻 💠 <b>${s.mine.toLocaleString()}</b>${s.rank ? `（第 ${s.rank} 名）` : ''}${s.mine >= GOAL.minReward ? '・已達 200 點：下週可領 🎁 貢獻獎勵' : `・達 ${GOAL.minReward} 點下週可領 🎁 貢獻獎勵`}</span>
-      <span>${btn('🎁 捐材料', 'goalDonate', {}, { cls: 'btn-xs btn-primary' })} ${btn('🏆 貢獻排行', 'goalRank', {}, { cls: 'btn-xs' })}</span></div>
+      <span>${gl.dayLeft(now) > 0 ? btn('🎁 捐材料', 'goalDonate', {}, { cls: 'btn-xs btn-primary' }) : btn('🎁 捐材料', 'goalDonate', {}, { cls: 'btn-xs', disabled: true, title: '今天的捐獻已達上限，明天再來' })} ${btn('🏆 貢獻排行', 'goalRank', {}, { cls: 'btn-xs' })}</span></div>
     ${reward}
     <p class="muted gl-active">本週生效中：${active.length ? active.map((x, i) => `${'①②③'[i]} ${x.text}`).join('、') : '沒有（上週未達到第 ① 階段）'}</p></div>`;
 }
