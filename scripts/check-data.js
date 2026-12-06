@@ -8403,6 +8403,15 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(BD15.dfnBarricade[2] === 'barrier' && BD15.dfnEmTower[2] === 'tesla-coil', '路障用路障欄、電磁塔用特斯拉線圈');
 }
 
+// ---- v18.16.0：商店改為便利商店、超市改為倉儲量販外觀 ----
+{
+  const { poiIcon: PI16, ICON_SIZES: IS16 } = await import('../src/map/poiIcons.js');
+  const all16 = (t) => IS16[t].map((sz) => PI16(t, sz, { px: 100, id: `t16${t}${sz}` })?.svg || '');
+  assert(IS16.shop.length === 4 && all16('shop').every((x) => x.startsWith('<svg') && x.includes('#fb8c00') && x.includes('#43a047')), '商店四種規模都有便利商店三色條紋');
+  assert(IS16.supermarket.length === 4 && all16('supermarket').every((x) => x.startsWith('<svg') && x.includes('#fdd835') && !x.includes('NaN')), '超市四種規模都是藍牆黃帶倉儲量販');
+  assert(all16('shop').concat(all16('supermarket')).every((x) => !x.includes('NaN') && !x.includes('undefined')), '新建築圖示沒有錯誤數值');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 

@@ -226,12 +226,50 @@ function flag(S, b, x, y, z, color = '#e53935', h = 9) {
   S.poly(b?.g || S.group(x + y + 1), [[px, py - h], [px + 6, py - h + 1.3], [px + 6, py - h + 4.3], [px, py - h + 3.3]], color);
 }
 
+
+// v18.16：停車場地面、停車格線、汽車、推車、貨車、店面
+function slab(S, x, y, w, d, color) {
+  return box(S, { x, y, w, d, h: 0.4, wall: dk(color, 0.1), roof: color, depth: -50 });
+}
+function lotLines(S, b, n) {
+  const t = b.z + b.h;
+  for (let i = 1; i < n; i += 1) {
+    const xx = b.x + (b.w / n) * i;
+    S.poly(b.g, [S.P(xx - 0.15, b.y + 0.6, t), S.P(xx + 0.15, b.y + 0.6, t), S.P(xx + 0.15, b.y + b.d * 0.45, t), S.P(xx - 0.15, b.y + b.d * 0.45, t)], '#ffffff', { deco: true, op: 0.85 });
+  }
+}
+function car(S, x, y, color) {
+  box(S, { x, y, w: 4, d: 2.2, h: 1.3, z: 0.4, wall: color, roof: color });
+  box(S, { x: x + 0.9, y: y + 0.2, w: 2.2, d: 1.8, h: 1, z: 1.7, wall: '#bfe3ff', roof: lt(color, 0.1), depth: x + y + 3 });
+}
+function carts(S, x, y, n) {
+  for (let i = 0; i < n; i += 1) box(S, { x: x + i * 1.1, y, w: 0.9, d: 1.6, h: 1.1, z: 0.4, wall: '#cfd8dc', roof: '#90a4ae' });
+}
+function truck(S, x, y) {
+  box(S, { x, y, w: 3, d: 4.5, h: 3.4, wall: '#eceff1', roof: '#cfd8dc' });
+  box(S, { x: x + 3, y: y + 0.4, w: 2.2, d: 3.7, h: 2.6, wall: '#e53935', roof: '#c62828' });
+}
+function stripes(S, b, face, v0, cols) {
+  const len = face === 'L' ? b.w : b.d;
+  cols.forEach((c, i) => faceRect(S, b, face, 0, v0 + i * 1.1, len, v0 + (i + 1) * 1.1, c, { stroke: 'none' }));
+}
+function storeFront(S, b) {
+  faceRect(S, b, 'L', 0.8, 0, b.w - 0.8, b.h - 3.6, '#bfe3ff');
+  door(S, b, 'L', b.w / 2 - 1.3, 2.6, b.h - 3.8, '#78909c');
+  stripes(S, b, 'L', b.h - 3.3, ['#e53935', '#fb8c00', '#43a047']);
+  stripes(S, b, 'R', b.h - 3.3, ['#e53935', '#fb8c00', '#43a047']);
+}
+function martFront(S, b) {
+  faceRect(S, b, 'L', 0, b.h - 3.4, b.w, b.h - 1.2, '#fdd835', { stroke: 'none' });
+  faceRect(S, b, 'R', 0, b.h - 3.4, b.d, b.h - 1.2, '#fdd835', { stroke: 'none' });
+  faceRect(S, b, 'L', b.w * 0.3, 0, b.w * 0.7, 4.5, '#bfe3ff');
+  door(S, b, 'L', b.w / 2 - 1.6, 3.2, 4.5, '#90a4ae');
+}
+
 // ---------- 各建築 ----------
 
 const C = {
   house: '#efe0bf', roofR: '#c0583b', apt: '#d9cfc3', aptRoof: '#8d8f96',
-  shopW: '#fff1d6', shopA: '#ffb300',
-  marketW: '#f5f5f5', marketA: '#fdd835', marketR: '#e53935',
   hospW: '#f7f7f7', hospR: '#e53935', hospRoof: '#cfd8dc',
   schoolW: '#4f9fe0', schoolR: '#fbc02d',
   facW: '#8fa3b3', facR: '#5f7484', brick: '#a1665e',
@@ -291,97 +329,85 @@ const B = {
       tree(S, 13, 10, 7, 'round', '#43a047');
     },
   },
+  // v18.16：便利商店（白牆、整面玻璃、紅橘綠三色條紋、停車格）
   shop: {
     small(S) {
-      const b = box(S, { x: -6, y: -5, w: 12, d: 10, h: 9, wall: C.shopW, roof: '#b0a28f', rim: true });
-      faceRect(S, b, 'L', 1.5, 0, 7.5, 5, '#bfe3ff');
-      door(S, b, 'L', 8.3, 2.6, 5.5, '#6d4c41');
-      awning(S, b, 'L', 0.5, 11.5, 5.4, C.shopA, '#ffffff', 4);
+      const lot = slab(S, -6, 3, 12, 4.5, '#607d8b');
+      lotLines(S, lot, 3);
+      const b = box(S, { x: -5, y: -5, w: 10, d: 8, h: 7, wall: '#fafafa', roof: '#9e9e9e', rim: true });
+      storeFront(S, b);
     },
     medium(S) {
-      const b = box(S, { x: -10, y: -7, w: 20, d: 12, h: 12, wall: C.shopW, roof: '#a1937f', rim: true });
-      faceRect(S, b, 'L', 1.5, 0, 9, 6, '#bfe3ff');
-      faceRect(S, b, 'L', 12.5, 0, 18.5, 6, '#bfe3ff');
-      door(S, b, 'L', 9.6, 2.4, 6, '#6d4c41');
-      awning(S, b, 'L', 0.5, 19.5, 6.6, C.shopA, '#ffffff', 6);
-      faceRect(S, b, 'L', 3, 9.4, 17, 11.4, '#e65100');
-      windows(S, b, 'R', 1, 2, { bottom: 3, top: 2 });
+      const lot = slab(S, -8, 4, 16, 6, '#607d8b');
+      lotLines(S, lot, 4);
+      const b = box(S, { x: -7, y: -7, w: 14, d: 10, h: 8, wall: '#fafafa', roof: '#9e9e9e', rim: true });
+      storeFront(S, b);
+      car(S, -6, 6, '#1e88e5');
+      box(S, { x: -3, y: -4, w: 3, d: 3, h: 1.4, z: 8, wall: '#b0bec5', depth: 30 });
     },
     large(S) {
-      const b = box(S, { x: -14, y: -9, w: 26, d: 14, h: 20, wall: '#f3e2c4', roof: '#9b8b77', rim: true });
-      faceRect(S, b, 'L', 1.5, 0, 12, 6.5, '#bfe3ff');
-      faceRect(S, b, 'L', 15, 0, 24.5, 6.5, '#bfe3ff');
-      door(S, b, 'L', 12.3, 2.4, 6.2, '#6d4c41');
-      awning(S, b, 'L', 0.5, 12.6, 7, C.shopA, '#ffffff', 4);
-      awning(S, b, 'L', 13.4, 25.5, 7, '#e53935', '#ffffff', 4);
-      windows(S, b, 'L', 1, 5, { bottom: 11, top: 3.5, color: '#ffe9a8' });
-      windows(S, b, 'R', 2, 3, { bottom: 3 });
-      box(S, {
-        x: -6, y: -3, w: 10, d: 1.2, h: 5, z: 20, wall: '#ff8f00', depth: 20,
-      });
+      const lot = slab(S, -11, 4, 22, 7, '#607d8b');
+      lotLines(S, lot, 5);
+      const b = box(S, { x: -10, y: -8, w: 20, d: 11, h: 9, wall: '#fafafa', roof: '#9e9e9e', rim: true });
+      storeFront(S, b);
+      windows(S, b, 'R', 1, 2, { bottom: 2, top: 4.6 });
+      car(S, -9, 6.5, '#1e88e5');
+      car(S, 3, 6.5, '#fdd835');
+      [[-6, -6], [-2, -6]].forEach(([x, y]) => box(S, { x, y, w: 3, d: 3, h: 1.4, z: 9, wall: '#b0bec5', depth: 40 }));
     },
     huge(S) {
-      const b = box(S, { x: -22, y: -14, w: 36, d: 22, h: 18, wall: '#f5e6cc', roof: '#a7998a', rim: true });
-      faceRect(S, b, 'L', 2, 0, 34, 7, '#bfe3ff');
-      door(S, b, 'L', 15, 6, 6.5, '#455a64');
-      awning(S, b, 'L', 1, 35, 7.5, C.shopA, '#ffffff', 10);
-      windows(S, b, 'R', 2, 4, { bottom: 3 });
-      const t = box(S, {
-        x: -6, y: -10, w: 16, d: 14, h: 12, z: 18, wall: '#e9d6b5', roof: '#88bfe8', roofType: 'gableY', rh: 4, depth: 30,
-      });
-      windows(S, t, 'L', 1, 4, { color: '#ffe9a8' });
-      box(S, {
-        x: -18, y: 4, w: 12, d: 1.2, h: 5, z: 18, wall: '#ff8f00', depth: 31,
-      });
+      const lot = slab(S, -15, 4, 30, 8, '#607d8b');
+      lotLines(S, lot, 7);
+      const b = box(S, { x: -14, y: -10, w: 28, d: 13, h: 9, wall: '#fafafa', roof: '#9e9e9e', rim: true });
+      storeFront(S, b);
+      windows(S, b, 'R', 1, 3, { bottom: 2, top: 4.6 });
+      const t = box(S, { x: -12, y: -9, w: 14, d: 10, h: 7, z: 9, wall: '#eceff1', roof: '#90a4ae', rim: true, depth: 50 });
+      windows(S, t, 'L', 1, 4);
+      windows(S, t, 'R', 1, 3);
+      car(S, -13, 7, '#1e88e5');
+      car(S, -4, 7, '#fdd835');
+      car(S, 5, 7, '#e53935');
     },
   },
+  // v18.16：倉儲量販（高大藍色倉庫、黃色腰帶、推車列、卸貨口）
   supermarket: {
     small(S) {
-      const b = box(S, { x: -7, y: -6, w: 14, d: 12, h: 9, wall: C.marketW, roof: '#bdbdbd', rim: true });
-      faceRect(S, b, 'L', 1, 6.5, 13, 9, C.marketA);
-      faceRect(S, b, 'L', 1.5, 0, 9, 5.5, '#bfe3ff');
-      door(S, b, 'L', 9.8, 2.6, 5.5, '#90a4ae');
+      const b = box(S, { x: -7, y: -7, w: 14, d: 11, h: 10, wall: '#1565c0', roof: '#90a4ae', rim: true });
+      martFront(S, b);
+      carts(S, -6, 5, 3);
     },
     medium(S) {
-      const b = box(S, { x: -12, y: -8, w: 24, d: 15, h: 11, wall: C.marketW, roof: '#bdbdbd', rim: true });
-      faceRect(S, b, 'L', 0.5, 7.5, 23.5, 11, C.marketA);
-      faceRect(S, b, 'L', 6, 8, 18, 10.5, C.marketR, { stroke: 'none' });
-      faceRect(S, b, 'L', 1.5, 0, 9.5, 6, '#bfe3ff');
-      faceRect(S, b, 'L', 14.5, 0, 22.5, 6, '#bfe3ff');
-      door(S, b, 'L', 10.3, 3.4, 6, '#90a4ae');
-      faceRect(S, b, 'R', 0.5, 7.5, 14.5, 11, C.marketA);
+      const b = box(S, { x: -9, y: -9, w: 18, d: 14, h: 12, wall: '#1565c0', roof: '#90a4ae', rim: true });
+      martFront(S, b);
+      faceRect(S, b, 'R', 2, 0, 6, 4.2, '#78909c');
+      carts(S, -8, 6, 4);
+      car(S, 3, 6.5, '#e53935');
     },
     large(S) {
-      const b = box(S, { x: -17, y: -12, w: 30, d: 20, h: 13, wall: C.marketW, roof: '#b6b6b6', rim: true });
-      faceRect(S, b, 'L', 0.5, 9, 29.5, 13, C.marketA);
-      faceRect(S, b, 'L', 8, 9.5, 22, 12.5, C.marketR, { stroke: 'none' });
-      faceRect(S, b, 'L', 1.5, 0, 12.5, 7, '#bfe3ff');
-      faceRect(S, b, 'L', 17.5, 0, 28.5, 7, '#bfe3ff');
-      door(S, b, 'L', 13, 4, 7, '#90a4ae');
-      faceRect(S, b, 'R', 0.5, 9, 19.5, 13, C.marketA);
-      [[-8, 0], [-5, -4]].forEach(([x, y]) => box(S, {
-        x, y, w: 4, d: 4, h: 2, z: 13, wall: '#9e9e9e', depth: 40,
-      }));
-      // 推車
-      const k = box(S, { x: 15, y: 10, w: 4, d: 2.5, h: 2.5, z: 1, wall: '#cfd8dc' });
-      void k;
+      const lot = slab(S, -13, 6, 26, 7, '#546e7a');
+      lotLines(S, lot, 6);
+      const b = box(S, { x: -12, y: -12, w: 24, d: 17, h: 14, wall: '#1565c0', roof: '#90a4ae', rim: true });
+      martFront(S, b);
+      [2, 7.5].forEach((u) => faceRect(S, b, 'R', u, 0, u + 4, 4.5, '#78909c'));
+      truck(S, 13, -10);
+      carts(S, -11, 6.8, 5);
+      car(S, 0, 9, '#e53935');
+      car(S, 6, 9, '#fafafa');
+      [[-7, -8], [-1, -8]].forEach(([x, y]) => box(S, { x, y, w: 3.5, d: 3.5, h: 1.6, z: 14, wall: '#b0bec5', depth: 60 }));
     },
     huge(S) {
-      const b = box(S, { x: -24, y: -16, w: 40, d: 26, h: 15, wall: C.marketW, roof: '#b2b2b2', rim: true });
-      faceRect(S, b, 'L', 0.5, 10.5, 39.5, 15, C.marketA);
-      faceRect(S, b, 'L', 11, 11, 29, 14.5, C.marketR, { stroke: 'none' });
-      faceRect(S, b, 'L', 1.5, 0, 16, 8, '#bfe3ff');
-      faceRect(S, b, 'L', 24, 0, 38.5, 8, '#bfe3ff');
-      door(S, b, 'L', 16.6, 6.8, 8, '#90a4ae');
-      faceRect(S, b, 'R', 0.5, 10.5, 25.5, 15, C.marketA);
-      windows(S, b, 'R', 1, 3, { bottom: 2, top: 6.5 });
-      const t = box(S, {
-        x: -10, y: -12, w: 12, d: 10, h: 8, z: 15, wall: '#eeeeee', roof: C.marketA, roofType: 'gable', rh: 3, depth: 50,
-      });
-      faceRect(S, t, 'L', 2, 2, 10, 6, C.marketR);
-      box(S, {
-        x: 18, y: 8, w: 9, d: 5, h: 3, wall: '#cfd8dc', roof: '#90a4ae',
-      });
+      const lot = slab(S, -17, 7, 34, 10, '#546e7a');
+      lotLines(S, lot, 8);
+      const b = box(S, { x: -16, y: -15, w: 32, d: 21, h: 16, wall: '#1565c0', roof: '#90a4ae', rim: true });
+      martFront(S, b);
+      [2, 7.5, 13].forEach((u) => faceRect(S, b, 'R', u, 0, u + 4, 4.8, '#78909c'));
+      truck(S, 17, -13);
+      truck(S, 17, -7);
+      carts(S, -15, 7.8, 6);
+      car(S, -6, 11, '#e53935');
+      car(S, 1, 11, '#fafafa');
+      car(S, 8, 11, '#fdd835');
+      [[-11, -11], [-5, -11], [1, -11]].forEach(([x, y]) => box(S, { x, y, w: 3.5, d: 3.5, h: 1.6, z: 16, wall: '#b0bec5', depth: 80 }));
     },
   },
   hospital: {
