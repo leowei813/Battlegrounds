@@ -37,6 +37,9 @@ import { zoneAt } from '../config/zones.js';
 import { BASE_SIZES, baseSizeOf } from '../config/civilization.js';
 import { pathLength, pointAlong } from '../map/routing.js';
 import { trimReports } from './reportList.js';
+import { ROADS, HORDE } from '../config/roads.js';
+import { roadNet } from '../map/roads.js';
+import { VEHICLES } from '../config/vehicles.js';
 import {
   SUPPLIES, AMMO_FOR, AMMO_PACK_FIGHTS, unitWeight,
 } from '../config/supplies.js';
@@ -199,15 +202,27 @@ export class ExplorationSystem {
     return [];
   }
 
-  plan(poi, members, durationMin, at = Date.now(), vehicles = [], { avoidHostile = false, from: fromAt = null } = {}) {
+  plan(poi, members, durationMin, at = Date.now(), vehicles = [], {
+    avoidHostile = false, from: fromAt = null, routeMode = 'road', avoidHorde = false,
+  } = {}) {
     const sh = this.game.shelter.primary();
     const home = sh ? { lat: sh.lat, lon: sh.lon } : { lat: poi.lat, lon: poi.lon };
     // 連續探索：從上一個地點出發，回程直接回避難所
     const from = fromAt || home;
-    // 路線：預設繞開非敵對據點的警戒範圍
-    const path = this.game.territory.route(from, poi, { avoidHostile, ignore: this.targetZone(poi) });
-    const distanceM = Math.round(pathLength(path));
-    const trip = this.game.vehicles.tripStats(members, vehicles, distanceM);
+    // v19：沿道路（主幹道載具較快、繞開封路），或抄捷徑走直線
+    const ropt = {
+      avoidHostile, ignore: this.targetZone(poi), mode: routeMode, vehicle: vehicles.length > 0, avoidHorde,
+    };
+    const out = this.game.territory.routeInfo(from, poi, ropt);
+    const { path } = out;
+    const distanceM = Math.round(out.lengthM);
+    const road = !out.cut;
+    // 沿道路：每公里的時間、油耗與磨損較少
+    const div = road ? ROADS.roadPerKmDiv : 1;
+    const trip = this.game.vehicles.tripStats(members, vehicles, distanceM / div);
+    // 抄捷徑：越野載具不減速
+    const offroad = vehicles.some((v) => (VEHICLES[v.type]?.traits || []).includes('offroad'));
+    const cutMul = road || offroad ? 1 : ROADS.cutSpeed;
     // 隊伍速度取最快成員的「技能 + 裝備」探索速度
     const scout = Math.max(0, ...members.map((m) => (this.game.survivors.skillEffects(m).exploreSpeed || 0)
       + (this.game.survivors.stats(m).exploreSpeed || 0)));
@@ -216,22 +231,30 @@ export class ExplorationSystem {
     const teamMul = 1 + 0.1 * Math.max(0, members.length - 1);
     // 載具只加快路程，不影響搜索時間
     // 突襲玩家避難所：路程大幅拉長（防守方有時間準備），載具仍然加速
-    let walkMin = (distanceM / 1000) * MIN_PER_KM_ONE_WAY;
+    const legMin = (o) => ((o.cut ? o.lengthM : o.costM) / 1000) * MIN_PER_KM_ONE_WAY / (o.cut ? 1 : ROADS.roadPerKmDiv) / (o.cut ? cutMul : 1);
+    let walkMin = legMin(out);
     if (poi?.pvp) walkMin = Math.max(walkMin * RAID_TRAVEL.playerMul, RAID_TRAVEL.minMin);
     // 協防友好玩家：趕路較快
     if (poi?.assist) walkMin *= ASSIST_TRAVEL_MUL;
     const travelMs = Math.round((walkMin / (speed * trip.speed)) * 60000);
     const searchMs = Math.round((durationMin / (speed * teamMul)) * 60000);
-    if (fromAt) {
-      const backPath = this.game.territory.route(poi, home, { avoidHostile, ignore: this.targetZone(poi) });
-      const backDistanceM = Math.round(pathLength(backPath));
-      const backMs = Math.round((((backDistanceM / 1000) * MIN_PER_KM_ONE_WAY) / (speed * trip.speed)) * 60000);
+    const info = {
+      routeMode: road ? 'road' : 'cut', mainM: Math.round(out.mainM || 0), bridges: out.bridges || [], hordes: out.hordes || [], wearDiv: div,
+    };
+    // 回程（不同起點時另外規劃；同一點出發時依原路回去）
+    const backFrom = poi;
+    const back = fromAt ? this.game.territory.routeInfo(backFrom, home, ropt) : null;
+    if (back) {
+      const backPath = back.path;
+      const backDistanceM = Math.round(back.lengthM);
+      const backMs = Math.round((legMin(back) / (speed * trip.speed)) * 60000);
       return {
-        from, path, distanceM, travelMs, searchMs, backPath, backDistanceM, backMs, totalMs: travelMs + searchMs + backMs, trip,
+        from, path, distanceM, travelMs, searchMs, backPath, backDistanceM, backMs, totalMs: travelMs + searchMs + backMs, trip, ...info,
+        back: { mainM: Math.round(back.mainM || 0), bridges: back.bridges || [], hordes: back.hordes || [] },
       };
     }
     return {
-      from, path, distanceM, travelMs, searchMs, totalMs: travelMs * 2 + searchMs, trip,
+      from, path, distanceM, travelMs, searchMs, totalMs: travelMs * 2 + searchMs, trip, ...info,
     };
   }
 
@@ -513,16 +536,19 @@ export class ExplorationSystem {
    * @param {{vehicleIds?:string[], kind?:'explore'|'raid'}} [opts] 載具；raid = 攻打 NPC 據點
    */
   start(poiId, memberIds, durationMin, auto = false, startAt = Date.now(), {
-    vehicleIds = [], kind = 'explore', avoidHostile = false, from = null, carried = null,
+    vehicleIds = [], kind = 'explore', avoidHostile = false, from = null, carried = null, routeMode = 'road', avoidHorde = false,
   } = {}) {
     const v = this.validate(poiId, memberIds);
     if (!v.ok) return v;
     // 搜索時間由地點決定（攻打 NPC 為固定 5 分鐘）
     durationMin = kind === 'intercept' || kind === 'hunt' || kind === 'drop' || kind === 'boss' || kind === 'bz' || kind === 'mev' || kind === 'cm' || kind === 'assist' || kind === 'rally' ? 0 : kind === 'pvp' || kind === 'infect' ? 2 : kind === 'raid' ? 0 : this.searchMinutes(v.poi); // v15.9.2：攻打 NPC 據點抵達就交戰（同集結）
-    const draft = this.plan(v.poi, v.members, durationMin, startAt, [], { avoidHostile, from });
-    const car = this.game.vehicles.validate(vehicleIds, v.members, draft.distanceM);
+    const ropt = {
+      avoidHostile, from, routeMode: routeMode === 'cut' ? 'cut' : 'road', avoidHorde: !!avoidHorde,
+    };
+    const draft = this.plan(v.poi, v.members, durationMin, startAt, [], ropt);
+    const car = this.game.vehicles.validate(vehicleIds, v.members, draft.distanceM / (draft.wearDiv || 1));
     if (!car.ok) return car;
-    const plan = this.plan(v.poi, v.members, durationMin, startAt, car.vehicles, { avoidHostile, from });
+    const plan = this.plan(v.poi, v.members, durationMin, startAt, car.vehicles, ropt);
     // v18：NPC 據點封鎖範圍內的建築不能採集
     if (kind === 'explore') {
       const ce = this.canExplore(v.poi);
@@ -552,7 +578,10 @@ export class ExplorationSystem {
       startAt, endAt: startAt + plan.totalMs, phaseAtStart: this.game.time.phaseId(startAt),
       from: plan.from, distanceM: plan.distanceM, travelMs: plan.travelMs, searchMs: plan.searchMs,
       path: plan.path, avoidHostile, threats,
-      ...(plan.backPath ? { backPath: plan.backPath, backDistanceM: plan.backDistanceM, backMs: plan.backMs } : {}),
+      routeMode: plan.routeMode, avoidHorde: ropt.avoidHorde, mainM: plan.mainM, bridges: plan.bridges, wearDiv: plan.wearDiv,
+      ...(plan.backPath ? {
+        backPath: plan.backPath, backDistanceM: plan.backDistanceM, backMs: plan.backMs, backInfo: plan.back,
+      } : {}),
       ...(carried ? { carried } : {}),
       ...(v.poi.pvp ? { pvpTarget: v.poi } : {}),
       ...(v.poi.intercept ? { icptTarget: v.poi.target } : {}),
@@ -590,8 +619,8 @@ export class ExplorationSystem {
   }
 
   /**
-   * 移動途中遇襲：去程或返程經過殭屍群附近時，可能被攻擊（每群只判定一次）。
-   * 只在線上每秒檢查；殭屍群只在夜間出現，所以白天移動是安全的。
+   * 移動途中遇襲：去程或返程經過屍群佔據的路口時，可能被攻擊（每群只判定一次）。
+   * v19：屍群白天夜晚都在路口（夜晚人數較多）；出發時可選擇避開危險路口。
    * @returns {object[]} 本次發生的遭遇
    */
   /** 途中遇襲（使用存檔種子） */
@@ -625,8 +654,12 @@ export class ExplorationSystem {
         const zoneMul = this.game.zombies.encounterMul(g.lat, g.lon);
         // 載具特性（安靜、裝甲）降低伏擊機率
         const ride = this.rideTraits(exp, members);
-        if (!chance(AMBUSH_CHANCE * zoneMul * (1 - evade * 1.5) * Math.max(0.2, 1 - this.game.research.bonus('ambushReduce')) * ride.ambushMul)) {
-          exp.travelEvents.push(`👣 悄悄避開了附近的${this.game.zombies.groupLabel(g)}`);
+        // v19：屍群佔據的路口遭遇機率較高；抄捷徑、路口旁的橋上更容易被伏擊
+        const base = g.node ? HORDE.ambushChance : AMBUSH_CHANCE;
+        const cut = exp.routeMode === 'cut' ? ROADS.cutAmbush : 1;
+        const bridge = g.node && (exp.bridges || []).length && (roadNet().adj.get(g.node) || []).some(({ e }) => e.bridge && exp.bridges.includes(e.id)) ? ROADS.bridgeAmbush : 1;
+        if (!chance(Math.min(0.95, base * zoneMul * (1 - evade * 1.5) * Math.max(0.2, 1 - this.game.research.bonus('ambushReduce')) * ride.ambushMul * cut * bridge))) {
+          exp.travelEvents.push(`👣 悄悄避開了${g.node ? '路口的' : '附近的'}${this.game.zombies.groupLabel(g)}`);
           return;
         }
         exp.ambushes = (exp.ambushes || 0) + 1;
@@ -684,7 +717,7 @@ export class ExplorationSystem {
     this.game.log(text, 'danger');
     this.game.state.expeditions = this.list.filter((e) => e.id !== exp.id);
     this.free(exp);
-    const wear = this.game.vehicles.returnHome(exp.vehicleIds || [], exp.distanceM || 0, exp.ambushes || 0);
+    const wear = this.game.vehicles.returnHome(exp.vehicleIds || [], (exp.distanceM || 0) / (exp.wearDiv || 1), exp.ambushes || 0);
     const carriedNote = this.bringCarried(exp, 1, members);
     const report = {
       id: uid('rp'), poiName: poi?.name || '未知地點', poiType: poi?.type, at: now,
@@ -752,7 +785,7 @@ export class ExplorationSystem {
     // 撤退：探索提前結束，沒有收穫
     this.game.state.expeditions = this.list.filter((e) => e.id !== exp.id);
     this.free(exp);
-    const wear = this.game.vehicles.returnHome(exp.vehicleIds || [], exp.distanceM || 0, exp.ambushes || 0);
+    const wear = this.game.vehicles.returnHome(exp.vehicleIds || [], (exp.distanceM || 0) / (exp.wearDiv || 1), exp.ambushes || 0);
     const report = {
       id: uid('rp'), poiName: poi?.name || '未知地點', poiType: poi?.type, at: now,
       events: [...exp.travelEvents, '🏳️ 隊伍帶著傷撤回據點，本次探索沒有收穫。', ...wear],
@@ -780,7 +813,8 @@ export class ExplorationSystem {
       + (this.game.survivors.stats(m).exploreSpeed || 0)));
     const speed = this.game.time.exploreSpeedMul(now) * (1 + scout + this.game.research.bonus('exploreSpeed'));
     const trip = this.game.vehicles.tripStats(members, vehicles, 1000);
-    return (MIN_PER_KM_ONE_WAY / 1000) * 60000 / (speed * (trip?.speed || 1));
+    const div = exp.routeMode === 'cut' ? ROADS.cutSpeed : ROADS.roadPerKmDiv;
+    return (MIN_PER_KM_ONE_WAY / 1000) * 60000 / (speed * (trip?.speed || 1) * div);
   }
 
   /**
@@ -793,7 +827,7 @@ export class ExplorationSystem {
     const home = this.game.shelter.primary() || exp.from;
     if (!p || !home) return false;
     // 回程路線同樣繞開警戒範圍
-    const route = this.game.territory?.route ? this.game.territory.route(p.pos, home, { avoidHostile: exp.avoidHostile }) : null;
+    const route = this.game.territory?.route ? this.game.territory.route(p.pos, home, { avoidHostile: exp.avoidHostile, routeMode: exp.routeMode, avoidHorde: exp.avoidHorde, vehicle: (exp.vehicleIds || []).length > 0 }) : null;
     const dist = route?.length > 1 ? pathLength(route) : haversine(p.pos.lat, p.pos.lon, home.lat, home.lon);
     // 移動速度（毫秒/公尺）：取這趟去程或回程的速度；連續探索在同一地點再搜索時去程距離為 0，
     // 以前用去程換算會得到 0 而瞬間回家
@@ -976,7 +1010,7 @@ export class ExplorationSystem {
     this.game.vehicles.release(exp.vehicleIds || []);
     const r = this.start(nextId, exp.memberIds, exp.durationMin, exp.auto, at, {
       vehicleIds: (exp.vehicleIds || []).filter((id) => { const v = this.game.vehicles.get(id); return v && !this.game.vehicles.isBroken(v); }),
-      avoidHostile: exp.avoidHostile, from: { lat: p.pos.lat, lon: p.pos.lon }, carried: exp.carried,
+      avoidHostile: exp.avoidHostile, routeMode: exp.routeMode, avoidHorde: exp.avoidHorde, from: { lat: p.pos.lat, lon: p.pos.lon }, carried: exp.carried,
     });
     if (!r.ok) {
       members.forEach((m) => { if (!m.dungeon) m.status = 'idle'; });
@@ -1047,7 +1081,7 @@ export class ExplorationSystem {
       this.game.vehicles.release(exp.vehicleIds || []);
       const r = this.start(nextId, exp.memberIds, exp.durationMin, exp.auto, searchEnd, {
         vehicleIds: (exp.vehicleIds || []).filter((id) => { const v = this.game.vehicles.get(id); return v && !this.game.vehicles.isBroken(v); }),
-        avoidHostile: exp.avoidHostile, from: { lat: poi.lat, lon: poi.lon }, carried: exp.carried,
+        avoidHostile: exp.avoidHostile, routeMode: exp.routeMode, avoidHorde: exp.avoidHorde, from: { lat: poi.lat, lon: poi.lon }, carried: exp.carried,
       });
       if (!r.ok) {
         // 理論上已檢查過；萬一失敗，物資照樣帶回避難所
@@ -1132,7 +1166,7 @@ export class ExplorationSystem {
         if (exp.recalled && !report.success && !exp.defeated) report.recalled = true;
         // v16：個人任務「完成探索」（一般探索、成功回來才算）
         if (exp.kind === 'explore' && report.success !== false && !exp.defeated && !exp.recalled) exp.memberIds.forEach((id) => this.game.survivors.pqAdd(this.game.survivors.get(id), 'explores'));
-        report.events.push(...this.game.vehicles.returnHome(exp.vehicleIds || [], exp.distanceM || 0, exp.ambushes || 0));
+        report.events.push(...this.game.vehicles.returnHome(exp.vehicleIds || [], (exp.distanceM || 0) / (exp.wearDiv || 1), exp.ambushes || 0));
         this.tagZone(report, exp);
         this.attachXp(report, exp);
         reports.push(report);
@@ -1156,7 +1190,7 @@ export class ExplorationSystem {
         // 自動探索：同一個地點的物資拿光才前往下一個地點
         const poiNow = this.poi(exp.poiId);
         if (autoOn && this.hasStock(poiNow, exp.endAt)) {
-          const r = this.start(exp.poiId, exp.memberIds, exp.durationMin, true, exp.endAt, { vehicleIds: this.nextVehicles(exp), avoidHostile: exp.avoidHostile });
+          const r = this.start(exp.poiId, exp.memberIds, exp.durationMin, true, exp.endAt, { vehicleIds: this.nextVehicles(exp), avoidHostile: exp.avoidHostile, routeMode: exp.routeMode, avoidHorde: exp.avoidHorde });
           if (r.ok) {
             r.exp.queue = queue;
             report.events.push(`🔁 「${poiNow?.name || ''}」還有物資，自動再搜索一次`);
@@ -1209,8 +1243,7 @@ export class ExplorationSystem {
   /** 派隊攻擊殭屍群 */
   startHunt(groupId, memberIds, opts = {}) {
     const g = this.game.state.map.zombieGroups.find((x) => x.id === groupId);
-    if (!g) return { ok: false, reason: '殭屍群已離開' };
-    if (!this.game.time.phase().zombies) return { ok: false, reason: '天亮了，殭屍已躲回建築內' };
+    if (!g) return { ok: false, reason: '屍群已被擊退或離開' };
     const id = `hunt:${groupId}`;
     if (this.list.some((e) => e.poiId === id)) return { ok: false, reason: '已經有隊伍前往攻擊這群殭屍' };
     this.huntCache = this.huntCache || new Map();

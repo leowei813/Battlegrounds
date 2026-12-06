@@ -2,7 +2,8 @@ import { AssistSystem } from './AssistSystem.js';
 import { BASE_SIZES } from '../config/civilization.js';
 import { HOME_DEFENSE_DOWN } from '../config/enemies.js';
 import { RESOURCE_KEYS } from '../config/constants.js';
-import { planRoute, crossings } from '../map/routing.js';
+import { planRoute, crossings, pathLength } from '../map/routing.js';
+import { roadRoute } from '../map/roads.js';
 import { NPC_BASE } from '../config/npcs.js';
 import {
   uid, chance, randFloat, haversine, unitPower,
@@ -127,10 +128,32 @@ export class TerritorySystem {
    * 規劃探索路線：一律繞開 NPC、敵對與中立玩家據點的警戒範圍；友好玩家的範圍可以直接通過。
    * @param {string[]} ignore 不需要繞開的範圍（例如攻擊目標本身）
    */
-  route(from, to, { avoidHostile = false, ignore = [] } = {}) {
-    void avoidHostile;
+  route(from, to, opts = {}) {
+    return this.routeInfo(from, to, opts).path;
+  }
+
+  /**
+   * v19：沿道路規劃（mode 'road'），或抄捷徑走直線（mode 'cut'）。
+   * 路障、車禍封住的路段會繞開；載具在主幹道較快、損壞路段較慢；avoidHorde 時盡量不經過屍群佔據的路口。
+   * @returns {{ path, lengthM, costM, mainM, bridges:string[], hordes:string[], road:boolean, cut?:boolean }}
+   */
+  routeInfo(from, to, {
+    ignore = [], mode = null, routeMode = null, vehicle = false, avoidHorde = false,
+  } = {}) {
+    const m = mode || routeMode || 'road';
     const avoid = this.zones().filter((z) => !ignore.includes(z.id) && z.relation !== 'friend');
-    return planRoute(from, to, avoid);
+    if (m === 'cut') {
+      const path = planRoute(from, to, avoid);
+      const len = pathLength(path);
+      return {
+        path, lengthM: len, costM: len, mainM: 0, bridges: [], hordes: [], road: false, cut: true,
+      };
+    }
+    const rs = this.game.roadEvents?.routeState?.() || {};
+    const hordes = this.game.zombies?.hordeNodes?.() || new Set();
+    return roadRoute(from, to, {
+      vehicle, blocked: rs.blocked, damaged: rs.damaged, hordes, avoidHorde, avoid,
+    });
   }
 
   /** 路線會經過的「敵對且有駐守人員」的警戒範圍（依經過順序） */

@@ -14,6 +14,7 @@ import { MAIN_QUESTS } from '../config/quests.js';
 import { rollQualities } from '../config/survivors.js';
 import { rollTraits, traitRandom } from '../config/traits.js';
 import { isOldCpReport } from '../systems/reportList.js';
+import { generateWorldPois } from '../map/WorldGen.js';
 
 /** v12 移除的擴張科技 */
 const OUTPOST_RESEARCH = ['e_outpost', 'e_cost', 'e_wall'];
@@ -685,6 +686,19 @@ export class SaveManager {
         const d = Number(veh.durability) || 0;
         veh.durability = Math.max(0, Math.min(newMax[veh.type], Math.round(d * newMax[veh.type] / oldMax[veh.type])));
       });
+    }
+    if (v < 48) {
+      // v19：地點移到路邊，據點跟著所在地點移動；夜間殭屍群改為屍群佔據路口
+      const byId = new Map(generateWorldPois().map((p) => [p.id, p]));
+      (data.bases || []).forEach((b) => {
+        const p = b && byId.get(b.poiId);
+        if (p) { b.lat = p.lat; b.lon = p.lon; }
+      });
+      if (data.map) {
+        data.map.zombieGroups = [];
+        data.map.zombieNight = null;
+        data.map.lastZombieRefresh = 0;
+      }
     }
     data.version = SAVE_VERSION;
     return data;

@@ -392,7 +392,7 @@ export class MapPanel {
       ${this.scanning ? `<div class="scan-progress">📡 掃描建築中 ${this.scanProgress || ''}</div>` : ''}
       ${this.worldChip()}
       ${mevListHtml(this)}
-      <div class="map-info">建築 ${st.map.pois.length}・殭屍群 ${st.map.zombieGroups.length}・資料：${src}</div>`;
+      <div class="map-info">建築 ${st.map.pois.length}・屍群路口 ${st.map.zombieGroups.length}・資料：${src}</div>`;
     // 警戒中：地圖外框變紅
     this.overlay.classList.toggle('alerting', has && this.game.shelter.alert);
     if (html !== this.lastOverlay) {
@@ -1015,7 +1015,7 @@ export class MapPanel {
         <div>
           <b>${this.game.zombies.groupLabel(gr)}</b> ${gr.boss ? '<span class="tag tag-red">BOSS</span>' : ''}
           <div class="muted">單體：生命 ${sample.maxHp}・攻擊 ${sample.atk}・防禦 ${sample.def}</div>
-          <div class="muted">擊殺可得經驗、金錢、材料，並有機率掉落裝備</div>
+          <div class="muted">${gr.node ? `🧟 佔據路口・路線經過這裡的隊伍很可能遭遇戰鬥（出發時可勾選「避開危險路口」）・${this.game.time.phase()?.zombies ? '🌙 夜晚人數較多' : '🌙 夜晚人數會增加、可能由首領帶隊'}${gr.until ? `・${formatDuration(Math.max(0, gr.until - Date.now()))} 後移到別的路口` : ''}<br>` : ''}擊退可得經驗、金錢、材料，並有機率掉落裝備；擊退後 30 分鐘會在別的路口重新出現</div>
         </div>
       </div>
       <div class="btn-row">${btn('⚔️ 派隊攻擊', 'attack', { id: gr.id }, { cls: 'btn-danger', disabled: !this.game.shelter.hasShelter() })}</div>`;
@@ -1142,7 +1142,7 @@ export class MapPanel {
     const gr = this.game.state.map.zombieGroups.find((z) => z.id === groupId);
     if (!gr) return;
     this.ui.modal.open({
-      title: `${ALL_ENEMIES[gr.enemyId].icon} 殭屍群`,
+      title: `${ALL_ENEMIES[gr.enemyId].icon} ${gr.node ? "屍群佔據路口" : "殭屍群"}`,
       body: this.zombieBody(gr),
       onAction: (action, data) => { if (action === 'attack') this.attackGroup(data.id); },
     });
@@ -1156,7 +1156,7 @@ export class MapPanel {
     const label = g.zombies.groupLabel(gr);
     openTeamPicker(this.ui, {
       title: `⚔️ 攻擊 ${label}`,
-      intro: '<p class="muted">隊伍會先移動到殭屍群的位置，抵達時自動交戰，再返回避難所。倒下的隊員會受傷，需要休養或使用藥品治療。天亮前沒趕到的話殭屍會躲回建築內。</p>',
+      intro: '<p class="muted">隊伍會沿道路前往屍群佔據的路口，抵達時自動交戰，再返回避難所。倒下的隊員會受傷，需要休養或使用藥品治療。</p>',
       vehicles: true,
       distanceM: sh ? haversine(sh.lat, sh.lon, gr.lat, gr.lon) : 0,
       trip: {
