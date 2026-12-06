@@ -2528,6 +2528,34 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert([1, 10, 30].every((lv) => Math.abs(pxn(lv) - 5 * 30 * lv ** 1.7 * (1 + (lv / 15) ** 2)) <= 1), `寵物升級所需經驗提高為 5 倍（Lv1→2 需要 ${pxn(1)}）`);
 }
 
+// ---- 34d. v19.1.1：路口遭遇戰打贏有戰利品與即時戰報 ----
+{
+  const { HORDE: H2 } = await import('../src/config/roads.js');
+  const ga = Game.newGame({ playerName: 'Amb', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  ga.genMap();
+  ga.shelter.establish(ga.state.map.pois.find((p) => ga.shelter.canEstablish(p).ok));
+  ga.zombies.refresh();
+  const lead = ga.survivors.leader();
+  let tgt = null;
+  for (const p of ga.state.map.pois) {
+    if (!ga.exploration.validate(p.id, [lead.id]).ok) continue;
+    if ((ga.exploration.plan(p, [lead], 4, Date.now(), [], {}).hordes || []).length) { tgt = p; break; }
+  }
+  const keep = H2.ambushChance;
+  H2.ambushChance = 5;
+  const t0 = Date.now();
+  const st = ga.exploration.start(tgt.id, [lead.id], 0, false, t0, {});
+  ga.state.map.zombieGroups.forEach((z) => { z.count = 3; z.level = 1; z.boss = false; z.minions = 0; });
+  const r0 = ga.state.reports.length;
+  let fights = [];
+  for (let s2 = t0; s2 < st.exp.endAt && !fights.length; s2 += 1000) fights = ga.exploration.checkAmbush(s2);
+  H2.ambushChance = keep;
+  const rep = ga.state.reports[0];
+  assert(fights[0]?.result.victory && ga.state.reports.length === r0 + 1 && rep.poiName.includes('路口遭遇戰'), `路口遭遇戰打贏立刻寫入戰報（${rep?.poiName}）`);
+  assert(rep.kills === 3 && Object.keys(rep.resources).some((k) => k !== 'coins'), `路口遭遇戰有零件、布料等戰利品（${JSON.stringify(rep.resources)}）`);
+  assert(st.exp.travelEvents.some((e) => e.includes('戰利品已送回倉庫')), '探索報告也記下路口遭遇戰的戰利品');
+}
+
 // ---- 35. v8.18：NPC 傷亡、NPC 抵禦屍群、偵查情報 ----
 {
   const gq = Game.newGame({ playerName: 'Q8', classId: 'warrior', lat: 25, lon: 121 });
