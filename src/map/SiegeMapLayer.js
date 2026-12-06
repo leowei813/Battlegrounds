@@ -463,7 +463,7 @@ export const SiegeMapLayer = L.Layer.extend({
       }
       if (m.x < -60 || m.y < -60 || m.x > size.x + 60 || m.y > size.y + 60) return;
 
-      // 移動中的遇襲範圍（夜間有殭屍群時才顯示）
+      // 移動中的遇襲範圍（地圖上有屍群佔據路口時顯示）
       if (p.phase !== 'searching' && this.game.state.map.zombieGroups.length) {
         const n = this.map.latLngToContainerPoint([p.pos.lat + AMBUSH_RADIUS_M / M_PER_LAT, p.pos.lon]);
         ctx.beginPath();

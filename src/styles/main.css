@@ -229,7 +229,7 @@ h4 { margin: 14px 0 6px; font-size: 14px; color: #c5e1a5; }
 .report.fail { border-color: #e5393588; }
 .event-list { margin: 6px 0; padding-left: 18px; font-size: 12px; line-height: 1.7; }
 .leaflet-container { background: #2a2d26; font: inherit; }
-.leaflet-tile-pane { filter: saturate(.5) brightness(.75) sepia(.25); }
+.leaflet-tile-pane { filter: none; }
 
 /* ---------- Survivors ---------- */
 .sv-head { display: flex; align-items: center; gap: 8px; }
@@ -451,9 +451,9 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .siege-chip.wall { border-color: #b8902f; background: #3c321edd; color: #f3d27a; }
 .map-hint + .siege-banner { top: 64px; }
 #map-root .leaflet-tile-pane { transition: filter 2s; }
-#map-root[data-phase="dusk"] .leaflet-tile-pane { filter: saturate(.45) brightness(.6) sepia(.45); }
-#map-root[data-phase="night"] .leaflet-tile-pane { filter: saturate(.35) brightness(.4) hue-rotate(190deg) sepia(.2); }
-#map-root[data-phase="midnight"] .leaflet-tile-pane { filter: saturate(.3) brightness(.3) hue-rotate(200deg) sepia(.2); }
+#map-root[data-phase="dusk"] .leaflet-tile-pane { filter: saturate(.85) brightness(.82) sepia(.3); }
+#map-root[data-phase="night"] .leaflet-tile-pane { filter: saturate(.6) brightness(.6); }
+#map-root[data-phase="midnight"] .leaflet-tile-pane { filter: saturate(.5) brightness(.5); }
 
 /* ---------- Expedition progress ---------- */
 .exp-steps { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 6px 0 2px; font-size: 12px; }
@@ -1257,6 +1257,14 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .pk-side b { color: var(--text); }
 .pk-side .sq-dist { color: #81d4fa; }
 .pk-label { display: flex; align-items: center; gap: 6px; }
+/* v19：路線選擇（沿道路／抄捷徑） */
+.rt-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 6px; }
+.rt-opt { display: flex; gap: 8px; align-items: flex-start; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid #ffffff26; background: #ffffff0a; color: inherit; font: inherit; cursor: pointer; }
+.rt-opt.on { border-color: #ff9800; background: #ff98001f; }
+.rt-opt b { display: block; font-size: 14px; }
+.rt-opt small { color: var(--muted, #bdbdb4); font-size: 12px; line-height: 1.5; }
+.rt-avoid { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 6px 0; }
+@media (max-width: 520px) { .rt-opts { grid-template-columns: 1fr; } }
 .pk-r { margin-left: auto; font-size: 11.5px; color: #81d4fa; font-weight: 400; }
 .pick-more { width: 100%; padding: 5px; border: 1px dashed #81d4fa66; border-radius: 8px; background: transparent; color: #81d4fa; font: inherit; font-size: 12px; cursor: pointer; }
 .pk-intro { margin: 0 0 4px; font-size: 12px; }

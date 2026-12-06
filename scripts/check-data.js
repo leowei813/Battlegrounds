@@ -120,10 +120,10 @@ const g = Game.newGame({ playerName: 'CI', classId: 'scout', lat: 25.0339, lon: 
 g.state.map.pois = fillPois([], 25.0339, 121.5645);
 assert(g.shelter.setShelter(g.state.map.pois.find((p) => g.shelter.canEstablish(p).ok)).ok, 'set shelter');
 
-// ---- 白天：地圖上沒有殭屍（只在探索的建築內遭遇）----
+// ---- v19：白天屍群仍佔據路口（沒有首領）----
 setHour(g, 10);
 g.zombies.refresh();
-assert(g.state.map.zombieGroups.length === 0, '白天地圖上沒有殭屍群');
+assert(g.state.map.zombieGroups.every((z) => z.node && !z.boss), '白天地圖上只有屍群佔據的路口（沒有首領）');
 for (let i = 0; i < 300; i += 1) g.siege.update(0.1);
 assert(g.siege.of().zombies.length === 0 && !Number.isFinite(g.siege.of().spawnInterval()), '白天沒有屍潮');
 setHour(g, 23); // 之後的測試在夜晚進行
@@ -153,7 +153,7 @@ setHour(g, 7); // 天亮：殭屍撤回建築
 for (let i = 0; i < 400; i += 1) g.siege.update(0.1);
 assert(alive === 0 || g.siege.of().zombies.length === 0, `天亮後殭屍撤退（${alive} → ${g.siege.of().zombies.length}）`);
 g.zombies.refresh();
-assert(g.state.map.zombieGroups.length === 0, '天亮後地圖殭屍群消失');
+assert(g.state.map.zombieGroups.length === 10 && g.state.map.zombieGroups.every((z) => z.node && !z.boss), 'v19：白天屍群仍佔據 10 處路口（白天沒有首領）');
 setHour(g, 23);
 const save = JSON.parse(JSON.stringify(g.state));
 assert(save.version === SAVE_VERSION_NOW, 'state is serializable');
@@ -2369,29 +2369,163 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(seen <= max, `重新整理後同一晚的屍潮波數不重算（${seen}/${max} 波）`);
 }
 
-// ---- 34. v8.17.4：地圖殭屍群每晚只在入夜時生成一次 ----
+// ---- 34. v19：屍群佔據路口（取代夜間殭屍群） ----
 {
-  const gz = Game.newGame({ playerName: 'Z1', classId: 'warrior', lat: 25, lon: 121 });
-  gz.state.map.pois = fillPois([], 25, 121);
+  const { HORDE } = await import('../src/config/roads.js');
+  const gz = Game.newGame({ playerName: 'Z1', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gz.genMap();
   gz.shelter.establish(gz.state.map.pois.find((p) => gz.shelter.canEstablish(p).ok));
-  setHour(gz, 20.5);
+  setHour(gz, 13);
   gz.zombies.refresh();
-  const n0 = gz.state.map.zombieGroups.length;
-  gz.state.map.zombieGroups.pop();
-  const ids = gz.state.map.zombieGroups.map((z) => z.id).join();
-  setHour(gz, 0.5);
+  const day = gz.state.map.zombieGroups.map((z) => ({ ...z }));
+  setHour(gz, 23);
   gz.zombies.refresh();
-  gz.state.map.lastZombieRefresh = 0;
-  gz.zombies.update(Date.now());
-  assert(gz.state.map.zombieGroups.map((z) => z.id).join() === ids, '進入午夜（00:00）不會重新派出殭屍群，擊殺的也不會補回');
-  setHour(gz, 2.5);
+  const night = gz.state.map.zombieGroups;
+  assert(day.length === HORDE.count && night.length === HORDE.count, `全圖同時 ${HORDE.count} 處屍群路口（白天 ${day.length}、夜晚 ${night.length}）`);
+  assert(new Set(night.map((z) => z.node)).size === HORDE.count, '每處屍群佔據不同的路口');
+  const sameDay = day.filter((z) => night.some((n) => n.id === z.id && n.node === z.node));
+  assert(sameDay.length >= HORDE.count - 2, `白天與夜晚是同一批屍群（${sameDay.length}/${HORDE.count}）`);
+  const cnt = (l) => l.reduce((t, z) => t + (z.boss ? 0 : z.count), 0);
+  assert(cnt(night.filter((z) => !z.boss)) > cnt(day.filter((z) => night.some((n) => n.id === z.id && !n.boss))), '夜晚屍群人數增加');
+  // 擊退：30 分鐘內不出現，之後在別的路口重新出現
+  const victim = night[0];
+  gz.zombies.killGroup(victim, 'me');
   gz.zombies.refresh();
-  assert(gz.state.map.zombieGroups.map((z) => z.id).join() === ids, '02:00 轉回夜晚也不會重新派出殭屍群');
-  setHour(gz, 10);
-  gz.zombies.refresh();
-  setHour(gz, 20.5);
-  gz.zombies.refresh();
-  assert(n0 > 0 && gz.state.map.zombieGroups.length === n0, '隔天入夜才重新生成殭屍群');
+  assert(!gz.state.map.zombieGroups.some((z) => z.slot === victim.slot), '擊退後屍群消失');
+  const t0 = Date.now();
+  const later = gz.zombies.hordes(t0 + HORDE.respawnMs + 60000);
+  const re = later.find((z) => z.slot === victim.slot);
+  assert(re && re.id !== victim.id, `擊退 30 分鐘後重新出現（${re?.node} ← ${victim.node}）`);
+  // 經過屍群路口的路線可以選擇避開
+  const rd = await import('../src/map/roads.js');
+  const hs = gz.zombies.hordeNodes();
+  const pois = gz.state.map.pois;
+  let found = null;
+  let passing = 0;
+  for (let i = 0; i < pois.length && !found; i += 7) {
+    for (let j = 1; j < pois.length && !found; j += 13) {
+      const r1 = rd.roadRoute(pois[i], pois[j], { hordes: hs });
+      if (!r1.hordes.length) continue;
+      passing += 1;
+      const r2 = rd.roadRoute(pois[i], pois[j], { hordes: hs, avoidHorde: true });
+      if (r2.hordes.length < r1.hordes.length) found = [r1, r2];
+    }
+  }
+  assert(found && found[1].lengthM >= found[0].lengthM, `勾選避開危險路口會繞路（${found?.[0].hordes.length} → ${found?.[1].hordes.length} 個路口，${Math.round(found?.[0].lengthM)} → ${Math.round(found?.[1].lengthM)} m）`);
+  void passing;
+}
+
+// ---- 34b. v19：道路事件（路障、車禍、損壞路段） ----
+{
+  const { ROAD_EVENT, ROAD_EVENT_TYPES, ROAD_REPAIR } = await import('../src/config/roads.js');
+  const rd = await import('../src/map/roads.js');
+  const gr = Game.newGame({ playerName: 'R19', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gr.genMap();
+  gr.shelter.establish(gr.state.map.pois.find((p) => gr.shelter.canEstablish(p).ok));
+  const now = Date.now();
+  const list = gr.roadEvents.list(now);
+  const by = (t) => list.filter((e) => e.type === t);
+  assert(by('block').length === ROAD_EVENT_TYPES.block.count && by('crash').length === ROAD_EVENT_TYPES.crash.count && by('damage').length === ROAD_EVENT_TYPES.damage.count, `道路事件：路障 ${by('block').length}、車禍 ${by('crash').length}、損壞 ${by('damage').length}`);
+  assert(new Set(list.map((e) => e.edge)).size === list.length, '每個道路事件在不同路段');
+  const net = rd.roadNet();
+  assert(list.every((e) => !net.edges.get(e.edge).bridge), '道路事件不會出現在橋上');
+  const gr2 = Game.newGame({ playerName: 'R19b', classId: 'warrior', lat: 25, lon: 121 });
+  assert(JSON.stringify(gr2.roadEvents.list(now).map((e) => e.edge)) === JSON.stringify(list.map((e) => e.edge)), '所有玩家看到相同的道路事件');
+  // 封住的路段：路線會繞開
+  const rs = gr.roadEvents.routeState(now);
+  const pois = gr.state.map.pois;
+  let crossed = 0;
+  for (let i = 0; i < pois.length; i += 11) {
+    for (let j = 3; j < pois.length; j += 29) {
+      const r = gr.territory.routeInfo(pois[i], pois[j], {});
+      if ((r.edges || []).some((x) => rs.blocked.has(x))) crossed += 1;
+    }
+  }
+  assert(crossed === 0, `路線不會經過路障、車禍封住的路段（經過 ${crossed} 條）`);
+  // 損壞路段：載具較慢
+  const dm = by('damage')[0];
+  const ln = rd.edgeLine(dm.edge);
+  const fast = rd.roadRoute(ln[0], ln[1], { vehicle: true });
+  const slow = rd.roadRoute(ln[0], ln[1], { vehicle: true, damaged: new Set([dm.edge]) });
+  assert(slow.costM > fast.costM || slow.lengthM > fast.lengthM, `損壞路段載具較慢（${Math.round(fast.costM)} → ${Math.round(slow.costM)}）`);
+  // 派隊清除路障：抵達後 1 分鐘清除，得到獎勵，路段恢復通行
+  const blk = by('block')[0];
+  const ids = [gr.survivors.leader().id];
+  const st = gr.roadEvents.start(blk.id, ids, {}, now);
+  assert(st.ok && st.exp.kind === 'rev' && st.exp.searchMs === ROAD_EVENT.clearMs, `派隊清除路障（${st.reason || '出發'}）`);
+  const wood0 = gr.state.resources.wood || 0;
+  const coins0 = gr.state.player.coins;
+  gr.roadEvents.check(st.exp.endAt);
+  await new Promise((r) => { setTimeout(r, 0); });
+  const [rep] = gr.exploration.update(st.exp.endAt + 1, { silent: true });
+  assert(rep?.success && gr.state.player.coins > coins0 && (gr.state.resources.wood || 0) > wood0, `清除路障得到木材與金錢（${rep?.events?.join('／')}）`);
+  assert(!gr.roadEvents.list(st.exp.endAt + 2).some((e) => e.id === blk.id) && !gr.roadEvents.routeState(st.exp.endAt + 2).blocked.has(blk.edge), '清除後路段恢復通行');
+  const back = gr.roadEvents.list(now + 31 * 60000).find((e) => e.type === 'block' && e.slot === blk.slot);
+  assert(!back || back.id !== blk.id, '清除後 30 分鐘在別的路段出現新的路障');
+  // 損壞路段：全服捐獻修復
+  gr.state.resources.wood = 5000;
+  gr.grant({ scrap: 5000, rebar: 5000 }, true);
+  const c1 = gr.state.player.coins;
+  const d1 = await gr.roadEvents.donate(dm.id, 'wood', 100);
+  assert(d1.ok && d1.u === 100 && gr.state.player.coins === c1 + 100 * ROAD_REPAIR.coinPer.wood && gr.state.resources.wood === 4900, '捐獻材料修復道路並得到金錢');
+  assert(gr.roadEvents.repair(dm).got.wood === 100, '捐獻進度全服共用');
+  let full = false;
+  for (const [k, v] of Object.entries(ROAD_REPAIR.need)) {
+    // eslint-disable-next-line no-await-in-loop
+    const r = await gr.roadEvents.donate(dm.id, k, v);
+    full = full || r.full;
+  }
+  assert(full && !gr.roadEvents.list(Date.now() + 1000).some((e) => e.id === dm.id), '材料捐滿後路段修好');
+  assert(gr.roadEvents.st.claimed.length === 1 && gr.roadEvents.claimDone() === 0, '修好時捐獻者領一次完成獎勵');
+  const next = gr.roadEvents.list(Date.now() + 61 * 60000).find((e) => e.type === 'damage' && e.slot === dm.slot);
+  assert(next && next.id !== dm.id, '修好 1 小時後在別處出現新的損壞路段');
+}
+
+// ---- 34c. v19：沿道路移動、地點移到路邊、存檔 48、寵物升級經驗 ----
+{
+  const rd = await import('../src/map/roads.js');
+  const { generateWorldPois: gwp } = await import('../src/map/WorldGen.js');
+  const { ROADS } = await import('../src/config/roads.js');
+  const { petXpToNext: pxn } = await import('../src/config/pets.js');
+  const wp = gwp();
+  const inside = wp.filter((p) => { const [x, y] = rd.toM(p.lat, p.lon); return x > 200 && y > 200 && x < rd.WORLD_W - 200 && y < rd.WORLD_H - 200; });
+  const offs = inside.map((p) => rd.nearestRoad(rd.toM(p.lat, p.lon))?.off ?? 999);
+  const avg = offs.reduce((t, v) => t + v, 0) / offs.length;
+  assert(avg < 60 && offs.filter((o) => o > 120).length < inside.length * 0.03, `地點都在路邊（平均離道路中心 ${Math.round(avg)} 公尺）`);
+  assert(inside.every((p) => rd.riverDist(rd.toM(p.lat, p.lon)) > 20), '地點不會在河裡');
+  // 沿道路尋路：主幹道、橋、路線長度
+  const gR = Game.newGame({ playerName: 'R19c', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gR.genMap();
+  gR.shelter.establish(gR.state.map.pois.find((p) => gR.shelter.canEstablish(p).ok));
+  const ps = gR.state.map.pois;
+  let ratio = 0; let n = 0; let bridges = 0;
+  for (let i = 0; i < ps.length; i += 37) {
+    const r = rd.roadRoute(ps[i], ps[(i * 7 + 101) % ps.length], {});
+    if (!r.road) continue;
+    const st = haversine(ps[i].lat, ps[i].lon, ps[(i * 7 + 101) % ps.length].lat, ps[(i * 7 + 101) % ps.length].lon);
+    if (st > 300) { ratio += r.lengthM / st; n += 1; }
+    bridges += r.bridges.length;
+  }
+  assert(n > 10 && ratio / n > 1.05 && ratio / n < 2, `沿道路的路線比直線長（平均 ×${(ratio / n).toFixed(2)}）`);
+  assert(bridges > 0, '跨河路線會經過橋');
+  const target = ps.find((p) => haversine(p.lat, p.lon, gR.shelter.primary().lat, gR.shelter.primary().lon) > 900 && gR.exploration.validate(p.id, [gR.survivors.leader().id]).ok);
+  const lead = [gR.survivors.leader()];
+  const road = gR.exploration.plan(target, lead, 4, Date.now(), [], { routeMode: 'road' });
+  const cut = gR.exploration.plan(target, lead, 4, Date.now(), [], { routeMode: 'cut' });
+  assert(road.routeMode === 'road' && cut.routeMode === 'cut' && road.distanceM > cut.distanceM, `抄捷徑距離較短（${Math.round(cut.distanceM)} < ${Math.round(road.distanceM)} 公尺）`);
+  assert(road.travelMs < cut.travelMs * 1.4, `沿道路每公里時間較短，整體不會比抄捷徑慢太多（${Math.round(road.travelMs / 1000)} 秒、捷徑 ${Math.round(cut.travelMs / 1000)} 秒）`);
+  void ROADS;
+  // 存檔 48：避難所跟著地點移到路邊
+  const old = JSON.parse(JSON.stringify(gR.state));
+  old.version = 47;
+  const b0 = old.bases[0];
+  b0.lat += 0.0004; b0.lon -= 0.0004;
+  const mig = SaveManager.migrate(old);
+  const wpById = new Map(wp.map((p) => [p.id, p]));
+  assert(mig.version === SAVE_VERSION_NOW && mig.bases[0].lat === wpById.get(b0.poiId).lat && mig.bases[0].lon === wpById.get(b0.poiId).lon, '存檔 48：避難所移到路邊的新位置');
+  assert(Array.isArray(mig.map.zombieGroups) && !mig.map.zombieGroups.length, '存檔 48：舊的夜間殭屍群清除');
+  // 寵物升級經驗 ×5
+  assert([1, 10, 30].every((lv) => Math.abs(pxn(lv) - 5 * 30 * lv ** 1.7 * (1 + (lv / 15) ** 2)) <= 1), `寵物升級所需經驗提高為 5 倍（Lv1→2 需要 ${pxn(1)}）`);
 }
 
 // ---- 35. v8.18：NPC 傷亡、NPC 抵禦屍群、偵查情報 ----
@@ -6509,7 +6643,9 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const gz = Game.newGame({ playerName: 'ZG', classId: 'warrior', lat: 25.03, lon: 121.56 });
   gz.genMap();
   let groups = [];
-  for (let n = 1; n < 40 && !groups.some((x) => x.boss); n += 1) groups = groups.concat(gz.zombies.sharedGroups(n));
+  const { HORDE: HZ } = await import('../src/config/roads.js');
+  gz.time.phase = () => ({ zombies: true, zombieMul: 1 });
+  for (let n = 1; n < 40 && !groups.some((x) => x.boss); n += 1) groups = groups.concat(gz.zombies.hordes(Date.now() + n * HZ.lastMs));
   const normal = groups.filter((x) => !x.boss);
   const okLv = normal.every((x) => { const [lo, hi] = ZS.NIGHT_GROUP_LEVEL[x.zone]; return x.level >= lo && x.level <= hi; });
   assert(groups.every((x) => x.count <= ZS.NIGHT_GROUP_MAX), `夜間殭屍群每群最多 ${ZS.NIGHT_GROUP_MAX} 隻`);
@@ -6799,8 +6935,12 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(Math.abs(g1 - g0 * 0.8) <= 1 && Math.abs(b1 - b0 * 1.2) <= 1, `黑市大促：售價 −20%、收購 +20%（${g0}→${g1}、${b0}→${b1}）`);
   // 血月：夜間殭屍群、獵殺獎勵、屍潮變種
   const night = gw.time.nightKey(at);
-  const z0 = with_('calm', () => gw.zombies.sharedGroups(night, at));
-  const z1 = with_('bloodMoon', () => gw.zombies.sharedGroups(night, at));
+  void night;
+  const ph0 = gw.time.phase;
+  gw.time.phase = () => ({ zombies: true, zombieMul: 1 });
+  const z0 = with_('calm', () => gw.zombies.hordes(at));
+  const z1 = with_('bloodMoon', () => gw.zombies.hordes(at));
+  gw.time.phase = ph0;
   const sum = (l, k) => l.reduce((s2, x) => s2 + x[k], 0);
   assert(z0.length === z1.length && sum(z1, 'count') > sum(z0, 'count') && sum(z1, 'level') === sum(z0, 'level') + 3 * z1.length && z1.every((x) => x.reward === 1.5 && x.moon) && z0.every((x) => !x.reward),
     `血月：同樣的殭屍群數量 +30%、等級 +3、獵殺獎勵 +50%（數量 ${sum(z0, 'count')} → ${sum(z1, 'count')}）`);

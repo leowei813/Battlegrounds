@@ -3,6 +3,7 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, haversine } from '../utils/math.js';
 import { survivorStatus } from './components.js';
 import { VEHICLES, VEHICLE_TRAITS } from '../config/vehicles.js';
+import { ROADS } from '../config/roads.js';
 const traitChips = (def) => (def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('');
 import { iconImg, svIcon, vehicleIcon } from './itemIcons.js';
 
@@ -50,14 +51,41 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
     <p class="muted">速度 ×${st.speed}・運載量 <b>${st.cargo}</b>・耗油 ${st.fuel}${fuelWarn} ${warn}</p>${note}`;
 }
 
+const kmOf = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} 公里` : `${Math.round(m)} 公尺`);
+
+/** v19：路線選擇（沿道路／抄捷徑、避開危險路口） */
+function routeHtml(game, trip, ids, vids, route) {
+  if (!trip?.poi) return '';
+  const members = ids.map((id) => game.survivors.get(id)).filter(Boolean);
+  const vehicles = vids.map((id) => game.vehicles.get(id)).filter(Boolean);
+  const plan = (o) => game.exploration.plan(trip.poi, members, trip.searchMin, Date.now(), vehicles, o);
+  const road = plan({ routeMode: 'road', avoidHorde: route.avoidHorde });
+  const raw = route.avoidHorde ? plan({ routeMode: 'road', avoidHorde: false }) : road;
+  const cut = plan({ routeMode: 'cut' });
+  const offroad = vehicles.some((v) => (VEHICLES[v.type]?.traits || []).includes('offroad'));
+  const mainPct = road.distanceM ? Math.round((road.mainM / road.distanceM) * 100) : 0;
+  const hordes = (road.hordes || []).length + (road.back?.hordes || []).length;
+  const rawHordes = (raw.hordes || []).length + (raw.back?.hordes || []).length;
+  const bridges = (road.bridges || []).length;
+  const opt = (mode, on, title, lines) => `<button class="rt-opt ${on ? 'on' : ''}" data-action="route" data-mode="${mode}"><span class="check">${on ? '◉' : '○'}</span><span><b>${title}</b><small>${lines}</small></span></button>`;
+  const extra = Math.max(0, road.distanceM - raw.distanceM);
+  return `<div class="label pk-label">🛣️ 路線</div>
+    <div class="rt-opts">
+      ${opt('road', route.routeMode !== 'cut', '🛣️ 沿道路', `單程 ${kmOf(road.distanceM)}・來回 ${formatDuration(road.travelMs * 2)}<br>主幹道 ${mainPct}%${vehicles.length ? `（載具 ×${ROADS.mainSpeed}）` : ''}${bridges ? `・🌉 橋 ${bridges} 座` : ''}`)}
+      ${opt('cut', route.routeMode === 'cut', '🏃 抄捷徑', `單程 ${kmOf(cut.distanceM)}・來回 ${formatDuration(cut.travelMs * 2)}<br><span class="neg">${offroad ? '' : `速度 ×${ROADS.cutSpeed}・`}伏擊 ×${ROADS.cutAmbush}</span>・⛰️ 越野載具不減速`)}
+    </div>
+    ${route.routeMode !== 'cut' ? `<small class="muted block">🚧 路障、車禍封住的路段會自動繞開${rawHordes ? `・🧟 ${route.avoidHorde ? (hordes ? `仍會經過 ${hordes} 個屍群路口` : '已繞開屍群佔據的路口') : `會經過 ${rawHordes} 個屍群佔據的路口`}` : ''}</small>
+    ${rawHordes ? `<label class="rt-avoid"><input type="checkbox" data-role="avoidHorde" ${route.avoidHorde ? 'checked' : ''}> 避開危險路口${route.avoidHorde && extra ? `（多 ${kmOf(extra)}）` : ''}</label>` : ''}` : ''}`;
+}
+
 /** 固定在底部的出發列摘要：人數、載具、戰力與時間 */
-function footHtml(game, trip, ids, vids, avoidHostile, power, squad) {
+function footHtml(game, trip, ids, vids, avoidHostile, power, squad, route = {}) {
   if (!ids.length) return '<span class="muted">選擇隊員後顯示時間</span>';
   const head = `${squad ? '🧭 臨時小隊' : `👥 ${ids.length} 人`}${vids.length ? `・🚙 ${vids.length} 台` : ''}・⚔️ <b>${power}</b>`;
   if (!trip?.poi) return head;
   const members = ids.map((id) => game.survivors.get(id)).filter(Boolean);
   const vehicles = vids.map((id) => game.vehicles.get(id)).filter(Boolean);
-  const p = game.exploration.plan(trip.poi, members, trip.searchMin, Date.now(), vehicles, { avoidHostile });
+  const p = game.exploration.plan(trip.poi, members, trip.searchMin, Date.now(), vehicles, { avoidHostile, ...route });
   const km = p.distanceM >= 1000 ? `${(p.distanceM / 1000).toFixed(2)} 公里` : `${p.distanceM} 公尺`;
   const search = trip.searchMin > 0 ? `・${trip.searchLabel || '搜索'} ${formatDuration(p.searchMs)}` : '';
   return `${head}<br><span title="單程 ${km}">⏱ 總計 <b>${formatDuration(p.totalMs)}</b>（來回 ${formatDuration(p.travelMs * 2)}${search}）</span>`;
@@ -78,6 +106,8 @@ export function openTeamPicker(ui, opts) {
   void available;
   const cars = new Set();
   let avoidHostile = false;
+  // v19：路線（沿道路／抄捷徑）與是否避開屍群佔據的路口
+  const route = { routeMode: 'road', avoidHorde: false };
   // 臨時小隊：已派出探索的隊伍，可把這個地點加入它的探索佇列（與勾選個別人員互斥）
   let squadId = null;
   const squads = opts.squads ? game.exploration.squads() : [];
@@ -141,9 +171,10 @@ export function openTeamPicker(ui, opts) {
       <div class="pick-list">${rows || '<p class="muted">沒有可派出的倖存者</p>'}</div>
       ${squads.length ? `<div class="label">🧭 臨時小隊 <small class="muted">（加入該小隊的探索佇列；與勾選個別人員互斥）</small></div><div class="pick-list">${squadRows}</div>` : ''}
       ${vehicles}
+      ${opts.routeOption && !squad ? routeHtml(game, opts.trip, ids, vids, route) : ''}
       ${opts.routeOption ? '<small class="muted block">🛡️ 路線會自動繞開 NPC、敵對與中立玩家據點的警戒範圍；友好玩家的範圍可以直接通過。</small>' : ''}
       ${durs}
-      <div class="pick-foot"><div class="pk-sum">${footHtml(game, opts.trip, ids, vids, avoidHostile, power, squad)}${ids.length && opts.footNote ? `<br>${opts.footNote(ids, vids)}` : ''}</div>
+      <div class="pick-foot"><div class="pk-sum">${footHtml(game, opts.trip, ids, vids, avoidHostile, power, squad, opts.routeOption ? route : {})}${ids.length && opts.footNote ? `<br>${opts.footNote(ids, vids)}` : ''}</div>
         ${opts.quickQueue ? (() => { const on = game.exploration.quickQueueOn(); return `<button class="pk-qq ${on ? 'on' : ''}" data-action="qqToggle" title="出發時自動把附近的探索點加入佇列（最多 ${game.exploration.queueLimit()} 個）">⚡ 快速佇列<small>${on ? `開・最多 ${game.exploration.queueLimit()} 個` : '關'}</small></button>`; })() : ''}
         <button class="btn btn-primary" data-action="confirm" ${ids.length || squadId ? '' : 'disabled'}>${squadId ? '加入小隊佇列' : opts.confirmLabel}</button></div>`;
   };
@@ -167,6 +198,8 @@ export function openTeamPicker(ui, opts) {
         game.exploration.setQuickQueue(!game.exploration.quickQueueOn());
       } else if (action === 'carsMore') {
         showAllCars = !showAllCars;
+      } else if (action === 'route') {
+        route.routeMode = data.mode === 'cut' ? 'cut' : 'road';
       } else if (action === 'dur') {
         duration = +data.d;
       } else if (action === 'confirm') {
@@ -174,7 +207,7 @@ export function openTeamPicker(ui, opts) {
         const sq0 = squadId ? squads.find((e) => e.id === squadId) : null;
         const sqNow = sq0 ? game.exploration.squadNow(squadId, sq0.memberIds) : null;
         if (squadId && !sqNow) { ui.result({ ok: false, reason: '這支小隊已經回到避難所，請重新選擇' }); return; }
-        const res = opts.onConfirm(squadId ? [] : [...selected], duration, auto, [...cars], { avoidHostile, squadId: sqNow ? sqNow.id : null });
+        const res = opts.onConfirm(squadId ? [] : [...selected], duration, auto, [...cars], { avoidHostile, squadId: sqNow ? sqNow.id : null, ...(opts.routeOption ? route : {}) });
         if (res?.ok !== false) m.close();
         return;
       }
@@ -184,6 +217,7 @@ export function openTeamPicker(ui, opts) {
   });
   modal.body.addEventListener('change', (e) => {
     if (e.target.dataset.role === 'avoid') avoidHostile = e.target.checked;
+    if (e.target.dataset.role === 'avoidHorde') { route.avoidHorde = e.target.checked; modal.update(render()); }
   });
   return modal;
 }

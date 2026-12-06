@@ -11,6 +11,7 @@ import { lootBrief } from '../systems/BlockadeSystem.js';
 import { MAP_EVENT_TYPES, NEST } from '../config/mapEvents.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { cmPins } from './CommissionView.js';
+import { revPins } from './RoadEventView.js';
 import { iconImg, svIcon, badge } from './itemIcons.js';
 
 const left = (ms) => formatDuration(Math.max(0, ms));
@@ -61,6 +62,8 @@ export function eventPins(game, now = Date.now()) {
   });
   // v18.1：進行中的委託目的地
   out.push(...cmPins(game, now));
+  // v19：道路事件
+  out.push(...revPins(game, now));
   return out;
 }
 

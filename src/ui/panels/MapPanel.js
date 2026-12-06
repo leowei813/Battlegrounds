@@ -26,6 +26,7 @@ import { NPC_BASE } from '../../config/npcs.js';
 import { RALLY_DELAYS, RallySystem } from '../../systems/RallySystem.js';
 import { AUTO_HOME_LABEL } from '../../systems/AutoHomeSystem.js';
 import { PLASTIC_SPOTS } from '../../systems/LootStock.js';
+import { openRev } from '../RoadEventView.js';
 import {
   eventPins, openBoss, openBz, mevListHtml, openMev,
 } from '../EventModeView.js';
@@ -392,7 +393,7 @@ export class MapPanel {
       ${this.scanning ? `<div class="scan-progress">📡 掃描建築中 ${this.scanProgress || ''}</div>` : ''}
       ${this.worldChip()}
       ${mevListHtml(this)}
-      <div class="map-info">建築 ${st.map.pois.length}・殭屍群 ${st.map.zombieGroups.length}・資料：${src}</div>`;
+      <div class="map-info">建築 ${st.map.pois.length}・屍群路口 ${st.map.zombieGroups.length}・資料：${src}</div>`;
     // 警戒中：地圖外框變紅
     this.overlay.classList.toggle('alerting', has && this.game.shelter.alert);
     if (html !== this.lastOverlay) {
@@ -705,10 +706,6 @@ export class MapPanel {
       this.game.changed?.();
       this.renderOverlay();
     }
-    if (action === 'zoneMode') {
-      this.ui.toastEl.show(`☣️ 圖層：${this.service.cycleZoneMode()}`, 'info');
-      this.renderOverlay();
-    }
     if (action === 'worldSettings') this.ui.switchTab('settings');
     if (action === 'feedTeam') this.openOwnTeam(data.id);
     if (action === 'feedLocate') {
@@ -776,19 +773,24 @@ export class MapPanel {
         ph = `⏳ 等待空投降落（${arrive > now ? `${m(arrive - now)} 分後抵達，再等 ${m(land - arrive)} 分降落` : `${m(land - now)} 分後降落`}）`;
       }
       const cpDone = ex.cp ? `（檢核點 ${Math.min(ex.cp.total || 1, (ex.cp.done || 0) + (it.phase === 'searching' ? 1 : 0))}/${ex.cp.total || 1}）` : '';
-      const curRow = `<div class="it-step now"><span class="no">▶</span><span><b>${escapeHtml(poi?.name || '未知地點')}</b><small>${status || ph}${it.phase === 'returning' ? '' : cpDone}</small></span><span class="t">剩 <b>${formatDuration(it.currentMs)}</b></span></div>`;
-      const stopRows = it.stops.map((x, i) => `<div class="it-step"><span class="no">${i + 1}</span><span><b>${escapeHtml(x.poi.name)}</b><small>🚶 移動 ${formatDuration(x.travelMs)}・🔍 搜索 ${formatDuration(x.searchMs)}</small></span><span class="t"><b>${formatDuration(x.totalMs)}</b>${btn('移除', 'dequeue', { i }, { cls: 'btn-xs btn-ghost' })}</span></div>`).join('');
+      // v19：每一段沿道路的資訊（距離、主幹道、橋、屍群路口）
+      const kmOf = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} 公里` : `${Math.round(m)} 公尺`);
+      const legTxt = (l) => (!l || !l.distanceM ? '' : l.cut ? `🏃 抄捷徑 ${kmOf(l.distanceM)}`
+        : `🛣️ ${kmOf(l.distanceM)}・${l.mainM / l.distanceM >= 0.5 ? `主幹道 ${Math.round((l.mainM / l.distanceM) * 100)}%` : '支線為主'}${l.bridges ? `・🌉 經過橋 ${l.bridges} 座` : ''}${l.hordes ? `・<span class="neg">🧟 經過 ${l.hordes} 個屍群路口</span>` : ''}`);
+      const curRow = `<div class="it-step now"><span class="no">▶</span><span><b>${escapeHtml(poi?.name || '未知地點')}</b><small>${status || ph}${it.phase === 'returning' ? '' : cpDone}${it.phase === 'outbound' && legTxt(it.cur) ? `<br>${legTxt(it.cur)}` : ''}</small></span><span class="t">剩 <b>${formatDuration(it.currentMs)}</b></span></div>`;
+      const stopRows = it.stops.map((x, i) => `<div class="it-step"><span class="no">${i + 1}</span><span><b>${escapeHtml(x.poi.name)}</b><small>${legTxt(x.leg) ? `${legTxt(x.leg)}<br>` : ''}🚶 移動 ${formatDuration(x.travelMs)}・🔍 搜索 ${formatDuration(x.searchMs)}</small></span><span class="t"><b>${formatDuration(x.totalMs)}</b>${btn('移除', 'dequeue', { i }, { cls: 'btn-xs btn-ghost' })}</span></div>`).join('');
       // v15.8.1：背包滿了先回家：之後的每一站從避難所出發，時間一起算進總計
       const holdRows = it.queueOnHold ? (it.holdStops || []).map((x, i) => `<div class="it-step"><span class="no">${i + 1}</span><span><b>${escapeHtml(x.poi.name)}</b><small>回到避難所後接著前往・🚶 移動 ${formatDuration(x.travelMs)}・🔍 搜索 ${formatDuration(x.searchMs)}</small></span><span class="t"><b>${formatDuration(x.totalMs)}</b>${btn('移除', 'dequeue', { i }, { cls: 'btn-xs btn-ghost' })}</span></div>`).join('') : '';
-      const homeRow = it.stops.length || it.holdStops?.length ? `<div class="it-step home"><span class="no">🏠</span><span><b>回到避難所</b><small>🏃 從最後一站回家</small></span><span class="t"><b>${formatDuration(it.backMs)}</b></span></div>` : '';
+      const homeRow = it.stops.length || it.holdStops?.length ? `<div class="it-step home"><span class="no">🏠</span><span><b>回到避難所</b><small>🏃 從最後一站回家${legTxt(it.back) ? `・${legTxt(it.back)}` : ''}</small></span><span class="t"><b>${formatDuration(it.backMs)}</b></span></div>` : '';
       return `
       <p class="muted">👥 ${names || `${ex.memberIds.length} 人`}</p>
       <div class="it-sum"><span>⏱ 總計 <b>${formatDuration(it.totalMs)}</b></span><span>🏠 預計 <b>${hm}</b> 回到避難所</span>${ex.kind === 'explore' ? `<span>🧭 佇列 <b>${qn}/${g.exploration.queueLimit()}</b></span>` : ''}</div>
       ${curRow}${stopRows}${holdRows}${homeRow}
-      ${it.stops.length || it.holdStops?.length ? '<small class="muted block">預估時間依隊員速度、載具與日夜計算；途中遇到戰鬥或背包裝滿提早回家時會有變動。</small>' : ''}
+      ${it.stops.length || it.holdStops?.length ? '<small class="muted block">每一段（含回程）都沿道路計算；途中出現新的路障或屍群時，下一段會自動重新規劃。預估時間依隊員速度、載具與日夜計算；途中遇到戰鬥或背包裝滿提早回家時會有變動。</small>' : ''}
       ${this.ui.panels.explore.checkpointHtml(ex)}
       ${this.chainHtml(ex)}
       ${canRecall ? `<p class="muted">${'召回後隊伍會從目前位置走回避難所（需要移動時間），只會帶回已經到過的檢核點找到的物資。'}</p>` : ''}
+      ${ex.kind === 'explore' && ex.routeMode !== 'cut' && (it.stops.length || it.holdStops?.length || it.phase !== 'returning') ? `<label class="rt-avoid"><input type="checkbox" data-action="avoidHorde" ${ex.avoidHorde ? 'checked' : ''}> 🧟 之後的路段（含回程）避開危險路口</label>` : ''}
       <div class="btn-row">${canRecall ? btn('↩️ 召回', 'recall', {}, { cls: 'btn-danger' }) : ''}</div>`;
     };
     this.ui.modal.open({
@@ -798,6 +800,12 @@ export class MapPanel {
       onAction: (action, data, m) => {
         if (action === 'dequeue') {
           this.ui.result(g.exploration.dequeue(expId, +data.i));
+          m.update(body());
+          return;
+        }
+        if (action === 'avoidHorde') {
+          const ex2 = g.exploration.list.find((e) => e.id === expId);
+          if (ex2) ex2.avoidHorde = !ex2.avoidHorde;
           m.update(body());
           return;
         }
@@ -1015,7 +1023,7 @@ export class MapPanel {
         <div>
           <b>${this.game.zombies.groupLabel(gr)}</b> ${gr.boss ? '<span class="tag tag-red">BOSS</span>' : ''}
           <div class="muted">單體：生命 ${sample.maxHp}・攻擊 ${sample.atk}・防禦 ${sample.def}</div>
-          <div class="muted">擊殺可得經驗、金錢、材料，並有機率掉落裝備</div>
+          <div class="muted">${gr.node ? `🧟 佔據路口・路線經過這裡的隊伍很可能遭遇戰鬥（出發時可勾選「避開危險路口」）・${this.game.time.phase()?.zombies ? '🌙 夜晚人數較多' : '🌙 夜晚人數會增加、可能由首領帶隊'}${gr.until ? `・${formatDuration(Math.max(0, gr.until - Date.now()))} 後移到別的路口` : ''}<br>` : ''}擊退可得經驗、金錢、材料，並有機率掉落裝備；擊退後 30 分鐘會在別的路口重新出現</div>
         </div>
       </div>
       <div class="btn-row">${btn('⚔️ 派隊攻擊', 'attack', { id: gr.id }, { cls: 'btn-danger', disabled: !this.game.shelter.hasShelter() })}</div>`;
@@ -1098,6 +1106,10 @@ export class MapPanel {
     openBz(this, id);
   }
 
+  openRev(id) {
+    openRev(this, id);
+  }
+
   openMev(id) {
     openMev(this, id);
   }
@@ -1142,7 +1154,7 @@ export class MapPanel {
     const gr = this.game.state.map.zombieGroups.find((z) => z.id === groupId);
     if (!gr) return;
     this.ui.modal.open({
-      title: `${ALL_ENEMIES[gr.enemyId].icon} 殭屍群`,
+      title: `${ALL_ENEMIES[gr.enemyId].icon} ${gr.node ? "屍群佔據路口" : "殭屍群"}`,
       body: this.zombieBody(gr),
       onAction: (action, data) => { if (action === 'attack') this.attackGroup(data.id); },
     });
@@ -1156,7 +1168,7 @@ export class MapPanel {
     const label = g.zombies.groupLabel(gr);
     openTeamPicker(this.ui, {
       title: `⚔️ 攻擊 ${label}`,
-      intro: '<p class="muted">隊伍會先移動到殭屍群的位置，抵達時自動交戰，再返回避難所。倒下的隊員會受傷，需要休養或使用藥品治療。天亮前沒趕到的話殭屍會躲回建築內。</p>',
+      intro: '<p class="muted">隊伍會沿道路前往屍群佔據的路口，抵達時自動交戰，再返回避難所。倒下的隊員會受傷，需要休養或使用藥品治療。</p>',
       vehicles: true,
       distanceM: sh ? haversine(sh.lat, sh.lon, gr.lat, gr.lon) : 0,
       trip: {

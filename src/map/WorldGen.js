@@ -1,6 +1,9 @@
 import { POI_TYPES } from '../config/poiTypes.js';
 import { zoneIndexAt } from '../config/zones.js';
 import { WORLD_CENTER, WORLD_HALF_DIAG_M, inWorld } from '../config/world.js';
+import {
+  toM, fromM, nearestRoad, riverDist,
+} from './roads.js';
 
 /**
  * v10 隨機地圖：地點不再來自真實地圖的建築，而是由「固定格子」決定。
@@ -43,12 +46,98 @@ const LAT_STEP = WORLD_GEN.cellM / M_PER_DEG;
 /** 每一列格子的經度寬度（依該列緯度，取到 0.1 度讓結果固定） */
 const lonStepOf = (r) => WORLD_GEN.cellM / (M_PER_DEG * Math.cos((Math.round((r + 0.5) * LAT_STEP * 10) / 10) * Math.PI / 180));
 
+/**
+ * v19：地點移到最近道路的路邊（離道路中心 RS.min～RS.max 公尺，保持在原本那一側）；
+ * 會落在河裡或世界範圍外時維持原位置。
+ */
+const RS = { min: 14, max: 26, row: 40, river: 34 };
+function roadside(lat, lon, h) {
+  // 世界範圍外的格子維持原位（之後會被濾掉，地點總數不變）
+  if (!inWorld(lat, lon)) return { lat, lon };
+  const p = toM(lat, lon);
+  const nr = nearestRoad(p);
+  if (!nr) {
+    const q = awayFromRiver(p);
+    const ll = fromM(q[0], q[1]);
+    return inWorld(ll.lat, ll.lon) ? { lat: +ll.lat.toFixed(7), lon: +ll.lon.toFixed(7) } : { lat, lon };
+  }
+  let nx = p[0] - nr.q[0];
+  let ny = p[1] - nr.q[1];
+  let l = Math.hypot(nx, ny);
+  if (l < 1) { nx = 1; ny = 0; l = 1; }
+  // 原本離道路較遠的地點排在第二、三排，避免和前排的地點疊在一起
+  const row = Math.min(2, Math.floor(nr.off / RS.row));
+  const d = RS.min + row * RS.row + h * (RS.max - RS.min);
+  const x = nr.q[0] + (nx / l) * d;
+  const y = nr.q[1] + (ny / l) * d;
+  const ok = (q) => riverDist(q) >= RS.river && inWorld(fromM(q[0], q[1]).lat, fromM(q[0], q[1]).lon);
+  // 落在河邊：改放到道路另一側；還是不行就往遠離河的方向推
+  let q = [x, y];
+  if (!ok(q)) q = [nr.q[0] - (nx / l) * d, nr.q[1] - (ny / l) * d];
+  if (!ok(q)) q = awayFromRiver([x, y]);
+  if (!ok(q)) q = awayFromRiver(p);
+  // 正好在河道中心（推不出方向）：往東或往西移到河岸
+  if (!ok(q)) q = [p[0] + RS.river + 45, p[1]];
+  if (!ok(q)) q = [p[0] - RS.river - 45, p[1]];
+  if (!ok(q)) return { lat, lon };
+  const ll = fromM(q[0], q[1]);
+  return { lat: +ll.lat.toFixed(7), lon: +ll.lon.toFixed(7) };
+}
+
+/** 往遠離河道的方向推到安全距離 */
+function awayFromRiver(p) {
+  const r = riverDist(p);
+  if (r >= RS.river) return p;
+  const e = 2;
+  const gx = riverDist([p[0] + e, p[1]]) - riverDist([p[0] - e, p[1]]);
+  const gy = riverDist([p[0], p[1] + e]) - riverDist([p[0], p[1] - e]);
+  const g = Math.hypot(gx, gy) || 1;
+  const k = RS.river + 2 - r;
+  return [p[0] + (gx / g) * k, p[1] + (gy / g) * k];
+}
+
+/**
+ * 移到路邊後太靠近的地點互相推開（依編號決定先後，所有玩家相同）。
+ * @param {object[]} pois 會直接修改座標
+ */
+const MIN_GAP = 16;
+function spreadOut(pois) {
+  const m = pois.map((p) => toM(p.lat, p.lon));
+  const order = pois.map((_, i) => i).sort((a, b) => (pois[a].id < pois[b].id ? -1 : 1));
+  for (let pass = 0; pass < 4; pass += 1) {
+    let moved = 0;
+    order.forEach((i, oi) => {
+      for (let oj = 0; oj < oi; oj += 1) {
+        const j = order[oj];
+        const dx = m[i][0] - m[j][0];
+        const dy = m[i][1] - m[j][1];
+        const dd = Math.hypot(dx, dy);
+        if (dd >= MIN_GAP) continue;
+        // 從較早的地點往外推開（完全重疊時沿最近道路方向推）
+        let ux = 1;
+        let uy = 0;
+        if (dd > 0.01) { ux = dx / dd; uy = dy / dd; } else {
+          const nr = nearestRoad(m[i]);
+          if (nr) { const A = nr.q; const n2 = [m[i][0] - A[0], m[i][1] - A[1]]; const l2 = Math.hypot(...n2) || 1; ux = -n2[1] / l2; uy = n2[0] / l2; }
+        }
+        const k = MIN_GAP - dd + 0.5;
+        m[i] = [m[i][0] + ux * k, m[i][1] + uy * k];
+        moved += 1;
+      }
+    });
+    if (!moved) break;
+  }
+  pois.forEach((p, i) => { const ll = fromM(m[i][0], m[i][1]); p.lat = +ll.lat.toFixed(7); p.lon = +ll.lon.toFixed(7); });
+  return pois;
+}
+
 /** 格子 (r, c) 的地點；這一格沒有地點時回傳 null */
 export function poiAtCell(r, c) {
   if (hash(c, r, 1) >= WORLD_GEN.fill) return null;
   const lonStep = lonStepOf(r);
-  const lat = (r + 0.1 + 0.8 * hash(c, r, 2)) * LAT_STEP;
-  const lon = (c + 0.1 + 0.8 * hash(c, r, 3)) * lonStep;
+  const lat0 = (r + 0.1 + 0.8 * hash(c, r, 2)) * LAT_STEP;
+  const lon0 = (c + 0.1 + 0.8 * hash(c, r, 3)) * lonStep;
+  const { lat, lon } = roadside(lat0, lon0, hash(c, r, 8));
   const z = zoneIndexAt(lat, lon);
   let type = null;
   if (z === ABYSS && hash(c, r, 6) < WORLD_GEN.militaryInAbyss) type = 'military';
@@ -87,7 +176,9 @@ export function generatePois(lat0, lon0, radius) {
   return out;
 }
 
-/** v13：整張固定世界地圖的地點（所有玩家相同） */
+let WORLD_CACHE = null;
+/** v13：整張固定世界地圖的地點（所有玩家相同）；v19：移到路邊並推開太近的地點 */
 export function generateWorldPois() {
-  return generatePois(WORLD_CENTER.lat, WORLD_CENTER.lon, WORLD_HALF_DIAG_M + 50).filter((p) => inWorld(p.lat, p.lon));
+  if (!WORLD_CACHE) WORLD_CACHE = spreadOut(generatePois(WORLD_CENTER.lat, WORLD_CENTER.lon, WORLD_HALF_DIAG_M + 50).filter((p) => inWorld(p.lat, p.lon)));
+  return WORLD_CACHE.map((p) => ({ ...p }));
 }

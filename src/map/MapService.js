@@ -9,22 +9,11 @@ import { escapeHtml } from '../utils/dom.js';
 import { SiegeMapLayer } from './SiegeMapLayer.js';
 import { PoiCanvasLayer } from './PoiCanvasLayer.js';
 import { poiIcon, poiIconImg } from './poiIcons.js';
-import { ZoneLayer, ZONE_MODES, ZONE_MODE_ORDER } from './ZoneLayer.js';
+import { BaseMapLayer } from './BaseMapLayer.js';
 import { NPC_BASE } from '../config/npcs.js';
 
-const ZONE_MODE_KEY = 'jdqs.zoneMode';
-/** 危險度圖層模式（每台裝置各自記住） */
-export function savedZoneMode() {
-  try {
-    const m = localStorage.getItem(ZONE_MODE_KEY);
-    return ZONE_MODES[m] ? m : 'light';
-  } catch {
-    return 'light';
-  }
-}
-
 /**
- * 真實地圖（Leaflet + OpenStreetMap 圖磚）。
+ * 遊戲地圖（Leaflet + v19 繪本插畫風底圖）。
  * 只負責呈現與互動；點擊事件透過 EventBus 交給 UI 層處理。
  */
 
@@ -59,19 +48,11 @@ export class MapService {
     const b = WORLD_BOUNDS;
     const pad = 0.0025;
     this.map = L.map(this.container, {
-      zoomControl: true, attributionControl: true, minZoom: 14,
+      zoomControl: true, attributionControl: false, minZoom: 14,
       maxBounds: [[b.s - pad, b.w - pad], [b.n + pad, b.e + pad]], maxBoundsViscosity: 1,
     }).setView([lat, lon], 16);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
-      className: 'base-tiles',
-      // v13：只載入固定地圖範圍內的底圖
-      bounds: [[b.s, b.w], [b.n, b.e]],
-    }).addTo(this.map);
-    // 區域危險度底色
-    this.zoneLayer = new ZoneLayer(savedZoneMode()).addTo(this.map);
-    this.applyZoneMode(savedZoneMode());
+    // v19：繪本插畫風底圖（路網、河流、危險度地面），取代 OpenStreetMap 與區域底色
+    this.baseLayer = new BaseMapLayer({ bounds: [[b.s, b.w], [b.n, b.e]], maxZoom: 19 }).addTo(this.map);
     // 範圍外完全遮住（不顯示、不載入），範圍邊框
     const far = [[b.s - 1, b.w - 1], [b.s - 1, b.e + 1], [b.n + 1, b.e + 1], [b.n + 1, b.w - 1]];
     const box = [[b.s, b.w], [b.s, b.e], [b.n, b.e], [b.n, b.w]];
@@ -192,23 +173,6 @@ export class MapService {
     return { icon, d: ay * 2 };
   }
 
-  /** 切換圖層（v18 只剩危險度） */
-  cycleZoneMode() {
-    const cur = this.zoneLayer?.mode || savedZoneMode();
-    const next = ZONE_MODE_ORDER[(ZONE_MODE_ORDER.indexOf(cur) + 1) % ZONE_MODE_ORDER.length];
-    try { localStorage.setItem(ZONE_MODE_KEY, next); } catch { /* 無法保存 */ }
-    this.applyZoneMode(next);
-    return ZONE_MODES[next].name;
-  }
-
-  applyZoneMode(mode) {
-    this.zoneLayer?.setMode(mode);
-  }
-
-  zoneMode() {
-    return this.zoneLayer?.mode || savedZoneMode();
-  }
-
   /** NPC 據點（紅色骷髏旗，標示等級）：v18 紅色封鎖範圍（裡面的建築不能採集）、橘色虛線採集範圍、名稱與累積天數 */
   renderNpcs(list = []) {
     if (!this.map) return;
@@ -274,6 +238,19 @@ export class MapService {
         L.polyline(d.path.map((q) => [q.lat, q.lon]), {
           color: d.color, weight: 3, dashArray: '8 6', opacity: 0.85, interactive: false,
         }).addTo(this.layers.events);
+      }
+      if (d.kind === 'rev') {
+        if (d.line) {
+          L.polyline(d.line.map((q) => [q.lat, q.lon]), {
+            color: d.color, weight: 7, opacity: 0.55, dashArray: d.type === 'damage' ? '6 6' : null, interactive: false,
+          }).addTo(this.layers.events);
+        }
+        const im = poiIconImg('rev', d.type, 50);
+        L.marker([d.lat, d.lon], {
+          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `<div class="mev-pin rev-pin" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          zIndexOffset: 884,
+        }).on('click', () => bus.emit('ui:openRev', { id: d.id })).addTo(this.layers.events);
+        return;
       }
       if (d.kind === 'mev' || d.kind === 'cm') {
         const [t, sz] = d.kind === 'cm' ? ['cm', 'target'] : ['mev', MEV_W[d.type] ? d.type : 'sos'];

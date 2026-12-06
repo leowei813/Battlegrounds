@@ -28,6 +28,7 @@ import { WorldEventSystem } from '../systems/WorldEventSystem.js';
 import { AirdropSystem } from '../systems/AirdropSystem.js';
 import { WorldBossSystem } from '../systems/WorldBossSystem.js';
 import { BlockadeSystem } from '../systems/BlockadeSystem.js';
+import { RoadEventSystem } from '../systems/RoadEventSystem.js';
 import { WeeklySystem } from '../systems/WeeklySystem.js';
 import { MapEventSystem } from '../systems/MapEventSystem.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
@@ -98,6 +99,7 @@ export class Game {
     this.blockade = new BlockadeSystem(this);
     this.weekly = new WeeklySystem(this);
     this.mapEvents = new MapEventSystem(this);
+    this.roadEvents = new RoadEventSystem(this);
     this.commissions = new CommissionSystem(this);
     this.caravan = new CaravanSystem(this);
     this.pets = new PetSystem(this);
@@ -305,6 +307,7 @@ export class Game {
     this.cpRefund.update(now);
     this.worldBoss.update(now);
     this.mapEvents.update(now);
+    this.roadEvents.update(now);
     this.commissions.update(now);
     this.zombies.update(now);
     if (!silent) this.exploration.checkAmbush(now);
@@ -335,6 +338,7 @@ export class Game {
     const reports = this.exploration.update(now, { silent: true });
     this.worldBoss.update(now);
     this.mapEvents.update(now);
+    this.roadEvents.update(now);
     this.commissions.update(now);
     this.npcs.update(now);
     const defense = this.siege.simulateOffline(elapsed);
