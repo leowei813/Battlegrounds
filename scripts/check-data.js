@@ -8412,6 +8412,20 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(all16('shop').concat(all16('supermarket')).every((x) => !x.includes('NaN') && !x.includes('undefined')), '新建築圖示沒有錯誤數值');
 }
 
+// ---- v18.16.1：屍潮結算的變種圖示不能被跳脫成文字 ----
+{
+  const { siegeDetailHtml: SD161 } = await import('../src/ui/SiegeResult.js');
+  const { SIEGE_VARIANTS: SV161 } = await import('../src/config/enemies.js');
+  const vk = Object.keys(SV161)[0];
+  const rec = { success: true, kills: 10, siege: { coins: 1, items: {}, wallPct: 90, grade: 'great', gradeName: '優秀', mul: 1.5, variants: { [vk]: 3 }, blasts: 1 } };
+  const h1 = SD161(rec);
+  const h2 = SD161(rec, 'detail');
+  assert(h1.includes('<img class="ic-svg') && !h1.includes('&lt;img'), '屍潮結算的變種圖示正常顯示');
+  assert(!h2.includes('&lt;img'), '防守紀錄展開的變種圖示正常顯示');
+  const bad = { ...rec, siege: { ...rec.siege, variants: { [vk]: 1 } } };
+  void bad;
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 
