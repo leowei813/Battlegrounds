@@ -43,11 +43,11 @@ export const BADGES = {
   cmfMed: ['shield', '#c62828', 'medical-pack', 0, 1], cmfTrade: ['shield', '#ef6c00', 'caravan', 0, 1], cmfMilitia: ['shield', '#546e7a', 'wolf-head', 0, 1],
   cmtCollect: ['round', '#8d6e63', 'cargo-crate'], cmtDeliver: ['round', '#ef6c00', 'truck'], cmtClear: ['round', '#c62828', 'crossed-swords'], cmtHunt: ['round', '#37474f', 'pirate-flag'], cmtScout: ['round', '#1976d2', 'binoculars'],
   // 個性特質（18）、每週目標（12）
-  trSharpshooter: ['round', '#43a047', 'high-shot'], trIronwall: ['round', '#43a047', 'checked-shield'], trSturdy: ['round', '#43a047', 'muscle-up'], trNimble: ['round', '#43a047', 'acrobatic'],
-  trLucky: ['round', '#43a047', 'clover'], trCraftsman: ['round', '#43a047', 'spanner'], trIronGut: ['round', '#43a047', 'meat'], trSwift: ['round', '#43a047', 'running-shoe'],
-  trLeader: ['round', '#43a047', 'crown'], trHomebody: ['round', '#43a047', 'house'], trNightOwl: ['round', '#f9a825', 'owl'], trReckless: ['round', '#f9a825', 'angry-eyes'],
-  trTimid: ['round', '#f9a825', 'surprised'], trLoner: ['round', '#f9a825', 'wolf-howl'], trGlutton: ['round', '#f9a825', 'chicken-leg'], trNightBlind: ['round', '#c62828', 'sight-disabled'],
-  trFrail: ['round', '#c62828', 'grave-flowers'], trClumsy: ['round', '#c62828', 'knocked-out-stars'],
+  trSharpshooter: ['glyph', '#43a047', 'high-shot', 'bronze'], trIronwall: ['glyph', '#43a047', 'checked-shield', 'bronze'], trSturdy: ['glyph', '#43a047', 'muscle-up', 'bronze'], trNimble: ['glyph', '#43a047', 'acrobatic', 'bronze'],
+  trLucky: ['glyph', '#43a047', 'clover', 'bronze'], trCraftsman: ['glyph', '#43a047', 'spanner', 'bronze'], trIronGut: ['glyph', '#43a047', 'meat', 'bronze'], trSwift: ['glyph', '#43a047', 'running-shoe', 'bronze'],
+  trLeader: ['glyph', '#43a047', 'crown', 'bronze'], trHomebody: ['glyph', '#43a047', 'house', 'bronze'], trNightOwl: ['glyph', '#f9a825', 'owl', 'bronze'], trReckless: ['glyph', '#f9a825', 'angry-eyes', 'bronze'],
+  trTimid: ['glyph', '#f9a825', 'surprised', 'bronze'], trLoner: ['glyph', '#f9a825', 'wolf-howl', 'bronze'], trGlutton: ['glyph', '#f9a825', 'chicken-leg', 'bronze'], trNightBlind: ['glyph', '#c62828', 'sight-disabled', 'bronze'],
+  trFrail: ['glyph', '#c62828', 'grave-flowers', 'bronze'], trClumsy: ['glyph', '#c62828', 'knocked-out-stars', 'bronze'],
   goSiegeKills: ['round', '#37474f', 'evil-moon'], goFieldKills: ['round', '#37474f', 'bloody-sword'], goExplore: ['round', '#37474f', 'magnifying-glass'], goBattles: ['round', '#37474f', 'crossed-swords'],
   goCraft: ['round', '#37474f', 'anvil-impact'], goChest: ['round', '#37474f', 'present'], goAirdrop: ['round', '#37474f', 'parachute'], goBoss: ['round', '#37474f', 'crowned-skull'],
   goBlockade: ['round', '#37474f', 'barricade'], goDungeon: ['round', '#37474f', 'dungeon-gate'], goMapEvents: ['round', '#37474f', 'stopwatch'], goCommissions: ['round', '#37474f', 'pocket-radio'],
@@ -57,8 +57,8 @@ export const BADGES = {
   psGuard: ['glyph', PB, 'bordered-shield', 'bronze'], psLoyal: ['glyph', PB, 'paw-heart', 'bronze'], psPounce: ['glyph', PB, 'fangs', 'bronze'], psPack: ['glyph', PB, 'wolf-head', 'bronze'],
   psRoar: ['glyph', PB, 'bear-head', 'bronze'], psHide: ['glyph', PB, 'rock', 'bronze'], psTreasure: ['glyph', PE, 'sniffing-dog', 'bronze'], psNight: ['glyph', PE, 'night-vision', 'bronze'],
   psScout: ['glyph', PE, 'eye-target', 'bronze'], psSwift: ['glyph', PE, 'feathered-wing', 'bronze'], psHaul: ['glyph', PE, 'knapsack', 'bronze'], psStamina: ['glyph', PE, 'paw-print', 'bronze'],
-  mevSos: ['square', '#0277bd', 'distress-signal'], mevCaravan: ['square', '#f9a825', 'old-wagon'], mevNest: ['square', '#7b1fa2', 'spiky-pit'],
-  mevCrash: ['square', '#e64a19', 'airplane'], mevMigrate: ['square', '#c62828', 'shambling-zombie'],
+  mevSos: ['glyph', '#29b6f6', 'distress-signal', 'bronze'], mevCaravan: ['glyph', '#f9a825', 'old-wagon', 'bronze'], mevNest: ['glyph', '#ba68c8', 'spiky-pit', 'bronze'],
+  mevCrash: ['glyph', '#e64a19', 'airplane', 'bronze'], mevMigrate: ['glyph', '#c62828', 'shambling-zombie', 'bronze'],
   stsSevere: ['round', '#b71c1c', 'bleeding-wound'], stsStarving: ['round', '#e65100', 'knife-fork'], stsDeath: ['round', '#37474f', 'coffin'], stsOut: ['round', '#1565c0', 'walking-boot'],
 };
 
@@ -81,8 +81,8 @@ function glyphSvg(c, d, metal, px, id) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${px}" height="${px}"><defs>`
     + `<linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${m[0]}"/><stop offset=".5" stop-color="${m[1]}"/><stop offset="1" stop-color="${m[2]}"/></linearGradient>`
     + `<linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lt(c, 0.35)}"/><stop offset="1" stop-color="${dk(c, 0.25)}"/></linearGradient></defs>`
-    + `<g transform="translate(4.5 4.5) scale(0.076171875)"><path d="${d}" fill="#1E1E24" stroke="#1E1E24" stroke-width="88" stroke-linejoin="round"/>`
-    + `<path d="${d}" fill="url(#${id}m)" stroke="url(#${id}m)" stroke-width="56" stroke-linejoin="round"/><path d="${d}" fill="url(#${id}f)"/></g></svg>`;
+    + `<g transform="translate(4.5 4.5) scale(0.076171875)"><path d="${d}" fill="#1E1E24" stroke="#1E1E24" stroke-width="64" stroke-linejoin="round"/>`
+    + `<path d="${d}" fill="url(#${id}m)" stroke="url(#${id}m)" stroke-width="38" stroke-linejoin="round"/><path d="${d}" fill="url(#${id}f)"/></g></svg>`;
 }
 
 export function badgeSvg(key, { px = 48, id = `b${key}` } = {}) {
