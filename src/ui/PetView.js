@@ -3,7 +3,7 @@ import { formatDuration } from '../utils/math.js';
 import { btn } from './components.js';
 import { PET, PET_SPECIES, petRarityColor } from '../config/pets.js';
 import { petCard, petStatText, petSkillHtml } from './petCards.js';
-import { iconImg } from './itemIcons.js';
+import { iconImg, svIcon } from './itemIcons.js';
 
 /** v18.6：避難所「🐾 寵物」分頁與寵物相關視窗的操作 */
 export const PET_ACTIONS = ['petFilter', 'petAdopt', 'petDismiss', 'petAssign', 'petRecall', 'petRelease', 'petSell', 'petStray', 'petPick'];
@@ -60,7 +60,7 @@ export function openAssign(ui, petId) {
   if (!p) return;
   const rows = g.state.survivors.filter((sv) => sv.status === 'idle').map((sv) => {
     const cur = g.pets.of(sv);
-    return `<div class="card row-between"><div><b>${g.survivors.classIcon(sv)} ${escapeHtml(sv.name)}</b> <small class="muted">${g.survivors.className(sv)} Lv${sv.level}</small>
+    return `<div class="card row-between"><div><b>${svIcon(g, sv, 20)} ${escapeHtml(sv.name)}</b> <small class="muted">${g.survivors.className(sv)} Lv${sv.level}</small>
       <small class="muted block">${cur ? `目前帶著 ${escapeHtml(g.pets.name(cur))}（會回到寵物屋）` : '沒有寵物'}</small></div>${btn(cur?.id === p.id ? '目前主人' : '選擇', 'petPick', { pet: p.id, sv: sv.id }, { cls: 'btn-xs btn-primary', disabled: cur?.id === p.id })}</div>`;
   }).join('');
   ui.modal.open({

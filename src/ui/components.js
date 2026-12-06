@@ -8,7 +8,7 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatNumber, formatDuration } from '../utils/math.js';
 import { canAfford, amountOf } from '../systems/costUtils.js';
 import { SUPPLIES } from '../config/supplies.js';
-import { iconImg, gearIcon, SLOT_ICON } from './itemIcons.js';
+import { iconImg, gearIcon, SLOT_ICON, badge, svIcon } from './itemIcons.js';
 
 /** 共用 UI 片段（回傳 HTML 字串）。 */
 
@@ -203,7 +203,7 @@ export function survivorStatus(game, sv, now = Date.now()) {
   if (sv.severe) tags.push('<span class="tag tag-red">🩸 重傷</span>');
   if (game.survivors.isStarving()) tags.push('<span class="tag tag-red">🍽️ 飢餓</span>');
   if (sv.status === 'exploring') tags.push(`<span class="tag tag-blue">${outLabel(game, sv)}</span>`);
-  else if (!sv.severe) tags.push(`<span class="tag">${JOBS[sv.job]?.icon || ''} ${JOBS[sv.job]?.name || '閒置'}</span>`);
+  else if (!sv.severe) tags.push(`<span class="tag">${badge('job', JOBS[sv.job] ? sv.job : 'idle', 14, JOBS[sv.job]?.icon || '')} ${JOBS[sv.job]?.name || '閒置'}</span>`);
   // 副本：今天已報名（還沒結算）
   const dg = !sv.dungeon && game.dungeon?.signedDungeon(sv.id, now);
   if (dg && !game.dungeon.state.sign[`${dg}-${game.dungeon.constructor.dayKey(now)}`]?.settled) tags.push(`<span class="tag tag-dg" title="今天報名地下感染區，17:50 鎖定"><span class="dg-ic-inline">${DG_PIN_SVG}</span>副本${game.dungeon.isLocked(sv, now) ? '・已鎖定' : ''}</span>`);
@@ -227,7 +227,7 @@ export function survivorCard(game, sv, { actions = '', selected = false } = {}) 
   return `
   <div class="sv-card r-${sv.rarity} ${sv.severe ? 'severe' : ''} ${selected ? 'selected' : ''}" style="--cc:${cls.color};--rc:${r.color}">
     <div class="sv-head">
-      <span class="sv-icon">${game.survivors.classIcon(sv)}</span>
+      <span class="sv-icon">${svIcon(game, sv, 38, '')}</span>
       <div class="sv-title">
         <b>${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}</b>
         <small>${sv.isLeader ? '' : rarityTag(sv.rarity)} ${game.survivors.className(sv)} Lv${sv.level} · 戰力 ${s.power} · 成長 ×${game.survivors.growthMul(sv)}</small>

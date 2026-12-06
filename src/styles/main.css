@@ -2008,3 +2008,12 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .adopt .big{font-size:56px}
 .adopt b.n{color:var(--rc);font-size:17px}
 @media (max-width:600px){.pet-grid{grid-template-columns:1fr}}
+
+/* v18.12：徽章圖示 */
+.sv-icon:has(> .ic-svg), .cm-ic:has(> .ic-svg) { background: none; border: 0; }
+.sv-icon > .ic-svg, .cm-ic > .ic-svg, .phase-icon > .ic-svg, .wx-ic > .ic-svg, .wk-head .ic > .ic-svg, .wk-goal .gi > .ic-svg { display: block; }
+.phase-icon { line-height: 0; }
+.hud-left .clock .phase-icon > .ic-svg { width: 24px; height: 24px; }
+.wb-head { display: flex; align-items: center; gap: 10px; }
+.wb-head > p { margin: 0; }
+.dg-lamp i .ic-svg { display: block; }

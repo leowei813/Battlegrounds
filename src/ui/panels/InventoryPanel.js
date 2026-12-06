@@ -12,7 +12,7 @@ import {
 } from '../../config/supplies.js';
 import { STACK_MAX } from '../../config/equipment.js';
 import { DG_GEAR } from '../../config/dungeons.js';
-import { iconImg, gearIcon, gearIconKey, SUPPLY_CAT_ICON } from '../itemIcons.js';
+import { iconImg, gearIcon, gearIconKey, SUPPLY_CAT_ICON, svIcon } from '../itemIcons.js';
 
 /** 設計圖的裝備部位標籤（遠程武器另外標示槍種） */
 function slotTag(type, slot = ITEM_TYPES[type]?.slot) {
@@ -676,7 +676,7 @@ export class InventoryPanel {
         ? `<small class="muted">背包 ${eq.bagSlotsUsed(sv)}/${eq.bagSlotCap(sv)} 格・負重 ${Math.floor(g.survivors.bagLoad(sv))}/${g.survivors.bagCap(sv)}</small>`
         : `<small class="muted">目前：${cur ? escapeHtml(cur.name) : '無'}</small><span class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '▲' : '▼'}${Math.abs(diff)}</span>`;
       return `<button class="pick-row" data-action="give" data-id="${sv.id}" ${sv.status === 'exploring' ? 'disabled' : ''}>
-        <span>${g.survivors.classIcon(sv)} <b>${escapeHtml(sv.name)}</b> Lv${sv.level}</span>${info}
+        <span>${svIcon(g, sv, 18)} <b>${escapeHtml(sv.name)}</b> Lv${sv.level}</span>${info}
       </button>`;
     }).join('');
     this.ui.modal.open({

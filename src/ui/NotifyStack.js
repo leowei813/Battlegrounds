@@ -6,6 +6,7 @@ import { weatherBrief } from './WeatherDialog.js';
 import { CLASS_QUESTS } from '../config/traits.js';
 import { DUNGEONS, DUNGEON_KEYS } from '../config/dungeons.js';
 import { openDungeon } from './DungeonView.js';
+import { badge } from './itemIcons.js';
 
 
 /** 聊天預覽顯示時間 */
@@ -121,7 +122,7 @@ export class NotifyStack {
     if (!sv) return;
     sv.advPrompted = true;
     const q = CLASS_QUESTS[sv.classId];
-    const cards = q.adv.map((a, i) => `<div class="spec ${i === 0 ? 'pick' : ''}"><b style="font-size:16px">${a.icon} ${a.name}</b><small class="muted block">${escapeHtml(a.desc)}</small>${btn(`轉職為${a.name}`, 'advPick', { adv: a.id }, { cls: `btn-sm ${i === 0 ? 'btn-primary' : ''}` })}</div>`).join('');
+    const cards = q.adv.map((a, i) => `<div class="spec ${i === 0 ? 'pick' : ''}"><b style="font-size:16px">${badge('adv', a.id, 24, a.icon)} ${a.name}</b><small class="muted block">${escapeHtml(a.desc)}</small>${btn(`轉職為${a.name}`, 'advPick', { adv: a.id }, { cls: `btn-sm ${i === 0 ? 'btn-primary' : ''}` })}</div>`).join('');
     ui.modal.open({
       title: `🎖️ ${sv.name}完成個人任務：轉職`,
       body: `<p>完成「${q.name}」！選擇轉職方向（<b>永久</b>，之後不能更換）。轉職後職業名稱與圖示會改變，原本的技能全部保留：</p>

@@ -4,6 +4,7 @@ import { COPYRIGHT } from '../config/legal.js';
 import { APP_VERSION, CHANGELOG } from '../config/version.js';
 import { versionHtml } from './ChangelogView.js';
 import { randomInWorld } from '../config/world.js';
+import { iconImg } from './itemIcons.js';
 
 
 /**
@@ -55,7 +56,7 @@ export class SetupScreen {
     const classes = Object.entries(CLASSES)
       .map(([id, c], i) => `
         <button type="button" class="class-opt ${i === 0 ? 'active' : ''}" data-class="${id}" style="--cc:${c.color}">
-          <span>${c.icon}</span><b>${c.name}</b><small>${c.skills[0].name}：${c.skills[0].desc}</small>
+          <span>${iconImg(`cls${id.charAt(0).toUpperCase()}${id.slice(1)}`, 34, c.icon)}</span><b>${c.name}</b><small>${c.skills[0].name}：${c.skills[0].desc}</small>
         </button>`)
       .join('');
     return `

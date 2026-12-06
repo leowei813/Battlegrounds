@@ -6,6 +6,7 @@ import {
 } from '../components.js';
 import { formatDuration } from '../../utils/math.js';
 import { PARALLEL_LAB } from '../../systems/ResearchSystem.js';
+import { badge } from '../itemIcons.js';
 
 const TIER_NAMES = { 1: '基礎', 2: '進階', 3: '高階', 4: '頂尖', 5: '傳說' };
 const FILTERS = [['all', '全部'], ['ok', '可研究'], ['lack', '材料不足'], ['lock', '未解鎖'], ['max', '已滿級']];
@@ -167,7 +168,7 @@ export class ResearchPanel {
       <section class="sh-card sh-rates"><h3>研究規則</h3>
         <ul class="rs-rules"><li>研究中心 Lv1 有 1 格佇列，每升 5 級多 1 格</li><li>依佇列順序進行，前一項完成後自動開始下一項</li><li>加入佇列時就扣除材料；取消排隊中的項目全額退還</li><li>取消研究中的項目依完成度退還</li><li>科技第 L 級需要研究中心 Lv L</li></ul></section>
       <section class="sh-card sh-rates"><h3>下一個可研究</h3>${nexts.map((x) => `
-        <button class="rs-next" data-action="branch" data-b="${x.r.branch}"><span>${RESEARCH_BRANCHES[x.r.branch].icon} ${x.r.name} Lv${g.research.level(x.id) + 1}</span><small class="${x.s === 'ok' ? 'pos' : 'neg'}">${x.s === 'ok' ? '可研究' : '材料不足'}</small></button>`).join('') || '<small class="muted">目前沒有可研究的科技。</small>'}</section>
+        <button class="rs-next" data-action="branch" data-b="${x.r.branch}"><span>${badge('rs', x.r.branch, 18, RESEARCH_BRANCHES[x.r.branch].icon)} ${x.r.name} Lv${g.research.level(x.id) + 1}</span><small class="${x.s === 'ok' ? 'pos' : 'neg'}">${x.s === 'ok' ? '可研究' : '材料不足'}</small></button>`).join('') || '<small class="muted">目前沒有可研究的科技。</small>'}</section>
     </aside>`;
   }
 
@@ -191,7 +192,7 @@ export class ResearchPanel {
       const max = n.reduce((s, r) => s + r.maxLevel, 0);
       const nNew = Object.keys(fresh).filter((id) => RESEARCH[id]?.branch === bid).length;
       return `<button class="sh-nav-item rs-branch ${this.branch === bid ? 'active' : ''}" data-action="branch" data-b="${bid}">
-        <span>${b.icon} ${b.name}${nNew ? ` <i class="rs-new-dot">NEW ${nNew}</i>` : ''}</span><small>${lv}/${max}</small><i class="rs-bar desk-only"><i style="width:${Math.round((lv / Math.max(1, max)) * 100)}%"></i></i></button>`;
+        <span>${badge('rs', bid, 20, b.icon)} ${b.name}${nNew ? ` <i class="rs-new-dot">NEW ${nNew}</i>` : ''}</span><small>${lv}/${max}</small><i class="rs-bar desk-only"><i style="width:${Math.round((lv / Math.max(1, max)) * 100)}%"></i></i></button>`;
     }).join('');
     const nav = `<nav class="sh-nav" aria-label="科技分支">
       <div class="sh-base"><b>🔬 研究中心 Lv ${lab}</b><small class="muted">${lab ? `研究速度 +${lab * 10}%・可研究到各項 Lv${lab}` : '尚未建造'}</small><small class="muted">總等級 ${done}/${total}</small></div>
@@ -214,7 +215,7 @@ export class ResearchPanel {
     }).join('');
     const main = `<div class="sh-fac"><div class="sh-fac-main">
       ${lab < 1 ? `<div class="card warn">需要先在避難所建造「研究中心」。${btn('前往避難所', 'gotoShelter', {}, { cls: 'btn-sm' })}</div>` : ''}
-      <h3 class="sh-title">${b.icon} ${b.name} <small>${items.length} 項・已研究 ${lvSum}/${maxSum}</small></h3>
+      <h3 class="sh-title">${badge('rs', this.branch, 26, b.icon)} ${b.name} <small>${items.length} 項・已研究 ${lvSum}/${maxSum}</small></h3>
       <div class="chips fac-filter">${FILTERS.map(([k, l]) => `<button class="chip ${this.filter === k ? 'active' : ''}" data-action="rsFilter" data-f="${k}">${l}</button>`).join('')}</div>
       <small class="muted desk-only">依階段排列，前置科技達到等級後解鎖下一階段。</small>
       ${groups || '<p class="muted">沒有符合的科技。</p>'}

@@ -3,6 +3,7 @@ import { metaOf, icoOf } from './components.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RARITIES } from '../config/equipment.js';
 import { SIEGE_VARIANTS } from '../config/enemies.js';
+import { badge } from './itemIcons.js';
 
 const chip = (text, cls = '') => `<span class="sr-chip ${cls}">${text}</span>`;
 const itemChips = (items, sign, cls = '') => Object.entries(items || {})
@@ -12,7 +13,7 @@ const itemChips = (items, sign, cls = '') => Object.entries(items || {})
 /** v15.18：今晚擊殺的屍潮變種（與自爆次數） */
 function variantList(s) {
   const v = Object.entries(s?.variants || {}).filter(([k]) => SIEGE_VARIANTS[k]);
-  const out = v.map(([k, n]) => `${SIEGE_VARIANTS[k].icon} ${SIEGE_VARIANTS[k].name} ×${n}`);
+  const out = v.map(([k, n]) => `${badge('en', k, 18, SIEGE_VARIANTS[k].icon)} ${SIEGE_VARIANTS[k].name} ×${n}`);
   if (s?.blasts) out.push(`💥 自爆 ${s.blasts} 次`);
   return out;
 }

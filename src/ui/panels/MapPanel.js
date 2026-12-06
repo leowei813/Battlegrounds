@@ -33,6 +33,7 @@ import { openTeamPicker } from '../TeamPicker.js';
 import { openMessages, unreadCount } from '../MessageDialog.js';
 import { openAbandonDialog } from '../AbandonDialog.js';
 import { zoneAt, ZONES } from '../../config/zones.js';
+import { badge } from '../itemIcons.js';
 
 const stars = (n) => '☠'.repeat(Math.min(7, n));
 /** 戰力顯示：1 萬以上以「萬」為單位 */
@@ -923,7 +924,7 @@ export class MapPanel {
           ${exploring ? `<div class="tag tag-blue">${exploring} 支隊伍探索中</div>` : ''}
         </div>
       </div>
-      ${groups.length ? `<div class="label">附近殭屍</div>${groups.map((z) => `<div class="row-between"><span>${ALL_ENEMIES[z.enemyId].icon} ${g.zombies.groupLabel(z)}</span>${btn('⚔️ 攻擊', 'attack', { id: z.id }, { cls: 'btn-danger btn-sm', disabled: !g.shelter.hasShelter() })}</div>`).join('')}` : ''}
+      ${groups.length ? `<div class="label">附近殭屍</div>${groups.map((z) => `<div class="row-between"><span>${badge('en', z.enemyId, 20, ALL_ENEMIES[z.enemyId].icon)} ${g.zombies.groupLabel(z)}</span>${btn('⚔️ 攻擊', 'attack', { id: z.id }, { cls: 'btn-danger btn-sm', disabled: !g.shelter.hasShelter() })}</div>`).join('')}` : ''}
       <div class="btn-row">${actions.join('')}</div>${establish}`;
   }
 

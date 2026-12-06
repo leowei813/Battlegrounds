@@ -7,6 +7,7 @@ import { formatDuration, haversine, fmtQty } from '../utils/math.js';
 import { GoalSystem } from '../systems/GoalSystem.js';
 import { btn, progressBar, icoOf } from './components.js';
 import { openTeamPicker } from './TeamPicker.js';
+import { badge } from './itemIcons.js';
 
 const stars = (n) => `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>`;
 const left = (ms) => formatDuration(Math.max(0, ms));
@@ -22,7 +23,7 @@ function repHtml(g) {
     const prev = CM_REP.need[lv - 1] || 0;
     const ratio = next == null ? 1 : (r - prev) / (next - prev);
     const tip = next == null ? '聲望已滿・每週 1 個特別委託' : `${r}/${next}${lv + 1 === CM_REP.star3 ? ` → Lv${CM_REP.star3} 開放 ★3 委託` : lv + 1 === CM_REP.special ? ` → Lv${CM_REP.special} 每週特別委託` : ''}`;
-    return `<div class="rep"><b>${F.icon} ${F.name}</b> <small>聲望 Lv${lv}${cm.repMul(fac) > 1 ? `・酬勞 ×${cm.repMul(fac)}` : ''}</small>${progressBar(ratio)}<small>${tip}</small></div>`;
+    return `<div class="rep"><b>${badge('cmf', fac, 20, F.icon)} ${F.name}</b> <small>聲望 Lv${lv}${cm.repMul(fac) > 1 ? `・酬勞 ×${cm.repMul(fac)}` : ''}</small>${progressBar(ratio)}<small>${tip}</small></div>`;
   }).join('')}</div>`;
 }
 
@@ -56,8 +57,8 @@ function cardHtml(g, c, now) {
     act = btn('🎁 領取酬勞', 'cmClaim', { id: c.id }, { cls: 'btn-xs btn-primary' });
   }
   return `<div class="cm-card ${c.state === 'active' ? 'on' : ''} ${c.state === 'done' ? 'ready' : ''}">
-    <div class="t"><b>${T.icon} ${T.name}</b>${stars(c.star)}</div>
-    <div class="who">${F.icon} ${F.name}${c.state === 'open' ? '・今天 24:00 前接受' : ''}</div>
+    <div class="t"><b>${badge('cmt', c.type, 20, T.icon)} ${T.name}</b>${stars(c.star)}</div>
+    <div class="who">${badge('cmf', c.fac, 16, F.icon)} ${F.name}${c.state === 'open' ? '・今天 24:00 前接受' : ''}</div>
     <div>${escapeHtml(cm.text(c))}</div>
     ${status ? `<div>${status}</div>` : ''}
     <div class="rw">🎁 ${escapeHtml(cm.rewardText(c))}</div>

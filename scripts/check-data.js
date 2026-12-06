@@ -8308,6 +8308,51 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(II.facIcon('nope', 30, '🏠') === '🏠' && II.defIcon('nope', 30, '🚧') === '🚧', '沒有圖示時退回原本的符號');
 }
 
+// ---- v18.12：開源圖庫徽章圖示 ----
+{
+  const II = await import('../src/ui/itemIcons.js');
+  const BI = await import('../src/ui/badgeIcons.js');
+  const { GI_PATHS } = await import('../src/ui/gameIconsData.js');
+  const C = await import('../src/config/survivors.js');
+  const TR = await import('../src/config/traits.js');
+  const EN = await import('../src/config/enemies.js');
+  const RS = await import('../src/config/research.js');
+  const WE = await import('../src/config/worldEvents.js');
+  const TP = await import('../src/config/timePhases.js');
+  const WK = await import('../src/config/weekly.js');
+  const CV = await import('../src/config/civilization.js');
+  const DG = await import('../src/config/dungeons.js');
+  const EM = await import('../src/config/eventModes.js');
+  const CM = await import('../src/config/commissions.js');
+  const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+  const ks = (o, pre) => Object.keys(o).map((k) => `${pre}${cap(k)}`);
+  const need = [
+    ...ks(EN.ALL_ENEMIES, 'en'), ...ks(EN.SIEGE_VARIANTS, 'en'), ...ks(C.CLASSES, 'cls'), ...ks(TR.ADVANCED, 'adv'), ...ks(C.JOBS, 'job'),
+    ...ks(RS.RESEARCH_BRANCHES, 'rs'), ...ks(WE.WORLD_EVENTS, 'we'), ...ks(TP.TIME_PHASES, 'ph'), ...ks(WK.WEEK_THEMES, 'wk'),
+    ...CV.CIV_TIERS.map((_, i) => `civ${i}`), ...ks(CV.BASE_SIZES, 'size'), ...ks(DG.DG_OBSTACLES, 'dgo'), ...Object.keys(DG.DG_BOSSES).map((f) => `dgb${f}`),
+    ...ks(DG.DUNGEONS, 'dgf'), ...Object.keys(DG.DG_CORES), ...EM.WORLD_BOSS_ROSTER.map((_, i) => `wb${i}`), ...EM.WORLD_BOSS_PHASES.map((p) => `wbp${cap(p.id)}`),
+    ...ks(EM.WORLD_BOSS_REWARD.box, 'chest'), ...ks(CM.CM_FACTIONS, 'cmf'), ...ks(CM.CM_TYPES, 'cmt'), ...ks(TR.TRAITS, 'tr'), ...ks(WK.WEEK_GOALS, 'go'),
+  ];
+  const lack = need.filter((k) => !BI.BADGES[k]);
+  assert(!lack.length, `敵人、職業、工作、研究、事件、時段、每週主題、文明度、地下感染區、屍王、委託、特質、每週目標都有徽章圖示（${need.length} 個，缺：${lack.join('、') || '無'}）`);
+  const badPat = Object.entries(BI.BADGES).filter(([, b]) => !GI_PATHS[b[2]] || !/^[Mm]/.test(GI_PATHS[b[2]]) || GI_PATHS[b[2]].includes('|')).map(([k]) => k);
+  assert(!badPat.length, `徽章圖案資料都有收錄（缺：${badPat.join('、') || '無'}）`);
+  const unused = Object.keys(GI_PATHS).filter((n) => !Object.values(BI.BADGES).some((b) => b[2] === n));
+  assert(!unused.length, `圖庫資料只收錄有用到的圖案（多餘：${unused.join('、') || '無'}）`);
+  const svg = BI.badgeSvg('advBerserker', { px: 48 });
+  assert(/^<svg [^>]*viewBox="0 0 48 48"/.test(svg) && svg.endsWith('</svg>') && !svg.includes('undefined') && !svg.includes('NaN'), '徽章 SVG 格式正確');
+  assert(/^<img /.test(II.badge('job', 'farm')) && II.badge('job', 'nope', 18, '🌾') === '🌾', '徽章 badge() 找得到圖示，沒有時退回原本的符號');
+  const g12 = Game.newGame({ playerName: 'B12', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const sv12 = g12.state.survivors[0];
+  assert(g12.survivors.classBadgeKey(sv12) === 'clsWarrior', '沒轉職的倖存者用職業徽章');
+  sv12.adv = 'berserker';
+  assert(g12.survivors.classBadgeKey(sv12) === 'advBerserker' && II.svIcon(g12, sv12).includes(encodeURIComponent('<svg')), '轉職後改用轉職職業徽章');
+  const tier = g12.civilization.tier();
+  assert(CV.CIV_TIERS.findIndex((x) => x.min === tier.min) >= 0, '狀態列文明度找得到對應的階段徽章');
+  const fs12 = await import('fs');
+  assert(fs12.readFileSync(new URL('../src/ui/panels/SettingsPanel.js', import.meta.url), 'utf8').includes('game-icons.net'), '設定頁有標註圖庫作者與授權');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 

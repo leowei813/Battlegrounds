@@ -328,7 +328,7 @@ export class CombatSystem {
         taken: Math.round(u.taken || 0), healed: Math.round(u.healed || 0),
       })),
       foes: foes.map((u) => ({ id: u.id, ally: u.ally, down: u.hp <= 0, hp: Math.max(0, Math.round(u.hp)), kills: u.kills || 0 })),
-      enemies: foes.map((f) => ({ name: f.name, icon: f.icon, hp: Math.max(0, Math.round(f.hp)), maxHp: f.maxHp })),
+      enemies: foes.map((f) => ({ name: f.name, icon: f.icon, enemyId: f.enemyId, hp: Math.max(0, Math.round(f.hp)), maxHp: f.maxHp })),
       xp: kills.reduce((s, k) => s + k.xp, 0),
       coins: kills.reduce((s, k) => s + k.coins, 0),
       parts: kills.reduce((s, k) => s + (chance(k.partsChance) ? (k.boss ? 3 : 1) : 0), 0),

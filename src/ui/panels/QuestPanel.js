@@ -7,6 +7,7 @@ import { weekHead, weekSpan } from '../WeatherDialog.js';
 import {
   commissionsHtml, goalHtml, openDonate, openGoalRank, openCmGo,
 } from '../CommissionView.js';
+import { badge } from '../itemIcons.js';
 
 /**
  * 任務分頁：主線、每日、成就。
@@ -41,7 +42,7 @@ export class QuestPanel {
       const done = p.cur >= p.max;
       const claimed = wk.claimed(id);
       const act = claimed ? '<span class="tag">已領取</span>' : btn(done ? '領取' : '進行中', 'claimWeek', { id }, { cls: `btn-xs ${done ? 'btn-primary' : ''}`, disabled: !done });
-      return `<div class="wk-goal ${claimed ? 'done' : ''}"><span class="gi">${d.icon}</span><span><b>${d.name} ${d.value.toLocaleString()} ${d.unit}</b>${t?.goal === id ? ' <span class="tag tag-red">主題</span>' : ''}<small class="block">🎁 ${wk.rewardText(id)}</small></span>${progressBar(p.cur / p.max, 'q2-bar', `${Math.floor(Math.min(p.cur, p.max)).toLocaleString()}/${p.max.toLocaleString()}`)}${act}</div>`;
+      return `<div class="wk-goal ${claimed ? 'done' : ''}"><span class="gi">${badge('go', id, 24, d.icon, '')}</span><span><b>${d.name} ${d.value.toLocaleString()} ${d.unit}</b>${t?.goal === id ? ' <span class="tag tag-red">主題</span>' : ''}<small class="block">🎁 ${wk.rewardText(id)}</small></span>${progressBar(p.cur / p.max, 'q2-bar', `${Math.floor(Math.min(p.cur, p.max)).toLocaleString()}/${p.max.toLocaleString()}`)}${act}</div>`;
     }).join('');
     const n = ids.filter((id) => wk.claimed(id)).length;
     const chest = `<div class="wk-chest"><div><b>🎁 每週物資箱</b> <small class="muted">完成並領取全部 ${ids.length} 個本週目標（${n}/${ids.length}）可開啟・約 3 個每日物資箱的量，保底 1 件精良以上裝備</small></div>

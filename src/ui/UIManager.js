@@ -26,7 +26,8 @@ import { showChangelog } from './ChangelogView.js';
 import { ChatView } from './ChatView.js';
 import { openCmGo } from './CommissionView.js';
 import { openStray } from './PetView.js';
-import { iconImg, tabIcon } from './itemIcons.js';
+import { iconImg, tabIcon, badge } from './itemIcons.js';
+import { CIV_TIERS } from '../config/civilization.js';
 
 /** 可左右捲動的分頁列與標籤列（重畫時保留捲動位置） */
 const H_SCROLL = '.sh-nav-list, .chips, .craft-kinds, .sv-tabs, .bt-wrap';
@@ -400,7 +401,7 @@ export class UIManager {
     this.hud.innerHTML = `
       <div class="hud-left">
         <div class="clock phase-${g.time.phaseId()}" title="${phase.desc}">
-          <span class="phase-icon">${phase.icon}</span>
+          <span class="phase-icon">${badge('ph', g.time.phaseId(), 30, phase.icon, '')}</span>
           <div><b>${g.time.dateText()} ${g.time.clockText()}</b><small>${phase.name}・生存第 ${g.time.survivalDay()} 天</small></div>
         </div>
         <div class="hud-badges">
@@ -409,7 +410,7 @@ export class UIManager {
         ${st.starving ? '<button class="starve-badge" data-action="openSurvivors" title="食物耗盡，人員持續扣血">🍽️ 飢餓中</button>' : ''}
         ${this.weatherBadge()}
         ${this.weekBadge()}
-        <button class="civ-badge" data-action="openCiv" title="文明度：建築、玩家等級、裝備越高，屍潮越強">${tier.icon} 文明 ${g.civilization.value()}</button>
+        <button class="civ-badge" data-action="openCiv" title="文明度：建築、玩家等級、裝備越高，屍潮越強">${iconImg(`civ${CIV_TIERS.findIndex((x) => x.min === tier.min)}`, 18, tier.icon, 'ic-inline')} 文明 ${g.civilization.value()}</button>
         </div>
         <div class="wallhp" title="主要據點圍牆耐久">🧱${progressBar(wallRatio, wallRatio < 0.3 ? 'danger' : '', hasBase ? `${Math.floor(g.shelter.wallHp())}/${g.shelter.wallMax()}` : '—')}</div>
       </div>
@@ -467,14 +468,14 @@ export class UIManager {
   weekBadge() {
     const t = this.game.weekly?.theme();
     if (!t) return '';
-    return `<button class="wk-badge" data-action="openWeek" title="本週主題：${t.name}（${t.short}）">${t.icon} ${t.name}</button>`;
+    return `<button class="wk-badge" data-action="openWeek" title="本週主題：${t.name}（${t.short}）">${badge('wk', t.id, 18, t.icon)} ${t.name}</button>`;
   }
 
   /** v15.18：狀態列的今日天候標籤 */
   weatherBadge() {
     const w = this.game.worldEvent?.today();
     if (!w) return '';
-    return `<button class="wx-badge wx-${w.id}" data-action="openWeather" title="今日天候：${w.name}（${w.short}）">${w.icon} ${w.name}</button>`;
+    return `<button class="wx-badge wx-${w.id}" data-action="openWeather" title="今日天候：${w.name}（${w.short}）">${badge('we', w.id, 18, w.icon)} ${w.name}</button>`;
   }
 
   renderBadges() {

@@ -3,6 +3,7 @@
  * 48×48，#1E1E24 粗外框、底部淡投影、上亮下暗漸層，和地圖的等距圖示同一套配色。
  * 介面用 iconImg() 取得 <img>（data URL，同一個圖示只產生一次）。
  */
+import { BADGES, badgeSvg } from './badgeIcons.js';
 const OUT = '#1E1E24';
 const hex = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const mix = (c, to, t) => { const a = hex(c); const b = hex(to); return `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')}`; };
@@ -256,14 +257,20 @@ export function itemSvg(key, { px = 48, id } = {}) {
 const urlCache = new Map();
 /** 圖示的 <img>；沒有這個圖示時回傳 fallback（通常是原本的 emoji） */
 export function iconImg(key, px = 24, fallback = '', cls = '') {
-  if (!ICONS[key]) return fallback;
+  const bd = !ICONS[key] && BADGES[key];
+  if (!ICONS[key] && !bd) return fallback;
   let src = urlCache.get(key);
   if (!src) {
-    src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(itemSvg(key, { px: 96 }))}`;
+    src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(bd ? badgeSvg(key, { px: 96 }) : itemSvg(key, { px: 96 }))}`;
     urlCache.set(key, src);
   }
-  return `<img class="ic-svg ${cls}" src="${src}" width="${px}" height="${px}" alt="${ICONS[key].name}">`;
+  return `<img class="ic-svg ${cls}" src="${src}" width="${px}" height="${px}" alt="${bd ? '' : ICONS[key].name}">`;
 }
+
+/** v18.12：依前綴與 id 取徽章圖示（例如 badge('job', 'farm')），沒有時回傳 fallback */
+export const badge = (prefix, id, px = 18, fallback = '', cls = 'ic-inline') => iconImg(`${prefix}${String(id).charAt(0).toUpperCase()}${String(id).slice(1)}`, px, fallback, cls);
+/** v18.12：倖存者職業徽章（轉職後用轉職職業） */
+export const svIcon = (game, sv, px = 20, cls = 'ic-inline') => iconImg(game.survivors.classBadgeKey(sv), px, game.survivors.classIcon(sv), cls);
 
 /** v18.11：設施、防禦、分頁圖示 */
 const capKey = (s) => s.charAt(0).toUpperCase() + s.slice(1);

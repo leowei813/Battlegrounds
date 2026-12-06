@@ -1,7 +1,7 @@
 import { shareBtn, openShareDialog } from '../ShareDialog.js';
 import { FACILITIES, FACILITY_MAX_LEVEL, OUTPOST_FACILITIES } from '../../config/facilities.js';
 import { DEFENSES, DEFENSE_MAX_LEVEL, defenseBuildTime } from '../../config/defenses.js';
-import { PRIMARY_DANGER_COEF, MAX_OUTPOSTS, SIEGE_SCALING } from '../../config/civilization.js';
+import { PRIMARY_DANGER_COEF, MAX_OUTPOSTS, SIEGE_SCALING, CIV_TIERS } from '../../config/civilization.js';
 import { openAbandonDialog } from '../AbandonDialog.js';
 import { siegeDetailHtml, raidRewardHtml } from '../SiegeResult.js';
 import { escapeHtml } from '../../utils/dom.js';
@@ -16,7 +16,7 @@ import { zoneAt } from '../../config/zones.js';
 import { BUILD_QUEUE_SIZE } from '../../config/constants.js';
 import { SUPPLIES } from '../../config/supplies.js';
 import { petsTabHtml, petAction } from '../PetView.js';
-import { facIcon, defIcon, tabIcon, iconImg } from '../itemIcons.js';
+import { facIcon, defIcon, tabIcon, iconImg, svIcon } from '../itemIcons.js';
 
 /** 總覽的彈藥・藥品庫存：短名稱與偏低門檻 */
 const STOCK_SHORT = {
@@ -61,7 +61,7 @@ export class ShelterPanel {
     const danger = g.shelter.dangerLevel(base);
     return `
       <section class="sh-card civ-card2">
-        <div class="row-between"><h3>${tier.icon} 文明度 ${b.total} <span class="tag tag-amber">${tier.name}</span></h3><small class="muted">${next ? `距「${next.name}」${next.min - b.total}` : '已達最高階段'}</small></div>
+        <div class="row-between"><h3>${iconImg(`civ${CIV_TIERS.findIndex((x) => x.min === tier.min)}`, 24, tier.icon, 'ic-inline')} 文明度 ${b.total} <span class="tag tag-amber">${tier.name}</span></h3><small class="muted">${next ? `距「${next.name}」${next.min - b.total}` : '已達最高階段'}</small></div>
         ${progressBar(ratio, 'civ')}
         <div class="civ-grid"><div><small>建築</small><b>${b.buildings}</b></div><div><small>玩家等級</small><b>${b.player}</b></div><div><small>裝備</small><b>${b.equipment}</b></div><div><small>科技</small><b>${b.research}</b></div></div>
         <div class="row-between danger-row">
@@ -440,7 +440,7 @@ export class ShelterPanel {
       const cur = d.garrisonId ? g.survivors.get(d.garrisonId) : null;
       const ts = g.shelter.towerStatus(base, d);
       const chip = { on: '<span class="tw-st on">🟢 在塔上</span>', standby: '<span class="tw-st off">⚪ 待命</span>', none: '<span class="tw-st off">未設定</span>' }[ts.state];
-      garrison = `<div class="def-gar"><div class="row-between"><small class="muted">👤 駐守人員：${cur ? `${g.survivors.classIcon(cur)} ${escapeHtml(cur.name)}（攻擊 ${g.survivors.stats(cur).atk}）` : '未設定'}</small>${chip}</div>
+      garrison = `<div class="def-gar"><div class="row-between"><small class="muted">👤 駐守人員：${cur ? `${svIcon(g, cur, 16)} ${escapeHtml(cur.name)}（攻擊 ${g.survivors.stats(cur).atk}）` : '未設定'}</small>${chip}</div>
         ${ts.why ? `<small class="${ts.state === 'on' ? 'pos' : 'warn-text'} block">${escapeHtml(ts.why)}</small>` : ''}
         <select class="def-gar-sel" data-slot="${slot}" aria-label="駐守人員"><option value="">${cur ? '清除設定' : '選擇駐守人員'}</option>${st.survivors.filter((sv) => sv.id === d.garrisonId || !sv.severe).map((sv) => `<option value="${sv.id}" ${sv.id === d.garrisonId ? 'selected' : ''}>${g.survivors.classIcon(sv)} ${escapeHtml(sv.name)}</option>`).join('')}</select></div>`;
     }
@@ -491,9 +491,9 @@ export class ShelterPanel {
       const cur = d.garrisonId ? g.survivors.get(d.garrisonId) : null;
       const ts = g.shelter.towerStatus(this.ui.viewBase(), d);
       garrison = `<h4>駐守人員</h4>
-        <p>${cur ? `設定：${g.survivors.classIcon(cur)} ${escapeHtml(cur.name)}（攻擊 ${g.survivors.stats(cur).atk}）・${ts.state === 'on' ? '🟢 在塔上' : '⚪ 待命'}` : '未設定'}</p>
+        <p>${cur ? `設定：${svIcon(g, cur, 18)} ${escapeHtml(cur.name)}（攻擊 ${g.survivors.stats(cur).atk}）・${ts.state === 'on' ? '🟢 在塔上' : '⚪ 待命'}` : '未設定'}</p>
         ${ts.why ? `<small class="muted block">${escapeHtml(ts.why)}</small>` : ''}
-        <div class="chips">${st.survivors.filter((sv) => sv.status !== 'exploring').map((sv) => `<button class="chip ${sv.id === d.garrisonId ? 'active' : ''}" data-action="garrison" data-id="${sv.id}">${g.survivors.classIcon(sv)} ${escapeHtml(sv.name)}</button>`).join('')}
+        <div class="chips">${st.survivors.filter((sv) => sv.status !== 'exploring').map((sv) => `<button class="chip ${sv.id === d.garrisonId ? 'active' : ''}" data-action="garrison" data-id="${sv.id}">${svIcon(g, sv, 16)} ${escapeHtml(sv.name)}</button>`).join('')}
         ${cur ? '<button class="chip" data-action="garrison" data-id="">撤回</button>' : ''}</div>`;
     }
     return `
