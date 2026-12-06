@@ -1,6 +1,6 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn, metaOf } from './components.js';
+import { btn, metaOf, icoOf } from './components.js';
 import { DungeonSystem } from '../systems/DungeonSystem.js';
 import {
   DUNGEONS, DUNGEON_KEYS, DG_TIME, DG_FLOORS, DG_TEAM, DG_CLASS_NOTES, DG_OBSTACLES, DG_BOSSES, DG_FINAL_SKILL, DG_DROPS,
@@ -8,15 +8,20 @@ import {
 } from '../config/dungeons.js';
 import { CLASSES } from '../config/survivors.js';
 import { SUPPLIES } from '../config/supplies.js';
+import { iconImg } from './itemIcons.js';
 
 const DAY = 24 * 3600 * 1000;
 const fmt = (n) => Math.round(n || 0).toLocaleString();
-const clsIcon = (c) => CLASSES[c]?.icon || '❔';
+const cap = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1);
+const clsIcon = (c, px = 18) => iconImg(`cls${cap(c)}`, px, CLASSES[c]?.icon || '❔', 'ic-inline');
+const obIcon = (ob, px = 18) => iconImg(`dgo${cap(Object.keys(DG_OBSTACLES).find((k) => DG_OBSTACLES[k] === ob) || '')}`, px, ob.icon, 'ic-inline');
+const coreIcon = (k, px = 18) => iconImg(k, px, DG_CORES[k]?.icon || '', 'ic-inline');
+const bossIcon = (dg, f, px = 18) => (DG_BOSSES[f] ? iconImg(`dgb${f}`, px, DG_BOSSES[f].icon, 'ic-inline') : iconImg(`dgf${cap(dg)}`, px, DUNGEONS[dg].final.icon, 'ic-inline'));
 /** 行內的副本圖示（與地圖上的入口圖示相同） */
 export const dgIcon = () => `<span class="dg-ic-inline">${DG_PIN_SVG}</span>`;
 
-/** 地圖圖示：地裂獸口（地面裂開的紅色裂口，裡面一對發光的眼睛） */
-export const DG_PIN_SVG = `<svg viewBox="0 0 56 46" width="100%" height="100%" aria-hidden="true"><defs><radialGradient id="dgh" cx="50%" cy="55%" r="60%"><stop offset="0" stop-color="#ff1744"/><stop offset=".35" stop-color="#4a0010"/><stop offset="1" stop-color="#000"/></radialGradient></defs><path d="M4 26 L14 14 L20 19 L28 8 L35 17 L42 12 L52 26 L44 38 L33 33 L26 41 L17 34 L8 38 Z" fill="url(#dgh)" stroke="#ff5252" stroke-width="1.6"/><circle cx="22" cy="25" r="2.6" fill="#ffeb3b"/><circle cx="33" cy="25" r="2.6" fill="#ffeb3b"/><path d="M20 31 q8 4 16 0" stroke="#ff8a80" stroke-width="1.4" fill="none"/></svg>`;
+/** 地下感染區圖示：地裂獸口（v18.9 改為和道具圖示同風格） */
+export const DG_PIN_SVG = iconImg('dungeon', 48, '🕳️', 'dg-svg');
 
 /** 今天（結算後到隔天 00:00 前）要顯示在地圖左上角的報名紀錄 */
 export function hudRecords(g, now = Date.now()) {
@@ -147,8 +152,8 @@ const ROLE = ['warrior', 'medic', 'engineer', 'scout', 'farmer'];
 function lamps(list, mini = false) {
   return ROLE.map((c) => {
     const n = list.filter((e) => e.c === c).length;
-    return mini ? `<span class="${n ? 'on' : ''}" title="${CLASSES[c].name} ${n}">${CLASSES[c].icon}</span>`
-      : `<span class="dg-lamp ${n ? 'on' : ''}" title="${CLASSES[c].name}"><i>${CLASSES[c].icon}</i><b>${n}</b></span>`;
+    return mini ? `<span class="${n ? 'on' : ''}" title="${CLASSES[c].name} ${n}">${clsIcon(c, 16)}</span>`
+      : `<span class="dg-lamp ${n ? 'on' : ''}" title="${CLASSES[c].name}"><i>${clsIcon(c, 18)}</i><b>${n}</b></span>`;
   }).join('');
 }
 
@@ -164,7 +169,7 @@ function rosterHtml(g, data, gp) {
       + (gp.out.length ? `<div class="dg-grp"><h5>無法出擊</h5><div class="dg-who">${gp.out.map(who).join('')}</div></div>` : '')
     : `<div class="dg-who">${[...list].sort((a, b) => (a.at || 0) - (b.at || 0)).map(who).join('')}</div>`;
   return `<div class="dg-roster"><div class="dg-lamps">${lamps(list)}</div>
-    <small class="muted">${miss.length ? `目前缺：${miss.map((c) => `${CLASSES[c].icon} ${CLASSES[c].name}`).join('、')}` : `五職業到齊 ✓（全隊攻擊／防禦 +${DG_RULES.all5 * 100}%）`}</small>
+    <small class="muted">${miss.length ? `目前缺：${miss.map((c) => `${clsIcon(c)} ${CLASSES[c].name}`).join('、')}` : `五職業到齊 ✓（全隊攻擊／防禦 +${DG_RULES.all5 * 100}%）`}</small>
     ${groups}${gp && !gp.cancelled && gp.groups.length > 1 ? '<small class="muted block">分團依目前報名順序預估，17:40 截止時才確定；鎖定時無法出擊的人會被移出。</small>' : ''}</div>`;
 }
 
@@ -216,7 +221,7 @@ function signupTab(g, dg, now) {
 export function classTab() {
   const rows = ['warrior', 'medic', 'engineer', 'scout', 'farmer'].map((c) => {
     const ob = Object.values(DG_OBSTACLES).find((o) => o.cls === c);
-    return `<div class="dg-cls"><b>${CLASSES[c].icon} ${CLASSES[c].name}</b><div>${DG_CLASS_NOTES[c]}</div><small class="muted">處理障礙：${ob.icon} ${ob.name}・沒有時：<span class="neg">${ob.fail}</span></small></div>`;
+    return `<div class="dg-cls"><b>${clsIcon(c)} ${CLASSES[c].name}</b><div>${DG_CLASS_NOTES[c]}</div><small class="muted">處理障礙：${obIcon(ob)} ${ob.name}・沒有時：<span class="neg">${ob.fail}</span></small></div>`;
   }).join('');
   return `${rows}<p class="muted small">五職業齊全：全隊攻擊／防禦 +${DG_RULES.all5 * 100}%、獎勵 +${DG_RULES.all5 * 100}%。
     副本規則：吸血效果只剩 ${DG_RULES.lifeStealMul * 100}%；首領戰最長 ${DG_RULES.bossMaxSec / 60} 分鐘；感染每 10 點全隊攻擊／防禦 −${DG_RULES.infStatPer10 * 100}%，滿 100 全隊撤退。
@@ -231,13 +236,13 @@ function rewardTab(g, dg) {
   const bpm = 1 + g.research.bonus('blueprintPct');
   const rows = Object.entries(DG_DROPS).map(([f, x]) => {
     const name = DG_BOSSES[f]?.name || d.final.name;
-    return `<tr><td>第 ${f} 層・${escapeHtml(name)}</td><td>${Math.round(x.core * 100)}%（${x.coreN[0] === x.coreN[1] ? x.coreN[0] : `${x.coreN[0]}～${x.coreN[1]}`} 個）</td><td>${(x.bp * bpm * 100).toFixed(1)}%</td></tr>`;
+    return `<tr><td>第 ${f} 層・${bossIcon(dg, f)} ${escapeHtml(name)}</td><td>${Math.round(x.core * 100)}%（${x.coreN[0] === x.coreN[1] ? x.coreN[0] : `${x.coreN[0]}～${x.coreN[1]}`} 個）</td><td>${(x.bp * bpm * 100).toFixed(1)}%</td></tr>`;
   }).join('');
   const gear = DG_SLOTS.map((s) => `<span class="dg-name">${escapeHtml(DG_GEAR[`${dg}_${s}`].name)}</span>`).join('、');
   return `<p>每層通關：經驗、金錢、一般材料（偵察兵多一個隱藏房間；有農夫時全隊物資 +${DG_RULES.farmerLoot * 100}%）。</p>
-    <table class="dg-tbl"><tr><th>首領</th><th>${core.icon} ${core.name}</th><th>📜 副本圖紙</th></tr>${rows}</table>
+    <table class="dg-tbl"><tr><th>首領</th><th>${coreIcon(d.core)} ${core.name}</th><th>📜 副本圖紙</th></tr>${rows}</table>
     <small class="muted">圖紙機率已套用你的研究「圖紙蒐集」。每位參加者各自擲。</small>
-    <p>副本裝備（${CLASSES[d.cls].icon} ${CLASSES[d.cls].name}專用、製作後綁定）：${gear}</p>
+    <p>副本裝備（${clsIcon(d.cls)} ${CLASSES[d.cls].name}專用、製作後綁定）：${gear}</p>
     <small class="muted">需要 ${DG_CRAFT.bench} 級工作台、圖紙、${core.name}、金錢與大量材料；圖紙與核心材料可以在交易市場交易。</small>`;
 }
 
@@ -266,7 +271,7 @@ export function openDungeon(ui, dg, tab0 = 'sign') {
     const prev = DUNGEON_KEYS[(i - 1 + DUNGEON_KEYS.length) % DUNGEON_KEYS.length];
     const next = DUNGEON_KEYS[(i + 1) % DUNGEON_KEYS.length];
     const arrow = (t, d2) => btn(t, 'dgNav', { d: d2 }, { cls: 'btn-sm btn-ghost dg-arrow', title: DUNGEONS[d2].name });
-    return `<div class="dg-head">${arrow('‹', prev)}${dgIcon()}<b>地下感染區</b><span class="grow"></span><small class="muted">${i + 1} / ${DUNGEON_KEYS.length}</small>${arrow('›', next)}</div><p class="muted">產出 ${CLASSES[d.cls].icon} ${CLASSES[d.cls].name}副本裝備・${DG_FLOORS} 層・每天 18:00 開打</p><div class="chips">${tabs}</div>${content}`;
+    return `<div class="dg-head">${arrow('‹', prev)}${dgIcon()}<b>地下感染區</b><span class="grow"></span><small class="muted">${i + 1} / ${DUNGEON_KEYS.length}</small>${arrow('›', next)}</div><p class="muted">產出 ${clsIcon(d.cls)} ${CLASSES[d.cls].name}副本裝備・${DG_FLOORS} 層・每天 18:00 開打</p><div class="chips">${tabs}</div>${content}`;
   };
   g.shared.list('dg', 5).then(() => ui.refresh(true)).catch(() => {});
   const go = (m, to) => {
@@ -341,7 +346,7 @@ function floorHtml(g, dg, run, fl) {
   const lines = [];
   fl.obs.forEach((o) => {
     const ob = DG_OBSTACLES[o.id];
-    lines.push(o.ok ? `${ob.icon} ${ob.name} → ${clsIcon(ob.cls)} ${name(o.by)} ${ob.ok}` : `${ob.icon} ${ob.name} → <span class="neg">沒有可行動的${CLASSES[ob.cls].name}：${ob.fail}</span>`);
+    lines.push(o.ok ? `${obIcon(ob)} ${ob.name} → ${clsIcon(ob.cls)} ${name(o.by)} ${ob.ok}` : `${obIcon(ob)} ${ob.name} → <span class="neg">沒有可行動的${CLASSES[ob.cls].name}：${ob.fail}</span>`);
   });
   fl.events.forEach((e) => lines.push(escapeHtml(e)));
   fl.waves.forEach((w, k) => {
@@ -393,7 +398,7 @@ export function openStatus(ui, dg0) {
       <span>☣️ 感染 <b>${Math.round(inf)}</b>（攻擊／防禦 −${Math.round(DG_RULES.infStatPer10 * 100 * Math.floor(inf / 10))}%）</span>${done ? '' : `<span>⛺ 下一個休息站：第 ${nextRest} 層</span><span>👹 下一個首領：第 ${nextBoss} 層</span>`}</div>`;
     const comp = new Set(run.members.map((m) => m.c));
     const all5 = ['warrior', 'medic', 'engineer', 'scout', 'farmer'].every((c) => comp.has(c));
-    const notes = `<small class="muted">${all5 ? `五職業齊全 ✓（全隊攻擊／防禦 +${DG_RULES.all5 * 100}%）` : `缺少：${['warrior', 'medic', 'engineer', 'scout', 'farmer'].filter((c) => !comp.has(c)).map((c) => `${CLASSES[c].icon}${CLASSES[c].name}`).join('、')}`}${comp.has('farmer') ? '・農夫在隊：帶回物資增加 ✓' : ''}</small>`;
+    const notes = `<small class="muted">${all5 ? `五職業齊全 ✓（全隊攻擊／防禦 +${DG_RULES.all5 * 100}%）` : `缺少：${['warrior', 'medic', 'engineer', 'scout', 'farmer'].filter((c) => !comp.has(c)).map((c) => `${clsIcon(c)}${CLASSES[c].name}`).join('、')}`}${comp.has('farmer') ? '・農夫在隊：帶回物資增加 ✓' : ''}</small>`;
     return `${tabs}${head}${kv}${teamTable(g, run, upto, s.i)}${notes}<h4>逐層紀錄</h4>${floorsHtml(g, dg, run, upto, s.i)}`;
   };
   ui.modal.open({
@@ -420,10 +425,10 @@ export function dungeonReportHtml(g, r, open, fresh, NEW, hhmm) {
       <div class="gains">${badge}</div><small class="muted">${escapeHtml(r.why || '')}。倖存者已回到避難所，沒有扣除任何東西；00:00 換日後可以重新報名。</small></div>`;
   }
   const run = open ? g.dungeon.reportRun(r) : null;
-  const core = Object.entries(r.cores || {}).map(([k, n]) => `<span class="c core">${DG_CORES[k]?.icon} ${DG_CORES[k]?.name} ×${n}</span>`).join('');
+  const core = Object.entries(r.cores || {}).map(([k, n]) => `<span class="c core">${coreIcon(k)} ${DG_CORES[k]?.name} ×${n}</span>`).join('');
   const bps = (r.bps || []).map((m) => `<span class="c bp">📜 副本圖紙「${escapeHtml(DG_GEAR[m]?.name || m)}」</span>`).join('');
   const mats = Object.entries(r.mats || {}).sort((a, b) => (SUPPLIES[b[0]]?.tier || 0) - (SUPPLIES[a[0]]?.tier || 0)).slice(0, open ? 99 : 6)
-    .map(([k, n]) => `<span class="c">${metaOf(k).icon} ${metaOf(k).name} +${n}</span>`).join('');
+    .map(([k, n]) => `<span class="c">${icoOf(k)} ${metaOf(k).name} +${n}</span>`).join('');
   const more = !open && Object.keys(r.mats || {}).length > 6 ? `<span class="c muted">…共 ${Object.keys(r.mats).length} 種</span>` : '';
   const chips = `${bps}${core}<span class="xp-chip">⭐ 經驗 +${fmt(r.xpGot)}</span><span class="c">💰 +${fmt(r.coins)}</span>${mats}${more}`;
   let detail = '';
@@ -454,7 +459,7 @@ export function dgCraftHtml(g) {
   const cores = g.dungeon.cores();
   const bench = g.shelter.maxLevel('workbench');
   const bps = g.state.inventory.blueprints.filter((b) => b.dg && DG_GEAR[b.model]);
-  const head = `<div class="kv">${Object.entries(DG_CORES).map(([k, c]) => `<span>${c.icon} ${c.name} <b>${cores[k] || 0}</b></span>`).join('')}<span>🛠️ 工作台 Lv${bench}${bench < DG_CRAFT.bench ? `（需要 ${DG_CRAFT.bench} 級）` : ' ✓'}</span></div>`;
+  const head = `<div class="kv">${Object.entries(DG_CORES).map(([k, c]) => `<span>${coreIcon(k)} ${c.name} <b>${cores[k] || 0}</b></span>`).join('')}<span>🛠️ 工作台 Lv${bench}${bench < DG_CRAFT.bench ? `（需要 ${DG_CRAFT.bench} 級）` : ' ✓'}</span></div>`;
   if (!bps.length) return `${head}<p class="muted">還沒有副本圖紙。參加地下感染區，打倒第 5、10、15、20 層的首領有機會取得（也可以在交易市場買）。</p>`;
   const seen = new Set();
   const cards = bps.filter((b) => (seen.has(b.model) ? false : seen.add(b.model))).map((b) => {
@@ -470,13 +475,13 @@ export function dgCraftHtml(g) {
     if ((cores[coreKey] || 0) < needCore) lack.push(`${DG_CORES[coreKey].name} ${needCore - (cores[coreKey] || 0)}`);
     if (g.state.player.coins < DG_CRAFT.coins[def.slot]) lack.push(`金錢 ${fmt(DG_CRAFT.coins[def.slot] - g.state.player.coins)}`);
     Object.entries(cost).forEach(([k, v]) => { if (have(k) < v) lack.push(`${SUPPLIES[k].name} ${fmt(v - have(k))}`); });
-    const mats = Object.entries(cost).sort((a, b2) => SUPPLIES[a[0]].tier - SUPPLIES[b2[0]].tier).map(([k, v]) => `<span class="${have(k) < v ? 'lack' : ''}">${SUPPLIES[k].tier} 品・${SUPPLIES[k].icon} ${SUPPLIES[k].name} ${fmt(have(k))}/${fmt(v)}</span>`).join('');
+    const mats = Object.entries(cost).sort((a, b2) => SUPPLIES[a[0]].tier - SUPPLIES[b2[0]].tier).map(([k, v]) => `<span class="${have(k) < v ? 'lack' : ''}">${SUPPLIES[k].tier} 品・${icoOf(k)} ${SUPPLIES[k].name} ${fmt(have(k))}/${fmt(v)}</span>`).join('');
     const set = DungeonSystem.setText(def.cls).map((t) => `<span class="i">${t}</span>`).join('<br>');
     return `<div class="dg-item dg-glow">
-      <div class="row-between"><b class="dg-name">${escapeHtml(def.name)}</b><span class="dg-tag">副本</span><small class="muted push">${CLASSES[def.cls].icon} ${CLASSES[def.cls].name}專用・製作後綁定</small></div>
+      <div class="row-between"><b class="dg-name">${escapeHtml(def.name)}</b><span class="dg-tag">副本</span><small class="muted push">${clsIcon(def.cls)} ${CLASSES[def.cls].name}專用・製作後綁定</small></div>
       <small class="muted">📜 圖紙 ×1（擁有 ${n}）</small>
       <div class="tier">核心材料與金錢</div>
-      <div class="need"><span class="${(cores[coreKey] || 0) < needCore ? 'lack' : ''}">${DG_CORES[coreKey].icon} ${DG_CORES[coreKey].name} <b>${cores[coreKey] || 0}</b>/${needCore}</span><span class="${g.state.player.coins < DG_CRAFT.coins[def.slot] ? 'lack' : ''}">💰 金錢 <b>${fmt(g.state.player.coins)}</b>/${fmt(DG_CRAFT.coins[def.slot])}</span></div>
+      <div class="need"><span class="${(cores[coreKey] || 0) < needCore ? 'lack' : ''}">${coreIcon(coreKey)} ${DG_CORES[coreKey].name} <b>${cores[coreKey] || 0}</b>/${needCore}</span><span class="${g.state.player.coins < DG_CRAFT.coins[def.slot] ? 'lack' : ''}">💰 金錢 <b>${fmt(g.state.player.coins)}</b>/${fmt(DG_CRAFT.coins[def.slot])}</span></div>
       <div class="tier">一般材料（擁有／需要）</div><div class="need">${mats}</div>
       <div class="set"><b>套裝「${escapeHtml(d.short)}」</b><br>${set}</div>
       <div class="btn-row end">${lack.length ? `<small class="neg">缺：${lack.slice(0, 4).join('、')}${lack.length > 4 ? '…' : ''}</small>` : ''}${btn('製作', 'dgCraft', { id: b.model }, { cls: `btn-sm ${check.ok ? 'btn-primary' : ''}`, disabled: !check.ok, title: check.reason || '' })}</div>

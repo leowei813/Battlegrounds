@@ -5,8 +5,9 @@ import { SUPPLIES } from '../config/supplies.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, haversine, fmtQty } from '../utils/math.js';
 import { GoalSystem } from '../systems/GoalSystem.js';
-import { btn, progressBar } from './components.js';
+import { btn, progressBar, icoOf } from './components.js';
 import { openTeamPicker } from './TeamPicker.js';
+import { badge } from './itemIcons.js';
 
 const stars = (n) => `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>`;
 const left = (ms) => formatDuration(Math.max(0, ms));
@@ -22,7 +23,7 @@ function repHtml(g) {
     const prev = CM_REP.need[lv - 1] || 0;
     const ratio = next == null ? 1 : (r - prev) / (next - prev);
     const tip = next == null ? '聲望已滿・每週 1 個特別委託' : `${r}/${next}${lv + 1 === CM_REP.star3 ? ` → Lv${CM_REP.star3} 開放 ★3 委託` : lv + 1 === CM_REP.special ? ` → Lv${CM_REP.special} 每週特別委託` : ''}`;
-    return `<div class="rep"><b>${F.icon} ${F.name}</b> <small>聲望 Lv${lv}${cm.repMul(fac) > 1 ? `・酬勞 ×${cm.repMul(fac)}` : ''}</small>${progressBar(ratio)}<small>${tip}</small></div>`;
+    return `<div class="rep"><b>${badge('cmf', fac, 20, F.icon)} ${F.name}</b> <small>聲望 Lv${lv}${cm.repMul(fac) > 1 ? `・酬勞 ×${cm.repMul(fac)}` : ''}</small>${progressBar(ratio)}<small>${tip}</small></div>`;
   }).join('')}</div>`;
 }
 
@@ -56,8 +57,8 @@ function cardHtml(g, c, now) {
     act = btn('🎁 領取酬勞', 'cmClaim', { id: c.id }, { cls: 'btn-xs btn-primary' });
   }
   return `<div class="cm-card ${c.state === 'active' ? 'on' : ''} ${c.state === 'done' ? 'ready' : ''}">
-    <div class="t"><b>${T.icon} ${T.name}</b>${stars(c.star)}</div>
-    <div class="who">${F.icon} ${F.name}${c.state === 'open' ? '・今天 24:00 前接受' : ''}</div>
+    <div class="t"><b>${badge('cmt', c.type, 20, T.icon)} ${T.name}</b>${stars(c.star)}</div>
+    <div class="who">${badge('cmf', c.fac, 16, F.icon)} ${F.name}${c.state === 'open' ? '・今天 24:00 前接受' : ''}</div>
     <div>${escapeHtml(cm.text(c))}</div>
     ${status ? `<div>${status}</div>` : ''}
     <div class="rw">🎁 ${escapeHtml(cm.rewardText(c))}</div>
@@ -96,7 +97,7 @@ export function goalHtml(g, now = Date.now()) {
     ${progressBar(s.pts / top, 'gl', `💠 ${s.pts.toLocaleString()} / ${top.toLocaleString()}（參與 ${s.players} 人）`)}
     <div class="gl-stages">${stages}</div>
     <div class="gl-me"><span>你的貢獻 💠 <b>${s.mine.toLocaleString()}</b>${s.rank ? `（第 ${s.rank} 名）` : ''}${s.mine >= GOAL.minReward ? '・已達 200 點：下週可領 🎁 貢獻獎勵' : `・達 ${GOAL.minReward} 點下週可領 🎁 貢獻獎勵`}</span>
-      <span>${btn('🎁 捐材料', 'goalDonate', {}, { cls: 'btn-xs btn-primary' })} ${btn('🏆 貢獻排行', 'goalRank', {}, { cls: 'btn-xs' })}</span></div>
+      <span>${gl.dayLeft(now) > 0 ? btn('🎁 捐材料', 'goalDonate', {}, { cls: 'btn-xs btn-primary' }) : btn('🎁 捐材料', 'goalDonate', {}, { cls: 'btn-xs', disabled: true, title: '今天的捐獻已達上限，明天再來' })} ${btn('🏆 貢獻排行', 'goalRank', {}, { cls: 'btn-xs' })}</span></div>
     ${reward}
     <p class="muted gl-active">本週生效中：${active.length ? active.map((x, i) => `${'①②③'[i]} ${x.text}`).join('、') : '沒有（上週未達到第 ① 階段）'}</p></div>`;
 }
@@ -105,7 +106,7 @@ export function goalHtml(g, now = Date.now()) {
 export function openDonate(ui) {
   const g = ui.game;
   const body = () => {
-    const rows = g.goal.donatable().map((x) => `<div class="dn-row"><span>${SUPPLIES[x.key].icon} ${SUPPLIES[x.key].name}（${x.tier} 階）・倉庫 ${fmtQty(x.have)}</span><small>每個 💠${x.value}</small><input type="number" min="0" max="${x.have}" step="1" value="0" data-key="${x.key}"></div>`).join('');
+    const rows = g.goal.donatable().map((x) => `<div class="dn-row"><span>${icoOf(x.key)} ${SUPPLIES[x.key].name}（${x.tier} 階）・倉庫 ${fmtQty(x.have)}</span><small>每個 💠${x.value}</small><input type="number" min="0" max="${x.have}" step="1" value="0" data-key="${x.key}"></div>`).join('');
     return `<p>捐出的零件、布料依黑市交換的價值換算成 💠 點數（不會退還）。每天最多捐 ${GOAL.dailyCap} 點，今天還能捐 <b>💠${g.goal.dayLeft()}</b>。</p>
       <div class="dn-list">${rows || '<p class="muted">倉庫裡沒有可以捐的零件或布料。</p>'}</div>
       <p>合計 <b class="dn-total">💠 0</b></p>

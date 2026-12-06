@@ -8,12 +8,15 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatNumber, formatDuration } from '../utils/math.js';
 import { canAfford, amountOf } from '../systems/costUtils.js';
 import { SUPPLIES } from '../config/supplies.js';
+import { iconImg, gearIcon, SLOT_ICON, badge, svIcon } from './itemIcons.js';
 
 /** 共用 UI 片段（回傳 HTML 字串）。 */
 
 const META = { ...RESOURCES, ...CURRENCIES, ...SUPPLIES };
 /** 資源、貨幣、材料物品的名稱與圖示 */
 export const metaOf = (k) => META[k] || { name: k, icon: '❔' };
+/** 資源、貨幣、材料物品的行內圖示（v18.10：有新圖示就用新圖示，否則用原本的 emoji） */
+export const icoOf = (k, px = 16) => iconImg(k, px, metaOf(k).icon, 'ic-inline');
 
 export function costHtml(state, cost = {}) {
   return Object.entries(cost)
@@ -22,7 +25,7 @@ export function costHtml(state, cost = {}) {
       const ok = have >= v;
       const m = metaOf(k);
       // 材料物品顯示名稱，避免只看圖示分不出種類
-      const label = SUPPLIES[k] ? `${m.icon}${m.name}×` : m.icon;
+      const label = SUPPLIES[k] ? `${icoOf(k)}${m.name}×` : icoOf(k);
       return `<span class="cost ${ok ? '' : 'lack'}" title="${m.name}（擁有 ${formatNumber(have)}）">${label}${formatNumber(v)}</span>`;
     })
     .join('');
@@ -34,7 +37,7 @@ export function needHtml(state, cost = {}, highlight = []) {
     .map(([k, v]) => {
       const have = amountOf(state, k);
       const m = metaOf(k);
-      return `<span class="need ${have >= v ? (highlight.includes(k) ? 'prev' : '') : 'lack'}" title="${m.name}：擁有 ${formatNumber(have)}，需要 ${formatNumber(v)}">${m.icon} ${m.name} <b>${formatNumber(Math.floor(have))}</b>/${formatNumber(v)}</span>`;
+      return `<span class="need ${have >= v ? (highlight.includes(k) ? 'prev' : '') : 'lack'}" title="${m.name}：擁有 ${formatNumber(have)}，需要 ${formatNumber(v)}">${icoOf(k)} ${m.name} <b>${formatNumber(Math.floor(have))}</b>/${formatNumber(v)}</span>`;
     })
     .join('');
 }
@@ -42,7 +45,7 @@ export function needHtml(state, cost = {}, highlight = []) {
 export function gainsHtml(gains = {}) {
   const parts = Object.entries(gains)
     .filter(([, v]) => Math.round(v) !== 0)
-    .map(([k, v]) => `<span class="gain ${v < 0 ? 'neg' : ''}" title="${metaOf(k).name}">${metaOf(k).icon}${SUPPLIES[k] ? metaOf(k).name : ''}${v > 0 ? '+' : ''}${formatNumber(v)}</span>`);
+    .map(([k, v]) => `<span class="gain ${v < 0 ? 'neg' : ''}" title="${metaOf(k).name}">${icoOf(k)}${SUPPLIES[k] ? metaOf(k).name : ''}${v > 0 ? '+' : ''}${formatNumber(v)}</span>`);
   return parts.length ? parts.join('') : '<span class="muted">無</span>';
 }
 
@@ -163,7 +166,7 @@ export function itemCard(item, {
   return `
   <div class="item-card r-${item.rarity} ${compact ? 'compact' : ''} ${ammoWarn ? 'noammo' : ''}" style="--rc:${r.color}">
     <div class="item-head">
-      <span class="item-icon">${ITEM_MODELS[item.model]?.icon || ITEM_TYPES[item.type]?.icon || '❔'}</span>
+      <span class="item-icon" style="--rc:${r.color}">${gearIcon(item, 36, ITEM_MODELS[item.model]?.icon || ITEM_TYPES[item.type]?.icon || '❔')}</span>
       <div class="item-title">
         <b>${escapeHtml(item.name)}</b>${item.locked ? ' 🔒' : ''}${ammoWarn ? ` <span class="ammo-badge">⚠️ ${ammoWarn.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}
         <small>${rarityTag(item.rarity)} ${ITEM_TYPES[item.type]?.name || ''}${item.tier ? ` T${item.tier}` : ''} · Lv${item.level} · 戰力 ${item.power} · ⚖️${itemWeight(item)} ${compact ? '' : qualityTag(item)}</small>
@@ -190,17 +193,17 @@ const OUT_LABELS = {
 export function outLabel(game, sv) {
   const ex = (game.state.expeditions || []).find((e) => e.memberIds?.includes(sv.id));
   if (sv.dungeon && !ex) return `<span class="dg-ic-inline">${DG_PIN_SVG}</span>副本中`;
-  return flagText(OUT_LABELS[ex?.kind] || '探索中');
+  return OUT_LABELS[ex?.kind] ? flagText(OUT_LABELS[ex.kind]) : `${badge('sts', 'out', 14, '')} 探索中`;
 }
 
 export function survivorStatus(game, sv, now = Date.now()) {
   const tags = [];
   const death = game.survivors.deathCountdown(sv, now);
-  if (death != null) tags.push(`<span class="tag tag-red blink">⚰️ ${formatDuration(death)} 後死亡</span>`);
-  if (sv.severe) tags.push('<span class="tag tag-red">🩸 重傷</span>');
-  if (game.survivors.isStarving()) tags.push('<span class="tag tag-red">🍽️ 飢餓</span>');
+  if (death != null) tags.push(`<span class="tag tag-red blink">${badge('sts', 'death', 14, '⚰️')} ${formatDuration(death)} 後死亡</span>`);
+  if (sv.severe) tags.push(`<span class="tag tag-red">${badge('sts', 'severe', 14, '🩸')} 重傷</span>`);
+  if (game.survivors.isStarving()) tags.push(`<span class="tag tag-red">${badge('sts', 'starving', 14, '🍽️')} 飢餓</span>`);
   if (sv.status === 'exploring') tags.push(`<span class="tag tag-blue">${outLabel(game, sv)}</span>`);
-  else if (!sv.severe) tags.push(`<span class="tag">${JOBS[sv.job]?.icon || ''} ${JOBS[sv.job]?.name || '閒置'}</span>`);
+  else if (!sv.severe) tags.push(`<span class="tag">${badge('job', JOBS[sv.job] ? sv.job : 'idle', 14, JOBS[sv.job]?.icon || '')} ${JOBS[sv.job]?.name || '閒置'}</span>`);
   // 副本：今天已報名（還沒結算）
   const dg = !sv.dungeon && game.dungeon?.signedDungeon(sv.id, now);
   if (dg && !game.dungeon.state.sign[`${dg}-${game.dungeon.constructor.dayKey(now)}`]?.settled) tags.push(`<span class="tag tag-dg" title="今天報名地下感染區，17:50 鎖定"><span class="dg-ic-inline">${DG_PIN_SVG}</span>副本${game.dungeon.isLocked(sv, now) ? '・已鎖定' : ''}</span>`);
@@ -224,7 +227,7 @@ export function survivorCard(game, sv, { actions = '', selected = false } = {}) 
   return `
   <div class="sv-card r-${sv.rarity} ${sv.severe ? 'severe' : ''} ${selected ? 'selected' : ''}" style="--cc:${cls.color};--rc:${r.color}">
     <div class="sv-head">
-      <span class="sv-icon">${game.survivors.classIcon(sv)}</span>
+      <span class="sv-icon">${svIcon(game, sv, 38, '')}</span>
       <div class="sv-title">
         <b>${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}</b>
         <small>${sv.isLeader ? '' : rarityTag(sv.rarity)} ${game.survivors.className(sv)} Lv${sv.level} · 戰力 ${s.power} · 成長 ×${game.survivors.growthMul(sv)}</small>
@@ -245,7 +248,7 @@ export function survivorCard(game, sv, { actions = '', selected = false } = {}) 
 }
 
 export function slotName(slot) {
-  return `${SLOTS[slot].icon} ${SLOTS[slot].name}`;
+  return `${iconImg(SLOT_ICON[slot], 16, SLOTS[slot].icon, 'ic-inline')} ${SLOTS[slot].name}`;
 }
 
 export function btn(label, action, data = {}, { cls = '', disabled = false, title = '' } = {}) {

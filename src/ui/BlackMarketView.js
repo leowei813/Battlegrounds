@@ -5,7 +5,8 @@ import { RESOURCES } from '../config/constants.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, formatNumber } from '../utils/math.js';
 import { LOCK_ITEM } from '../config/rebirth.js';
-import { btn, itemCard } from './components.js';
+import { btn, itemCard, icoOf } from './components.js';
+import { iconImg, gearIcon } from './itemIcons.js';
 
 /** 依階級與名稱排序（不依數量，賣出一部分後順序不會跳動） */
 const supplyOrder = (a, b) => SUPPLIES[b].tier - SUPPLIES[a].tier || SUPPLIES[a].name.localeCompare(SUPPLIES[b].name, 'zh-Hant') || a.localeCompare(b);
@@ -16,7 +17,7 @@ const bmRow = ({ icon, name, color, sub, right, cls = '' }) => `<div class="bm-r
 /** 裝備一行，點一下展開完整能力（和裝備卡片相同） */
 const gearRow = (it, right, cls = '') => {
   const r = RARITIES[it.rarity] || RARITIES.common;
-  const icon = ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔';
+  const icon = gearIcon(it, 20, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔');
   return `<div class="bm-gear ${cls}" data-action="bmGearInfo" data-id="${it.id}">${bmRow({ icon, name: escapeHtml(it.name), color: r.color, sub: `${r.name} ${ITEM_TYPES[it.type]?.name || ''}${it.tier ? ` T${it.tier}` : ''}・Lv${it.level}・戰力 ${it.power}・ⓘ`, right })}</div>`;
 };
 
@@ -56,7 +57,7 @@ export function blackMarketBody(ui, view = 'buy') {
       const ten = Math.min(10, sup[k]);
       const unit = bm.buybackUnit(k);
       return bmRow({
-        icon: sp.icon, name: `${sp.name} <small class="muted">倉庫 ${sup[k]}</small>`,
+        icon: iconImg(k, 20, sp.icon), name: `${sp.name} <small class="muted">倉庫 ${sup[k]}</small>`,
         sub: `${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier)}・每個 💰${unit.toFixed(unit < 1 ? 2 : 1)}`,
         right: `${btn(`賣 ${ten}（💰${bm.buybackPrice(k, ten)}）`, 'bmSell', { key: k, qty: ten }, { cls: 'btn-xs', disabled: bm.buybackPrice(k, ten) <= 0 })}${btn(`全賣（💰${bm.buybackPrice(k, sup[k])}）`, 'bmSell', { key: k, qty: sup[k] }, { cls: 'btn-xs btn-primary', disabled: bm.buybackPrice(k, sup[k]) <= 0 })}`,
       });
@@ -72,7 +73,7 @@ export function blackMarketBody(ui, view = 'buy') {
       const per100 = bm.resourcePrice(k, 100);
       const b = (q, label, cls = 'btn-xs') => btn(`${label}（💰${bm.resourcePrice(k, Math.min(q, can))}）`, 'bmSellRes', { key: k, qty: q }, { cls, disabled: bm.resourcePrice(k, Math.min(q, can)) <= 0 });
       return bmRow({
-        icon: RESOURCES[k].icon, name: `${RESOURCES[k].name} <small class="muted">倉庫 ${formatNumber(have)}</small>`,
+        icon: iconImg(k, 20, RESOURCES[k].icon), name: `${RESOURCES[k].name} <small class="muted">倉庫 ${formatNumber(have)}</small>`,
         sub: `每 100 個 💰${per100}・今天還可賣 ${left.toLocaleString()} 個`,
         right: `${b(100, '賣 100')}${b(1000, '賣 1,000')}${b(can, `全賣 ${can.toLocaleString()}`, 'btn-xs btn-primary')}`,
         cls: 'bm-res',
@@ -98,7 +99,7 @@ export function blackMarketBody(ui, view = 'buy') {
     const sp = SUPPLIES[x.key];
     const r = RARITIES[x.rarity];
     return bmRow({
-      icon: sp.icon, name: `${sp.name} ×${x.qty}`, color: r?.color || '', cls,
+      icon: iconImg(x.key, 20, sp.icon), name: `${sp.name} ×${x.qty}`, color: r?.color || '', cls,
       sub: `${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier)}${sp.heal ? `・回復 ${Math.round(sp.heal * 100)}%` : ''}・倉庫 ${g.state.supplies?.[x.key] || 0}`,
       right,
     });
@@ -130,7 +131,7 @@ export function exchangePreview(g, f) {
   const have = g.state.supplies?.[f.give] || 0;
   const need = exchangeNeed(g, f);
   const short = need > have;
-  return `<div class="bmx-need">需要給出 <b class="${short ? 'neg' : 'bmx-give'}">${gs.icon} ${gs.name} ×${need}</b>
+  return `<div class="bmx-need">需要給出 <b class="${short ? 'neg' : 'bmx-give'}">${icoOf(f.give)} ${gs.name} ×${need}</b>
       ${short ? `<span class="neg">（倉庫只有 ${have}）</span>` : `<small class="muted">（倉庫 ${have}${need ? `，交換後剩 ${have - need}` : ''}）</small>`}</div>
     <small class="muted block">每換 1 個${ws.name}要 ${exNum(per)} 個${gs.name}（價值 ${exNum(EXCHANGE.value[f.want])} ÷ ${exNum(EXCHANGE.value[f.give])} × ${exNum(g.blackMarket.exchangeRate())}${cross ? ` × 跨階 ${EXCHANGE.crossMul}` : ''}）</small>`;
 }
@@ -149,7 +150,7 @@ function exchangeHtml(ui) {
   const chip = (act, val, label, on) => `<button class="chip ${on ? 'active' : ''}" data-action="${act}" data-v="${val}">${label}</button>`;
   const cell = (k, act, cls = '', disabled = false, note = '') => {
     const sp = SUPPLIES[k];
-    return `<button class="bmx-it ${cls}" data-action="${act}" data-key="${k}" ${disabled ? 'disabled' : ''}><b>${sp.icon} ${sp.name}</b>
+    return `<button class="bmx-it ${cls}" data-action="${act}" data-key="${k}" ${disabled ? 'disabled' : ''}><b>${icoOf(k)} ${sp.name}</b>
       <small><span class="bmx-st">${'★'.repeat(sp.tier)}</span> 倉庫 ${sup[k] || 0}・價值 ${exNum(EXCHANGE.value[k])}${note}</small></button>`;
   };
   // 固定順序（階級高的在前，再依價值、名稱），不依倉庫數量排序，交換後順序不會跳動；兩排的排法一致
@@ -168,7 +169,7 @@ function exchangeHtml(ui) {
     ${f.want ? `<h4>② 用什麼換 <small class="muted">（只列出 ${'★'.repeat(SUPPLIES[f.want].tier)}${SUPPLIES[f.want].tier > 1 ? ` 與 ${'★'.repeat(SUPPLIES[f.want].tier - 1)}` : ''} 的${SUPPLY_CATS[f.cat].name}，倉庫裡有的才會列出）</small></h4>
     <div class="bmx-grid">${giveList}</div>` : ''}
     ${f.want && f.give ? `<div class="bmx-sum">
-      <div class="bmx-q">想換到 <b class="bmx-get">${SUPPLIES[f.want].icon} ${SUPPLIES[f.want].name}</b>
+      <div class="bmx-q">想換到 <b class="bmx-get">${icoOf(f.want)} ${SUPPLIES[f.want].name}</b>
         <span class="bmx-qn">${btn('−1', 'bmExQty', { d: -1 }, { cls: 'btn-xs' })}<input type="number" min="0" step="1" data-role="bmExQty" value="${f.get || 0}">${btn('＋1', 'bmExQty', { d: 1 }, { cls: 'btn-xs' })}${btn('＋10', 'bmExQty', { d: 10 }, { cls: 'btn-xs' })}${btn(`最多（${exchangeMax(g, f)}）`, 'bmExQty', { max: 1 }, { cls: 'btn-xs' })}</span></div>
       <div class="bmx-preview">${exchangePreview(g, f)}</div>
       <div class="bmx-go">${btn('🔄 交換', 'bmExDo', {}, { cls: 'btn-primary', disabled: !exchangeReady(g, f) })}</div>

@@ -1,5 +1,6 @@
 import { escapeHtml } from '../utils/dom.js';
 import { gainsHtml, itemCard, progressBar } from './components.js';
+import { badge } from './itemIcons.js';
 
 /**
  * 戰鬥播放：逐行顯示戰鬥紀錄，最後顯示結果與戰利品。
@@ -14,7 +15,7 @@ export function showBattle(ui, result, loot = {}, title = '⚔️ 戰鬥') {
       <h4>${result.victory ? '🏆 勝利' : '💀 敗北'}（${result.duration} 秒）</h4>
       <div class="battle-teams">
         <div>${result.team.map((u) => `<div class="mini-unit ${u.down ? 'down' : ''}">${escapeHtml(u.name)} ${progressBar(u.hp / u.maxHp, 'hp', `${u.hp}/${u.maxHp}`)}</div>`).join('')}</div>
-        <div>${result.enemies.map((e) => `<div class="mini-unit ${e.hp <= 0 ? 'down' : ''}">${e.icon} ${escapeHtml(e.name)} ${progressBar(e.hp / e.maxHp, 'hp enemy', `${e.hp}/${e.maxHp}`)}</div>`).join('')}</div>
+        <div>${result.enemies.map((e) => `<div class="mini-unit ${e.hp <= 0 ? 'down' : ''}">${badge('en', e.enemyId, 18, e.icon)} ${escapeHtml(e.name)} ${progressBar(e.hp / e.maxHp, 'hp enemy', `${e.hp}/${e.maxHp}`)}</div>`).join('')}</div>
       </div>
       <p>擊殺 ${result.kills.length}・經驗 +${result.xp}</p>
       <div class="gains">${gainsHtml({ coins: result.coins, parts: result.parts, ...(loot.resources || {}) })}</div>

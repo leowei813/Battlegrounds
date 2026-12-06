@@ -8,6 +8,7 @@ import { bus, EVT } from '../core/EventBus.js';
 import { escapeHtml } from '../utils/dom.js';
 import { SiegeMapLayer } from './SiegeMapLayer.js';
 import { PoiCanvasLayer } from './PoiCanvasLayer.js';
+import { poiIcon, poiIconImg } from './poiIcons.js';
 import { ZoneLayer, ZONE_MODES, ZONE_MODE_ORDER } from './ZoneLayer.js';
 import { NPC_BASE } from '../config/npcs.js';
 
@@ -26,6 +27,14 @@ export function savedZoneMode() {
  * 真實地圖（Leaflet + OpenStreetMap 圖磚）。
  * 只負責呈現與互動；點擊事件透過 EventBus 交給 UI 層處理。
  */
+
+/** v18.7 據點圖示：各規模的寬度、各關係的旗幟（圍牆）顏色 */
+const SHELTER_W = { small: 52, medium: 60, large: 68, huge: 76 };
+const SHELTER_FLAG = { self: '#ffb300', friend: '#66bb6a', neutral: '#4dd0e1', hostile: '#e53935' };
+const shelterIconCache = new Map();
+/** v18.8 地圖事件圖示的寬度 */
+const ZOMBIE_W = { normal: 40, elite: 48, boss: 58 };
+const MEV_W = { sos: 52, caravan: 54, nest: 54, crash: 56, migrate: 56 };
 
 export class MapService {
   /**
@@ -144,9 +153,13 @@ export class MapService {
     this.layers.zombies.clearLayers();
     zombieGroups.forEach((g) => {
       const e = ALL_ENEMIES[g.enemyId];
-      const cls = g.boss ? 'zombie-pin boss' : g.elite ? 'zombie-pin elite' : 'zombie-pin';
+      // v18.8：殭屍群改用等距圖示（普通紅光圈、菁英紫光圈、首領戴皇冠），右下角是數量
+      const tier = g.boss ? 'boss' : g.elite ? 'elite' : 'normal';
+      const im = poiIconImg('zombie', tier, ZOMBIE_W[tier]);
       const m = L.marker([g.lat, g.lon], {
-        icon: this.icon(`<div class="${cls}">${e.icon}<span>${g.count}</span></div>`, 'zombie-icon', g.boss ? 40 : 28),
+        icon: L.divIcon({
+          html: `<div class="zombie-pin ${tier}" title="${escapeHtml(e?.name || '')}">${im.html}<span>${g.count}</span></div>`, className: 'zombie-icon', iconSize: [im.w, im.h], iconAnchor: [im.w / 2, im.ay],
+        }),
         zIndexOffset: 500,
       });
       m.on('click', () => bus.emit('ui:openZombie', { groupId: g.id }));
@@ -156,16 +169,27 @@ export class MapService {
   }
 
   /**
-   * 據點圖示：依規模換圖示與大小，右下角標出規模；主要據點加上 ⭐。
-   * @param {string} cls shelter-pin（自己）或 other-pin（其他玩家）
+   * 據點圖示（v18.7 等距 SVG）：依規模換造型（帳篷→木屋→圍牆→要塞），圍牆與旗幟顏色代表關係；主要據點旗子上有白星。
+   * @param {string} cls shelter-pin（自己）或 other-pin rel-xxx（其他玩家）
    */
   baseIcon(size, primary, cls) {
-    const s = BASE_SIZES[size] || BASE_SIZES.medium;
-    const d = s.pin + (primary ? 4 : 0);
-    // v15.11：避難所沒有大小之分：一律用聚落圖示、不再標示規模（巨）
-    const html = `<div class="${cls} size-${size} ${primary ? 'primary' : 'outpost'}" style="--d:${d}px">🏘️`
-      + `${primary ? '<i class="star-tag">⭐</i>' : ''}</div>`;
-    return { icon: this.icon(html, 'shelter-icon', d), d };
+    const rel = cls.includes('hostile') ? 'hostile' : cls.includes('friend') ? 'friend' : cls.includes('other') ? 'neutral' : 'self';
+    const sz = SHELTER_W[size] ? size : 'medium';
+    const key = `${sz}|${rel}|${primary ? 1 : 0}`;
+    let it = shelterIconCache.get(key);
+    if (!it) {
+      const r = poiIcon('shelter', sz, { px: 200, flag: SHELTER_FLAG[rel], primary, id: `sh${sz}${rel}${primary ? 1 : 0}` });
+      it = { ...r, src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}` };
+      shelterIconCache.set(key, it);
+    }
+    const w = SHELTER_W[sz];
+    const h = Math.round((w * it.h) / it.w);
+    const ay = Math.round(h * it.ay);
+    const icon = L.divIcon({
+      html: `<img class="shelter-svg" src="${it.src}" width="${w}" height="${h}" alt="">`, className: 'shelter-icon', iconSize: [w, h], iconAnchor: [w / 2, ay],
+    });
+    // d：提示框往上移 d/2，剛好在圖示頂端
+    return { icon, d: ay * 2 };
   }
 
   /** 切換圖層（v18 只剩危險度） */
@@ -202,11 +226,13 @@ export class MapService {
       L.circle([n.lat, n.lon], {
         radius: NPC_BASE.blockM, color: '#b71c1c', weight: 2, fillColor: '#b71c1c', fillOpacity: 0.28, interactive: false,
       }).addTo(this.layers.npcs);
+      // v18.8：深棕色要塞、黑旗
+      const im = poiIconImg('npc', 'base', 64);
       L.marker([n.lat, n.lon], {
-        icon: this.icon(`<div class="npc-pin">🏴‍☠️<i class="npc-lv">${v.levelShort}</i></div>`, 'shelter-icon', 34),
+        icon: L.divIcon({ html: `<div class="npc-pin">${im.html}<i class="npc-lv">${v.levelShort}</i></div>`, className: 'shelter-icon', iconSize: [im.w, im.h], iconAnchor: [im.w / 2, im.ay] }),
         zIndexOffset: 850,
       }).on('click', () => bus.emit('ui:openNpc', { npcId: n.id }))
-        .bindTooltip(`🏴‍☠️ ${escapeHtml(n.name)}（${v.levelShort}）`, { direction: 'top', offset: [0, -17] })
+        .bindTooltip(`🏴‍☠️ ${escapeHtml(n.name)}（${v.levelShort}）`, { direction: 'top', offset: [0, -im.ay] })
         .addTo(this.layers.npcs);
       L.marker([n.lat, n.lon], {
         icon: L.divIcon({ className: '', html: `<div class="npc-tag">${escapeHtml(n.name)}・📦 累積 ${accum(v)} 天</div>`, iconSize: [0, 0] }),
@@ -227,9 +253,10 @@ export class MapService {
     this.layers.drops.clearLayers();
     list.forEach((d) => {
       const cls = d.state === 'falling' ? 'fall' : d.state === 'landed' ? '' : 'gone';
-      const ic = d.state === 'falling' ? '🪂' : '📦';
+      // v18.8：降落中（降落傘）、已落地（物資箱與信號煙）、已被拿走（灰色空箱）
+      const im = poiIconImg('drop', d.state === 'falling' ? 'falling' : d.state === 'landed' ? 'landed' : 'taken', d.state === 'landed' ? 42 : 40);
       L.marker([d.lat, d.lon], {
-        icon: L.divIcon({ className: '', iconSize: [120, 64], iconAnchor: [60, 20], html: `<div class="drop-pin ${cls}"><span class="ic">${ic}</span><i>${escapeHtml(d.label)}</i></div>` }),
+        icon: L.divIcon({ className: '', iconSize: [120, im.h + 20], iconAnchor: [60, im.ay], html: `<div class="drop-pin ${cls}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
         zIndexOffset: 880,
       }).on('click', () => bus.emit('ui:openDrop', { id: d.id })).addTo(this.layers.drops);
     });
@@ -249,8 +276,10 @@ export class MapService {
         }).addTo(this.layers.events);
       }
       if (d.kind === 'mev' || d.kind === 'cm') {
+        const [t, sz] = d.kind === 'cm' ? ['cm', 'target'] : ['mev', MEV_W[d.type] ? d.type : 'sos'];
+        const im = poiIconImg(t, sz, d.kind === 'cm' ? 38 : MEV_W[sz]);
         L.marker([d.lat, d.lon], {
-          icon: L.divIcon({ className: '', iconSize: [150, 70], iconAnchor: [75, 22], html: `<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${d.icon}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 885,
         }).on('click', () => bus.emit(d.kind === 'cm' ? 'ui:openCm' : 'ui:openMev', { id: d.id })).addTo(this.layers.events);
         return;
@@ -260,11 +289,12 @@ export class MapService {
           radius: d.r, color: '#ff9100', weight: 3, dashArray: '8 6', fillColor: '#ff9100', fillOpacity: 0.12, interactive: false,
         }).addTo(this.layers.events);
       }
+      const im = d.kind === 'boss' ? poiIconImg('boss', 'beast', 76) : poiIconImg('blockade', 'zone', 56);
       const html = d.kind === 'boss'
-        ? `<div class="wb-pin"><span class="ic">${d.icon}</span><span class="hp"><b style="width:${Math.round(d.pct * 100)}%"></b></span><i>${escapeHtml(d.label)}</i></div>`
-        : `<div class="bz-pin"><span class="ic">🚧</span><i>${escapeHtml(d.label)}</i>${d.team ? `<em>${escapeHtml(d.team)}</em>` : ''}</div>`;
+        ? `<div class="wb-pin"><span class="ic">${im.html}</span><span class="hp"><b style="width:${Math.round(d.pct * 100)}%"></b></span><i>${escapeHtml(d.label)}</i></div>`
+        : `<div class="bz-pin"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i>${d.team ? `<em>${escapeHtml(d.team)}</em>` : ''}</div>`;
       L.marker([d.lat, d.lon], {
-        icon: L.divIcon({ className: '', iconSize: [150, 90], iconAnchor: [75, d.kind === 'boss' ? 30 : 24], html }),
+        icon: L.divIcon({ className: '', iconSize: [150, im.h + 40], iconAnchor: [75, im.ay], html }),
         zIndexOffset: 890,
       }).on('click', () => bus.emit(d.kind === 'boss' ? 'ui:openBoss' : 'ui:openBz', { id: d.id })).addTo(this.layers.events);
     });
@@ -278,11 +308,13 @@ export class MapService {
     this.infKey = key;
     this.layers.infected.clearLayers();
     list.forEach((s) => {
+      // v18.8：冒綠光的感染大樓（pin 為圖示寬度）
+      const im = poiIconImg('infected', 'base', pin);
       L.marker([s.lat, s.lon], {
-        icon: this.icon(`<div class="inf-pin" style="--d:${pin}px">☣️<i class="inf-pur">${Math.floor(s.purity)}%</i></div>`, 'shelter-icon', pin),
+        icon: L.divIcon({ html: `<div class="inf-pin">${im.html}<i class="inf-pur">${Math.floor(s.purity)}%</i></div>`, className: 'shelter-icon', iconSize: [im.w, im.h], iconAnchor: [im.w / 2, im.ay] }),
         zIndexOffset: 860,
       }).on('click', () => bus.emit('ui:openInfected', { id: s.id }))
-        .bindTooltip(`☣️ 重度感染據點「${escapeHtml(s.name)}」・淨化 ${Math.floor(s.purity)}%`, { direction: 'top', offset: [0, -pin / 2] })
+        .bindTooltip(`☣️ 重度感染據點「${escapeHtml(s.name)}」・淨化 ${Math.floor(s.purity)}%`, { direction: 'top', offset: [0, -im.ay] })
         .addTo(this.layers.infected);
     });
   }

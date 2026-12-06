@@ -7,7 +7,7 @@ import { formatNumber } from '../utils/math.js';
 import { Toast } from './Toast.js';
 import { Modal } from './Modal.js';
 import { openSiegeResult, openRaidResult } from './SiegeResult.js';
-import { progressBar, metaOf, rallyFlag } from './components.js';
+import { progressBar, metaOf, icoOf, rallyFlag } from './components.js';
 import { NotifyStack } from './NotifyStack.js';
 import { openWeather, openWeek } from './WeatherDialog.js';
 import { MapPanel } from './panels/MapPanel.js';
@@ -26,6 +26,8 @@ import { showChangelog } from './ChangelogView.js';
 import { ChatView } from './ChatView.js';
 import { openCmGo } from './CommissionView.js';
 import { openStray } from './PetView.js';
+import { iconImg, tabIcon, badge } from './itemIcons.js';
+import { CIV_TIERS } from '../config/civilization.js';
 
 /** 可左右捲動的分頁列與標籤列（重畫時保留捲動位置） */
 const H_SCROLL = '.sh-nav-list, .chips, .craft-kinds, .sv-tabs, .bt-wrap';
@@ -98,13 +100,13 @@ export class UIManager {
     // 網頁版顯示全部分頁；手機版只顯示前 4 個，其餘收進「更多」
     this.nav.innerHTML = `${TABS.map((t) => `
       <button class="nav-btn ${t.more ? 'nav-secondary' : ''}" data-action="tab" data-tab="${t.id}">
-        <span class="nav-icon">${t.icon}</span><span class="nav-label">${t.name}</span><i class="badge" data-badge="${t.id}"></i>${t.id === 'map' ? '<i class="badge rally-b map-rally" data-badge="mapRally"></i>' : ''}
+        <span class="nav-icon">${tabIcon(t.id, 26, t.icon)}</span><span class="nav-label">${t.name}</span><i class="badge" data-badge="${t.id}"></i>${t.id === 'map' ? '<i class="badge rally-b map-rally" data-badge="mapRally"></i>' : ''}
       </button>`).join('')}
       <button class="nav-btn nav-more-btn" data-action="navMore" aria-expanded="false">
-        <span class="nav-icon">☰</span><span class="nav-label">更多</span><i class="badge" data-badge="more"></i>
+        <span class="nav-icon">${tabIcon('more', 26, '☰')}</span><span class="nav-label">更多</span><i class="badge" data-badge="more"></i>
       </button>
       <div class="nav-more hidden" role="menu">${TABS.filter((t) => t.more).map((t) => `
-        <button class="nav-more-item" role="menuitem" data-action="tab" data-tab="${t.id}"><span>${t.icon}</span> ${t.name}<i class="badge" data-badge="${t.id}"></i></button>`).join('')}
+        <button class="nav-more-item" role="menuitem" data-action="tab" data-tab="${t.id}"><span>${tabIcon(t.id, 22, t.icon, 'ic-inline')}</span> ${t.name}<i class="badge" data-badge="${t.id}"></i></button>`).join('')}
       </div>`;
     delegateActions(this.nav, (action, data) => {
       if (action === 'navMore') {
@@ -391,7 +393,7 @@ export class UIManager {
       const r = net[k];
       const full = v >= cap;
       return `<div class="res ${full ? 'full' : ''} ${v < 1 && r < 0 ? 'empty' : ''}" title="${RESOURCES[k].name}：總計 ${Math.floor(v + carried)}（倉庫 ${Math.floor(v)}/${cap}、隊員攜帶 ${Math.floor(carried)}）・${r >= 0 ? '+' : ''}${r.toFixed(1)}/時">
-        <span>${RESOURCES[k].icon}</span><b>${formatNumber(v + carried)}</b><small class="${r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${formatNumber(r)}</small></div>`;
+        <span>${iconImg(k, 18, RESOURCES[k].icon)}</span><b>${formatNumber(v + carried)}</b><small class="${r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${formatNumber(r)}</small></div>`;
     }).join('');
     const hasBase = g.shelter.hasShelter();
     const wallRatio = hasBase ? g.shelter.wallHp() / g.shelter.wallMax() : 1;
@@ -399,23 +401,23 @@ export class UIManager {
     this.hud.innerHTML = `
       <div class="hud-left">
         <div class="clock phase-${g.time.phaseId()}" title="${phase.desc}">
-          <span class="phase-icon">${phase.icon}</span>
+          <span class="phase-icon">${badge('ph', g.time.phaseId(), 30, phase.icon, '')}</span>
           <div><b>${g.time.dateText()} ${g.time.clockText()}</b><small>${phase.name}・生存第 ${g.time.survivalDay()} 天</small></div>
         </div>
         <div class="hud-badges">
         ${this.cloudBadge()}
         <button class="ver-badge" data-action="openChangelog" title="查看更新內容">v${APP_VERSION}</button>
-        ${st.starving ? '<button class="starve-badge" data-action="openSurvivors" title="食物耗盡，人員持續扣血">🍽️ 飢餓中</button>' : ''}
+        ${st.starving ? `<button class="starve-badge" data-action="openSurvivors" title="食物耗盡，人員持續扣血">${badge('sts', 'starving', 16, '🍽️')} 飢餓中</button>` : ''}
         ${this.weatherBadge()}
         ${this.weekBadge()}
-        <button class="civ-badge" data-action="openCiv" title="文明度：建築、玩家等級、裝備越高，屍潮越強">${tier.icon} 文明 ${g.civilization.value()}</button>
+        <button class="civ-badge" data-action="openCiv" title="文明度：建築、玩家等級、裝備越高，屍潮越強">${iconImg(`civ${CIV_TIERS.findIndex((x) => x.min === tier.min)}`, 18, tier.icon, 'ic-inline')} 文明 ${g.civilization.value()}</button>
         </div>
         <div class="wallhp" title="主要據點圍牆耐久">🧱${progressBar(wallRatio, wallRatio < 0.3 ? 'danger' : '', hasBase ? `${Math.floor(g.shelter.wallHp())}/${g.shelter.wallMax()}` : '—')}</div>
       </div>
       <div class="hud-res" data-action="openRates">${res}
-        <div class="res cur" title="${CURRENCIES.coins.name}"><span>${CURRENCIES.coins.icon}</span><b>${formatNumber(st.player.coins)}</b></div>
-        <div class="res cur" title="${CURRENCIES.parts.name}"><span>${CURRENCIES.parts.icon}</span><b>${formatNumber(st.player.parts)}</b></div>
-        <div class="res cur" title="${CURRENCIES.locks.name}（重生器超渡時鎖住素質用）"><span>${CURRENCIES.locks.icon}</span><b>${formatNumber(st.player.locks || 0)}</b></div>
+        <div class="res cur" title="${CURRENCIES.coins.name}"><span>${iconImg('coins', 18, CURRENCIES.coins.icon)}</span><b>${formatNumber(st.player.coins)}</b></div>
+        <div class="res cur" title="${CURRENCIES.parts.name}"><span>${iconImg('parts', 18, CURRENCIES.parts.icon)}</span><b>${formatNumber(st.player.parts)}</b></div>
+        <div class="res cur" title="${CURRENCIES.locks.name}（重生器超渡時鎖住素質用）"><span>${iconImg('locks', 18, CURRENCIES.locks.icon)}</span><b>${formatNumber(st.player.locks || 0)}</b></div>
       </div>`;
   }
 
@@ -466,14 +468,14 @@ export class UIManager {
   weekBadge() {
     const t = this.game.weekly?.theme();
     if (!t) return '';
-    return `<button class="wk-badge" data-action="openWeek" title="本週主題：${t.name}（${t.short}）">${t.icon} ${t.name}</button>`;
+    return `<button class="wk-badge" data-action="openWeek" title="本週主題：${t.name}（${t.short}）">${badge('wk', t.id, 18, t.icon)} ${t.name}</button>`;
   }
 
   /** v15.18：狀態列的今日天候標籤 */
   weatherBadge() {
     const w = this.game.worldEvent?.today();
     if (!w) return '';
-    return `<button class="wx-badge wx-${w.id}" data-action="openWeather" title="今日天候：${w.name}（${w.short}）">${w.icon} ${w.name}</button>`;
+    return `<button class="wx-badge wx-${w.id}" data-action="openWeather" title="今日天候：${w.name}（${w.short}）">${badge('we', w.id, 18, w.icon)} ${w.name}</button>`;
   }
 
   renderBadges() {
@@ -534,7 +536,7 @@ export class UIManager {
   showRates() {
     const { gross, upkeep, net } = this.game.resources.rates();
     const cel = this.game.shelter.cellarStatus();
-    const rows = Object.keys(net).map((k) => `<tr><td>${metaOf(k).icon} ${metaOf(k).name}</td><td>+${gross[k].toFixed(1)}</td><td>-${upkeep[k].toFixed(1)}</td><td class="${net[k] < 0 ? 'neg' : 'pos'}">${net[k].toFixed(1)}</td>${cel.lv ? `<td>${cel.res[k] != null ? formatNumber(cel.res[k]) : ''}</td>` : ''}</tr>`).join('');
+    const rows = Object.keys(net).map((k) => `<tr><td>${icoOf(k)} ${metaOf(k).name}</td><td>+${gross[k].toFixed(1)}</td><td>-${upkeep[k].toFixed(1)}</td><td class="${net[k] < 0 ? 'neg' : 'pos'}">${net[k].toFixed(1)}</td>${cel.lv ? `<td>${cel.res[k] != null ? formatNumber(cel.res[k]) : ''}</td>` : ''}</tr>`).join('');
     this.modal.open({
       title: '📊 每小時產出',
       body: `<table class="table"><thead><tr><th>資源</th><th>產出</th><th>消耗</th><th>淨值</th>${cel.lv ? '<th>🕳️ 地窖</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>

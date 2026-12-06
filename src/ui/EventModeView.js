@@ -1,5 +1,5 @@
 import {
-  WORLD_BOSS, WORLD_BOSS_PHASES, WORLD_BOSS_REWARD, BLOCKADE,
+  WORLD_BOSS, WORLD_BOSS_PHASES, WORLD_BOSS_REWARD, BLOCKADE, WORLD_BOSS_ROSTER,
 } from '../config/eventModes.js';
 import { zoneAt } from '../config/zones.js';
 import { escapeHtml } from '../utils/dom.js';
@@ -11,6 +11,7 @@ import { lootBrief } from '../systems/BlockadeSystem.js';
 import { MAP_EVENT_TYPES, NEST } from '../config/mapEvents.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { cmPins } from './CommissionView.js';
+import { iconImg, svIcon, badge } from './itemIcons.js';
 
 const left = (ms) => formatDuration(Math.max(0, ms));
 const zoneTag = (lat, lon) => { const z = zoneAt(lat, lon); return `<span class="zone-tag" style="--zc:${z.color}">${z.name}</span>`; };
@@ -48,14 +49,14 @@ export function eventPins(game, now = Date.now()) {
     if (e.type === 'crash' || e.type === 'sos') label = `${T.name}・建議 ${fmtWan(game.mapEvents.guardDef(e, now).power)}・${left}`;
     if (e.type === 'migrate') ({ lat, lon } = game.mapEvents.migratePos(e, now));
     out.push({
-      kind: 'mev', id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
+      kind: 'mev', type: e.type, id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
     });
   });
   // v18.4：廣播塔情報：即將出現的事件
   (game.mapEvents?.upcoming?.(now) || []).forEach((e) => {
     const T = MAP_EVENT_TYPES[e.type];
     out.push({
-      kind: 'mev', id: e.id, lat: e.lat, lon: e.lon, icon: T.icon, color: T.color, label: `${T.name}・⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後出現`,
+      kind: 'mev', type: e.type, id: e.id, lat: e.lat, lon: e.lon, icon: T.icon, color: T.color, label: `${T.name}・⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後出現`,
     });
   });
   // v18.1：進行中的委託目的地
@@ -71,7 +72,7 @@ export function mevListHtml(panel, now = Date.now()) {
   const open = panel.mevOpen ?? (typeof window === 'undefined' || window.innerWidth >= 700);
   const rows = list.map((e) => {
     const T = MAP_EVENT_TYPES[e.type];
-    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${T.icon} ${T.name}</span><small>${soon.includes(e) ? `⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後` : `${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`}</small></button>`;
+    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${badge('mev', e.type, 20, T.icon)} ${T.name}</span><small>${soon.includes(e) ? `⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後` : `${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`}</small></button>`;
   }).join('');
   return `<div class="mev-list ${open ? 'open' : ''}"><button class="mev-head" data-action="mevFold">⏱️ 限時事件 ${list.length} ${open ? '▴' : '▾'}</button>${open ? rows : ''}</div>`;
 }
@@ -87,7 +88,7 @@ function bossBody(game, b) {
     : st.state === 'active' ? `<span class="tag tag-amber">🔥 降臨中</span> 剩 <b>${left(b.end - now)}</b>`
       : st.state === 'killed' ? '<span class="tag tag-green">🏆 已被擊倒</span>' : '<span class="tag">🏃 已經離開</span>';
   const ph = wb.phaseOf(st.pct);
-  const phases = WORLD_BOSS_PHASES.map((p, i) => `<span class="${p === ph && st.state === 'active' ? 'on' : ''}"><b>${'①②③'[i]} ${Math.round(p.from * 100)}～${Math.round(p.to * 100)}%${p === ph && st.state === 'active' ? '（目前）' : ''}</b><br>${p.icon} ${p.name}：${p.text}</span>`).join('');
+  const phases = WORLD_BOSS_PHASES.map((p, i) => `<span class="${p === ph && st.state === 'active' ? 'on' : ''}"><b>${'①②③'[i]} ${Math.round(p.from * 100)}～${Math.round(p.to * 100)}%${p === ph && st.state === 'active' ? '（目前）' : ''}</b><br>${badge('wbp', p.id, 18, p.icon)} ${p.name}：${p.text}</span>`).join('');
   const rank = wb.ranking(b);
   const me = wb.me();
   const mi = rank.findIndex((x) => x.p === me);
@@ -99,10 +100,11 @@ function bossBody(game, b) {
   const myD = mi >= 0 ? rank[mi].d : 0;
   const box = mi < 0 ? '' : mi === 0 ? '金箱' : mi < R.silverTop ? '銀箱' : '銅箱';
   const card = (title, text) => `<div class="ev-card"><b>${title}</b>${text}</div>`;
-  const boxes = Object.entries(R.box).map(([k, s]) => card(`${s.icon} ${s.name}・${k === 'gold' ? '第 1 名' : k === 'silver' ? `2～${R.silverTop} 名` : '其他參與者'}`,
+  const boxes = Object.entries(R.box).map(([k, s]) => card(`${iconImg(`chest${k.charAt(0).toUpperCase()}${k.slice(1)}`, 22, s.icon, 'ic-inline')} ${s.name}・${k === 'gold' ? '第 1 名' : k === 'silver' ? `2～${R.silverTop} 名` : '其他參與者'}`,
     k === 'gold' ? '大量 4～5 階材料、稀有材料、設計圖（保底精良）' : k === 'silver' ? '3～5 階材料、稀有材料、設計圖機率' : '依傷害比例的材料與金錢')).join('');
   const canGo = st.state === 'active' && tries > 0 && !team && game.shelter.hasShelter();
-  return `<p>${tag}・${zoneTag(b.lat, b.lon)}・距避難所 ${wb.distanceTo(b).toLocaleString()} 公尺</p>
+  const wbi = WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name);
+  return `<div class="wb-head">${iconImg(`wb${wbi}`, 56, b.icon)}<p>${tag}・${zoneTag(b.lat, b.lon)}・距避難所 ${wb.distanceTo(b).toLocaleString()} 公尺</p></div>
     <div class="label">全服共同血量</div>
     <div class="bar wb"><div class="bar-fill" style="width:${Math.round(st.pct * 1000) / 10}%"></div><i class="ev-tick" style="left:70%"></i><i class="ev-tick" style="left:40%"></i><span>${fmtWan(st.left)} / ${fmtWan(st.hp)}（${Math.ceil(st.pct * 100)}%）・參與 ${st.players} 人</span></div>
     <div class="ev-ph">${phases}</div>
@@ -198,7 +200,7 @@ function bzRunBody(game, exp) {
   else tag = `<span class="tag tag-blue">🔍 搜刮中</span> 第 <b>${b.round}</b> 輪・下一輪 ${left(arrive + (b.round + 1) * BLOCKADE.roundMs - now)}後・封鎖區剩 ${left(b.close - now)}`;
   const ld = bz.load(exp);
   const members = exp.memberIds.map((id) => game.survivors.get(id)).filter(Boolean);
-  const rows = members.map((m) => `<div class="ev-row"><span>${game.survivors.classIcon(m)} ${escapeHtml(m.name)} Lv${m.level}</span><small>${m.severe ? '🩸 重傷' : `❤️ ${Math.round(game.survivors.hpOf(m)).toLocaleString()} / ${Math.round(game.survivors.maxHp(m)).toLocaleString()}`}</small></div>`).join('');
+  const rows = members.map((m) => `<div class="ev-row"><span>${svIcon(game, m, 18)} ${escapeHtml(m.name)} Lv${m.level}</span><small>${m.severe ? '🩸 重傷' : `❤️ ${Math.round(game.survivors.hpOf(m)).toLocaleString()} / ${Math.round(game.survivors.maxHp(m)).toLocaleString()}`}</small></div>`).join('');
   const inside = !b.done && b.exitAt == null && now >= arrive;
   return `<p>${tag}</p>
     <div class="label">威脅值</div>

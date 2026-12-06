@@ -16,15 +16,16 @@ import { TRAITS, CLASS_QUESTS } from '../../config/traits.js';
 /** v16：特質標籤（綠＝正面、黃＝混合、紅＝負面） */
 export function traitChips(game, sv) {
   const list = game.survivors.traitsOf(sv);
-  return list.length ? `<div class="trait-row">${list.map((k) => `<span class="trait ${TRAITS[k].type}" title="${escapeHtml(TRAITS[k].desc)}">${TRAITS[k].icon} ${TRAITS[k].name}</span>`).join('')}</div>` : '';
+  return list.length ? `<div class="trait-row">${list.map((k) => `<span class="trait ${TRAITS[k].type}" title="${escapeHtml(TRAITS[k].desc)}">${badge('tr', k, 16, TRAITS[k].icon)} ${TRAITS[k].name}</span>`).join('')}</div>` : '';
 }
 import { LOADOUT_MAX, AMMO_CAP_OPTIONS, MED_NONE, KEEP_ORDER } from '../../systems/SurvivorSystem.js';
 import {
-  btn, costHtml, survivorCard, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, affixChips, towerTag, rallyFlag,
+  btn, costHtml, survivorCard, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, icoOf, affixChips, towerTag, rallyFlag,
 } from '../components.js';
 import {
   RARITIES, ITEM_MODELS, ITEM_TYPES, itemWeight, STACK_MAX,
 } from '../../config/equipment.js';
+import { iconImg, gearIcon, SLOT_ICON, badge, svIcon, statIcons } from '../itemIcons.js';
 
 /**
  * 倖存者分頁：招募、隊員列表、詳細資料（技能/裝備/工作指派）。
@@ -62,7 +63,7 @@ export class SurvivorPanel {
     const val = {
       hp: s.hp, atk: s.atk, def: s.def, crit: `${(s.crit * 100).toFixed(1)}%`, dodge: `${(s.dodge * 100).toFixed(1)}%`, atkSpeed: s.atkSpeed,
     };
-    const icon = { hp: '❤️', atk: '⚔️', def: '🛡️', crit: '💥', dodge: '💨', atkSpeed: '⚡' };
+    const icon = statIcons(16);
     const cls = (q) => (q >= 100 ? 'max' : q >= 70 ? 'hi' : q >= 40 ? 'mid' : 'lo');
     // 兩欄：左欄生命／攻擊／防禦，右欄暴擊／閃避／攻速
     const order = ['hp', 'crit', 'atk', 'dodge', 'def', 'atkSpeed'].filter((k) => QUALITY_KEYS.includes(k));
@@ -84,7 +85,7 @@ export class SurvivorPanel {
     this.cdActions = this.cdActions || {};
     this.cdActions[c.id] = actions;
     return `${this.candidateMini(c, s, avg, ring, actions)}<div class="card recruit sv-card cd-card r-${c.rarity}" style="--rc:${r.color};--cc:${cls.color}">
-      <div class="cd-head"><span class="sv-icon">${cls.icon}</span>
+      <div class="cd-head"><span class="sv-icon">${svIcon(g, c, 38, '')}</span>
         <div class="sv-title"><b>${escapeHtml(c.name)}</b><small>${rarityTag(c.rarity)} ${cls.name} Lv${c.level}・成長 ×${g.survivors.growthMul(c)}</small>${traitChips(g, c)}</div>
         <div class="cd-avg" title="平均素質"><span class="cd-ring" style="--p:${avg};--ring:${ring}"><span>${avg}%</span></span><small>平均素質</small></div></div>
       ${this.abilityGrid(c, s)}
@@ -102,12 +103,12 @@ export class SurvivorPanel {
     const cls = CLASSES[c.classId];
     const r = RARITIES[c.rarity] || RARITIES.common;
     const val = { hp: s.hp, atk: s.atk, def: s.def, crit: `${(s.crit * 100).toFixed(1)}%`, dodge: `${(s.dodge * 100).toFixed(1)}%`, atkSpeed: s.atkSpeed };
-    const icon = { hp: '❤️', atk: '⚔️', def: '🛡️', crit: '💥', dodge: '💨', atkSpeed: '⚡' };
+    const icon = statIcons(13);
     const lv = (q) => (q >= 100 ? 'max' : q >= 70 ? 'hi' : q >= 40 ? 'mid' : 'lo');
     const order = ['hp', 'crit', 'atk', 'dodge', 'def', 'atkSpeed'].filter((k) => QUALITY_KEYS.includes(k));
     const rows = order.map((k) => { const q = g.survivors.qualityOf(c, k); return `<span class="cm-s"><i>${icon[k]}</i><b>${val[k]}</b><em class="${lv(q)}">${q}%</em></span>`; }).join('');
     return `<div class="cd-mini" style="--rc:${r.color}" data-action="cdOpen" data-id="${c.id}">
-      <div class="cm-h"><span class="cm-ic">${cls.icon}</span><span class="cm-n"><b>${escapeHtml(c.name)}</b><small><span class="cm-tg">${r.name}</span> ${cls.name} Lv${c.level}</small></span><span class="cm-ring" style="--ring:${ring}">${avg}%</span></div>
+      <div class="cm-h"><span class="cm-ic">${svIcon(g, c, 24, '')}</span><span class="cm-n"><b>${escapeHtml(c.name)}</b><small><span class="cm-tg">${r.name}</span> ${cls.name} Lv${c.level}</small></span><span class="cm-ring" style="--ring:${ring}">${avg}%</span></div>
       <div class="cm-g">${rows}</div>
       <div class="cm-sk">✨ 技能 ${g.survivors.skillSlots(c)}/${cls.skills.length}</div>
       <div class="cm-f">${actions}</div>
@@ -214,12 +215,12 @@ export class SurvivorPanel {
     // v12.1：集結中的倖存者顯示「集結」（打完返程時顯示「返程」）
     const rs = exp?.kind === 'rally' ? g.rally.statusOf(exp) : null;
     const act = k === 'hurt'
-      ? '<span class="sv-mini-job hurt">🩸 重傷・需要治療</span>'
+      ? `<span class="sv-mini-job hurt">${badge('sts', 'severe', 16, '🩸')} 重傷・需要治療</span>`
       : rs
         ? `<span class="sv-mini-job cd">${escapeHtml(rs.line2.replace(/^⏱ /, '⏱ '))}</span>`
       : exp
         ? `<span class="sv-mini-job cd">⏱ ${formatDuration(Math.max(0, exp.endAt - Date.now()))}</span>`
-        : `<span class="sv-mini-job">${JOBS[sv.job]?.icon || ''} ${JOBS[sv.job]?.name || '閒置'}</span>${towerTag(g, sv)}`;
+        : `<span class="sv-mini-job">${badge('job', JOBS[sv.job] ? sv.job : 'idle', 16, JOBS[sv.job]?.icon || '')} ${JOBS[sv.job]?.name || '閒置'}</span>${towerTag(g, sv)}`;
     const tag = rs && k === 'out' ? `<span class="sv-tag ${rs.tag === '集結' ? 'rally' : 'out'}">${rs.tag === '集結' ? `${rallyFlag(12)} 集結` : '🏃 返程'}</span>`
       : { home: '<span class="sv-tag home">在家</span>', out: '<span class="sv-tag out">外出</span>', hurt: '<span class="sv-tag hurt">重傷</span>' }[k];
     const load = Math.floor(g.survivors.bagLoad(sv));
@@ -228,7 +229,7 @@ export class SurvivorPanel {
         <span class="sv-qe-btn up" role="button" data-action="miniQuickEquip" data-id="${sv.id}" title="快速換裝">👕<i>▲</i></span>
         <span class="sv-qe-btn down" role="button" data-action="miniQuickUnequip" data-id="${sv.id}" title="快速脫裝">👕<i>▼</i></span></span>` : '';
     return `<button class="sv-mini v2 ${this.selId === sv.id ? 'on' : ''}" data-action="selSv" data-id="${sv.id}" data-sv="${sv.id}" style="--rc:${r}" title="長按可拖移調整順序">
-      <span class="sv-mini-top"><b>${g.survivors.classIcon(sv)} ${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}</b></span>
+      <span class="sv-mini-top"><b>${svIcon(g, sv, 20)} ${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}</b></span>
       <small class="muted sv-mini-sub">${g.survivors.className(sv)} Lv${sv.level}・戰力 <b>${s.power}</b></small>
       ${this.hpRow(sv, hp)}
       <span class="sv-mini-act"><span class="sv-mini-actl">${act}</span>${qe}</span>
@@ -570,11 +571,11 @@ export class SurvivorPanel {
     const lvMul = 1 + sv.level * 0.03;
     const rows = Object.entries(JOBS).map(([jid, j]) => {
       const mul = (j.classBonus?.[sv.classId] || 1) * lvMul;
-      const out = Object.entries(j.produce).map(([k, v]) => `${metaOf(k).icon}${metaOf(k).name} ${(v * mul).toFixed(1)}`).join('、');
-      return `<li class="${sv.job === jid ? 'on' : ''}"><b>${j.icon} ${j.name}</b>${j.classBonus?.[sv.classId] ? ` <span class="tag">本職業 ×${j.classBonus[sv.classId]}</span>` : ''}：${j.desc || ''}${out ? `<small class="muted block">每小時約：${out}</small>` : ''}</li>`;
+      const out = Object.entries(j.produce).map(([k, v]) => `${icoOf(k)}${metaOf(k).name} ${(v * mul).toFixed(1)}`).join('、');
+      return `<li class="${sv.job === jid ? 'on' : ''}"><b>${badge('job', jid, 18, j.icon)} ${j.name}</b>${j.classBonus?.[sv.classId] ? ` <span class="tag">本職業 ×${j.classBonus[sv.classId]}</span>` : ''}：${j.desc || ''}${out ? `<small class="muted block">每小時約：${out}</small>` : ''}</li>`;
     }).join('');
     const cur = JOBS[sv.job] || JOBS.idle;
-    return `<div class="job-now">${cur.icon} <b>${cur.name}</b>${towerTag(this.game, sv) ? ` ${towerTag(this.game, sv)}` : ''}：${cur.desc || ''}</div>
+    return `<div class="job-now">${badge('job', JOBS[sv.job] ? sv.job : 'idle', 20, cur.icon)} <b>${cur.name}</b>${towerTag(this.game, sv) ? ` ${towerTag(this.game, sv)}` : ''}：${cur.desc || ''}</div>
       <details class="job-help" data-keep="jobs" ${this.keepOpen?.jobs ? 'open' : ''}><summary>ℹ️ 所有工作說明（含這位倖存者的每小時產出）</summary><ul class="skill-list">${rows}</ul></details>`;
   }
 
@@ -582,7 +583,7 @@ export class SurvivorPanel {
   traitCard(sv) {
     const list = this.game.survivors.traitsOf(sv);
     if (!list.length) return '';
-    return `<section class="sh-card"><h3>🧬 特質</h3><ul class="skill-list">${list.map((k) => `<li class="on"><b>${TRAITS[k].icon} ${TRAITS[k].name}</b>　${TRAITS[k].desc}</li>`).join('')}</ul></section>`;
+    return `<section class="sh-card"><h3>🧬 特質</h3><ul class="skill-list">${list.map((k) => `<li class="on"><b>${badge('tr', k, 18, TRAITS[k].icon)} ${TRAITS[k].name}</b>　${TRAITS[k].desc}</li>`).join('')}</ul></section>`;
   }
 
   /** v16：個人任務與轉職 */
@@ -600,7 +601,7 @@ export class SurvivorPanel {
     const opts = q.adv.map((a) => {
       const pick = adv?.id === a.id;
       const action = !adv && done ? btn(`轉職為${a.name}`, 'advPick', { id: sv.id, adv: a.id }, { cls: 'btn-sm btn-primary' }) : '';
-      return `<div class="spec ${pick ? 'pick' : ''}"><b>${a.icon} ${a.name}</b><small class="muted block">${a.desc}</small>${action}</div>`;
+      return `<div class="spec ${pick ? 'pick' : ''}"><b>${badge('adv', a.id, 22, a.icon)} ${a.name}</b><small class="muted block">${a.desc}</small>${action}</div>`;
     }).join('');
     const sub = adv ? '（已轉職）' : !svs.questUnlocked(sv) ? `（Lv${lv} 解鎖）` : done ? '（已完成，可以轉職）' : '（三個步驟同時計算・完成後轉職）';
     return `<section class="sh-card pq-card"><h3>📜 個人任務：${q.name} <small class="muted">${sub}</small></h3>${rows}
@@ -627,7 +628,7 @@ export class SurvivorPanel {
     const tabBtn = (t, label) => `<button class="sv-tab ${tab === t ? 'active' : ''}" data-action="svTab" data-t="${t}">${label}</button>`;
     const head = `<div class="sv-pane-head">
         ${btn('‹', 'svBack', {}, { cls: 'btn-sm sv-back', title: '返回列表' })}
-        <span class="sv-icon big" style="--cc:${cls.color}">${g.survivors.classIcon(sv)}</span>
+        <span class="sv-icon big" style="--cc:${cls.color}">${svIcon(g, sv, 54, '')}</span>
         <div class="grow"><b class="sv-name">${escapeHtml(sv.name)}${sv.isLeader ? ' <small class="tag tag-amber">👑 領袖</small>' : ''}</b>
           <small class="muted block">${sv.isLeader ? '' : rarityTag(sv.rarity)} ${g.survivors.advOf(sv) ? `<b style="color:${cls.color}">${g.survivors.className(sv)}</b>（${cls.name}）` : cls.name} Lv${sv.level}・戰力 ${s.power}・成長 ×${g.survivors.growthMul(sv)}${sv.isLeader ? '' : `・平均素質 ${g.survivors.avgQuality(sv)}%`}</small>${traitChips(g, sv)}</div>
         ${survivorStatus(g, sv)}
@@ -644,7 +645,7 @@ export class SurvivorPanel {
       <div class="sv-tabs">${tabBtn('overview', '概要')}${tabBtn('gear', '裝備')}${tabBtn('bag', `背包 ${eq.bagSlotsUsed(sv)}/${eq.bagSlotCap(sv)}`)}${tabBtn('skills', `技能 ${Math.min(skillSlots, cls.skills.length)}/${cls.skills.length}`)}</div>`;
     const jobs = Object.entries(JOBS).map(([jid, j]) => {
       const bonus = j.classBonus?.[sv.classId];
-      return `<button class="chip ${sv.job === jid ? 'active' : ''}" data-action="job" data-job="${jid}" title="${escapeHtml(j.desc || '')}">${j.icon} ${j.name}${bonus ? ` ×${bonus}` : ''}</button>`;
+      return `<button class="chip ${sv.job === jid ? 'active' : ''}" data-action="job" data-job="${jid}" title="${escapeHtml(j.desc || '')}">${badge('job', jid, 16, j.icon)} ${j.name}${bonus ? ` ×${bonus}` : ''}</button>`;
     }).join('');
     const jobsCard = `<section class="sh-card"><h3>工作指派 <small class="muted">（閒置在避難所時生效）</small></h3><div class="chips">${jobs}</div>${this.jobsHelp(sv)}</section>`;
     const statsCard = `<section class="sh-card"><h3>能力 <small class="muted">${sv.isLeader ? '' : '素質越高，基礎能力與每次升級的成長越多'}</small></h3>${this.abilityRows(sv, s)}<small class="muted">暴傷 +${Math.round((s.critDmg - 1) * 100)}%${s.lifeSteal ? `・吸血 ${(s.lifeSteal * 100).toFixed(1)}%` : ''}${sv.isLeader ? '' : g.rebirth.level() > 0 ? '・素質 100% 以金色顯示' : '・素質 100% 以金色顯示，招募時決定；建造「脫胎換骨還你漂漂重生器」後可以重新洗鍊'}</small>${!sv.isLeader && g.rebirth.level() > 0 ? `<div class="rb-entry"><small class="muted">平均素質 ${g.survivors.avgQuality(sv)}%</small>${btn('🧬 超渡他', 'rebirth', {}, { cls: 'btn-sm rb-go', disabled: sv.status !== 'idle', title: sv.status !== 'idle' ? '倖存者要在避難所內才能超渡' : '' })}</div>` : ''}
@@ -681,8 +682,10 @@ export class SurvivorPanel {
       const n = this.candidates(sv.id, slot).length;
       const r = item ? RARITIES[item.rarity] : null;
       const aw = slot === 'weapon' && item ? g.equipment.ammoWarn(item, sv) : null;
-      return `<div class="gear-cell ${item ? '' : 'empty'} ${aw ? 'noammo' : ''}" style="--rc:${r?.color || '#666'}">
-        <small class="muted">${SLOTS[slot].icon} ${SLOTS[slot].name}</small>
+      // v18.9：左邊是裝備圖示（外框為稀有度顏色；空欄位顯示淡灰的欄位圖示）
+      return `<div class="gear-cell has-ic ${item ? '' : 'empty'} ${aw ? 'noammo' : ''}" style="--rc:${r?.color || '#666'}">
+        <span class="gear-ic">${item ? gearIcon(item, 44, SLOTS[slot].icon) : iconImg(SLOT_ICON[slot], 44, SLOTS[slot].icon)}</span>
+        <small class="muted">${iconImg(SLOT_ICON[slot], 14, SLOTS[slot].icon, 'ic-inline')} ${SLOTS[slot].name}</small>
         <b>${item ? escapeHtml(item.name) : '— 空 —'}${aw ? ` <span class="ammo-badge">⚠️ ${aw.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}</b>
         ${aw ? `<small class="neg">需要${escapeHtml(aw.name)}：${aw.level === 'low' ? '不夠一場戰鬥使用' : '沒有彈藥時戰鬥只能用近戰武器'}</small>` : ''}
         <small class="muted">${item ? `${r.name}・<b class="gear-lv">Lv${item.level}</b>・戰力 ${item.power}` : n ? `有 ${n} 件可裝備` : '沒有可裝備的物品'}</small>
@@ -699,10 +702,11 @@ export class SurvivorPanel {
     const p = g.pets.of(sv);
     const others = g.pets.list.filter((x) => x.id !== p?.id).length;
     const pct = p ? Math.round(g.pets.powerPct(p) * 100) : 0;
-    const chips = p ? g.pets.skills(p).map((k) => `<span class="chip">${k.icon} ${k.name}</span>`).join(' ') : '';
-    return `<div class="gear-cell pet-cell ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#666'}">
+    const chips = p ? g.pets.skills(p).map((k) => `<span class="chip">${badge('ps', k.id, 16, k.icon)} ${k.name}</span>`).join(' ') : '';
+    return `<div class="gear-cell has-ic pet-cell ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#666'}">
+      <span class="gear-ic">${iconImg(p ? p.species : 'dog', 44, p ? PET_SPECIES[p.species].icon : '🐾')}</span>
       <small class="muted">🐾 寵物</small>
-      <b>${p ? `${PET_SPECIES[p.species].icon} ${escapeHtml(g.pets.name(p))}` : '— 空 —'}</b>
+      <b>${p ? escapeHtml(g.pets.name(p)) : '— 空 —'}</b>
       <small class="muted">${p ? `${PET_SPECIES[p.species].type === 'combat' ? '⚔️ 戰鬥型' : '🧭 探索型'}・<b class="gear-lv">Lv${p.level}</b>${pct ? `・戰力 +${pct}%` : ''}` : g.pets.houseLevel() ? (others ? `寵物屋有 ${others} 隻可帶` : '寵物屋沒有寵物') : '需要先建造🐾寵物屋'}</small>
       ${p ? `<div class="gear-stats">${petStatText(g, p).replace(/^\S+ /, '')}</div>${chips ? `<div class="gear-affixes">${chips}</div>` : ''}` : ''}
       ${away ? '' : `<span class="gear-acts">${btn(p ? '更換' : '帶寵物', 'svPet', {}, { cls: 'btn-xs', disabled: !others })}${p ? btn('收回', 'svPetOff', { id: p.id }, { cls: 'btn-xs btn-ghost' }) : ''}</span>`}
@@ -721,7 +725,7 @@ export class SurvivorPanel {
     const sp = SUPPLIES[need.ammo];
     const ratio = qty / max;
     const warn = qty < max && store <= 0 && !(sv.bag?.[need.ammo] > 0) ? `<span class="neg">・倉庫沒有${escapeHtml(sp.name)}了</span>` : '';
-    return `<div class="ammo-row ${ratio < 0.3 ? 'low' : ''}">${sp.icon} ${escapeHtml(sp.name)} <b>${qty}</b>/${max}<span class="ammo-bar"><i style="width:${Math.round(ratio * 100)}%"></i></span>${this.ammoCapChip(sv, max)}<span class="auto-tag">🔄 自動補給</span>${warn}</div>`;
+    return `<div class="ammo-row ${ratio < 0.3 ? 'low' : ''}">${icoOf(need.ammo, 18)} ${escapeHtml(sp.name)} <b>${qty}</b>/${max}<span class="ammo-bar"><i style="width:${Math.round(ratio * 100)}%"></i></span>${this.ammoCapChip(sv, max)}<span class="auto-tag">🔄 自動補給</span>${warn}</div>`;
   }
 
   /** 彈藥攜帶數量：小標籤，點一下跳出原生選單（透明的下拉選單蓋在標籤上） */
@@ -801,9 +805,9 @@ export class SurvivorPanel {
     if (this.bagSel && !stacks.includes(this.bagSel) && !items.some((it) => `item:${it.id}` === this.bagSel)) this.bagSel = null;
     const cells = [
       ...stacks.map((k) => `<button class="bag-tile ${this.bagSel === k ? 'on' : ''}" data-action="bagSel" data-k="${k}" title="${metaOf(k).name}">
-        <span class="bag-ico">${metaOf(k).icon}</span><small>${metaOf(k).name}</small><b>×${Math.floor(bag[k])}</b></button>`),
+        <span class="bag-ico">${icoOf(k, 24)}</span><small>${metaOf(k).name}</small><b>×${Math.floor(bag[k])}</b></button>`),
       ...items.map((it) => `<button class="bag-tile item ${this.bagSel === `item:${it.id}` ? 'on' : ''}" data-action="bagSel" data-k="item:${it.id}" style="--rc:${RARITIES[it.rarity].color}" title="${escapeHtml(it.name)}">
-        <span class="bag-ico">${ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔'}</span><small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
+        <span class="bag-ico">${gearIcon(it, 24, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span><small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
     ];
     const used = eq.bagSlotsUsed(sv);
     for (let i = used; i < slots; i += 1) cells.push('<span class="bag-tile empty"></span>');
@@ -813,7 +817,7 @@ export class SurvivorPanel {
       const have = Math.floor(bag[k]);
       const q = Math.min(have, Math.max(1, Math.floor(this.bagQty || have)));
       action = `<div class="bag-act">
-        <div class="row-between"><b>${metaOf(k).icon} ${metaOf(k).name} ×${have}</b><small class="muted">每個重 ${unitWeight(k)}</small></div>
+        <div class="row-between"><b>${icoOf(k)} ${metaOf(k).name} ×${have}</b><small class="muted">每個重 ${unitWeight(k)}</small></div>
         <div class="bag-qty-row">${btn('−', 'bagStep', { d: -1 }, { cls: 'btn-sm', title: '減少' })}<input class="bag-qty" type="number" min="1" max="${have}" value="${q}" inputmode="numeric" aria-label="數量">${btn('+', 'bagStep', { d: 1 }, { cls: 'btn-sm', title: '增加' })}${btn('全部', 'bagMax', {}, { cls: 'btn-sm btn-ghost' })}</div>
         <div class="bag-act-btns">${home ? btn('存入倉庫', 'bagIn', { key: k }, { cls: 'btn-sm btn-primary' }) : '<small class="muted">不在避難所，無法存入倉庫</small>'}${btn('🗑️ 丟棄', 'bagDrop', { key: k }, { cls: 'btn-sm btn-danger' })}</div>
       </div>`;
@@ -842,7 +846,7 @@ export class SurvivorPanel {
       const head = `<div class="btn-row">${btn('← 完成', 'back', {}, { cls: 'btn-sm' })}</div><p class="muted">${escapeHtml(sv?.name || '')} 的背包 ${eq.bagSlotsUsed(sv)} / ${eq.bagSlotCap(sv)} 格・負重 ${Math.floor(g.survivors.bagLoad(sv))} / ${g.survivors.bagCap(sv)}</p>`;
       const stack = (k, have) => `
         <div class="slot-cell stack">
-          <div class="slot-main"><span class="slot-icon">${metaOf(k).icon}</span><b>${metaOf(k).name}</b><span class="slot-qty">倉庫 ${Math.floor(have)}</span></div>
+          <div class="slot-main"><span class="slot-icon">${icoOf(k, 20)}</span><b>${metaOf(k).name}</b><span class="slot-qty">倉庫 ${Math.floor(have)}</span></div>
           <div class="slot-ctrl"><input type="number" min="1" step="1" value="10" inputmode="numeric" aria-label="數量">
             ${btn('放入背包', 'take', { key: k }, { cls: 'btn-xs btn-primary' })}${btn('全部', 'takeAll', { key: k }, { cls: 'btn-xs btn-ghost' })}</div>
         </div>`;

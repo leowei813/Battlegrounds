@@ -5309,7 +5309,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   go.state.expeditions = [{ id: 'x', kind: 'rally', memberIds: [lead.id] }];
   assert(outLabel(go, lead).includes('集結中') && outLabel(go, lead).includes('rally-flag'), '集結隊伍顯示戰旗＋集結中');
   go.state.expeditions = [{ id: 'x', kind: 'explore', memberIds: [lead.id] }];
-  assert(outLabel(go, lead) === '探索中', '一般探索顯示探索中');
+  assert(outLabel(go, lead).endsWith(' 探索中') && outLabel(go, lead).startsWith('<img '), '一般探索顯示探索中（v18.13：前面加上探索中徽章）');
   go.state.expeditions = [];
 }
 
@@ -7563,8 +7563,8 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(MES.total(recN) > 0, `巢穴：傷害寫入共同耐久（${MES.total(recN)}）`);
   ga.exploration.update(na.exp.endAt + 1, { silent: true });
   void realStatus;
-  // 沒打掉的巢穴：附近夜間殭屍群增加
-  const ns2 = Object.values(found).length && (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  // 沒打掉的巢穴：附近夜間殭屍群增加（挑一個開始前附近沒有其他剛結束巢穴的，避免依時間偶爾重疊）
+  const ns2 = Object.values(found).length && (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest' && ga.mapEvents.burstMul(x.lat, x.lon, x.start + 60000) === 1); if (e) return e; } return null; })();
   assert(ns2 && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.end + 60000) === NS.burst.count && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.start + 60000) === 1, '沒打掉的巢穴結束後，附近夜間殭屍群數量增加');
   // 打掉的巢穴：結算
   if (MES.total(ga.mapEvents.record(ns)) >= 3000) {
@@ -8194,6 +8194,222 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   sg.startNight();
   const fc = sg.forecast();
   assert(sg.base.lastSiege && sg.base.lastSiege.waves === fc.waves && sg.base.lastSiege.level === fc.level, '入夜時記下這一晚的屍潮規模');
+}
+
+// ---- v18.7：地圖建築與避難所改用等距 SVG 圖示 ----
+{
+  const { poiIcon, ICON_SIZES } = await import('../src/map/poiIcons.js');
+  const { POI_TYPES: PT7 } = await import('../src/config/poiTypes.js');
+  const { BASE_SIZES: BS7, baseSizeOf: bso } = await import('../src/config/civilization.js');
+  const live = Object.entries(PT7).filter(([, d]) => !d.removed).map(([k]) => k);
+  assert(live.every((k) => ICON_SIZES[k]?.length), `每種建築都有圖示（缺：${live.filter((k) => !ICON_SIZES[k]?.length).join('、') || '無'}）`);
+  assert(!ICON_SIZES.bakery, '已移除的麵包店沒有圖示');
+  // 地圖上實際會出現的規模都有對應造型
+  const pois7 = fillPois([], 25.03, 121.56);
+  const miss = pois7.filter((p) => !PT7[p.type].removed && !ICON_SIZES[p.type].includes(bso(p)));
+  assert(!miss.length, `地圖上每個建築的規模都有圖示（缺 ${miss.length} 個，例如 ${miss[0] ? `${miss[0].type}/${bso(miss[0])}` : '-'}）`);
+  let bad = '';
+  live.forEach((k) => ICON_SIZES[k].forEach((sz) => {
+    const r = poiIcon(k, sz, { px: 100, id: `t${k}${sz}` });
+    if (!r || !r.svg.includes('#1E1E24') || !r.svg.includes('<linearGradient') || /<text/.test(r.svg) || !(r.ay > 0 && r.ay <= 1) || !(r.h > 0)) bad += `${k}/${sz} `;
+  }));
+  assert(!bad, `圖示都有深色外框、漸層、沒有文字，並有地面錨點（${bad || '全部正常'}）`);
+  // 同一種建築：規模越大，圖示越大（造型不同）
+  const area = (k, sz) => { const m = poiIcon(k, sz, { px: 100 }).svg.match(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"/); return +m[1] * +m[2]; };
+  assert(['residential', 'factory', 'shelter'].every((k) => area(k, 'small') < area(k, 'medium') && area(k, 'medium') < area(k, 'large') && area(k, 'large') < area(k, 'huge')), '小、中、大、巨的建築一個比一個大');
+  assert(Object.keys(BS7).every((sz) => ICON_SIZES.shelter.includes(sz)), '避難所四種規模都有圖示');
+  // 避難所的圍牆顏色跟旗幟一樣：換旗色時，除了旗子本身外圍牆也會跟著變
+  const strip = (c) => ['small', 'large', 'huge'].map((sz) => poiIcon('shelter', sz, { flag: c, id: 'x' }).svg.split(c).join('FLAG'));
+  const red = strip('#e53935');
+  const green = strip('#66bb6a');
+  assert(red.every((v, i) => v !== green[i]), '避難所圍牆、柵欄的顏色跟著旗幟（關係）改變');
+  const star = poiIcon('shelter', 'large', { flag: '#ffb300', primary: true, id: 'a' }).svg;
+  const noStar = poiIcon('shelter', 'large', { flag: '#ffb300', primary: false, id: 'a' }).svg;
+  assert(star.length > noStar.length && star.includes('#ffffff'), '主要據點的旗子多一顆白星');
+}
+
+// ---- v18.8：地圖事件改用等距 SVG 圖示 ----
+{
+  const { poiIcon, poiIconImg, ICON_SIZES } = await import('../src/map/poiIcons.js');
+  const { MAP_EVENT_TYPES: MET } = await import('../src/config/mapEvents.js');
+  const need = {
+    zombie: ['normal', 'elite', 'boss'], drop: ['falling', 'landed', 'taken'], mev: Object.keys(MET), cm: ['target'], boss: ['beast'], blockade: ['zone'], infected: ['base'], npc: ['base'],
+  };
+  const miss = Object.entries(need).flatMap(([t, l]) => l.filter((sz) => !ICON_SIZES[t]?.includes(sz)).map((sz) => `${t}/${sz}`));
+  assert(!miss.length, `每種地圖事件都有圖示（缺：${miss.join('、') || '無'}）`);
+  let bad = '';
+  Object.entries(need).forEach(([t, l]) => l.forEach((sz) => {
+    const r = poiIcon(t, sz, { id: `e${t}${sz}` });
+    if (!r || !r.svg.includes('#1E1E24') || !r.svg.includes('<linearGradient') || /<text/.test(r.svg) || !(r.ay > 0 && r.ay <= 1)) bad += `${t}/${sz} `;
+  }));
+  assert(!bad, `事件圖示和建築同風格：深色外框、漸層、沒有文字（${bad || '全部正常'}）`);
+  const im = poiIconImg('zombie', 'boss', 58);
+  assert(im && im.w === 58 && im.h > 0 && im.ay > 0 && im.ay <= im.h && /^<img /.test(im.html), '地圖標記圖片：寬度固定、錨點在地面');
+  // NPC 據點：要塞的圍牆是深棕色、旗子是黑色（和玩家據點分開）
+  const npc = poiIcon('npc', 'base', { id: 'n' }).svg;
+  assert(npc.includes('#212121') && npc !== poiIcon('shelter', 'huge', { flag: '#212121', id: 'n' }).svg, 'NPC 據點用黑旗與不同顏色的圍牆');
+}
+
+// ---- v18.9：道具、載具、寵物圖示 ----
+{
+  const II = await import('../src/ui/itemIcons.js');
+  const { ITEM_TYPES: IT9, ITEM_MODELS: IM9, SLOTS: SL9 } = await import('../src/config/equipment.js');
+  const { VEHICLES: VH9 } = await import('../src/config/vehicles.js');
+  const { PET_SPECIES: PS9 } = await import('../src/config/pets.js');
+  const { SUPPLY_CATS: SC9 } = await import('../src/config/supplies.js');
+  const lack = [
+    ...['food', 'wood', 'fuel', 'coins', 'parts', 'locks', 'dungeon'].filter((k) => !II.ICONS[k]),
+    ...Object.keys(VH9).filter((k) => !II.ICONS[k]).map((k) => `載具 ${k}`),
+    ...Object.keys(PS9).filter((k) => !II.ICONS[k]).map((k) => `寵物 ${k}`),
+    ...Object.keys(SL9).filter((k) => !II.ICONS[II.SLOT_ICON[k]]).map((k) => `欄位 ${k}`),
+    ...Object.keys(SC9).filter((k) => !II.ICONS[II.SUPPLY_CAT_ICON[k]]).map((k) => `材料 ${k}`),
+    ...Object.entries(IM9).filter(([id, md]) => !II.ICONS[II.gearIconKey(id, md.type, IT9[md.type]?.slot)]).map(([id]) => `裝備 ${id}`),
+  ];
+  assert(!lack.length, `資源、裝備、載具、寵物都有圖示（缺：${lack.slice(0, 5).join('、') || '無'}）`);
+  let bad = '';
+  Object.keys(II.ICONS).forEach((k) => { const v = II.itemSvg(k); if (!v.includes('#1E1E24') || !v.includes('<linearGradient') || /<text/.test(v)) bad += `${k} `; });
+  assert(!bad, `道具圖示都有深色外框與漸層、沒有文字（${bad || '全部正常'}）`);
+  assert(II.gearIconKey('katana', 'melee', 'melee') === 'katana' && II.gearIconKey('ak47x', 'rifle', 'weapon') === 'rifle', '近戰武器依型號、其他裝備依種類選圖示');
+  assert(/^<img /.test(II.iconImg('food', 20)) && II.iconImg('nope', 20, '🥫') === '🥫', '沒有圖示時退回原本的符號');
+}
+
+// ---- v18.10：物資圖示 ----
+{
+  const II = await import('../src/ui/itemIcons.js');
+  const { SUPPLIES: SP10 } = await import('../src/config/supplies.js');
+  const lack = Object.keys(SP10).filter((k) => !II.ICONS[k]);
+  assert(!lack.length, `65 種物資都有新圖示（缺：${lack.join('、') || '無'}）`);
+  const names = Object.keys(SP10).filter((k) => II.ICONS[k].name !== SP10[k].name);
+  assert(!names.length, `物資圖示名稱和物資名稱一致（不一致：${names.join('、') || '無'}）`);
+  const svgs = Object.keys(SP10).map((k) => II.itemSvg(k));
+  assert(new Set(svgs.map((v) => v.replace(/id="[^"]*"|url\(#[^)]*\)/g, ''))).size === svgs.length, '每種物資的圖示都不一樣');
+  const C10 = await import('../src/ui/components.js');
+  assert(/<img class="ic-svg ic-inline"/.test(C10.icoOf('bandage')) && C10.icoOf('nope') === '❔', '材料標籤用新圖示，沒有圖示時退回符號');
+  const st10 = { resources: { wood: 1 }, supplies: { nail: 3 }, player: { coins: 0 } };
+  const h10 = C10.needHtml(st10, { nail: 5, wood: 2 });
+  assert((h10.match(/<img /g) || []).length === 2 && h10.includes('釘子'), '所需材料標籤顯示新圖示與名稱');
+  assert(/ic-svg ic-inline/.test(II.gearIcon({ model: 'katana', type: 'melee', slot: 'melee' }, 18, '❔', 'ic-inline')), '拆解清單等文字行內的裝備圖示不會換行');
+}
+
+// ---- v18.11：導覽列、設施、防禦圖示 ----
+{
+  const II = await import('../src/ui/itemIcons.js');
+  const { FACILITIES: FA11 } = await import('../src/config/facilities.js');
+  const { DEFENSES: DF11 } = await import('../src/config/defenses.js');
+  const tabs = ['map', 'shelter', 'survivors', 'market', 'research', 'inventory', 'quests', 'settings', 'more'];
+  const lack = [
+    ...tabs.filter((t) => !/^<img /.test(II.tabIcon(t))).map((t) => `分頁 ${t}`),
+    ...Object.keys(FA11).filter((k) => !/^<img /.test(II.facIcon(k))).map((k) => `設施 ${k}`),
+    ...Object.keys(DF11).filter((k) => !/^<img /.test(II.defIcon(k))).map((k) => `防禦 ${k}`),
+  ];
+  assert(!lack.length, `導覽列、避難所設施、防禦設施都有新圖示（缺：${lack.join('、') || '無'}）`);
+  const nm = [...Object.entries(FA11).filter(([k, d]) => II.ICONS[k].name !== d.name.slice(0, II.ICONS[k].name.length) && !d.name.includes(II.ICONS[k].name)), ...Object.entries(DF11).filter(([k, d]) => !d.name.includes(II.ICONS[`def${k[0].toUpperCase()}${k.slice(1)}`].name))].map(([k]) => k);
+  assert(!nm.length, `設施圖示對應到正確的設施（不一致：${nm.join('、') || '無'}）`);
+  assert(II.facIcon('nope', 30, '🏠') === '🏠' && II.defIcon('nope', 30, '🚧') === '🚧', '沒有圖示時退回原本的符號');
+}
+
+// ---- v18.12：開源圖庫徽章圖示 ----
+{
+  const II = await import('../src/ui/itemIcons.js');
+  const BI = await import('../src/ui/badgeIcons.js');
+  const { GI_PATHS } = await import('../src/ui/gameIconsData.js');
+  const C = await import('../src/config/survivors.js');
+  const TR = await import('../src/config/traits.js');
+  const EN = await import('../src/config/enemies.js');
+  const RS = await import('../src/config/research.js');
+  const WE = await import('../src/config/worldEvents.js');
+  const TP = await import('../src/config/timePhases.js');
+  const WK = await import('../src/config/weekly.js');
+  const CV = await import('../src/config/civilization.js');
+  const DG = await import('../src/config/dungeons.js');
+  const EM = await import('../src/config/eventModes.js');
+  const CM = await import('../src/config/commissions.js');
+  const PE13 = await import('../src/config/pets.js');
+  const ME13 = await import('../src/config/mapEvents.js');
+  const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+  const ks = (o, pre) => Object.keys(o).map((k) => `${pre}${cap(k)}`);
+  const need = [
+    ...ks(EN.ALL_ENEMIES, 'en'), ...ks(EN.SIEGE_VARIANTS, 'en'), ...ks(C.CLASSES, 'cls'), ...ks(TR.ADVANCED, 'adv'), ...ks(C.JOBS, 'job'),
+    ...ks(RS.RESEARCH_BRANCHES, 'rs'), ...ks(WE.WORLD_EVENTS, 'we'), ...ks(TP.TIME_PHASES, 'ph'), ...ks(WK.WEEK_THEMES, 'wk'),
+    ...CV.CIV_TIERS.map((_, i) => `civ${i}`), ...ks(CV.BASE_SIZES, 'size'), ...ks(DG.DG_OBSTACLES, 'dgo'), ...Object.keys(DG.DG_BOSSES).map((f) => `dgb${f}`),
+    ...ks(DG.DUNGEONS, 'dgf'), ...Object.keys(DG.DG_CORES), ...EM.WORLD_BOSS_ROSTER.map((_, i) => `wb${i}`), ...EM.WORLD_BOSS_PHASES.map((p) => `wbp${cap(p.id)}`),
+    ...ks(EM.WORLD_BOSS_REWARD.box, 'chest'), ...ks(CM.CM_FACTIONS, 'cmf'), ...ks(CM.CM_TYPES, 'cmt'), ...ks(TR.TRAITS, 'tr'), ...ks(WK.WEEK_GOALS, 'go'),
+    // v18.13：能力數值、寵物技能、限時事件類型、倖存者狀態
+    ...['hp', 'atk', 'def', 'crit', 'dodge', 'atkSpeed'].map((k) => `st${cap(k)}`),
+    ...Object.values(PE13.PET_SPECIES).flatMap((sp) => sp.skills.map((x) => `ps${cap(x.id)}`)),
+    ...ks(ME13.MAP_EVENT_TYPES, 'mev'), 'stsSevere', 'stsStarving', 'stsDeath', 'stsOut',
+  ];
+  const lack = need.filter((k) => !BI.BADGES[k]);
+  assert(!lack.length, `敵人、職業、工作、研究、事件、時段、每週主題、文明度、地下感染區、屍王、委託、特質、每週目標都有徽章圖示（${need.length} 個，缺：${lack.join('、') || '無'}）`);
+  const badPat = Object.entries(BI.BADGES).filter(([, b]) => !GI_PATHS[b[2]] || !/^[Mm]/.test(GI_PATHS[b[2]]) || GI_PATHS[b[2]].includes('|')).map(([k]) => k);
+  assert(!badPat.length, `徽章圖案資料都有收錄（缺：${badPat.join('、') || '無'}）`);
+  const unused = Object.keys(GI_PATHS).filter((n) => !Object.values(BI.BADGES).some((b) => b[2] === n));
+  assert(!unused.length, `圖庫資料只收錄有用到的圖案（多餘：${unused.join('、') || '無'}）`);
+  const svg = BI.badgeSvg('advBerserker', { px: 48 });
+  assert(/^<svg [^>]*viewBox="0 0 48 48"/.test(svg) && svg.endsWith('</svg>') && !svg.includes('undefined') && !svg.includes('NaN'), '徽章 SVG 格式正確');
+  assert(/^<img /.test(II.badge('job', 'farm')) && II.badge('job', 'nope', 18, '🌾') === '🌾', '徽章 badge() 找得到圖示，沒有時退回原本的符號');
+  const g12 = Game.newGame({ playerName: 'B12', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const sv12 = g12.state.survivors[0];
+  assert(g12.survivors.classBadgeKey(sv12) === 'clsWarrior', '沒轉職的倖存者用職業徽章');
+  sv12.adv = 'berserker';
+  assert(g12.survivors.classBadgeKey(sv12) === 'advBerserker' && II.svIcon(g12, sv12).includes(encodeURIComponent('<svg')), '轉職後改用轉職職業徽章');
+  const tier = g12.civilization.tier();
+  assert(CV.CIV_TIERS.findIndex((x) => x.min === tier.min) >= 0, '狀態列文明度找得到對應的階段徽章');
+  const gl = BI.badgeSvg('clsFarmer');
+  assert(BI.BADGES.clsFarmer[2] === 'farmer' && !gl.includes('<circle') && gl.includes('#8c5523') && BI.badgeSvg('advTank').includes('#cfd8dc'), 'v18.13：職業圖示沒有外框，一般職業銅色框線、進階職業銀色框線，農夫戴草帽');
+  assert(['enWalker', 'stHp', 'psGuard', 'trLucky', 'mevSos'].every((k) => BI.BADGES[k][0] === 'glyph'), 'v18.13：敵人、能力數值、寵物技能、限時事件、個性特質也改成無外框框線樣式');
+  const si = II.statIcons(16);
+  assert(['hp', 'atk', 'def', 'crit', 'dodge', 'atkSpeed'].every((k) => /^<img /.test(si[k])), 'v18.13：能力數值都有徽章');
+  sv12.severe = true;
+  const CO13 = await import('../src/ui/components.js');
+  assert(CO13.survivorStatus(g12, sv12).includes('<img'), 'v18.13：重傷標籤用新徽章');
+  sv12.severe = false;
+  const fs12 = await import('fs');
+  assert(fs12.readFileSync(new URL('../src/ui/panels/SettingsPanel.js', import.meta.url), 'utf8').includes('game-icons.net'), '設定頁有標註圖庫作者與授權');
+}
+
+// ---- v18.14.0：今天的捐獻達到上限時，捐材料按鈕變灰 ----
+{
+  const { goalHtml: GH14 } = await import('../src/ui/CommissionView.js');
+  const g14 = Game.newGame({ playerName: 'G14', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  if (g14.goal) {
+    const btnOf = () => (GH14(g14).match(/<button[^>]*data-action="goalDonate"[^>]*>/) || [''])[0];
+    g14.goal.dayLeft();
+    g14.goal.st.dayPts = 0;
+    assert(!/disabled/.test(btnOf()) && /btn-primary/.test(btnOf()), '還能捐時捐材料按鈕可以按');
+    g14.goal.st.dayPts = 99999;
+    assert(/disabled/.test(btnOf()) && !/btn-primary/.test(btnOf()) && /已達上限/.test(btnOf()), '今天捐獻達上限時捐材料按鈕變灰');
+  } else assert(false, '全服目標系統存在');
+}
+
+// ---- v18.15.0：建築設施與研究分類改用無外框描邊圖示 ----
+{
+  const { FACILITIES: F15 } = await import('../src/config/facilities.js');
+  const { RESEARCH_BRANCHES: RB15 } = await import('../src/config/research.js');
+  const { BADGES: BD15 } = await import('../src/ui/badgeIcons.js');
+  const { facIcon: FI15 } = await import('../src/ui/itemIcons.js');
+  const c15 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  const missF = Object.keys(F15).filter((k) => BD15[`fac${c15(k)}`]?.[0] !== 'glyph');
+  assert(!missF.length, `每種設施都有描邊圖示（缺：${missF.join('、')}）`);
+  const missR = Object.keys(RB15).filter((k) => BD15[`rs${c15(k)}`]?.[0] !== 'glyph');
+  assert(!missR.length, `每個研究分類都是描邊圖示（缺：${missR.join('、')}）`);
+  assert(Object.keys(F15).every((k) => FI15(k, 30, 'X').startsWith('<img ')), '設施圖示改用描邊徽章');
+  assert(FI15('noSuchFacility', 30, 'X') === 'X', '沒有圖示的設施退回原本的表情符號');
+  const { DEFENSES: D15 } = await import('../src/config/defenses.js');
+  const { defIcon: DI15 } = await import('../src/ui/itemIcons.js');
+  const missD = Object.keys(D15).filter((k) => BD15[`dfn${c15(k)}`]?.[0] !== 'glyph');
+  assert(!missD.length, `每種防禦設施都有描邊圖示（缺：${missD.join('、')}）`);
+  assert(Object.keys(D15).every((k) => DI15(k, 30, 'X').includes(encodeURIComponent('stroke-width="64"'))), '防禦設施圖示改用描邊徽章');
+  assert(BD15.dfnBarricade[2] === 'barrier' && BD15.dfnEmTower[2] === 'tesla-coil', '路障用路障欄、電磁塔用特斯拉線圈');
+}
+
+// ---- v18.16.0：商店改為便利商店、超市改為倉儲量販外觀 ----
+{
+  const { poiIcon: PI16, ICON_SIZES: IS16 } = await import('../src/map/poiIcons.js');
+  const all16 = (t) => IS16[t].map((sz) => PI16(t, sz, { px: 100, id: `t16${t}${sz}` })?.svg || '');
+  assert(IS16.shop.length === 4 && all16('shop').every((x) => x.startsWith('<svg') && x.includes('#fb8c00') && x.includes('#43a047')), '商店四種規模都有便利商店三色條紋');
+  assert(IS16.supermarket.length === 4 && all16('supermarket').every((x) => x.startsWith('<svg') && x.includes('#fdd835') && !x.includes('NaN')), '超市四種規模都是藍牆黃帶倉儲量販');
+  assert(all16('shop').concat(all16('supermarket')).every((x) => !x.includes('NaN') && !x.includes('undefined')), '新建築圖示沒有錯誤數值');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

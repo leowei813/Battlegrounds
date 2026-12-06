@@ -6,7 +6,7 @@ import {
 } from '../systems/MarketSystem.js';
 import { formatDuration } from '../utils/math.js';
 import { DG_CORES, DG_CORE_KEYS } from '../config/dungeons.js';
-import { btn, metaOf, itemCard } from './components.js';
+import { btn, metaOf, icoOf, itemCard } from './components.js';
 import { amountOf } from '../systems/costUtils.js';
 import { TRADE_POST } from '../config/broadcast.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
@@ -69,7 +69,7 @@ function caravanHtml(g, now) {
     const act = o.done ? '<span class="tag tag-green">✓ 今天已賣出</span>'
       : n >= o.qty ? btn('💰 賣給商隊', 'cvSell', { id: o.id }, { cls: 'btn-xs btn-primary' })
         : btn(`材料不足（還差 ${o.qty - n}）`, 'cvSell', { id: o.id }, { cls: 'btn-xs', disabled: true });
-    return `<div class="cv-card ${o.done ? 'done' : ''}"><b>${sp.icon} ${sp.name} ×${o.qty}</b><small>${sp.tier} 階${SUPPLY_CATS[sp.cat]?.name || ''}${o.done ? '' : `・你有 ${n}`}</small>
+    return `<div class="cv-card ${o.done ? 'done' : ''}"><b>${icoOf(o.key)} ${sp.name} ×${o.qty}</b><small>${sp.tier} 階${SUPPLY_CATS[sp.cat]?.name || ''}${o.done ? '' : `・你有 ${n}`}</small>
       <div class="p">💰 ${o.coins.toLocaleString()}${o.done ? '' : ` <small>（黑市只給 💰${bmGive}）</small>`}</div><div class="btn-row">${act}</div></div>`;
   }).join('');
   return `<p>🚚 <b>商隊收購單</b>：鐵輪商隊用高於黑市的價格收購材料，交出就拿到金錢。每天 00:00 刷新・交易所 Lv${lv}：每天 ${cv.count()} 張・收購價為黑市回收價的 <b>×${TRADE_POST.priceMul(lv).toFixed(1)}</b>。</p>

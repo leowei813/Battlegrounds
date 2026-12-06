@@ -159,6 +159,13 @@ export class SurvivorSystem {
   }
 
   /** 顯示用的職業圖示與名稱（轉職後換成新職業） */
+  /** v18.12：職業徽章圖示的 key（轉職後用轉職職業） */
+  classBadgeKey(sv) {
+    const a = this.advOf(sv);
+    const cap = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1);
+    return a ? `adv${cap(a.id)}` : `cls${cap(sv.classId)}`;
+  }
+
   classIcon(sv) {
     return this.advOf(sv)?.icon || CLASSES[sv.classId]?.icon || '❔';
   }

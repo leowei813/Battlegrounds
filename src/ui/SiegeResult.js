@@ -1,18 +1,19 @@
 import { escapeHtml } from '../utils/dom.js';
-import { metaOf } from './components.js';
+import { metaOf, icoOf } from './components.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RARITIES } from '../config/equipment.js';
 import { SIEGE_VARIANTS } from '../config/enemies.js';
+import { badge } from './itemIcons.js';
 
 const chip = (text, cls = '') => `<span class="sr-chip ${cls}">${text}</span>`;
 const itemChips = (items, sign, cls = '') => Object.entries(items || {})
-  .map(([k, v]) => chip(`${metaOf(k).icon} ${escapeHtml(metaOf(k).name)} ${sign}${v}`, cls));
+  .map(([k, v]) => chip(`${icoOf(k)} ${escapeHtml(metaOf(k).name)} ${sign}${v}`, cls));
 
 /** Boss 戰利品 */
 /** v15.18：今晚擊殺的屍潮變種（與自爆次數） */
 function variantList(s) {
   const v = Object.entries(s?.variants || {}).filter(([k]) => SIEGE_VARIANTS[k]);
-  const out = v.map(([k, n]) => `${SIEGE_VARIANTS[k].icon} ${SIEGE_VARIANTS[k].name} ×${n}`);
+  const out = v.map(([k, n]) => `${badge('en', k, 18, SIEGE_VARIANTS[k].icon)} ${SIEGE_VARIANTS[k].name} ×${n}`);
   if (s?.blasts) out.push(`💥 自爆 ${s.blasts} 次`);
   return out;
 }
@@ -39,7 +40,7 @@ const groupRow = (label, count, list) => (list ? `<div class="sr-group"><div cla
 /** 紀錄收合時：只顯示一行總數 */
 /** 回收的彈殼、箭矢 */
 function recoveredChips(s) {
-  return Object.entries(s?.recovered || {}).map(([k, v]) => chip(`${metaOf(k).icon} ${k === 'arrow' ? '回收箭矢' : '回收彈殼'} +${v}`, 'gold')).join('');
+  return Object.entries(s?.recovered || {}).map(([k, v]) => chip(`${icoOf(k)} ${k === 'arrow' ? '回收箭矢' : '回收彈殼'} +${v}`, 'gold')).join('');
 }
 
 function summaryHtml(e) {
@@ -130,7 +131,7 @@ export function siegeDetailHtml(e, compact = false) {
       ${s.xp?.length ? `<div class="sr-sec">🎖️ 駐守經驗（今晚參與防守、天亮仍在駐守的人，各得升級所需 5%）</div>
         ${s.xp.map((x) => `<div class="sr-row"><span>${escapeHtml(x.name)} Lv${x.level}</span><span class="pos">+${x.xp} 經驗</span></div>`).join('')}` : ''}`;
   }
-  const lost = Object.entries(e.lost || {}).map(([k, v]) => chip(`${metaOf(k).icon} ${escapeHtml(metaOf(k).name)} −${v}`, 'loss'));
+  const lost = Object.entries(e.lost || {}).map(([k, v]) => chip(`${icoOf(k)} ${escapeHtml(metaOf(k).name)} −${v}`, 'loss'));
   const mats = itemChips(s.materials, '−', 'loss');
   const hurt = (s.injuries || []).filter((x) => !x.ok);
   if (compact) {

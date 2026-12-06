@@ -3,6 +3,7 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, haversine } from '../utils/math.js';
 import { survivorStatus } from './components.js';
 import { VEHICLES } from '../config/vehicles.js';
+import { iconImg, svIcon } from './itemIcons.js';
 
 /** 載具選擇：座位、速度、運載量、耗油。選了臨時小隊時以小隊成員與目前使用中的載具判定 */
 function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = false) {
@@ -32,7 +33,7 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
     const sep = i === firstOff && firstOff > 0 ? '<div class="pick-sep">無法使用</div>' : '';
     return `${sep}<button class="pick-row pk ${on ? 'on' : ''}" data-action="car" data-id="${v.id}" ${ok ? '' : 'disabled'}>
       <span class="check">${on ? '☑' : '☐'}</span>
-      <span class="pk-main"><b class="pk-nm">${def.icon} ${def.name}</b><small class="pk-sub">🪑${def.seats}・速度 ×${def.speed}・📦${def.cargo}${why}</small></span>
+      <span class="pk-main"><b class="pk-nm">${iconImg(v.type, 22, def.icon, 'ic-inline')} ${def.name}</b><small class="pk-sub">🪑${def.seats}・速度 ×${def.speed}・📦${def.cargo}${why}</small></span>
       <span class="pk-side">耐久 ${v.durability}/${def.durability}</span>
     </button>`;
   }).join('') + (sorted.length > 1 && (hidden > 0 || showAll)
@@ -99,7 +100,7 @@ export function openTeamPicker(ui, opts) {
       const on = selected.has(sv.id);
       return `${sep}<button class="pick-row pk ${on ? 'on' : ''}" data-action="toggle" data-id="${sv.id}" ${ok ? '' : 'disabled'}>
         <span class="check">${on ? '☑' : '☐'}</span>
-        <span class="pk-main"><b class="pk-nm">${game.survivors.classIcon(sv)} ${escapeHtml(sv.name)} Lv${sv.level}</b>
+        <span class="pk-main"><b class="pk-nm">${svIcon(game, sv, 20)} ${escapeHtml(sv.name)} Lv${sv.level}</b>
           <small class="pk-sub"><span class="${game.survivors.hpOf(sv) < s.hp * 0.3 ? 'neg' : ''}">❤️ ${Math.floor(game.survivors.hpOf(sv))}/${s.hp}</span>・<span class="${game.survivors.bagLoad(sv) >= game.survivors.bagCap(sv) ? 'neg' : ''}">🎒 ${Math.floor(game.survivors.bagLoad(sv))}/${game.survivors.bagCap(sv)}</span>${ok ? '' : ` ${survivorStatus(game, sv)}`}</small></span>
         <span class="pk-side">戰力 <b>${s.power}</b></span>
       </button>`;

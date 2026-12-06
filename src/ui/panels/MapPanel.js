@@ -8,6 +8,7 @@ import {
   DG_PIN_SVG, hudHtml, hudOpen, openStatus, openDungeon,
 } from '../DungeonView.js';
 import { MapService } from '../../map/MapService.js';
+import { poiIconUrl, poiIconImg } from '../../map/poiIcons.js';
 import { POI_TYPES, LOOT_CATS } from '../../config/poiTypes.js';
 import { ALL_ENEMIES } from '../../config/enemies.js';
 import { BASE_SIZES } from '../../config/civilization.js';
@@ -16,7 +17,7 @@ import { haversine, formatDuration } from '../../utils/math.js';
 import { POI_SHARE } from '../../systems/PoiShareSystem.js';
 import { EXP_PHASES, phaseIcon, tripProgress } from '../../systems/ExplorationSystem.js';
 import {
-  btn, costHtml, metaOf, itemCard, progressBar,
+  btn, costHtml, metaOf, icoOf, itemCard, progressBar,
   rallyFlag,
 } from '../components.js';
 import { SUPPLIES, SUPPLY_CATS } from '../../config/supplies.js';
@@ -32,6 +33,7 @@ import { openTeamPicker } from '../TeamPicker.js';
 import { openMessages, unreadCount } from '../MessageDialog.js';
 import { openAbandonDialog } from '../AbandonDialog.js';
 import { zoneAt, ZONES } from '../../config/zones.js';
+import { badge } from '../itemIcons.js';
 
 const stars = (n) => '☠'.repeat(Math.min(7, n));
 /** 戰力顯示：1 萬以上以「萬」為單位 */
@@ -40,6 +42,12 @@ const fmtPower = (v) => (v >= 10000 ? `${Math.round(v / 10000).toLocaleString()}
 /**
  * 地圖分頁：Leaflet 地圖 + 浮動控制列，以及 POI / 殭屍群互動彈窗。
  */
+/** 圖例的建築圖示（載入失敗時退回原本的圓形圖示） */
+function legendIcon(type, p) {
+  const it = poiIconUrl(type, 'medium');
+  return it ? `<img class="legend-svg" src="${it.src}" width="34" height="${Math.round((34 * it.h) / it.w)}" alt="">` : `<span class="poi-pin" style="--c:${p.color}">${p.icon}</span>`;
+}
+
 export class MapPanel {
   constructor(ui) {
     this.ui = ui;
@@ -298,7 +306,7 @@ export class MapPanel {
     const garrison = v.garrison
       ? `${v.garrison.map((e) => `${e.icon}${e.name}`).join('、')}${v.wounded ? `<span class="neg">（${v.wounded} 名守軍傷亡中，約 ${formatDuration(Math.max(0, (n.healAt || now) - now))} 後補回 1 名）</span>` : ''}`
       : unknown;
-    const loot = v.resources ? `💰${v.coins} ${v.resources.map(([k, x]) => `${metaOf(k).icon}${x}`).join(' ')}` : unknown;
+    const loot = v.resources ? `💰${v.coins} ${v.resources.map(([k, x]) => `${icoOf(k)}${x}`).join(' ')}` : unknown;
     const B = NPC_BASE;
     const accPct = v.accum != null ? Math.round((v.accum / B.accumDays) * 100) : 0;
     return `
@@ -401,7 +409,7 @@ export class MapPanel {
     const carried = Object.entries(ex.carried?.gained || {}).filter(([, v]) => v > 0);
     const on = ex.chain !== false;
     return `<div class="chain-box">
-      ${carried.length ? `<small class="muted block">🎒 背著前幾站的物資（回到避難所才入庫）：${carried.map(([k, v]) => `${metaOf(k).icon}${metaOf(k).name}×${fmtQty(v)}`).join('、')}</small>` : ''}
+      ${carried.length ? `<small class="muted block">🎒 背著前幾站的物資（回到避難所才入庫）：${carried.map(([k, v]) => `${icoOf(k)}${metaOf(k).name}×${fmtQty(v)}`).join('、')}</small>` : ''}
       <small class="muted block">🎒 隊伍負重 ${Math.round(load.used)}/${load.cap}</small>${progressBar(load.used / Math.max(1, load.cap), load.used >= load.cap * 0.9 ? 'danger' : 'hp')}
       ${btn(`${on ? '✅' : '⬜'} 有空間就直接前往下一個地點`, 'toggleChain', {}, { cls: 'btn-sm btn-ghost', title: on ? '負重未達 90% 時，探索完直接前往佇列中的下一個地點' : '關閉：每個地點探索完都先回避難所' })}
     </div>`;
@@ -571,7 +579,7 @@ export class MapPanel {
       if (v.left) {
         const left = Math.max(0, (v.left.total || 1) - (v.left.done || 0));
         rows.push(left ? `<div class="poi-st part">⏳ 已被搜過一部分：剩 <b>${left} / ${v.left.total}</b> 個檢核點（從剩下的檢核點繼續，只找得到剩下的物資）</div>`
-          : `<div class="poi-st part">📦 已搜完，裡面還有帶不走留下的物資：${Object.entries(v.left.res || {}).map(([k, n]) => `${metaOf(k).icon}${metaOf(k).name} ${n}`).join('、')}</div>`);
+          : `<div class="poi-st part">📦 已搜完，裡面還有帶不走留下的物資：${Object.entries(v.left.res || {}).map(([k, n]) => `${icoOf(k)}${metaOf(k).name} ${n}`).join('、')}</div>`);
       } else {
         const list = Object.keys(POI_TYPES[poi.type].loot).map((k) => `${LOOT_CATS[k].icon}${LOOT_CATS[k].name}`).join('、')
           + (PLASTIC_SPOTS[poi.type] ? '、📦塑膠外殼（少量）' : '') + (poi.type === 'recycling' ? '（電子零件較多）' : '');
@@ -857,9 +865,10 @@ export class MapPanel {
   }
 
   showLegend() {
-    const rows = Object.values(POI_TYPES).map((p) => `<div class="legend-row"><span class="poi-pin" style="--c:${p.color}">${p.icon}</span> ${p.name} <span class="danger">${stars(p.danger)}</span><small>${Object.keys(p.loot).map((k) => LOOT_CATS[k].icon).join('')}</small></div>`).join('');
+    // v18.7：圖例用地圖上的等距建築圖示（中型；只有固定規模的用該規模）
+    const rows = Object.entries(POI_TYPES).filter(([, p]) => !p.removed).map(([k, p]) => `<div class="legend-row">${legendIcon(k, p)} ${p.name} <span class="danger">${stars(p.danger)}</span><small>${Object.keys(p.loot).map((k) => LOOT_CATS[k].icon).join('')}</small></div>`).join('');
     // v15.18：避難所沒有大小之分、只能建在安全區，圖例不再列據點規模與各區屍潮倍率
-    this.ui.modal.open({ title: '🧾 圖例', body: `${rows}<h4>區域危險度</h4>${ZONES.map((z) => `<div class="legend-row"><span class="zone-tag" style="--zc:${z.color}">${z.name}</span><small>物資 ×${z.lootMul}</small></div>`).join('')}<div class="legend-row"><span class="npc-pin" style="width:28px;height:28px;font-size:14px">🏴‍☠️</span> NPC 據點：會升級、探索與掠奪，可攻打搶奪資源</div><p class="muted">金框是你的據點（⭐ 為主要據點），青框是其他玩家的據點。</p><p class="muted">☠ 越多越危險；距離避難所越遠危險度越高。紅框為探索範圍。</p><p class="muted">地圖底色代表區域危險度，區域交界有細邊界線；建築圓點與圖示的顏色代表建築類型。右側 ☣️ 按鈕可開關危險度圖層。</p>` });
+    this.ui.modal.open({ title: '🧾 圖例', body: `${rows}<h4>區域危險度</h4>${ZONES.map((z) => `<div class="legend-row"><span class="zone-tag" style="--zc:${z.color}">${z.name}</span><small>物資 ×${z.lootMul}</small></div>`).join('')}<div class="legend-row">${poiIconImg('npc', 'base', 34)?.html || '🏴‍☠️'} NPC 據點：會升級、探索與掠奪，可攻打搶奪資源</div><p class="muted">據點的旗幟與圍牆顏色：金黃是你的據點（旗上白星為主要據點）、綠色是友好玩家、青色是其他玩家、紅色是敵對玩家。</p><p class="muted">☠ 越多越危險；距離避難所越遠危險度越高。紅框為探索範圍。</p><p class="muted">地圖底色代表區域危險度，區域交界有細邊界線；縮小地圖時建築以色點表示（顏色代表建築類型），放大後顯示建築圖示，造型越大代表據點規模越大。右側 ☣️ 按鈕可開關危險度圖層。</p>` });
   }
 
   poiBody(poi) {
@@ -915,7 +924,7 @@ export class MapPanel {
           ${exploring ? `<div class="tag tag-blue">${exploring} 支隊伍探索中</div>` : ''}
         </div>
       </div>
-      ${groups.length ? `<div class="label">附近殭屍</div>${groups.map((z) => `<div class="row-between"><span>${ALL_ENEMIES[z.enemyId].icon} ${g.zombies.groupLabel(z)}</span>${btn('⚔️ 攻擊', 'attack', { id: z.id }, { cls: 'btn-danger btn-sm', disabled: !g.shelter.hasShelter() })}</div>`).join('')}` : ''}
+      ${groups.length ? `<div class="label">附近殭屍</div>${groups.map((z) => `<div class="row-between"><span>${badge('en', z.enemyId, 20, ALL_ENEMIES[z.enemyId].icon)} ${g.zombies.groupLabel(z)}</span>${btn('⚔️ 攻擊', 'attack', { id: z.id }, { cls: 'btn-danger btn-sm', disabled: !g.shelter.hasShelter() })}</div>`).join('')}` : ''}
       <div class="btn-row">${actions.join('')}</div>${establish}`;
   }
 
