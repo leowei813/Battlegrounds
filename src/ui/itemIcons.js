@@ -279,7 +279,7 @@ export const svIcon = (game, sv, px = 20, cls = 'ic-inline') => iconImg(game.sur
 const capKey = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** v18.15：設施改用圖庫描邊圖示（沒有時退回原本的圖示） */
 export const facIcon = (id, px = 30, fallback = '', cls = '') => iconImg(BADGES[`fac${capKey(id)}`] ? `fac${capKey(id)}` : id, px, fallback, cls);
-export const defIcon = (type, px = 30, fallback = '', cls = '') => iconImg(`def${capKey(type)}`, px, fallback, cls);
+export const defIcon = (type, px = 30, fallback = '', cls = '') => iconImg(BADGES[`dfn${capKey(type)}`] ? `dfn${capKey(type)}` : `def${capKey(type)}`, px, fallback, cls);
 export const tabIcon = (id, px = 26, fallback = '', cls = '') => iconImg(`tab${capKey(id)}`, px, fallback, cls);
 
 /** 裝備欄位的代表圖示 */

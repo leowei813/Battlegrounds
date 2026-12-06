@@ -8395,6 +8395,12 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(!missR.length, `每個研究分類都是描邊圖示（缺：${missR.join('、')}）`);
   assert(Object.keys(F15).every((k) => FI15(k, 30, 'X').startsWith('<img ')), '設施圖示改用描邊徽章');
   assert(FI15('noSuchFacility', 30, 'X') === 'X', '沒有圖示的設施退回原本的表情符號');
+  const { DEFENSES: D15 } = await import('../src/config/defenses.js');
+  const { defIcon: DI15 } = await import('../src/ui/itemIcons.js');
+  const missD = Object.keys(D15).filter((k) => BD15[`dfn${c15(k)}`]?.[0] !== 'glyph');
+  assert(!missD.length, `每種防禦設施都有描邊圖示（缺：${missD.join('、')}）`);
+  assert(Object.keys(D15).every((k) => DI15(k, 30, 'X').includes(encodeURIComponent('stroke-width="64"'))), '防禦設施圖示改用描邊徽章');
+  assert(BD15.dfnBarricade[2] === 'barrier' && BD15.dfnEmTower[2] === 'tesla-coil', '路障用路障欄、電磁塔用特斯拉線圈');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

@@ -29,8 +29,8 @@ export const BADGES = {
   facClinic: ['glyph', '#ef5350', 'hospital-cross', 'bronze'], facWorkbench: ['glyph', '#90a4ae', 'anvil-impact', 'bronze'], facRebirth: ['glyph', '#ba68c8', 'dna2', 'bronze'],
   facResearchCenter: ['glyph', '#4dd0e1', 'microscope', 'bronze'],
   // v18.15：防禦設施（沿圖案加粗框線）
-  dfnBarricade: ['glyph', '#a1887f', 'wooden-fence', 'bronze'], dfnTrap: ['glyph', '#bcaaa4', 'spiky-pit', 'bronze'], dfnElectricFence: ['glyph', '#ffd54f', 'lightning-arc', 'bronze'],
-  dfnMachineGun: ['glyph', '#90a4ae', 'turret', 'bronze'], dfnFlameTower: ['glyph', '#ff8a65', 'flamethrower', 'bronze'], dfnEmTower: ['glyph', '#4fc3f7', 'laser-turret', 'bronze'],
+  dfnBarricade: ['glyph', '#a1887f', 'barrier', 'bronze'], dfnTrap: ['glyph', '#bcaaa4', 'spiky-pit', 'bronze'], dfnElectricFence: ['glyph', '#ffd54f', 'lightning-arc', 'bronze'],
+  dfnMachineGun: ['glyph', '#90a4ae', 'turret', 'bronze'], dfnFlameTower: ['glyph', '#ff8a65', 'flamethrower', 'bronze'], dfnEmTower: ['glyph', '#4fc3f7', 'tesla-coil', 'bronze'],
   dfnWatchPost: ['glyph', '#bcaaa4', 'watchtower', 'bronze'],
   rsWeapons: ['glyph', '#e57373', 'ak47', 'bronze'], rsDefense: ['glyph', '#a1887f', 'defensive-wall', 'bronze'], rsMedical: ['glyph', '#81c784', 'syringe', 'bronze'], rsAgriculture: ['glyph', '#aed581', 'farm-tractor', 'bronze'],
   rsIndustry: ['glyph', '#ffb74d', 'gears', 'bronze'], rsSurvival: ['glyph', '#4db6ac', 'compass', 'bronze'], rsVehicles: ['glyph', '#64b5f6', 'jeep', 'bronze'], rsCrafting: ['glyph', '#bcaaa4', 'toolbox', 'bronze'],
