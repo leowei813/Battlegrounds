@@ -566,7 +566,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(vs.tripStats(2, [bike], 1000).seated === false && vs.tripStats(2, [bike], 1000).speed === 1, '座位不足時全隊步行');
   assert(vs.tripStats(1, [bike], 1000).fuel === 0 && ride.fuel > 0, '腳踏車不耗油，貨車耗油');
   // 耗油：每公里耗油 ×3 × 往返，加上每趟發動 1（大貨車 1 公里約 10）
-  assert(ride.fuel === Math.ceil(1.4 * 3 * 2 + 1) && vs.tripStats(1, [vs.create('car', 0.5)], 3000).fuel === Math.ceil(0.5 * 3 * 6 + 1), `載具耗油依距離與載具大小計算（大貨車 1 公里 ${ride.fuel}）`);
+  assert(ride.fuel === Math.ceil(VEHICLES_CFG.truck.fuelPerKm * 3 * 2 + 1) && vs.tripStats(1, [vs.create('car', 0.5)], 3000).fuel === Math.ceil(0.5 * 3 * 6 + 1), `載具耗油依距離與載具大小計算（大貨車 1 公里 ${ride.fuel}）`);
   assert(!vs.validate([bike.id, truck.id], 1, 1000).ok, '每台載具至少需要一名駕駛');
   gw.state.resources.fuel = 0;
   assert(!vs.validate([truck.id], 2, 1000).ok, '燃料不足無法出車');
@@ -8173,7 +8173,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   delete old.pets;
   old.version = 45;
   const mg = SMp.migrate(old);
-  assert(mg.version === 46 && Array.isArray(mg.pets.list) && Array.isArray(mg.pets.strays) && mg.bases.every((b) => b.facilities.petHouse), '存檔 46：寵物欄位與寵物屋');
+  assert(mg.version >= 46 && Array.isArray(mg.pets.list) && Array.isArray(mg.pets.strays) && mg.bases.every((b) => b.facilities.petHouse), '存檔 46：寵物欄位與寵物屋');
 }
 
 // ---- v18.6：屍潮預警和前一晚比較、流浪動物保留 4 小時 ----
@@ -8424,6 +8424,44 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(!h2.includes('&lt;img'), '防守紀錄展開的變種圖示正常顯示');
   const bad = { ...rec, siege: { ...rec.siege, variants: { [vk]: 1 } } };
   void bad;
+}
+
+// ---- v18.17.0：交通工具改版（分類、特性、新車種） ----
+{
+  const { VEHICLES: V17, VEHICLE_CATS: VC17, VEHICLE_TRAITS: VT17 } = await import('../src/config/vehicles.js');
+  const { iconImg: II17 } = await import('../src/ui/itemIcons.js');
+  const g17 = Game.newGame({ playerName: 'V17', classId: 'warrior', lat: 25, lon: 121 });
+  const vs = g17.vehicles;
+  assert(Object.keys(V17).length === 16 && ['heavyBike', 'dirtBike', 'jeep', 'semiTruck', 'armored'].every((k) => V17[k]), '交通工具共 16 種（新增重型機車、越野機車、吉普車、聯結車、裝甲車）');
+  assert(Object.values(V17).every((d) => VC17[d.cat] && (d.traits || []).every((t) => VT17[t])), '每種載具都有類別，特性都有定義');
+  assert(Object.keys(V17).every((k) => II17(k, 30, 'X').startsWith('<img ')), '每種載具都有圖示');
+  const sp = Object.values(V17).map((d) => d.speed);
+  const cg = Object.values(V17).map((d) => d.cargo);
+  assert(Math.max(...sp) / Math.min(...sp) >= 4 && Math.max(...cg) / Math.min(...cg) >= 200, '速度與運載量差距拉大');
+  const one = (t) => vs.tripStats(1, [vs.create(t)], 1000);
+  assert(one('bicycle').ambushMul < 1 && one('car').ambushMul === 1, '人力載具安靜：伏擊機率降低');
+  assert(one('armored').ambushMul < one('bus').ambushMul && one('armored').hurtMul < one('moped50').hurtMul, '裝甲車伏擊機率與受傷降最多');
+  assert(vs.tripStats(2, [vs.create('armored'), vs.create('sportsCar')], 1000).ambushMul === 1, '多台同行時取效果最差的一台');
+  assert(vs.tripStats(1, [], 1000).ambushMul === 1 && vs.tripStats(1, [], 1000).hurtMul === 1, '步行沒有載具特性');
+  // 越野磨損較少
+  const wearOf = (t) => { let s = 0; for (let i = 0; i < 200; i += 1) { const v = vs.create(t); vs.list.length = 0; vs.list.push(v); vs.returnHome([v.id], 2000); s += vs.maxDurability(v) - v.durability; } return s; };
+  assert(wearOf('jeep') < wearOf('car') * 0.75, '越野載具行駛磨損較少');
+  vs.list.length = 0;
+  // 特定建築容易找到特定車種
+  const cnt = (poi, t) => { let n = 0; for (let i = 0; i < 3000; i += 1) if (vs.rollFind(poi).type === t) n += 1; return n; };
+  assert(cnt('military', 'armored') > cnt('garage', 'armored') * 5, '軍事基地比較容易找到裝甲車');
+  assert(cnt('warehouse', 'semiTruck') > cnt('garage', 'semiTruck') * 3, '倉庫比較容易找到聯結車');
+  // 伏擊時受傷減少：敵人攻擊降低
+  const ex = g17.exploration;
+  const v1 = vs.create('armored'); vs.add(v1);
+  assert(ex.rideTraits({ vehicleIds: [v1.id] }, [g17.survivors.leader()]).hurtMul === VT17.armor.hurt, '出車的特性套用到途中伏擊');
+  // 存檔遷移：最大耐久改變的車種依比例換算
+  const { SaveManager: SM17 } = await import('../src/core/SaveManager.js');
+  const old17 = JSON.parse(JSON.stringify(g17.state));
+  old17.version = 46;
+  old17.vehicles = [{ id: 'a', type: 'sportsCar', durability: 80, status: 'idle' }, { id: 'b', type: 'truck', durability: 400, status: 'idle' }, { id: 'c', type: 'car', durability: 100, status: 'idle' }];
+  const m17 = SM17.migrate(old17);
+  assert(m17.vehicles[0].durability === 60 && m17.vehicles[1].durability === 500 && m17.vehicles[2].durability === 100, '存檔 47：跑車與大貨車耐久依比例換算');
 }
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----

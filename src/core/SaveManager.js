@@ -676,6 +676,16 @@ export class SaveManager {
       data.stats = data.stats || {};
       data.stats.petsAdopted = Number(data.stats.petsAdopted) || 0;
     }
+    if (v < 47) {
+      // v18.17：載具改版，最大耐久改變的車種依比例換算目前耐久
+      const oldMax = { sportsCar: 160, truck: 400 };
+      const newMax = { sportsCar: 120, truck: 500 };
+      (data.vehicles || []).forEach((veh) => {
+        if (!veh || !oldMax[veh.type]) return;
+        const d = Number(veh.durability) || 0;
+        veh.durability = Math.max(0, Math.min(newMax[veh.type], Math.round(d * newMax[veh.type] / oldMax[veh.type])));
+      });
+    }
     data.version = SAVE_VERSION;
     return data;
   }

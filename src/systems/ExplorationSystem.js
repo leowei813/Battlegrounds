@@ -623,7 +623,9 @@ export class ExplorationSystem {
         const evade = Math.max(0, ...members.map((m) => { const f = this.game.survivors.skillEffects(m); return (f.exploreSpeed || 0) + (f.evadePct || 0) / 1.5; }));
         // 越安全的區域越不容易被殭屍群襲擊
         const zoneMul = this.game.zombies.encounterMul(g.lat, g.lon);
-        if (!chance(AMBUSH_CHANCE * zoneMul * (1 - evade * 1.5) * Math.max(0.2, 1 - this.game.research.bonus('ambushReduce')))) {
+        // 載具特性（安靜、裝甲）降低伏擊機率
+        const ride = this.rideTraits(exp, members);
+        if (!chance(AMBUSH_CHANCE * zoneMul * (1 - evade * 1.5) * Math.max(0.2, 1 - this.game.research.bonus('ambushReduce')) * ride.ambushMul)) {
           exp.travelEvents.push(`👣 悄悄避開了附近的${this.game.zombies.groupLabel(g)}`);
           return;
         }
@@ -711,10 +713,21 @@ export class ExplorationSystem {
     return mulOf(ZOMBIE_VS_SURVIVOR, night, { hp: zm * dm, atk: zm * dm });
   }
 
+  /** 這趟出車的載具特性倍率（伏擊機率、受傷） */
+  rideTraits(exp, members) {
+    const vehicles = (exp.vehicleIds || []).map((id) => this.game.vehicles.get(id)).filter(Boolean);
+    if (!vehicles.length) return { ambushMul: 1, hurtMul: 1 };
+    const t = this.game.vehicles.tripStats(members, vehicles);
+    return { ambushMul: t.ambushMul, hurtMul: t.hurtMul };
+  }
+
   /** 途中遭遇戰：勝利則消滅殭屍群繼續前進，失敗則全隊撤退、探索結束 */
   ambush(exp, g, members, now) {
     const poi = this.poi(exp.poiId);
     const enemies = Array.from({ length: g.count }, () => this.game.combat.createEnemy(g.enemyId, g.level, g.elite, this.game.zombies.groupMul(g)));
+    // 載具特性（靈活、裝甲）：伏擊時隊員受傷減少
+    const hurt = this.rideTraits(exp, members).hurtMul;
+    if (hurt < 1) enemies.forEach((e) => { e.atk = Math.max(1, Math.round(e.atk * hurt)); });
     const result = this.game.combat.simulate(members, enemies, { title: `🧟 途中遭遇 ${this.game.zombies.groupLabel(g)}`, ref: exp });
     this.game.combat.applyOutcome(members, result, now);
     if (result.refills) exp.travelEvents.push(`💊 ${result.refills.join('；')}`);
