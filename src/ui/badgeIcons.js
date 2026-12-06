@@ -8,16 +8,17 @@ import { GI_PATHS } from './gameIconsData.js';
 const Z = '#558b2f', SP = '#6a1b9a', BO = '#b71c1c', RA = '#455a64';
 const PB = '#8d4b2e', PE = '#00796b';
 const CL = { warrior: '#e57373', medic: '#81c784', engineer: '#ffb74d', farmer: '#aed581', scout: '#64b5f6' };
-/** key → [外框（round/hex/square/shield）, 底色, 圖案, 剪影底色（省略則依底色）, 金框] */
+/** key → [外框（round/hex/square/shield）, 底色, 圖案, 剪影底色（省略則依底色）, 金框]
+ *  或 ['glyph', 圖案顏色, 圖案, 'bronze'|'silver']：v18.13 不加外框，只沿著圖案加粗銅色／銀色框線 */
 export const BADGES = {
-  enWalker: ['round', Z, 'shambling-zombie'], enInfected: ['round', Z, 'raise-zombie'], enBerserker: ['round', SP, 'brute'], enMutant: ['round', SP, 'goo-skull'],
-  enNightStalker: ['round', SP, 'bat'], enTankBoss: ['round', BO, 'gorilla', 0, 1], enWitchBoss: ['round', BO, 'witch-face', 0, 1], enGeneralBoss: ['round', BO, 'crowned-skull', 0, 1],
-  enExploder: ['round', SP, 'goo-explosion'], enArmored: ['round', SP, 'brutal-helm'], enScreamer: ['round', SP, 'screaming'], enBreaker: ['round', SP, 'hammer-break'],
-  enClimber: ['round', SP, 'mountain-climbing'], enRaider: ['round', RA, 'bandit'], enRaiderChief: ['round', RA, 'pirate-captain', 0, 1],
-  clsWarrior: ['round', CL.warrior, 'checked-shield'], clsMedic: ['round', CL.medic, 'heart-plus'], clsEngineer: ['round', CL.engineer, 'gear-hammer'], clsFarmer: ['round', CL.farmer, 'sprout'], clsScout: ['round', CL.scout, 'spyglass'],
-  advTank: ['hex', CL.warrior, 'heavy-helm', 0, 1], advBerserker: ['hex', CL.warrior, 'crossed-axes', 0, 1], advSurgeon: ['hex', CL.medic, 'scalpel', 0, 1], advHerbalist: ['hex', CL.medic, 'herbs-bundle', 0, 1],
-  advDemolition: ['hex', CL.engineer, 'dynamite', 0, 1], advArchitect: ['hex', CL.engineer, 'crane', 0, 1], advProducer: ['hex', CL.farmer, 'factory', 0, 1], advScavenger: ['hex', CL.farmer, 'backpack', 0, 1],
-  advSniper: ['hex', CL.scout, 'crosshair', 0, 1], advPathfinder: ['hex', CL.scout, 'eagle-head', 0, 1],
+  enWalker: ['glyph', Z, 'shambling-zombie', 'bronze'], enInfected: ['glyph', Z, 'raise-zombie', 'bronze'], enBerserker: ['glyph', SP, 'brute', 'bronze'], enMutant: ['glyph', SP, 'goo-skull', 'bronze'],
+  enNightStalker: ['glyph', SP, 'bat', 'bronze'], enTankBoss: ['glyph', BO, 'gorilla', 'silver'], enWitchBoss: ['glyph', BO, 'witch-face', 'silver'], enGeneralBoss: ['glyph', BO, 'crowned-skull', 'silver'],
+  enExploder: ['glyph', SP, 'goo-explosion', 'bronze'], enArmored: ['glyph', SP, 'brutal-helm', 'bronze'], enScreamer: ['glyph', SP, 'screaming', 'bronze'], enBreaker: ['glyph', SP, 'hammer-break', 'bronze'],
+  enClimber: ['glyph', SP, 'mountain-climbing', 'bronze'], enRaider: ['glyph', RA, 'bandit', 'bronze'], enRaiderChief: ['glyph', RA, 'pirate-captain', 'silver'],
+  clsWarrior: ['glyph', CL.warrior, 'checked-shield', 'bronze'], clsMedic: ['glyph', CL.medic, 'heart-plus', 'bronze'], clsEngineer: ['glyph', CL.engineer, 'gear-hammer', 'bronze'], clsFarmer: ['glyph', CL.farmer, 'farmer', 'bronze'], clsScout: ['glyph', CL.scout, 'spyglass', 'bronze'],
+  advTank: ['glyph', CL.warrior, 'heavy-helm', 'silver'], advBerserker: ['glyph', CL.warrior, 'crossed-axes', 'silver'], advSurgeon: ['glyph', CL.medic, 'scalpel', 'silver'], advHerbalist: ['glyph', CL.medic, 'herbs-bundle', 'silver'],
+  advDemolition: ['glyph', CL.engineer, 'dynamite', 'silver'], advArchitect: ['glyph', CL.engineer, 'crane', 'silver'], advProducer: ['glyph', CL.farmer, 'factory', 'silver'], advScavenger: ['glyph', CL.farmer, 'backpack', 'silver'],
+  advSniper: ['glyph', CL.scout, 'crosshair', 'silver'], advPathfinder: ['glyph', CL.scout, 'eagle-head', 'silver'],
   jobIdle: ['square', '#78909c', 'night-sleep'], jobScavenge: ['square', '#8d6e63', 'magnifying-glass'], jobFarm: ['square', '#7cb342', 'wheat'], jobWorkshop: ['square', '#ff8f00', 'anvil'],
   jobClinic: ['square', '#43a047', 'hospital-cross'], jobGuard: ['square', '#e53935', 'watchtower'], jobRepair: ['square', '#6d4c41', 'hammer-nails'],
   rsWeapons: ['square', '#c62828', 'rifle'], rsDefense: ['square', '#5d4037', 'defensive-wall'], rsMedical: ['square', '#2e7d32', 'syringe'], rsAgriculture: ['square', '#7cb342', 'farm-tractor'],
@@ -51,11 +52,11 @@ export const BADGES = {
   goCraft: ['round', '#37474f', 'anvil-impact'], goChest: ['round', '#37474f', 'present'], goAirdrop: ['round', '#37474f', 'parachute'], goBoss: ['round', '#37474f', 'crowned-skull'],
   goBlockade: ['round', '#37474f', 'barricade'], goDungeon: ['round', '#37474f', 'dungeon-gate'], goMapEvents: ['round', '#37474f', 'stopwatch'], goCommissions: ['round', '#37474f', 'pocket-radio'],
   // v18.13：能力數值（6）、寵物技能（12）、限時事件類型（5）、倖存者狀態（4）
-  stHp: ['round', '#c62828', 'hearts'], stAtk: ['round', '#e65100', 'broadsword'], stDef: ['round', '#1565c0', 'shield'],
-  stCrit: ['round', '#f9a825', 'spiky-explosion'], stDodge: ['round', '#00838f', 'dodge'], stAtkSpeed: ['round', '#6a1b9a', 'lightning-helix'],
-  psGuard: ['round', PB, 'bordered-shield'], psLoyal: ['round', PB, 'paw-heart'], psPounce: ['round', PB, 'fangs'], psPack: ['round', PB, 'wolf-head'],
-  psRoar: ['round', PB, 'bear-head'], psHide: ['round', PB, 'rock'], psTreasure: ['round', PE, 'sniffing-dog'], psNight: ['round', PE, 'night-vision'],
-  psScout: ['round', PE, 'eye-target'], psSwift: ['round', PE, 'feathered-wing'], psHaul: ['round', PE, 'knapsack'], psStamina: ['round', PE, 'paw-print'],
+  stHp: ['glyph', '#c62828', 'hearts', 'bronze'], stAtk: ['glyph', '#e65100', 'broadsword', 'bronze'], stDef: ['glyph', '#1565c0', 'shield', 'bronze'],
+  stCrit: ['glyph', '#f9a825', 'spiky-explosion', 'bronze'], stDodge: ['glyph', '#00838f', 'dodge', 'bronze'], stAtkSpeed: ['glyph', '#ba68c8', 'lightning-helix', 'bronze'],
+  psGuard: ['glyph', PB, 'bordered-shield', 'bronze'], psLoyal: ['glyph', PB, 'paw-heart', 'bronze'], psPounce: ['glyph', PB, 'fangs', 'bronze'], psPack: ['glyph', PB, 'wolf-head', 'bronze'],
+  psRoar: ['glyph', PB, 'bear-head', 'bronze'], psHide: ['glyph', PB, 'rock', 'bronze'], psTreasure: ['glyph', PE, 'sniffing-dog', 'bronze'], psNight: ['glyph', PE, 'night-vision', 'bronze'],
+  psScout: ['glyph', PE, 'eye-target', 'bronze'], psSwift: ['glyph', PE, 'feathered-wing', 'bronze'], psHaul: ['glyph', PE, 'knapsack', 'bronze'], psStamina: ['glyph', PE, 'paw-print', 'bronze'],
   mevSos: ['square', '#0277bd', 'distress-signal'], mevCaravan: ['square', '#f9a825', 'old-wagon'], mevNest: ['square', '#7b1fa2', 'spiky-pit'],
   mevCrash: ['square', '#e64a19', 'airplane'], mevMigrate: ['square', '#c62828', 'shambling-zombie'],
   stsSevere: ['round', '#b71c1c', 'bleeding-wound'], stsStarving: ['round', '#e65100', 'knife-fork'], stsDeath: ['round', '#37474f', 'coffin'], stsOut: ['round', '#1565c0', 'walking-boot'],
@@ -73,11 +74,23 @@ const shape = (kind, m) => {
 };
 
 /** 徽章 SVG 字串 */
+const METAL = { bronze: ['#c98e5a', '#8c5523', '#4a2a0e'], silver: ['#ffffff', '#cfd8dc', '#6b7b85'] };
+/** v18.13：無外框圖示，沿著圖案加深色細邊＋金屬粗框線，圖案本身用指定顏色 */
+function glyphSvg(c, d, metal, px, id) {
+  const m = METAL[metal] || METAL.bronze;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${px}" height="${px}"><defs>`
+    + `<linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${m[0]}"/><stop offset=".5" stop-color="${m[1]}"/><stop offset="1" stop-color="${m[2]}"/></linearGradient>`
+    + `<linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lt(c, 0.35)}"/><stop offset="1" stop-color="${dk(c, 0.25)}"/></linearGradient></defs>`
+    + `<g transform="translate(4.5 4.5) scale(0.076171875)"><path d="${d}" fill="#1E1E24" stroke="#1E1E24" stroke-width="88" stroke-linejoin="round"/>`
+    + `<path d="${d}" fill="url(#${id}m)" stroke="url(#${id}m)" stroke-width="56" stroke-linejoin="round"/><path d="${d}" fill="url(#${id}f)"/></g></svg>`;
+}
+
 export function badgeSvg(key, { px = 48, id = `b${key}` } = {}) {
   const b = BADGES[key];
   if (!b) return '';
   const [kind, c, name, tint, gold] = b;
   const d = GI_PATHS[name];
+  if (kind === 'glyph') return glyphSvg(c, d, tint, px, id);
   const rim = gold ? ['#fff3b0', '#ffca28', '#b8860b'] : ['#ffffff', '#cfd8dc', '#78909c'];
   const off = 10 + (kind === 'shield' ? 0.5 : 0);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${px}" height="${px}"><defs>`

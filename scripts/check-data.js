@@ -8355,6 +8355,9 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(g12.survivors.classBadgeKey(sv12) === 'advBerserker' && II.svIcon(g12, sv12).includes(encodeURIComponent('<svg')), '轉職後改用轉職職業徽章');
   const tier = g12.civilization.tier();
   assert(CV.CIV_TIERS.findIndex((x) => x.min === tier.min) >= 0, '狀態列文明度找得到對應的階段徽章');
+  const gl = BI.badgeSvg('clsFarmer');
+  assert(BI.BADGES.clsFarmer[2] === 'farmer' && !gl.includes('<circle') && gl.includes('#8c5523') && BI.badgeSvg('advTank').includes('#cfd8dc'), 'v18.13：職業圖示沒有外框，一般職業銅色框線、進階職業銀色框線，農夫戴草帽');
+  assert(['enWalker', 'stHp', 'psGuard'].every((k) => BI.BADGES[k][0] === 'glyph'), 'v18.13：敵人、能力數值、寵物技能也改成無外框框線樣式');
   const si = II.statIcons(16);
   assert(['hp', 'atk', 'def', 'crit', 'dodge', 'atkSpeed'].every((k) => /^<img /.test(si[k])), 'v18.13：能力數值都有徽章');
   sv12.severe = true;
