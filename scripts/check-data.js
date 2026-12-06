@@ -153,7 +153,7 @@ setHour(g, 7); // 天亮：殭屍撤回建築
 for (let i = 0; i < 400; i += 1) g.siege.update(0.1);
 assert(alive === 0 || g.siege.of().zombies.length === 0, `天亮後殭屍撤退（${alive} → ${g.siege.of().zombies.length}）`);
 g.zombies.refresh();
-assert(g.state.map.zombieGroups.length === 20 && g.state.map.zombieGroups.every((z) => z.node && !z.boss), 'v19：白天屍群仍佔據 20 處路口（白天沒有首領）');
+assert(g.state.map.zombieGroups.length === 10 && g.state.map.zombieGroups.every((z) => z.node && !z.boss), 'v19：白天屍群仍佔據 10 處路口（白天沒有首領）');
 setHour(g, 23);
 const save = JSON.parse(JSON.stringify(g.state));
 assert(save.version === SAVE_VERSION_NOW, 'state is serializable');
