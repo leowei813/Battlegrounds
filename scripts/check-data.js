@@ -8382,6 +8382,21 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   } else assert(false, '全服目標系統存在');
 }
 
+// ---- v18.15.0：建築設施與研究分類改用無外框描邊圖示 ----
+{
+  const { FACILITIES: F15 } = await import('../src/config/facilities.js');
+  const { RESEARCH_BRANCHES: RB15 } = await import('../src/config/research.js');
+  const { BADGES: BD15 } = await import('../src/ui/badgeIcons.js');
+  const { facIcon: FI15 } = await import('../src/ui/itemIcons.js');
+  const c15 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  const missF = Object.keys(F15).filter((k) => BD15[`fac${c15(k)}`]?.[0] !== 'glyph');
+  assert(!missF.length, `每種設施都有描邊圖示（缺：${missF.join('、')}）`);
+  const missR = Object.keys(RB15).filter((k) => BD15[`rs${c15(k)}`]?.[0] !== 'glyph');
+  assert(!missR.length, `每個研究分類都是描邊圖示（缺：${missR.join('、')}）`);
+  assert(Object.keys(F15).every((k) => FI15(k, 30, 'X').startsWith('<img ')), '設施圖示改用描邊徽章');
+  assert(FI15('noSuchFacility', 30, 'X') === 'X', '沒有圖示的設施退回原本的表情符號');
+}
+
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
 
