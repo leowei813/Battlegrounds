@@ -6716,6 +6716,66 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(r.ok && keys.length > 0 && keys.some((k) => !['scrap', 'coarse'].includes(k)), `打贏殭屍群：材料依區域掉落（${keys.join('、')}）`);
 }
 
+// ---- v19.4：地下賭場・廢墟小瑪莉 ----
+{
+  const { CASINO: CA, SLOT_SYMBOLS: SS, SLOT_KEYS: SK, SLOT_RING: SR, slotWeights } = await import('../src/config/casino.js');
+  const w = slotWeights();
+  const pOf = (k) => SR.reduce((a, x, i) => a + (x === k ? w[i] : 0), 0);
+  const pf = SK.reduce((a, k) => a + pOf(k), 0);
+  const avgEx = (CA.luckyExtra[0] + CA.luckyExtra[1]) / 2;
+  const rtps = SK.map((k) => SS[k].mul * pOf(k) * (1 + (pOf('lucky') * avgEx) / pf));
+  assert(SR.length === 24 && Math.abs(w.reduce((a, x) => a + x, 0) - 1) < 1e-9 && rtps.every((r) => Math.abs(r - CA.rtp) < 1e-9), `小瑪莉：外圈 24 格，押每種圖案的返還率都是 ${CA.rtp * 100}%`);
+  assert(Math.abs(pOf('gear') - CA.gearP) < 1e-9 && Math.abs(pOf('lucky') - CA.luckyP) < 1e-9, '裝備箱與好運燈的機率固定');
+  const gc = Game.newGame({ playerName: 'CAS', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gc.state.map.pois = fillPois([], 25.03, 121.56);
+  gc.shelter.establish(gc.state.map.pois.find((p) => gc.shelter.canEstablish(p).ok));
+  const C = gc.casino;
+  assert(!C.spin().ok, '沒押注不能開始');
+  C.addBet('can', 600);
+  assert(C.st.bets.can === CA.betMax, `每種圖案最多押 💰${CA.betMax}`);
+  C.clearBets();
+  // 固定停在罐頭格
+  const canIdx = SR.indexOf('can');
+  let acc = 0;
+  for (let i = 0; i < canIdx; i += 1) acc += w[i];
+  const rAt = (x) => () => x;
+  gc.state.player.coins = 10000;
+  C.addBet('can', 100); C.addBet('gold', 10);
+  const r1 = C.spin(rAt(acc + w[canIdx] / 2));
+  assert(r1.ok && r1.kind === 'can' && r1.win === 500 && gc.state.player.coins === 10000 - 110 && C.st.pending === 500, '停在押中的圖案：贏得押注 × 倍數（先放待領）');
+  C.collect();
+  assert(gc.state.player.coins === 10000 - 110 + 500 && C.st.pending === 0 && C.st.wagered === 110, '收下獎金；今日下注額累計');
+  C.spin(rAt(acc + w[canIdx] / 2));
+  const pd = C.st.pending;
+  const d1 = C.double('big', () => 0.1);
+  const d2 = C.double('small', () => 0.9);
+  assert(d1.win && d1.die >= 4 && !d2.win && d2.die >= 4 && C.st.pending === 0 && pd === 500, '比大小：猜對加倍、猜錯歸零');
+  // 裝備箱：押 500 以上開出罕見～傳奇，每天最多 3 件
+  const gearIdx = SR.indexOf('gear');
+  let ga0 = 0;
+  for (let i = 0; i < gearIdx; i += 1) ga0 += w[i];
+  C.clearBets(); C.addBet('can', 500);
+  gc.state.player.coins = 1e6;
+  const n0 = gc.equipment.storeItems().length;
+  const gr = [1, 2, 3, 4].map(() => C.spin(rAt(ga0 + w[gearIdx] / 2)));
+  assert(gr.slice(0, 3).every((x) => x.gear && ['epic', 'legendary'].includes(x.gear.rarity)) && gc.equipment.storeItems().length === n0 + 3, '裝備箱：押 💰500 以上開出罕見～傳奇裝備，放進倉庫');
+  assert(!gr[3].gear && gr[3].overCoins === 500 * CA.gearOverMul, `裝備箱每天最多 ${CA.gearDaily} 件，之後改給金錢`);
+  C.st.wagered = CA.dailyMax - 100;
+  assert(!C.spin().ok, `每天下注上限 💰${CA.dailyMax.toLocaleString()}`);
+  // 長期模擬：返還率接近 95%（押全部圖案）
+  const g2 = Game.newGame({ playerName: 'CAS2', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const C2 = g2.casino;
+  let bet = 0; let back = 0;
+  C2.st.gearN = 99;
+  for (let i = 0; i < 40000; i += 1) {
+    C2.st.wagered = 0; C2.st.bets = {}; SK.forEach((k) => { C2.st.bets[k] = 10; });
+    g2.state.player.coins = 1e9;
+    const r = C2.spin();
+    bet += r.total; back += r.win - r.overCoins; C2.st.pending = 0;
+  }
+  assert(Math.abs(back / bet - CA.rtp) < 0.03, `模擬 4 萬局的返還率約 ${CA.rtp * 100}%（${(back / bet * 100).toFixed(1)}%）`);
+}
+
 // ---- v19.3：特殊蒐集品 ----
 {
   const { COLLECT: CO, COLLECTIBLES: CL } = await import('../src/config/collectibles.js');

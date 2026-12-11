@@ -32,6 +32,7 @@ import { RoadEventSystem } from '../systems/RoadEventSystem.js';
 import { WeeklySystem } from '../systems/WeeklySystem.js';
 import { MapEventSystem } from '../systems/MapEventSystem.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
+import { CasinoSystem } from '../systems/CasinoSystem.js';
 import { CaravanSystem } from '../systems/CaravanSystem.js';
 import { PetSystem } from '../systems/PetSystem.js';
 import { CollectSystem } from '../systems/CollectSystem.js';
@@ -103,6 +104,7 @@ export class Game {
     this.roadEvents = new RoadEventSystem(this);
     this.commissions = new CommissionSystem(this);
     this.caravan = new CaravanSystem(this);
+    this.casino = new CasinoSystem(this);
     this.pets = new PetSystem(this);
     this.collect = new CollectSystem(this); // v19.3：特殊蒐集品
     this.goal = new GoalSystem(this);
