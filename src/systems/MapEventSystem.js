@@ -514,6 +514,8 @@ export class MapEventSystem {
     if (out.length) {
       g.state.reports = trimReports([...out, ...(g.state.reports || [])]);
       g.bus.emit('expedition:done', out);
+      // v19.2：結算時提示（獎勵在戰報）
+      if (g.started) g.toast?.('🏆 變異巢穴結算完成，獎勵已送回倉庫（明細見「戰報」）', 'success');
     }
     return out;
   }

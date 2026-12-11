@@ -2413,6 +2413,15 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   }
   assert(found && found[1].lengthM >= found[0].lengthM, `勾選避開危險路口會繞路（${found?.[0].hordes.length} → ${found?.[1].hordes.length} 個路口，${Math.round(found?.[0].lengthM)} → ${Math.round(found?.[1].lengthM)} m）`);
   void passing;
+  // v19.2：路線不會跑到地圖範圍外
+  const { inWorld } = await import('../src/config/world.js');
+  let outN = 0;
+  for (let i = 0; i < pois.length; i += 11) {
+    for (let j = 3; j < pois.length; j += 37) {
+      if (rd.roadRoute(pois[i], pois[j], { hordes: hs }).path.some((q) => !inWorld(q.lat, q.lon, -1))) outN += 1;
+    }
+  }
+  assert(outN === 0, `路線不會超出地圖範圍（超出 ${outN} 條）`);
 }
 
 // ---- 34b. v19：道路事件（路障、車禍、損壞路段） ----

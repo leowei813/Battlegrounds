@@ -251,22 +251,27 @@ export function roadRoute(from, to, opts = {}) {
     return c;
   };
   const xy = (k) => { const n = net.nodes.get(k); return [n.x, n.y]; };
+  // v19.2：只走地圖範圍內的路口（不會跑到地圖外的黑色區域）
+  const inside = (k) => { const n = net.nodes.get(k); return n.x >= 0 && n.y >= 0 && n.x <= WORLD_W && n.y <= WORLD_H; };
   // 起點：走到街廓邊上，再沿路段到兩端路口
   const dist = new Map();
   const prev = new Map();
   const heap = [];
   const push = (k, c, pv) => {
+    if (!inside(k)) return;
     if (c < (dist.get(k) ?? Infinity)) { dist.set(k, c); prev.set(k, pv); heapPush(heap, [c, k]); }
   };
+  const qIn = (q) => q[0] >= 0 && q[1] >= 0 && q[0] <= WORLD_W && q[1] <= WORLD_H;
   A.forEach((x) => {
-    if (blocked.has(x.edge.id)) return;
+    if (blocked.has(x.edge.id) || !qIn(x.q)) return;
     const ends = [[x.edge.a, x.t], [x.edge.b, 1 - x.t]];
     ends.forEach(([k, f]) => push(k, x.off + edgeCost(x.edge, x.edge.len * f, x.q, xy(k)), { start: x }));
   });
   const goal = new Map();
   B.forEach((x) => {
-    if (blocked.has(x.edge.id)) return;
+    if (blocked.has(x.edge.id) || !qIn(x.q)) return;
     [[x.edge.a, x.t], [x.edge.b, 1 - x.t]].forEach(([k, f]) => {
+      if (!inside(k)) return;
       const c = edgeCost(x.edge, x.edge.len * f, xy(k), x.q) + x.off;
       if (c < (goal.get(k)?.c ?? Infinity)) goal.set(k, { c, x });
     });

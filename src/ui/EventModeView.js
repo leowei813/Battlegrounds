@@ -303,7 +303,7 @@ function mevBody(game, e, sel) {
     return `${head}
       <div class="label">巢穴耐久（全服共同）</div>
       <div class="bar nest"><div class="bar-fill" style="width:${Math.round((st.pct ?? 1) * 1000) / 10}%"></div><span>${fmtWan(st.left ?? NEST.hp)} / ${fmtWan(st.hp ?? NEST.hp)}（${Math.ceil((st.pct ?? 1) * 100)}%）・參與 ${rank.length} 人</span></div>
-      <p class="muted">45 分鐘內打掉：參與的玩家依傷害分獎勵。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）夜間殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。</p>
+      <p class="muted">45 分鐘內打掉：參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）夜間殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。</p>
       ${rows ? `<div class="ev-sec">參與排行</div>${rows}` : ''}${mi >= 8 ? `<div class="ev-row me"><span>${mi + 1}. 你</span><b>${fmtWan(rank[mi].d)}</b></div>` : ''}
       <div class="ev-sec">打掉後的獎勵（依傷害比例分配）</div>
       <div class="ev-grid">${card('🔩 3～5 階材料', '依傷害比例分配')}${card('⚙️ 稀有材料', `傷害最高的人另外 +${NEST.topParts}`)}${card('⭐ 經驗', `參戰隊員各得升級所需的 ${Math.round(NEST.xpPct * 100)}%`)}</div>
