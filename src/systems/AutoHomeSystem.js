@@ -1,14 +1,14 @@
 import { TimeSystem } from './TimeSystem.js';
 
 /** 自動回家的時間（遊戲時間） */
-export const AUTO_HOME_HOUR = 21.5;
+export const AUTO_HOME_HOUR = 21 + 50 / 60; // v19.3：21:30 → 21:50
 /** 顯示用的時間文字 */
 export const AUTO_HOME_LABEL = `${Math.floor(AUTO_HOME_HOUR)}:${String(Math.round((AUTO_HOME_HOUR % 1) * 60)).padStart(2, '0')}`;
 
 /**
- * 自動回家（地圖右側 🏠，預設打開）：遊戲時間每天 21:30 觸發一次，
+ * 自動回家（地圖右側 🏠，預設打開）：遊戲時間每天 21:50 觸發一次，
  * 所有外派中的隊伍（探索、攻打、淨化、攔截、協防、集結…）收到召回命令回家，並清空所有探索佇列。
- * 回家後可以自由再派出，當天不會再被召回。離線時在下次上線結算，照 21:30 當下的狀態召回。
+ * 回家後可以自由再派出，當天不會再被召回。離線時在下次上線結算，照 21:50 當下的狀態召回。
  */
 export class AutoHomeSystem {
   constructor(game) {

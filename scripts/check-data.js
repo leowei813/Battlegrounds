@@ -4915,7 +4915,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(!pois.some((p) => p.type === 'bakery'), '地圖上不再有麵包店');
 }
 
-// ---- 103. 自動回家：遊戲時間 21:30 所有外派隊伍回家、清空探索佇列；每天只觸發一次；可關閉；離線照 21:30 結算 ----
+// ---- 103. 自動回家：遊戲時間 21:50 所有外派隊伍回家、清空探索佇列；每天只觸發一次；可關閉；離線照 21:50 結算 ----
 {
   const mkH = (name) => {
     const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25, lon: 121 });
@@ -4936,11 +4936,11 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(r.ok, `派遣探索（${r.reason || ''}）`);
   gh.exploration.enqueue(r.exp.id, far[1].id);
   gh.exploration.enqueue(r.exp.id, far[2].id);
-  assert(!gh.autoHome.check(Date.now()), '21:30 以前不會觸發');
-  setHour(gh, 21.5); // 現在剛好 21:30（派遣在 21:30 之前）
+  assert(!gh.autoHome.check(Date.now()), '21:50 以前不會觸發');
+  setHour(gh, 21 + 50 / 60); // 現在剛好 21:50（派遣在 21:50 之前）
   const res = gh.autoHome.check(Date.now() + 2000);
-  assert(res && res.recalled === 1 && res.queued === 2 && r.exp.recalled && !r.exp.queue.length, `21:30 外派隊伍收到召回命令、清空探索佇列（召回 ${res?.recalled}、佇列 ${res?.queued}）`);
-  assert(r.exp.travelEvents.some((t) => t.includes('21:30 自動回家')), '報告寫出 21:30 自動回家');
+  assert(res && res.recalled === 1 && res.queued === 2 && r.exp.recalled && !r.exp.queue.length, `21:50 外派隊伍收到召回命令、清空探索佇列（召回 ${res?.recalled}、佇列 ${res?.queued}）`);
+  assert(r.exp.travelEvents.some((t) => t.includes('21:50 自動回家')), '報告寫出 21:50 自動回家');
   assert(!gh.autoHome.check(Date.now() + 60000), '同一天只觸發一次');
   gh.exploration.update(r.exp.endAt + 1, { silent: true });
   // 回家後可以再派出，當天不會再被召回
@@ -4948,13 +4948,13 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const r2 = gh.exploration.start(far[1].id, ['leader'], 1, false, Date.now());
   assert(r2.ok && !gh.autoHome.check(Date.now()) && !r2.exp.recalled, '回家後可以再派出，當天不會再被召回');
   {
-    // v15.11.1：存檔裡的紀錄比現在還新（舊版計時超前）：不再卡住好幾天，下一個 21:30 照常觸發
+    // v15.11.1：存檔裡的紀錄比現在還新（舊版計時超前）：不再卡住好幾天，下一個 21:50 照常觸發
     const k0 = gh.autoHome.keyAt(Date.now());
     gh.state.autoHomeKey = k0 + 5;
     assert(!gh.autoHome.check(Date.now()) && gh.state.autoHomeKey === k0, '紀錄超前時改為從現在重新計算');
-    const next = Date.now() + 90 * 60000; // 下一個遊戲日的同一時刻（已過 21:30）
+    const next = Date.now() + 90 * 60000; // 下一個遊戲日的同一時刻（已過 21:50）
     const res2 = gh.autoHome.check(next);
-    assert(res2 && gh.state.autoHomeKey === k0 + 1, '紀錄超前修正後，下一個 21:30 照常自動回家');
+    assert(res2 && gh.state.autoHomeKey === k0 + 1, '紀錄超前修正後，下一個 21:50 照常自動回家');
   }
   // 關閉時不召回
   gh.exploration.update(r2.exp.endAt + 1, { silent: true });
@@ -4963,18 +4963,18 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   gk.state.settings.autoHome = false;
   setHour(gk, 20.5); gk.autoHome.check(Date.now());
   const rk = gk.exploration.start(gk.state.map.pois.find((p) => !gk.shelter.baseAtPoi(p.id)).id, ['leader'], 1, false, Date.now());
-  setHour(gk, 21.5);
-  assert(!gk.autoHome.check(Date.now() + 2000) && !rk.exp.recalled, '關閉時 21:30 不會召回');
-  // 離線：21:30 前出發、21:30 後才上線結算 → 照 21:30 當下召回（不是上線的時間）
+  setHour(gk, 21 + 50 / 60);
+  assert(!gk.autoHome.check(Date.now() + 2000) && !rk.exp.recalled, '關閉時 21:50 不會召回');
+  // 離線：21:50 前出發、21:50 後才上線結算 → 照 21:50 當下召回（不是上線的時間）
   const go = mkH('O103');
   setHour(go, 20.9); go.autoHome.check(Date.now());
   const fo = go.state.map.pois.filter((p) => !go.shelter.baseAtPoi(p.id) && haversine(p.lat, p.lon, go.shelter.primary().lat, go.shelter.primary().lon) > 700)[0];
   const ro = go.exploration.start(fo.id, ['leader'], 1, false, Date.now());
-  setHour(go, 21.5);
-  const later = Date.now() + 120000; // 21:30 之後兩分鐘才上線
+  setHour(go, 21 + 50 / 60);
+  const later = Date.now() + 120000; // 21:50 之後兩分鐘才上線
   const at19 = go.autoHome.triggerAt(later);
   go.autoHome.check(later, { silent: true });
-  assert(ro.exp.recalled && at19 < later - 100000 && Math.abs(ro.exp.endAt - (at19 + ro.exp.travelMs)) < 5, '離線時照 21:30 當下的位置召回');
+  assert(ro.exp.recalled && at19 < later - 100000 && Math.abs(ro.exp.endAt - (at19 + ro.exp.travelMs)) < 5, '離線時照 21:50 當下的位置召回');
   // 協防也召回
   const ga = mkH('A103');
   setHour(ga, 20.9); ga.autoHome.check(Date.now());
@@ -4982,7 +4982,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const ea = { id: 'ex_a103', kind: 'assist', poiId: tgtA.id, memberIds: [ga.survivors.leader().id], startAt: Date.now() - 1000, travelMs: 600000, searchMs: 0, endAt: Date.now() + 3600e3, distanceM: 800, from: { lat: 25, lon: 121 }, path: [{ lat: 25, lon: 121 }, { lat: 25.007, lon: 121 }], travelEvents: [], vehicleIds: [] };
   ga.state.expeditions.push(ea);
   ga.survivors.leader().status = 'exploring';
-  setHour(ga, 21.5);
+  setHour(ga, 21 + 50 / 60);
   ga.autoHome.check(Date.now() + 2000);
   assert(ea.recalled, '協防隊伍也會自動回家');
 }
@@ -5005,7 +5005,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const res = gr.autoHome.run(Date.now());
   await new Promise((r) => setTimeout(r, 10));
   await gr.shared.poll();
-  assert(res.recalled === 1 && !gr.rally.trips().length && gr.survivors.leader().status === 'idle', '21:30 集結隊伍也會召回（出發前直接留在避難所）');
+  assert(res.recalled === 1 && !gr.rally.trips().length && gr.survivors.leader().status === 'idle', '21:50 集結隊伍也會召回（出發前直接留在避難所）');
   assert(gr.rally.get(st.id || st.rally?.id || gr.shared.all('rally')[0]?.id)?.status === 'cancelled' || gr.shared.all('rally').every((o) => o.data.status === 'cancelled'), '自己發起的集結會取消');
 }
 
@@ -6858,7 +6858,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(Math.abs(sum - LS.TIER_BASE_KINDS['fabric:3'] * (LS.TIER_DROP_BOOST['fabric:3'] ?? 1)) < 1e-9, `第 3 階布料總掉落權重固定（${sum.toFixed(2)}）`);
 }
 
-// ---- v15.13：屍潮 22:00 開始、自動回家 21:30 ----
+// ---- v15.13：屍潮 22:00 開始、自動回家 21:50 ----
 {
   const gt = Game.newGame({ playerName: 'T22', classId: 'warrior', lat: 25, lon: 121 });
   gt.state.map.pois = fillPois([], 25, 121);
@@ -6872,7 +6872,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   setHour(gt, 6.1);
   assert(!gt.siege.of().active(), '06:00 天亮屍潮結束');
   const AH = await import('../src/systems/AutoHomeSystem.js');
-  assert(AH.AUTO_HOME_HOUR === 21.5 && AH.AUTO_HOME_LABEL === '21:30', '自動回家改為 21:30');
+  assert(Math.abs(AH.AUTO_HOME_HOUR - (21 + 50 / 60)) < 1e-9 && AH.AUTO_HOME_LABEL === '21:50', '自動回家改為 21:50');
 }
 
 // ---- v15.14：製作裝備最高 Lv70（工作台、精工都升滿），掉落最高 Lv60 ----
