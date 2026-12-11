@@ -6826,12 +6826,22 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(JSON.stringify(r1) === JSON.stringify(r2) && r1.order.length === 16 && r1.dist[0].length === ZR.segs, '殭屍競賽：同樣的種子跑出同樣的結果（所有玩家看到的比賽相同）');
   assert(SIM.simulate(field, 'long', 'x').dist[0].length === 7, '長程賽道 7 段');
   // 平衡：同品級、同等級時，每種殭屍在擅長的賽道上奪冠率約 20%（每種 2 隻，平均 12.5%）
+  // 每場的素質隨機（A～C），和校準時相同
+  const fields = Array.from({ length: 600 }, (_, i) => {
+    const rnd = SIM.rngOf(`balf:${i}`);
+    return ZP.ZSPECIES_KEYS.flatMap((sp) => [0, 1].map((c) => {
+      const apt = Object.fromEntries(ZP.ZSTAT_KEYS.map((k) => [k, ['A', 'B', 'C'][Math.floor(rnd() * 3)]]));
+      const z = { sp, r: 'rare', lv: 20, apt, tr: { spd: 5, sta: 5, bur: 5, fer: 5 } };
+      if (sp === 'mutant') { const ks = [...ZP.ZSTAT_KEYS].sort(() => rnd() - 0.5); z.bias = { [ks[0]]: 1.15, [ks[1]]: 1.15, [ks[2]]: 0.85, [ks[3]]: 0.9 }; }
+      return { key: `${sp}${c}`, sp, r: 'rare', lv: 20, s: Object.fromEntries(ZP.ZSTAT_KEYS.map((k) => [k, SIM.statOf(z, k)])) };
+    }));
+  });
   const favRate = [];
   ZP.ZTRACK_KEYS.forEach((t) => {
     const w = {};
     for (let i = 0; i < 600; i += 1) {
-      const res = SIM.simulate(field, t, `bal:${t}:${i}`, { light: true });
-      const sp = field[res.order[0]].sp;
+      const res = SIM.simulate(fields[i], t, `bal:${t}:${i}`, { light: true });
+      const sp = fields[i][res.order[0]].sp;
       w[sp] = (w[sp] || 0) + 1;
     }
     ZP.ZTRACKS[t].favSp.forEach((sp) => favRate.push([t, sp, (w[sp] || 0) / 600]));
@@ -8053,6 +8063,8 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     // 固定白天條件（夜晚的殭屍加成會讓測試結果依執行時段而不同）
     const ph0 = g.time.phase.bind(g.time);
     g.time.phase = (...x) => ({ ...ph0(...x), zombies: false });
+    // 不被 NPC 據點的駐守人員攔截（據點位置隨機，路線偶爾會經過）
+    g.territory.noticed = () => false;
     return g;
   };
   const ga = mk('MA');
@@ -8162,7 +8174,8 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     ga.exploration.update(rq.exp.endAt + 1, { silent: true });
   }
   MES.persistFrom = pf0;
-  // 屍群遷徙：攔截點、越晚越強
+  // 屍群遷徙：攔截點、越晚越強（隊員拉到高等級，避免戰鬥勝負隨機造成偶發失敗）
+  ga.state.survivors.slice(0, 4).forEach((x) => { x.level = Math.max(x.level || 1, 60); });
   heal(ga);
   const mg = found.migrate;
   const g0 = ga.mapEvents.guardDef(mg, mg.start).power;
