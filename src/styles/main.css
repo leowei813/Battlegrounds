@@ -2068,3 +2068,12 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 @media (max-width: 699px) { .cl-grid { grid-template-columns: 1fr; } }
 .qd-tool { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .qd-tool select { min-width: 96px; }
+/* v19.4：商隊收購精簡列 */
+.cv-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 8px; }
+.cv-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: #1f1d17; border: 1px solid #ffb74d44; font-size: 13px; min-width: 0; }
+.cv-row.done { opacity: .55; }
+.cv-row .cv-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.cv-row .cv-nm b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-row small { color: #bdbdbd; font-size: 11px; }
+.cv-row .cv-p { color: #ffe082; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; white-space: nowrap; }
+.cv-row .btn, .cv-row .tag { flex: none; min-width: 52px; }

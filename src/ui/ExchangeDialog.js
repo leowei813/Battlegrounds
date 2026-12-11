@@ -66,14 +66,15 @@ function caravanHtml(g, now) {
     const sp = SUPPLIES[o.key];
     const n = Math.floor(amountOf(g.state, o.key));
     const bmGive = Math.floor(g.blackMarket.buybackUnit(o.key) * o.qty);
-    const act = o.done ? '<span class="tag tag-green">✓ 今天已賣出</span>'
-      : n >= o.qty ? btn('💰 賣給商隊', 'cvSell', { id: o.id }, { cls: 'btn-xs btn-primary' })
-        : btn(`材料不足（還差 ${o.qty - n}）`, 'cvSell', { id: o.id }, { cls: 'btn-xs', disabled: true });
-    return `<div class="cv-card ${o.done ? 'done' : ''}"><b>${icoOf(o.key)} ${sp.name} ×${o.qty}</b><small>${sp.tier} 階${SUPPLY_CATS[sp.cat]?.name || ''}${o.done ? '' : `・你有 ${n}`}</small>
-      <div class="p">💰 ${o.coins.toLocaleString()}${o.done ? '' : ` <small>（黑市只給 💰${bmGive}）</small>`}</div><div class="btn-row">${act}</div></div>`;
+    const act = o.done ? '<span class="tag tag-green">✓ 已賣</span>'
+      : n >= o.qty ? btn('賣出', 'cvSell', { id: o.id }, { cls: 'btn-xs btn-primary' })
+        : btn(`差 ${o.qty - n}`, 'cvSell', { id: o.id }, { cls: 'btn-xs', disabled: true });
+    // v19.4：精簡成一列（名稱與數量／價格／按鈕）
+    return `<div class="cv-row ${o.done ? 'done' : ''}"><span class="cv-nm"><b>${icoOf(o.key)} ${sp.name} ×${o.qty}</b><small>${sp.tier} 階${o.done ? '' : `・有 ${n}`}</small></span>
+      <span class="cv-p">💰${o.coins.toLocaleString()}${o.done ? '' : `<small>黑市 ${bmGive}</small>`}</span>${act}</div>`;
   }).join('');
   return `<p>🚚 <b>商隊收購單</b>：鐵輪商隊用高於黑市的價格收購材料，交出就拿到金錢。每天 00:00 刷新・交易所 Lv${lv}：每天 ${cv.count()} 張・收購價為黑市回收價的 <b>×${TRADE_POST.priceMul(lv).toFixed(1)}</b>。</p>
-    <div class="cv-grid">${cards || '<p class="muted">今天沒有收購單。</p>'}</div>
+    <div class="cv-list">${cards || '<p class="muted">今天沒有收購單。</p>'}</div>
     <p class="muted" style="font-size:12px">收購單會優先挑你倉庫裡夠交、數量多的材料・明天 00:00 刷新（剩 ${formatDuration(Math.max(0, left))}）・升級交易所：張數與收購價都會提高</p>`;
 }
 
