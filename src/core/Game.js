@@ -34,6 +34,7 @@ import { MapEventSystem } from '../systems/MapEventSystem.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
 import { CasinoSystem } from '../systems/CasinoSystem.js';
 import { ZombiePenSystem } from '../systems/ZombiePenSystem.js';
+import { ZombieRaceSystem } from '../systems/ZombieRaceSystem.js';
 import { CaravanSystem } from '../systems/CaravanSystem.js';
 import { PetSystem } from '../systems/PetSystem.js';
 import { CollectSystem } from '../systems/CollectSystem.js';
@@ -108,6 +109,7 @@ export class Game {
     this.casino = new CasinoSystem(this);
     this.pets = new PetSystem(this);
     this.zpen = new ZombiePenSystem(this);
+    this.zrace = new ZombieRaceSystem(this);
     this.collect = new CollectSystem(this); // v19.3：特殊蒐集品
     this.goal = new GoalSystem(this);
     this.assist = new AssistSystem(this);
@@ -317,6 +319,7 @@ export class Game {
     this.commissions.update(now);
     this.zombies.update(now);
     this.zpen.update(now);
+    this.zrace.update(now);
     if (!silent) this.exploration.checkAmbush(now);
     this.quests.update();
   }
@@ -352,6 +355,7 @@ export class Game {
     this.state.map.lastZombieRefresh = 0;
     this.zombies.update(now);
     this.zpen.update(now);
+    this.zrace.update(now);
     this.state.lastTickAt = now;
 
     const gains = {};

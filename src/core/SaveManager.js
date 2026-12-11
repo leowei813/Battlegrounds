@@ -709,6 +709,16 @@ export class SaveManager {
       if (data.resources && typeof data.resources === 'object' && !Number.isFinite(data.resources.meat)) data.resources.meat = 0;
       if (!data.zpen || typeof data.zpen !== 'object') data.zpen = {};
     }
+    if (v < 51) {
+      // v19.4：殭屍競賽（報名、下注、休息與受傷）
+      if (!data.zrace || typeof data.zrace !== 'object') data.zrace = {};
+      (data.zpen?.list || []).forEach((z) => {
+        if (z && typeof z === 'object') {
+          z.rest = Number(z.rest) || 0;
+          z.inj = Number(z.inj) || 0;
+        }
+      });
+    }
     data.version = SAVE_VERSION;
     return data;
   }

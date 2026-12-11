@@ -4,25 +4,37 @@ import { btn, progressBar } from './components.js';
 import { iconImg } from './itemIcons.js';
 import { zombieImg } from './zombieArt.js';
 import {
-  ZPEN, ZSTATS, ZSTAT_KEYS, ZSPECIES, ZITEMS, ZAPT_KEYS, ZRARITY_KEYS, zXpToNext, zRarityName, zRarityColor,
+  ZPEN, ZRACE, ZSTATS, ZSTAT_KEYS, ZSPECIES, ZITEMS, ZAPT_KEYS, ZRARITY_KEYS, zXpToNext, zRarityName, zRarityColor,
 } from '../config/zombiePen.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RESOURCES } from '../config/constants.js';
 
 /** v19.4：避難所「🧟 殭屍圈養欄」分頁 */
-export const ZPEN_ACTIONS = ['zpFilter', 'zpSel', 'zpAccept', 'zpDismiss', 'zpRelease', 'zpFeed', 'zpTrain', 'zpSerum', 'zpAnti', 'zpFuse', 'zpProcess', 'zpCraft', 'zpBuyCage'];
+export const ZPEN_ACTIONS = ['zpFilter', 'zpSel', 'zpAccept', 'zpDismiss', 'zpRelease', 'zpFeed', 'zpTrain', 'zpSerum', 'zpAnti', 'zpFuse', 'zpProcess', 'zpCraft', 'zpBuyCage', 'zpSign', 'zpUnsign', 'zpHeal', 'zpGoRace'];
 
 const nameOf = (k) => (k === 'tissue' ? ZITEMS.tissue.name : RESOURCES[k]?.name || SUPPLIES[k]?.name || k);
 const costText = (cost) => Object.entries(cost).map(([k, v]) => `${nameOf(k)} ${v}`).join('＋');
 const aptCls = (a) => `zp-apt a${a}`;
 const val = (sel) => document.querySelector(sel)?.value || '';
 
+/** v19.4：競賽相關標籤（已報名、休息、受傷） */
+function raceTags(P, z, now) {
+  const out = [];
+  if (P.game.zrace?.lockedId() === z.id) out.push('<span class="tag zp-t-race">🏁 已報名</span>');
+  const r = P.restDays(z, now);
+  if (r) out.push(`<span class="tag zp-t-rest">💤 休息 ${r} 天</span>`);
+  const i = P.injDays(z, now);
+  if (i) out.push(`<span class="tag zp-t-inj">🩸 受傷 ${i} 天</span>`);
+  return out.join('');
+}
+
 function statusTag(P, z, now) {
   const t = P.busy(z, now);
   if (t) return `<span class="tag zp-t-train">🏋️ 訓練${ZSTATS[t.stat].name} ${formatDuration(t.until - now)}</span>`;
   const host = P.partnerOf(z.id, now);
   if (host) return `<span class="tag zp-t-train">🤝 陪練 ${formatDuration(host.train.until - now)}</span>`;
-  return '<span class="tag zp-t-ok">待命</span>';
+  const rt = raceTags(P, z, now);
+  return rt || '<span class="tag zp-t-ok">待命</span>';
 }
 
 function card(P, z, now, sel) {
@@ -51,7 +63,8 @@ function detail(ui, P, z, now) {
   const g = ui.game;
   const sp = ZSPECIES[z.sp];
   const c = zRarityColor(z.r);
-  const busy = P.busy(z, now) || P.partnerOf(z.id, now);
+  const lock = P.raceLock(z);
+  const busy = P.busy(z, now) || P.partnerOf(z.id, now) || lock;
   const xpPct = z.lv >= ZPEN.maxLevel ? 1 : (z.xp || 0) / zXpToNext(z.lv);
   const stats = ZSTAT_KEYS.map((k) => {
     const v = P.stat(z, k);
@@ -79,19 +92,39 @@ function detail(ui, P, z, now) {
     <div class="zp-stats">${stats}</div>
     <small class="muted block">字母＝素質（成長速度）・長條＝目前能力／上限（含訓練 +${ZPEN.trainMax}）・訓練 ${ZSTAT_KEYS.map((k) => `${ZSTATS[k].name}+${z.tr?.[k] || 0}`).join(' ')}</small>
     <p class="zp-line">🧪 腐化度 ${Math.round(P.decay(z, now) * 100)}%（約 ${Math.ceil(P.daysLeft(z, now))} 天後自然死亡）・💉 血清 ${z.serum || 0}/${sMax}・🧴 防腐劑 ${z.anti || 0}/${ZPEN.antiMax}<br>${statusTag(P, z, now)}</p>
+    ${raceBox(ui, P, z, now)}
     <h4>🍖 餵食 <small class="muted">今天還能吃 🍖${mLeft}・🧠${tLeft}</small></h4>
-    <div class="btn-row">${btn(`🍖×1（+${ZPEN.meatXp}）`, 'zpFeed', { id: z.id, k: 'meat', n: 1 }, { cls: 'btn-xs', disabled: maxed || !mLeft || meat < 1 })}${btn('🍖×10', 'zpFeed', { id: z.id, k: 'meat', n: 10 }, { cls: 'btn-xs', disabled: maxed || !mLeft || meat < 1 })}${btn(`🍖吃滿 ${Math.min(mLeft, meat)}`, 'zpFeed', { id: z.id, k: 'meat', n: mLeft }, { cls: 'btn-xs btn-primary', disabled: maxed || !mLeft || meat < 1 })}${btn(`🧠×1（+${ZPEN.tissueXp}）`, 'zpFeed', { id: z.id, k: 'tissue', n: 1 }, { cls: 'btn-xs', disabled: maxed || !tLeft || P.item('tissue') < 1 })}</div>
+    <div class="btn-row">${btn(`🍖×1（+${ZPEN.meatXp}）`, 'zpFeed', { id: z.id, k: 'meat', n: 1 }, { cls: 'btn-xs', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn('🍖×10', 'zpFeed', { id: z.id, k: 'meat', n: 10 }, { cls: 'btn-xs', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn(`🍖吃滿 ${Math.min(mLeft, meat)}`, 'zpFeed', { id: z.id, k: 'meat', n: mLeft }, { cls: 'btn-xs btn-primary', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn(`🧠×1（+${ZPEN.tissueXp}）`, 'zpFeed', { id: z.id, k: 'tissue', n: 1 }, { cls: 'btn-xs', disabled: !!lock || maxed || !tLeft || P.item('tissue') < 1 })}</div>
     <h4>🏋️ 訓練 <small class="muted">每小時 🍖${ZPEN.trainMeatPerHour}・能力 +${ZPEN.trainPtPerHour}・經驗 +${ZPEN.trainXpPerHour}；陪練效果 ×${ZPEN.spar.mainMul}</small></h4>
     <div class="zp-form">${statOpts('zp-tr-stat')}<select class="zp-tr-h">${ZPEN.trainHours.map((h) => `<option value="${h}">${h} 小時</option>`).join('')}</select>
       <select class="zp-tr-p"><option value="">不陪練</option>${idleOthers.map((o) => `<option value="${o.id}">🤝 ${escapeHtml(o.name)} 陪練</option>`).join('')}</select>
       ${btn('開始訓練', 'zpTrain', { id: z.id }, { cls: 'btn-xs btn-primary', disabled: !!busy })}</div>
     <h4>💉 突變血清 <small class="muted">指定一項素質提升一級（最高 S）・擁有 ${P.item('serum')}</small></h4>
-    <div class="zp-form">${statOpts('zp-se-stat')}${btn(`使用（${z.serum || 0}/${sMax}）`, 'zpSerum', { id: z.id }, { cls: 'btn-xs', disabled: (z.serum || 0) >= sMax || P.item('serum') < 1 })}
+    <div class="zp-form">${statOpts('zp-se-stat')}${btn(`使用（${z.serum || 0}/${sMax}）`, 'zpSerum', { id: z.id }, { cls: 'btn-xs', disabled: !!lock || (z.serum || 0) >= sMax || P.item('serum') < 1 })}
       ${btn(`🧴 防腐劑 +${ZPEN.antiDays} 天（擁有 ${P.item('anti')}）`, 'zpAnti', { id: z.id }, { cls: 'btn-xs', disabled: (z.anti || 0) >= ZPEN.antiMax || P.item('anti') < 1 })}</div>
     <h4>🧬 吞噬融合 <small class="muted">吞掉另一隻殭屍或殭屍核心換大量經驗，有機率繼承較好的素質（同種類機率較高）</small></h4>
     <div class="zp-form"><select class="zp-fu">${fuseOpts || '<option value="">沒有可以吞噬的對象</option>'}</select>${btn('吞噬', 'zpFuse', { id: z.id }, { cls: 'btn-xs btn-danger', disabled: !fuseOpts || !!busy })}</div>
     <div class="btn-row zp-foot">${btn('放生', 'zpRelease', { id: z.id }, { cls: 'btn-xs btn-ghost', disabled: !!busy })}</div>
   </aside>`;
+}
+
+/** v19.4：殭屍詳細資料的競賽區塊（報名、取消、治療、戰績） */
+function raceBox(ui, P, z, now) {
+  const R = ui.game.zrace;
+  if (!R) return '';
+  const locked = R.lockedId() === z.id;
+  const phase = R.phase(now);
+  const why = R.canSignup(z, now);
+  const inj = P.injDays(z, now);
+  const rec = `出賽 ${z.races || 0} 場・冠軍 ${z.wins || 0}・前三 ${z.podium || 0}`;
+  const sign = locked
+    ? (phase === 'signup' ? btn('取消報名', 'zpUnsign', {}, { cls: 'btn-xs btn-ghost' }) : '<span class="tag zp-t-race">🏁 已報名，等待開賽</span>')
+    : btn('🏁 報名今天的競賽', 'zpSign', { id: z.id }, { cls: 'btn-xs btn-primary', disabled: !!why, title: why });
+  return `<h4>🏁 殭屍競賽 <small class="muted">每天 00:00～17:00 報名、21:00 開賽・${rec}</small></h4>
+    <div class="btn-row">${sign}${inj ? btn(`🩸 治療（止痛藥 ×${ZRACE.healCost.painkiller}）`, 'zpHeal', { id: z.id }, { cls: 'btn-xs', disabled: locked }) : ''}${btn('查看競賽', 'zpGoRace', {}, { cls: 'btn-xs btn-ghost' })}</div>
+    ${!locked && why && phase === 'signup' && why !== '已經報名了' ? `<small class="muted block">${escapeHtml(why)}</small>` : ''}
+    ${inj && !locked ? `<small class="neg block">⚠️ 帶傷出賽：能力 −${Math.round((1 - ZRACE.injuredMul) * 100)}%，比賽中有 ${Math.round(ZRACE.injuredDeathP * 100)}% 機率死亡</small>` : ''}
+    ${locked ? '<small class="muted block">已報名：開賽結算前不能訓練、餵食、融合、使用血清、治療或放生。</small>' : ''}`;
 }
 
 function workshop(ui, P) {
@@ -117,14 +150,16 @@ export function zpenTabHtml(ui) {
   const list = P.list;
   const pend = P.pending(now);
   const f = ui.zpFilter || 'all';
-  const shown = list.filter((z) => (f === 'idle' ? !P.busy(z, now) && !P.partnerOf(z.id, now) : f === 'train' ? P.busy(z, now) || P.partnerOf(z.id, now) : true))
+  const resting = (z) => P.restDays(z, now) || P.injDays(z, now);
+  const canRace = (z) => !P.busy(z, now) && !P.partnerOf(z.id, now) && !P.restDays(z, now);
+  const shown = list.filter((z) => (f === 'idle' ? !P.busy(z, now) && !P.partnerOf(z.id, now) : f === 'train' ? P.busy(z, now) || P.partnerOf(z.id, now) : f === 'race' ? canRace(z) : f === 'rest' ? resting(z) : true))
     .sort((a, b) => ZRARITY_KEYS.indexOf(b.r) - ZRARITY_KEYS.indexOf(a.r) || b.lv - a.lv);
   if (!P.get(P.st.sel)) P.st.sel = list[0]?.id || null;
   const sel = P.get(P.st.sel);
   const head = `<h3 class="sh-title">${iconImg('zombiePen', 22, '🧟', 'ic-inline')} 殭屍圈養欄 <small class="muted">${lv > 0 ? `Lv${lv}・${list.length}/${P.cap()} 隻` : '尚未建造'}</small></h3>
-    <p class="muted zp-intro">探索搜完地點時，帶著 🪤捕捉籠（擁有 ${P.item('cage')}）就有機會抓到殭屍。用 🍖腐肉餵食、訓練培養；殭屍會慢慢腐化，腐化滿了會自然死亡並留下殭屍核心。殭屍競賽將在下一版開放。</p>
+    <p class="muted zp-intro">探索搜完地點時，帶著 🪤捕捉籠（擁有 ${P.item('cage')}）就有機會抓到殭屍。用 🍖腐肉餵食、訓練培養；殭屍會慢慢腐化，腐化滿了會自然死亡並留下殭屍核心。每天可以派 1 隻參加殭屍競賽（市場→地下賭場→殭屍競賽）。</p>
     ${lv < 1 ? '<p class="neg">需要先在「🏗️ 設施」建造🧟殭屍圈養欄，才能收容殭屍。</p>' : ''}`;
-  const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['idle', '待命'], ['train', '訓練中']].map(([k, l]) => `<button class="chip ${f === k ? 'active' : ''}" data-action="zpFilter" data-f="${k}">${l}</button>`).join('')}</div>`;
+  const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['idle', '待命'], ['train', '訓練中'], ['race', '可出賽'], ['rest', '休息／受傷']].map(([k, l]) => `<button class="chip ${f === k ? 'active' : ''}" data-action="zpFilter" data-f="${k}">${l}</button>`).join('')}</div>`;
   const pendHtml = pend.length ? `<h4>🪤 待收容（${pend.length}）<small class="muted">${Math.round(ZPEN.pendingMs / 60000)} 分鐘內沒有收容會跑掉</small></h4><div class="zp-grid">${pend.map((p) => pendingCard(P, p, now)).join('')}</div>` : '';
   const cards = shown.map((z) => card(P, z, now, sel && z.id === sel.id)).join('');
   return `${head}${pendHtml}<div class="zp-lay"><div class="zp-main">${chips}<div class="zp-grid">${cards || '<p class="muted">還沒有殭屍。</p>'}</div>${workshop(ui, P)}</div>
@@ -158,6 +193,12 @@ export function zpenAction(ui, action, data) {
   } else if (action === 'zpProcess') ui.result(P.process(+data.n || 1));
   else if (action === 'zpCraft') ui.result(P.craft(data.k, +data.n || 1));
   else if (action === 'zpBuyCage') ui.result(P.buyCage(+data.n || 1));
+  else if (action === 'zpSign') {
+    const z = P.get(data.id);
+    if (z && (!P.injDays(z) || confirm(`${z.name} 受傷中，帶傷出賽能力 −20%、有 15% 機率死亡。確定要報名？`))) ui.result(g.zrace.signup(data.id));
+  } else if (action === 'zpUnsign') ui.result(g.zrace.cancel());
+  else if (action === 'zpHeal') ui.result(P.heal(data.id));
+  else if (action === 'zpGoRace') ui.openRace?.();
   ui.refresh(true);
   return true;
 }

@@ -1,6 +1,6 @@
 import {
   ZPEN, ZSTAT_KEYS, ZSTATS, ZAPT, ZAPT_KEYS, ZAPT_ODDS, ZRARITY, ZRARITY_KEYS, ZRARITY_ODDS, ZSPECIES, ZSPECIES_KEYS,
-  ZNAMES, ZITEMS, TISSUE, zXpToNext, zRarityName,
+  ZNAMES, ZITEMS, TISSUE, ZRACE, zXpToNext, zRarityName,
 } from '../config/zombiePen.js';
 import { RAIDERS } from '../config/enemies.js';
 import { canAfford, missing, payCost } from './costUtils.js';
@@ -150,7 +150,7 @@ export class ZombiePenSystem {
     };
     if (sp === 'mutant') {
       const keys = [...ZSTAT_KEYS].sort(() => Math.random() - 0.5);
-      z.bias = { [keys[0]]: 1.25, [keys[1]]: 1.25, [keys[2]]: 0.75, [keys[3]]: 1 };
+      z.bias = { [keys[0]]: 1.15, [keys[1]]: 1.15, [keys[2]]: 0.85, [keys[3]]: 0.9 };
     }
     return z;
   }
@@ -211,6 +211,7 @@ export class ZombiePenSystem {
     const z = this.get(id);
     if (!z) return { ok: false, reason: '找不到這隻殭屍' };
     if (this.busy(z)) return { ok: false, reason: '訓練中，不能放生' };
+    if (this.raceLock(z)) return { ok: false, reason: this.raceLock(z) };
     this.remove(z.id);
     this.game.log(`🧟 放生了${this.name(z)}`, 'info');
     return { ok: true, msg: `放生了${this.name(z)}` };
@@ -260,6 +261,7 @@ export class ZombiePenSystem {
     const g = this.game;
     const z = this.get(id);
     if (!z) return { ok: false, reason: '找不到這隻殭屍' };
+    if (this.raceLock(z)) return { ok: false, reason: this.raceLock(z) };
     if (z.lv >= ZPEN.maxLevel) return { ok: false, reason: '已經滿級了' };
     const left = this.feedLeft(z, kind, now);
     const have = kind === 'tissue' ? this.item('tissue') : Math.floor(g.state.resources.meat || 0);
@@ -342,8 +344,14 @@ export class ZombiePenSystem {
 
   // ---------- 訓練、陪練 ----------
 
+  /** v19.4：已報名殭屍競賽（到開賽結算前不能訓練、餵食、融合、用血清、治療、放生） */
+  raceLock(z) {
+    return z && this.game.zrace?.lockedId?.() === z.id ? '已報名殭屍競賽，開賽結算前不能這樣做' : '';
+  }
+
   canTrain(z, now = Date.now()) {
     if (!z) return '找不到這隻殭屍';
+    if (this.raceLock(z)) return '已報名殭屍競賽';
     if (this.busy(z, now)) return '正在訓練中';
     if (this.partnerOf(z.id, now)) return '正在陪練中';
     return '';
@@ -390,6 +398,29 @@ export class ZombiePenSystem {
     this.game.log(`🏋️ ${this.name(z)} 完成${ZSTATS[t.stat].name}訓練：${ZSTATS[t.stat].name} +${pt}、經驗 +${xp}${partner ? `（${partner.name} 陪練）` : ''}`, 'success');
   }
 
+  // ---------- v19.4 競賽：休息、受傷、治療 ----------
+
+  restDays(z, now = Date.now()) {
+    return z?.rest > now ? Math.ceil((z.rest - now) / DAY) : 0;
+  }
+
+  injDays(z, now = Date.now()) {
+    return z?.inj > now ? Math.ceil((z.inj - now) / DAY) : 0;
+  }
+
+  /** 治療受傷：止痛藥 ×3 立即痊癒 */
+  heal(id, now = Date.now()) {
+    const g = this.game;
+    const z = this.get(id);
+    if (!z) return { ok: false, reason: '找不到這隻殭屍' };
+    if (!this.injDays(z, now)) return { ok: false, reason: '沒有受傷' };
+    if (this.raceLock(z)) return { ok: false, reason: this.raceLock(z) };
+    if (!canAfford(g.state, ZRACE.healCost)) return { ok: false, reason: `不足：${this.missText(ZRACE.healCost)}` };
+    payCost(g.state, ZRACE.healCost);
+    z.inj = 0;
+    return { ok: true, msg: `${z.name} 的傷治好了` };
+  }
+
   // ---------- 融合、血清、防腐劑 ----------
 
   fuse(mainId, otherId, rnd = chance) {
@@ -397,6 +428,7 @@ export class ZombiePenSystem {
     const o = this.get(otherId);
     if (!z || !o || z.id === o.id) return { ok: false, reason: '請選擇另一隻殭屍' };
     if (this.busy(z) || this.partnerOf(z.id)) return { ok: false, reason: '主殭屍正在訓練中' };
+    if (this.raceLock(z) || this.raceLock(o)) return { ok: false, reason: '已報名殭屍競賽的殭屍，開賽結算前不能融合' };
     if (this.busy(o) || this.partnerOf(o.id)) return { ok: false, reason: '被吞噬的殭屍正在訓練中' };
     const xp = Math.round((o.xpTot || 0) * ZPEN.fuseXpPct + ZPEN.fuseRarityXp * (ZRARITY_KEYS.indexOf(o.r) + 1));
     const better = ZSTAT_KEYS.filter((k) => ZAPT_KEYS.indexOf(o.apt?.[k]) > ZAPT_KEYS.indexOf(z.apt?.[k]));
@@ -416,6 +448,7 @@ export class ZombiePenSystem {
   fuseCore(mainId, r) {
     const z = this.get(mainId);
     if (!z) return { ok: false, reason: '找不到這隻殭屍' };
+    if (this.raceLock(z)) return { ok: false, reason: this.raceLock(z) };
     if (!((this.st.cores[r] || 0) > 0)) return { ok: false, reason: '沒有這種殭屍核心' };
     this.st.cores[r] -= 1;
     const xp = ZPEN.coreXp[r] || 1000;
@@ -426,6 +459,7 @@ export class ZombiePenSystem {
   useSerum(id, stat) {
     const z = this.get(id);
     if (!z) return { ok: false, reason: '找不到這隻殭屍' };
+    if (this.raceLock(z)) return { ok: false, reason: this.raceLock(z) };
     if (!ZSTATS[stat]) return { ok: false, reason: '請選擇要提升的能力' };
     if ((z.serum || 0) >= this.serumMax(z)) return { ok: false, reason: `已經用了 ${this.serumMax(z)} 劑，不能再用` };
     const i = ZAPT_KEYS.indexOf(z.apt?.[stat]);

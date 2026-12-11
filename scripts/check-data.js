@@ -2542,6 +2542,9 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const { HORDE: H2 } = await import('../src/config/roads.js');
   const ga = Game.newGame({ playerName: 'Amb', classId: 'warrior', lat: 25.03, lon: 121.56 });
   ga.genMap();
+  // 固定白天條件（夜晚的殭屍加成會讓測試結果依執行時段而不同）
+  const phase0 = ga.time.phase.bind(ga.time);
+  ga.time.phase = (...x) => ({ ...phase0(...x), zombies: false });
   ga.shelter.establish(ga.state.map.pois.find((p) => ga.shelter.canEstablish(p).ok));
   ga.zombies.refresh();
   const lead = ga.survivors.leader();
@@ -6755,7 +6758,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(ZP.ZSTAT_KEYS.every((k) => 'SABCD'.includes(p1.apt[k])), '每項能力都有 S～D 素質');
   assert(P.accept(p1.id).ok && P.list.length === 1, '收容殭屍');
   const z = P.list[0];
-  z.sp = 'infected'; z.r = 'rare'; z.apt = { spd: 'S', sta: 'D', bur: 'B', fer: 'C' }; z.lv = 1;
+  z.sp = 'infected'; z.r = 'rare'; z.apt = { spd: 'S', sta: 'D', bur: 'B', fer: 'C' }; z.lv = 1; delete z.bias;
   assert(P.stat(z, 'spd') > P.stat(z, 'sta'), '感染者速度比耐力高');
   const s1 = P.stat(z, 'spd');
   // 餵食：每天最多 30 塊
@@ -6801,6 +6804,143 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const old = { version: 49, resources: { food: 1, wood: 1, fuel: 1 } };
   const mig = SMZ.migrate ? SMZ.migrate(old) : new SMZ().migrate(old);
   assert(mig.resources.meat === 0 && mig.zpen && typeof mig.zpen === 'object', '舊存檔補上腐肉與圈養欄');
+}
+
+// ---- v19.4：殭屍競賽（第二版：報名、分組、比賽、下注） ----
+{
+  const ZP = await import('../src/config/zombiePen.js');
+  const SIM = await import('../src/systems/zombieRaceSim.js');
+  const { ZombieRaceSystem: ZRS } = await import('../src/systems/ZombieRaceSystem.js');
+  const { MemoryObjects: MOZ } = await import('../src/multiplayer/SharedWorld.js');
+  const { SaveManager: SMR } = await import('../src/core/SaveManager.js');
+  const ZR = ZP.ZRACE;
+  // 模擬是決定性的
+  const mkE = (sp, i, r = 'rare', lv = 20, apt = 'B') => {
+    const z = { sp, r, lv, apt: Object.fromEntries(ZP.ZSTAT_KEYS.map((k) => [k, apt])), tr: { spd: 5, sta: 5, bur: 5, fer: 5 } };
+    if (sp === 'mutant') z.bias = { spd: 1.15, sta: 0.85, bur: 1.15, fer: 0.9 };
+    return { key: `t:${sp}:${i}`, sp, r, lv, name: sp, s: Object.fromEntries(ZP.ZSTAT_KEYS.map((k) => [k, SIM.statOf(z, k)])), own: 'x', npc: false };
+  };
+  const field = ZP.ZSPECIES_KEYS.flatMap((sp) => [mkE(sp, 0), mkE(sp, 1)]);
+  const r1 = SIM.simulate(field, 'chaos', 'seed-1');
+  const r2 = SIM.simulate(field, 'chaos', 'seed-1');
+  assert(JSON.stringify(r1) === JSON.stringify(r2) && r1.order.length === 16 && r1.dist[0].length === ZR.segs, '殭屍競賽：同樣的種子跑出同樣的結果（所有玩家看到的比賽相同）');
+  assert(SIM.simulate(field, 'long', 'x').dist[0].length === 7, '長程賽道 7 段');
+  // 每種殭屍至少在一種賽道上奪冠率明顯較高（同品級、同等級，每種 2 隻，平均 12.5%）
+  const best = {};
+  ZP.ZTRACK_KEYS.forEach((t) => {
+    const w = {};
+    for (let i = 0; i < 400; i += 1) {
+      const res = SIM.simulate(field, t, `bal:${t}:${i}`, { light: true });
+      const sp = field[res.order[0]].sp;
+      w[sp] = (w[sp] || 0) + 1;
+    }
+    ZP.ZSPECIES_KEYS.forEach((sp) => { best[sp] = Math.max(best[sp] || 0, (w[sp] || 0) / 400); });
+  });
+  assert(ZP.ZSPECIES_KEYS.every((sp) => best[sp] >= 0.1), `每種殭屍都有擅長的賽道（最佳奪冠率 ${ZP.ZSPECIES_KEYS.map((sp) => `${sp} ${Math.round(best[sp] * 100)}%`).join('、')}）`);
+  // 帶傷出賽約 15% 死亡；坦克屍、裝甲殭屍不會受傷
+  let dead = 0;
+  for (let i = 0; i < 300; i += 1) dead += SIM.simulate(field.map((e) => ({ ...e, inj: true })), 'straight', `inj:${i}`, { light: true }).dead.length;
+  const dr = dead / 300 / 16;
+  assert(dr > 0.1 && dr < 0.2, `帶傷出賽約 ${Math.round(ZR.injuredDeathP * 100)}% 機率死亡（實際 ${Math.round(dr * 100)}%）`);
+  let tankHurt = 0;
+  for (let i = 0; i < 200; i += 1) {
+    const res = SIM.simulate(field, 'chaos', `hurt:${i}`, { light: true });
+    tankHurt += res.hurt.filter((x) => ['tank', 'armored'].includes(field[x].sp)).length;
+  }
+  assert(tankHurt === 0, '坦克屍、裝甲殭屍比賽中不會受傷');
+  // 分組：20 人 → 2 組，每組 10 人＋6 隻 NPC；沒有人報名不開賽
+  const ps = Array.from({ length: 20 }, (_, i) => ({ ...mkE(ZP.ZSPECIES_KEYS[i % 8], i), key: `p:${i}` }));
+  const gs = SIM.groupsOf(123, ps);
+  assert(gs.length === 2 && gs.every((x) => x.list.length === 16 && x.list.filter((e) => !e.npc).length === 10), '超過 16 人自動分組，每組不足 16 隻由 NPC 補滿');
+  assert(SIM.groupsOf(123, []).length === 0, '沒有玩家報名不開賽');
+  assert(JSON.stringify(SIM.groupsOf(123, [...ps].reverse())) === JSON.stringify(gs), '分組與報名順序無關（決定性）');
+  const od = SIM.oddsOf(gs[0].list, 'straight', 'odds-t', 400);
+  assert(od.every((o) => o.win >= ZR.winOdds[0] && o.win <= ZR.winOdds[1] && o.top3 >= ZR.top3Odds[0] && o.top3 <= ZR.top3Odds[1]), '賠率在範圍內（奪冠 ×1.2～×50、前三 ×1.05～×15）');
+
+  // 兩位玩家報名、下注、結算
+  const mkR = (name) => {
+    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
+    gx.state.map.pois = fillPois([], 25.03, 121.56);
+    gx.shelter.establish(gx.state.map.pois.find((p) => gx.shelter.canEstablish(p).ok));
+    gx.shelter.maxLevel = (k) => (k === 'zombiePen' ? 3 : 1);
+    return gx;
+  };
+  const gA = mkR('RaceA');
+  const gB = mkR('RaceB');
+  const storeR = new MOZ();
+  gA.shared.backend = storeR;
+  gB.shared.backend = storeR;
+  if (gA.zrace.me() === gB.zrace.me()) { gA.world = { ...(gA.world || {}), myId: 'pA' }; gB.world = { ...(gB.world || {}), myId: 'pB' }; }
+  assert(gA.zrace.me() !== gB.zrace.me(), '測試：兩位玩家身分不同');
+  const day = ZRS.day(Date.now()) + 1;
+  const T = ZRS.times(day);
+  const t10 = T.start + 10 * 3600000;
+  const zA = gA.zpen.make('danger', 'school', t10);
+  const zB = gB.zpen.make('danger', 'factory', t10);
+  gA.zpen.st.list.push(zA);
+  gB.zpen.st.list.push(zB);
+  const zA2 = gA.zpen.make('danger', 'school', t10);
+  gA.zpen.st.list.push(zA2);
+  assert(gA.zrace.phase(t10) === 'signup' && gA.zrace.phase(T.lock) === 'bet' && gA.zrace.phase(T.betEnd) === 'wait' && gA.zrace.phase(T.race) === 'race' && gA.zrace.phase(T.end) === 'done', '時程：00:00～17:00 報名、17:00～20:50 下注、21:00 開賽');
+  assert(gA.zrace.signup(zA2.id, t10).ok, '報名殭屍競賽');
+  await new Promise((r) => setTimeout(r, 0));
+  assert(gA.zrace.signup(zA.id, t10).ok && gA.zrace.lockedId() === zA.id, '同一天再報名另一隻＝換一隻（每人 1 隻）');
+  assert(gB.zrace.signup(zB.id, t10).ok, '另一位玩家報名');
+  await new Promise((r) => setTimeout(r, 0));
+  gA.state.resources.meat = 50;
+  assert(!gA.zpen.feed(zA.id, 'meat', 1, t10).ok && !gA.zpen.train(zA.id, 'spd', 1, null, t10).ok && !gA.zpen.release(zA.id).ok, '已報名的殭屍不能餵食、訓練、放生');
+  assert(gA.zpen.feed(zA2.id, 'meat', 1, t10).ok, '沒報名的殭屍照常餵食');
+  assert(gA.zrace.st.sig.ok && gB.zrace.st.sig.ok, '報名寫進共用資料');
+  assert(!gA.zrace.signup(zA.id, T.lock + 1000).ok, '17:00 截止後不能報名');
+  await gA.shared.poll();
+  await gB.shared.poll();
+  assert(gA.zrace.players(day).length === 2 && gB.zrace.players(day).length === 2, '所有玩家都讀得到報名名單');
+  const grpA = gA.zrace.groups(day);
+  const grpB = gB.zrace.groups(day);
+  assert(grpA.length === 1 && grpA[0].list.length === 16 && grpA[0].list.filter((e) => e.npc).length === 14, '2 人報名：1 組，NPC 補滿 16 隻');
+  const sig = (gs2) => JSON.stringify(gs2.map((x) => x.list.map((e) => [e.key, e.name, e.lv, e.s])));
+  assert(sig(grpA) === sig(grpB) && JSON.stringify(gA.zrace.result(day, 0).order) === JSON.stringify(gB.zrace.result(day, 0).order), '兩位玩家算出同樣的分組與比賽結果');
+  // 下注
+  const keyB = grpA[0].list.find((e) => e.key.startsWith('p:') && e.zid === zB.id).key;
+  gA.state.player.coins = 20000;
+  assert(!gA.zrace.bet(0, keyB, 'win', 1000, t10).ok, '17:00 前不能下注');
+  const bt = gA.zrace.bet(0, keyB, 'win', 1000, T.lock + 60000);
+  assert(bt.ok && gA.state.player.coins === 19000 && gA.casino.st.wagered >= 1000, '下注扣錢，計入賭場每日額度');
+  const keyA = grpA[0].list.find((e) => e.zid === zA.id).key;
+  assert(gA.zrace.bet(0, keyA, 'top3', 500, T.lock + 60000).ok, '可以押自己的殭屍');
+  assert(!gA.zrace.bet(0, keyB, 'win', ZR.betMax, T.lock + 60000).ok, `每場最多押 💰${ZR.betMax}`);
+  assert(!gA.zrace.bet(0, keyB, 'win', 100, T.betEnd + 1000).ok, '20:50 後不能下注');
+  // 21:00 開賽，動畫播完後結算
+  gA.zrace.settle(T.race + 1000);
+  assert(gA.zrace.st.done.length === 0, '賽跑動畫播完前不結算');
+  const res = gA.zrace.result(day, 0);
+  const iA = grpA[0].list.findIndex((e) => e.key === keyA);
+  const iB = grpA[0].list.findIndex((e) => e.key === keyB);
+  const rankA = res.order.indexOf(iA) + 1;
+  const rankB = res.order.indexOf(iB) + 1;
+  const odds = gA.zrace.odds(day, 0);
+  const expect = ZP.zRaceReward(rankA).coins + (rankB === 1 ? Math.floor(1000 * odds[iB].win) : 0) + (rankA <= 3 ? Math.floor(500 * odds[iA].top3) : 0);
+  const c0 = gA.state.player.coins;
+  const xp0 = zA.xpTot || 0;
+  gA.zrace.settle(T.end + 1000);
+  const rp = gA.state.reports[0];
+  assert(rp?.zr && rp.poiName.includes('殭屍競賽') && rp.events.some((e) => e.includes(`第 ${rankA} 名`)), '結算：戰報列出名次，附重播資料');
+  assert(gA.state.player.coins - c0 === expect, `名次獎勵＋下注一起入帳（第 ${rankA} 名、押的殭屍第 ${rankB} 名）`);
+  assert(res.dead.includes(iA) || ((zA.xpTot || 0) > xp0 && gA.zpen.restDays(zA, T.end + 1000) >= 1), '參賽殭屍得到經驗並開始休息');
+  assert(gA.zrace.lockedId() === null && gA.zrace.st.done.includes(day), '結算後解除鎖定，不會重複結算');
+  gA.zrace.settle(T.end + 5000);
+  assert(gA.state.reports[0] === rp, '同一天只結算一次');
+  if (!res.dead.includes(iA)) assert(!!gA.zrace.canSignup(zA, ZRS.times(day + 1).start + 3600000), '比賽後休息中不能報名');
+  // 治療：止痛藥 ×3
+  zA2.inj = Date.now() + 86400000;
+  gA.state.supplies.painkiller = 3;
+  assert(gA.zpen.heal(zA2.id).ok && !gA.zpen.injDays(zA2) && !gA.state.supplies.painkiller, '受傷可以用止痛藥 ×3 治療');
+  // 存檔遷移
+  const oldR = JSON.parse(JSON.stringify(gA.state));
+  delete oldR.zrace;
+  oldR.version = 50;
+  const migR = SMR.migrate(oldR);
+  assert(migR.zrace && typeof migR.zrace === 'object' && migR.version >= 51, '存檔 v50 → v51：補上殭屍競賽資料');
 }
 
 // ---- v19.4：地下賭場・廢墟小瑪莉 ----
@@ -7910,6 +8050,9 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     for (let i = 0; i < 3; i += 1) { const c = g.survivors.makeCandidate(30); g.survivors.addSurvivor(c); c.status = 'idle'; }
     g.shared.backend = mem;
     g.mapEvents.guards = () => [];
+    // 固定白天條件（夜晚的殭屍加成會讓測試結果依執行時段而不同）
+    const ph0 = g.time.phase.bind(g.time);
+    g.time.phase = (...x) => ({ ...ph0(...x), zombies: false });
     return g;
   };
   const ga = mk('MA');

@@ -88,7 +88,7 @@ export const ZRARITY_ODDS = {
 
 /**
  * 種類：bias 四項能力偏好（×），trait 種族特性（競賽時生效），pois 常見捕捉地點（權重 ×3）。
- * 變異體的偏好在捕獲時隨機決定（2 項 ×1.25、1 項 ×0.75）。
+ * 變異體的偏好在捕獲時隨機決定（2 項 ×1.15、1 項 ×0.85、1 項 ×0.9）。
  */
 export const ZSPECIES = {
   walker: {
@@ -96,19 +96,19 @@ export const ZSPECIES = {
     trait: { name: '穩定', icon: '🧱', desc: '不容易摔倒' },
   },
   infected: {
-    name: '感染者', bias: { spd: 1.3, sta: 0.75, bur: 1, fer: 0.95 }, pois: ['school', 'supermarket'],
+    name: '感染者', bias: { spd: 1.25, sta: 0.75, bur: 1, fer: 0.95 }, pois: ['school', 'supermarket'],
     trait: { name: '短跑型', icon: '🏁', desc: '前 2 段加速' },
   },
   tank: {
-    name: '坦克屍', bias: { spd: 0.9, sta: 1.3, bur: 0.75, fer: 1.05 }, pois: ['factory', 'warehouse'],
+    name: '坦克屍', bias: { spd: 0.95, sta: 1.3, bur: 0.75, fer: 1.05 }, pois: ['factory', 'warehouse'],
     trait: { name: '不倒翁', icon: '🪨', desc: '被咬不會受傷' },
   },
   berserker: {
-    name: '狂暴者', bias: { spd: 1, sta: 0.8, bur: 1, fer: 1.3 }, pois: ['police', 'gasStation'],
+    name: '狂暴者', bias: { spd: 1.05, sta: 0.85, bur: 1, fer: 1.3 }, pois: ['police', 'gasStation'],
     trait: { name: '撕咬', icon: '🦷', desc: '撞到旁邊的殭屍時讓對方減速' },
   },
   climber: {
-    name: '爬牆者', bias: { spd: 1, sta: 0.95, bur: 1.3, fer: 0.8 }, pois: ['garage', 'recycling'],
+    name: '爬牆者', bias: { spd: 0.95, sta: 0.95, bur: 1.3, fer: 0.8 }, pois: ['garage', 'recycling'],
     trait: { name: '抄近路', icon: '🧗', desc: '第 3 段有機率直接超前' },
   },
   night: {
@@ -120,7 +120,7 @@ export const ZSPECIES = {
     trait: { name: '不穩定', icon: '🧬', desc: '每場比賽隨機一項能力大增或大減' },
   },
   armored: {
-    name: '裝甲殭屍', bias: { spd: 0.75, sta: 1.3, bur: 0.9, fer: 1.25 }, pois: ['military'], only: true,
+    name: '裝甲殭屍', bias: { spd: 0.85, sta: 1.25, bur: 0.9, fer: 1.25 }, pois: ['military'], only: true,
     trait: { name: '鐵甲', icon: '🛡️', desc: '不會受傷、不會死，休息只要 1 天' },
   },
 };
@@ -145,3 +145,70 @@ export const TISSUE = {
   worldBoss: { gold: 5, silver: 3, bronze: 2 },
   airdrop: { danger: 1, lethal: 2, abyss: 3 },
 };
+
+/**
+ * v19.4：殭屍競賽（第二版）。台灣時間每天 00:00～17:00 報名（每人 1 隻）、17:00～20:50 下注、21:00 開賽。
+ * 每組 16 隻（超過 16 人自動分組，不足由 NPC 補滿；沒有玩家報名不開賽）。
+ */
+export const ZRACE = {
+  kind: 'zrace',
+  signupEnd: 17, // 時
+  betEnd: 20 + 50 / 60,
+  raceAt: 21,
+  size: 16,
+  segs: 5,
+  /** 每段距離＝速度×wSpd＋耐力×wSta＋爆發×wBur（起跑與最後一段改為 burstPct），×(1±10%)；第 3 段起依「速度−耐力」衰減 */
+  jitter: 0.25,
+  wSpd: 0.6,
+  wSta: 0.2,
+  wBur: 0.1,
+  burstPct: 0.3,
+  decayFrom: 2, // 第幾段（0 起算）開始衰減
+  decayPer: 0.003, // 每段 (速度−耐力)×0.3%
+  ferPow: 4, // 衝突時兇性的影響
+  duelWinMul: 1.1, // 衝突的贏家該段 +10%
+  /** 每隻每段：摔倒 4%（該段 −50%）、被障礙卡住 3%（該段 −30%） */
+  fallP: 0.04,
+  obstacleP: 0.03,
+  /** 與旁邊殭屍衝突（每對相鄰每段）：機率、輸家摔倒機率、被咬受傷機率 */
+  duelP: 0.08,
+  duelFallP: 0.5,
+  biteMul: 0.8,
+  berserkMul: 0.6,
+  injureP: 0.3,
+  /** 帶傷出賽：能力 −20%、15% 機率死亡 */
+  injuredMul: 0.8,
+  injuredDeathP: 0.15,
+  /** 休息天數（比賽後）、受傷天數、治療：止痛藥 ×3 */
+  restDays: 2,
+  armoredRestDays: 1,
+  injureDays: [1, 3],
+  healCost: { painkiller: 3 },
+  /** 下注：每場上限（計入賭場每日額度）、賠率＝返還率 ÷ 機率、賠率範圍、模擬場數 */
+  betMax: 10000,
+  chips: [100, 500, 1000, 5000],
+  rtp: 0.95,
+  winOdds: [1.2, 50],
+  top3Odds: [1.05, 15],
+  oddsSims: 2000,
+  /** 名次獎勵（每組） */
+  rewards: [
+    { to: 1, coins: 8000, parts: 10, tissue: 3, xp: 1500 },
+    { to: 2, coins: 5000, parts: 5, tissue: 2, xp: 1000 },
+    { to: 3, coins: 3000, parts: 3, tissue: 1, xp: 800 },
+    { to: 8, coins: 1000, parts: 0, tissue: 0, xp: 500 },
+    { to: 16, coins: 300, parts: 0, tissue: 0, xp: 300 },
+  ],
+  replayMs: 60000,
+};
+
+/** 賽道（每天隨機一種，17:00 公布） */
+export const ZTRACKS = {
+  straight: { name: '直線', icon: '➖', desc: '速度權重 ×1.2', fav: '感染者、夜魔', spdMul: 1.2 },
+  long: { name: '長程', icon: '🛣️', desc: '7 段、耐力衰減提早', fav: '坦克屍、普通殭屍', segs: 7, decayFrom: 1, decayMul: 2.5 },
+  obstacle: { name: '障礙', icon: '🚧', desc: '摔倒與卡住機率 ×4、爬牆者特性機率 ×2', fav: '爬牆者、裝甲殭屍', eventMul: 4, climbMul: 2 },
+  chaos: { name: '混戰', icon: '💥', desc: '衝突機率 ×4', fav: '狂暴者、裝甲殭屍', duelMul: 4, duelWinMul: 1.25 },
+  night: { name: '夜路', icon: '🌙', desc: '夜魔加成提高', fav: '夜魔', nightBonus: 0.08 },
+};
+export const ZTRACK_KEYS = Object.keys(ZTRACKS);
+export const zRaceReward = (rank) => ZRACE.rewards.find((x) => rank <= x.to) || ZRACE.rewards[ZRACE.rewards.length - 1];

@@ -262,6 +262,16 @@ export class UIManager {
     btn?.setAttribute('aria-expanded', String(on));
   }
 
+  /** v19.4：打開市場→地下賭場→殭屍競賽（replay：報告裡的重播資料） */
+  openRace(replay = null) {
+    const m = this.panels.market;
+    if (!m) return;
+    m.sub = 'casino';
+    this.csSub = 'race';
+    if (replay) this.zrPlay = { data: replay, start: Date.now() };
+    this.switchTab('market');
+  }
+
   switchTab(id) {
     if (!this.panels[id]) return;
     if (this.tab === 'map' && id !== 'map') this.panels.map.onHide();

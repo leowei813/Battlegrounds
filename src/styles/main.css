@@ -2154,3 +2154,45 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .zb-img{display:block;height:auto}
 @media (max-width:900px){.zp-lay{grid-template-columns:1fr}.zp-detail{position:static}}
 @media (max-width:600px){.zp-grid{grid-template-columns:1fr}.zp-row{flex-wrap:wrap}}
+
+/* v19.4：殭屍競賽 */
+.cs-subs { margin: 0 0 10px; }
+.zr-page .cs-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+.zr-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.zr-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; margin-bottom: 8px; }
+.zr-head > b { font-size: 16px; color: #ffca28; }
+.zr-trk { font-size: 13px; color: #ffe0b2; }
+.zr-sched { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.zr-step { background: #1f1d17; border: 1px solid #ffb74d33; border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; font-size: 13px; opacity: .6; }
+.zr-step.on { opacity: 1; border-color: #ffca28; box-shadow: 0 0 0 1px #ffca2855 inset; }
+.zr-step small { color: #bcaaa4; }
+.zr-step .zr-left { color: #ffca28; }
+.zr-track { position: relative; background: repeating-linear-gradient(90deg, #3e2f22 0 38px, #45352a 38px 76px); border-radius: 10px; padding: 4px 0; overflow: hidden; }
+.zr-lane { position: relative; height: 38px; border-bottom: 1px dashed #ffffff1a; }
+.zr-lane.mine { background: #ffca2814; }
+.zr-no { position: absolute; left: 4px; top: 10px; font-size: 11px; color: #ffffff66; width: 14px; }
+.zr-run { position: absolute; top: 1px; margin-left: 16px; transition: none; }
+.zr-run img { display: block; width: 34px; height: 34px; }
+.zr-ev { position: absolute; top: -4px; right: -10px; font-style: normal; font-size: 14px; }
+.zr-nm { position: absolute; right: 8px; top: 10px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.zr-nm small { color: #90a4ae; }
+.zr-lane.mine .zr-nm { color: #ffca28; }
+.zr-goal { position: absolute; top: 0; bottom: 0; right: 10%; width: 4px; background: repeating-linear-gradient(0deg, #fff 0 6px, #000 6px 12px); opacity: .6; }
+.zr-tick { margin-top: 4px; min-height: 18px; }
+.zr-roster { width: 100%; border-collapse: collapse; font-size: 13px; }
+.zr-roster th { text-align: left; color: #bcaaa4; font-weight: normal; font-size: 12px; padding: 2px 4px; }
+.zr-roster td { padding: 3px 4px; border-top: 1px solid #ffffff12; vertical-align: middle; }
+.zr-roster tr[data-action] { cursor: pointer; }
+.zr-roster tr[data-action]:hover { background: #ffffff0d; }
+.zr-roster tr.mine td { background: #ffca2812; }
+.zr-roster tr.mine td:first-child { box-shadow: 3px 0 0 #ffca28 inset; }
+.zr-roster tr.sel td { background: #4caf5026; }
+.zr-pic img { display: block; width: 30px; height: 30px; }
+.zr-rw td:nth-child(3) { color: #bcaaa4; }
+.tag.zp-t-race { background: #ffca2833; color: #ffca28; }
+.tag.zp-t-rest { background: #5c6bc033; color: #9fa8da; }
+.tag.zp-t-inj { background: #e5393533; color: #ef9a9a; }
+@media (max-width: 900px) {
+  .zr-page .cs-layout { grid-template-columns: 1fr; }
+  .zr-roster td:nth-child(4), .zr-roster th:nth-child(4) { display: none; }
+}

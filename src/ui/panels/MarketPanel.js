@@ -1,5 +1,6 @@
 import { exchangeBody, exchangeAction, exchangeForm } from '../ExchangeDialog.js';
 import { casinoBody, casinoAction } from '../CasinoView.js';
+import { raceBody, raceAction } from '../ZombieRaceView.js';
 import { blackMarketBody, blackMarketAction, exchangePreview, exchangeReady } from '../BlackMarketView.js';
 
 /**
@@ -34,7 +35,9 @@ export class MarketPanel {
     const ui = this.ui;
     const n = this.listingCount();
     const tab = (id, label, extra = '') => `<button class="chip ${this.sub === id ? 'active' : ''}" data-action="marketSub" data-t="${id}">${label}${extra}</button>`;
-    const body = this.sub === 'blackmarket' ? blackMarketBody(ui, ui.bmView) : this.sub === 'casino' ? casinoBody(ui) : exchangeBody(ui, this.exForm || {});
+    const cs = ui.csSub === 'race' ? 'race' : 'slot';
+    const csTabs = `<div class="chips cs-subs">${[['slot', '🎰 廢墟小瑪莉'], ['race', '🧟 殭屍競賽']].map(([k, l]) => `<button class="chip ${cs === k ? 'active' : ''}" data-action="csSub" data-t="${k}">${l}</button>`).join('')}</div>`;
+    const body = this.sub === 'blackmarket' ? blackMarketBody(ui, ui.bmView) : this.sub === 'casino' ? csTabs + (cs === 'race' ? raceBody(ui) : casinoBody(ui)) : exchangeBody(ui, this.exForm || {});
     return `<div class="market-page">
       <h3>🏪 市場</h3>
       <div class="chips market-subs">${tab('exchange', '🏪 交易所', n ? ` <span class="cnt-badge">${n}</span>` : '')}${tab('blackmarket', '🕶️ 黑市')}${tab('casino', '🎰 地下賭場')}</div>
@@ -52,7 +55,13 @@ export class MarketPanel {
       return;
     }
     const root = this.ui.panelEl;
-    if (this.sub === 'casino' && casinoAction(this.ui, action, data)) {
+    if (this.sub === 'casino' && action === 'csSub') {
+      this.ui.csSub = data.t === 'race' ? 'race' : 'slot';
+      this.game.casino?.collect();
+      this.ui.refresh(true);
+      return;
+    }
+    if (this.sub === 'casino' && (raceAction(this.ui, action, data) || casinoAction(this.ui, action, data))) {
       this.ui.refresh(true);
       return;
     }
