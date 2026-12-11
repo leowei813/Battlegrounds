@@ -7845,6 +7845,32 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     const out = ga.mapEvents.settleNests(ns.end + 10 * 60000);
     assert(out.length === 1 && out[0].events.some((x) => x.includes('第 1 名')), '打掉的巢穴依傷害分配獎勵（傷害最高另外得到稀有材料）');
   }
+  // v19.4：傷害寫入失敗會重試；其他玩家打掉後，攻擊時間在打掉之前的傷害仍列入結算
+  {
+    const nq = (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 200 + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+    MES.persistFrom = nq.slot * ME.slotMs;
+    heal(ga); heal(gb);
+    await ga.shared.update(ME.kind, nq.id, () => ({ data: { hp: 5000, h: {} } }), { lat: null, lon: null });
+    await gb.shared.poll();
+    const upd = ga.shared.update.bind(ga.shared);
+    ga.shared.update = async () => ({ ok: false, net: true, reason: '無法連線到伺服器，請稍後再試' });
+    const tq = nq.start + 60000;
+    const rq = ga.mapEvents.start(nq.id, ids(ga), {}, tq);
+    ga.exploration.update(rq.exp.startAt + rq.exp.travelMs + 1, { silent: true });
+    await new Promise((r) => setTimeout(r, 20));
+    ga.shared.update = upd;
+    assert(ga.mapEvents.st.nestQ.length === 1 && ga.mapEvents.st.nestHit[nq.id], '巢穴傷害寫入失敗時先記下來，稍後重試');
+    const kAt = rq.exp.startAt + rq.exp.travelMs + 30 * 60000;
+    await gb.shared.update(ME.kind, nq.id, (cur) => ({ data: { ...cur, h: { ...(cur?.h || {}), other: ['別人', 5000, 1] }, k: kAt } }), { lat: null, lon: null });
+    await ga.shared.poll();
+    ga.mapEvents.retryAt = 0;
+    ga.mapEvents.retryNests(kAt + 60000);
+    await new Promise((r) => setTimeout(r, 20));
+    const rkq = ga.mapEvents.ranking(nq);
+    const outq = ga.mapEvents.settleNests(kAt + 5 * 60000);
+    assert(!ga.mapEvents.st.nestQ.length && rkq.some((x) => x.p === ga.mapEvents.me()) && outq.length === 1 && outq[0].poiName.includes('結算'), `其他玩家打掉巢穴後補發結算（排名 ${rkq.length} 人）`);
+    ga.exploration.update(rq.exp.endAt + 1, { silent: true });
+  }
   MES.persistFrom = pf0;
   // 屍群遷徙：攔截點、越晚越強
   heal(ga);
