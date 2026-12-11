@@ -17,7 +17,8 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
   // 只看載具本身的狀態，選擇／取消小隊時順序不變
   const isMine = (v) => current.includes(v.id) || !!(squad && (squad.nextVehicleIds || []).includes(v.id));
   const usable = (v) => vs.isAvailable(v) || isMine(v);
-  const sorted = [...game.state.vehicles].sort((a, b) => (usable(b) - usable(a))
+  // v19.4：無法使用的載具（出勤中、損壞、指定給其他小隊）不顯示
+  const sorted = game.state.vehicles.filter(usable).sort((a, b) => (usable(b) - usable(a))
     || (isMine(b) - isMine(a)) || VEHICLES[b.type].cargo - VEHICLES[a.type].cargo || b.durability - a.durability);
   // 收合時：已選的＋可用的第一台（依載貨量最高）；其餘收在「顯示其他」裡
   const chosen = (v) => cars.has(v.id) || isMine(v);
@@ -25,6 +26,8 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
   const visible = showAll ? sorted : sorted.filter((v) => chosen(v) || v === bestFree);
   const hidden = sorted.length - visible.length;
   const firstOff = visible.findIndex((v) => !usable(v));
+  const off = game.state.vehicles.length - sorted.length;
+  if (!sorted.length) return `<p class="muted">🚗 目前沒有可用的載具（${off} 台出勤中、損壞或已指定給其他小隊）・隊伍運載量 ${vs.tripStats(members, []).cargo}</p>`;
   const rows = visible.map((v, i) => {
     const def = VEHICLES[v.type];
     const mine = isMine(v);

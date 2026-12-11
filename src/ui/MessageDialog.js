@@ -76,7 +76,7 @@ export function reportCardHtml(game, r, { open = false, fresh = false, openBattl
         <b>${fresh ? NEW : ''}${r.success ? '✅' : r.recalled ? '🏠' : '⚠️'} ${flagText(escapeHtml(r.poiName))}${zoneTag(r.zone)}${sp ? '<span class="sp-badge">✨ 特殊道具</span>' : ''}${r.collect?.length ? '<span class="sp-badge cl-badge">🏆 蒐集品</span>' : ''}</b><span class="row-gap">${shared ? '' : shareBtn(game, 'report', r.id)}<small class="muted">${hhmm(r.at)}${shared ? '' : ` ${open ? '▲' : '▼'}`}</small></span>
       </div>
       <div class="gains">${(r.collect || []).map((c) => `<span class="sp-chip cl-chip">✨ ${escapeHtml(c.name)}${c.coins ? `（滿星・💰${c.coins.toLocaleString()}）` : ` ★${c.star}`}</span>`).join('')}${sp ? `<span class="sp-chip">🔒 就是要鎖你 ×${sp}</span>` : ''}${xpChip(r)}${r.emptied && !sp && !Object.values(r.resources || {}).some((v) => v > 0) && !(r.items || []).length ? `<span class="tag empty-tag">🕸️ 已被搜空・${escapeHtml(r.emptied)}</span>` : gainsHtml(res)} ${(r.items || []).map((it) => `<span class="rarity" style="--rc:${RARITIES[it.rarity].color}">${escapeHtml(it.name)}</span>`).join('')}${r.carried && ((r.items || []).length || Object.keys(r.resources || {}).length) ? '<span class="tag">🎒 背在身上，回到避難所才入庫</span>' : ''}${r.blueprints?.length ? `<span class="tag">📜×${r.blueprints.length}</span>` : ''}</div>
-      ${open ? `<ul class="event-list">${(r.events || []).map((e) => `<li${String(e).includes('就是要鎖你') ? ' class="sp-line"' : String(e).includes('✨ 蒐集品') ? ' class="sp-line cl-line"' : ''}>${flagText(escapeHtml(e))}</li>`).join('')}</ul><small class="muted">隊員：${(r.members || []).map(escapeHtml).join('、')}・擊殺 ${r.kills}${r.xpBy?.length ? `・<b class="xp-by">⭐ 經驗：${r.xpBy.map((x) => `${escapeHtml(x.n)} ${x.d >= 0 ? '+' : '−'}${Math.abs(x.d)}`).join('、')}</b>${r.xpBy.some((x) => x.d < 0) ? '（倒下重傷會扣經驗）' : ''}` : ''}</small>${shared ? '' : battlesSectionHtml(game, r.battleIds, openBattle)}` : (r.battleIds?.length ? `<small class="muted block">⚔️ ${r.battleIds.length} 場戰鬥・點開查看</small>` : '')}
+      ${open ? `<ul class="event-list">${(r.events || []).map((e) => `<li${String(e).includes('就是要鎖你') ? ' class="sp-line"' : String(e).includes('✨ 蒐集品') ? ' class="sp-line cl-line"' : ''}>${flagText(escapeHtml(e))}</li>`).join('')}</ul><small class="muted">隊員：${(r.members || []).map(escapeHtml).join('、')}・擊殺 ${r.kills}${r.xpBy?.length ? `・<b class="xp-by">⭐ 經驗：${r.xpBy.map((x) => `${escapeHtml(x.n)} ${x.d >= 0 ? '+' : '−'}${Math.abs(x.d)}`).join('、')}</b>${r.xpBy.some((x) => x.d < 0) ? '（倒下重傷會扣經驗）' : ''}` : ''}</small>${r.zr && !shared ? `<div class="btn-row"><button class="btn btn-sm" data-action="zrReplayReport" data-id="${r.id}">▶ 重播這場比賽</button></div>` : ''}${shared ? '' : battlesSectionHtml(game, r.battleIds, openBattle)}` : (r.battleIds?.length ? `<small class="muted block">⚔️ ${r.battleIds.length} 場戰鬥・點開查看</small>` : '')}
     </div>`;
   }
 }
@@ -136,6 +136,15 @@ export function openMessages(ui) {
         return;
       }
       if (action === 'markRead') markRead(tab);
+      if (action === 'zrReplayReport') {
+        const rp = (g.state.reports || []).find((x) => x.id === data.id);
+        if (rp?.zr) {
+          markRead(tab);
+          ui.modal.close();
+          ui.openRace(rp.zr);
+          return;
+        }
+      }
       if (action === 'toggleReport') { openId = openId === data.id ? null : data.id; openBattle = null; }
       if (action === 'toggleBattle') openBattle = openBattle === data.id ? null : data.id;
       m.update(body());

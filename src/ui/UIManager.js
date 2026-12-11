@@ -262,6 +262,16 @@ export class UIManager {
     btn?.setAttribute('aria-expanded', String(on));
   }
 
+  /** v19.4：打開市場→地下賭場→殭屍競賽（replay：報告裡的重播資料） */
+  openRace(replay = null) {
+    const m = this.panels.market;
+    if (!m) return;
+    m.sub = 'casino';
+    this.csSub = 'race';
+    if (replay) this.zrPlay = { data: replay, start: Date.now() };
+    this.switchTab('market');
+  }
+
   switchTab(id) {
     if (!this.panels[id]) return;
     if (this.tab === 'map' && id !== 'map') this.panels.map.onHide();
@@ -394,7 +404,7 @@ export class UIManager {
       const r = net[k];
       const full = v >= cap;
       return `<div class="res ${full ? 'full' : ''} ${v < 1 && r < 0 ? 'empty' : ''}" title="${RESOURCES[k].name}：總計 ${Math.floor(v + carried)}（倉庫 ${Math.floor(v)}/${cap}、隊員攜帶 ${Math.floor(carried)}）・${r >= 0 ? '+' : ''}${r.toFixed(1)}/時">
-        <span>${iconImg(k, 18, RESOURCES[k].icon)}</span><b>${formatNumber(v + carried)}</b><small class="${r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${formatNumber(r)}</small></div>`;
+        <span>${iconImg(k, 18, RESOURCES[k].icon)}</span><b>${formatNumber(v + carried)}</b>${k === 'meat' ? '' : `<small class="${r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${formatNumber(r)}</small>`}</div>`;
     }).join('');
     const hasBase = g.shelter.hasShelter();
     const wallRatio = hasBase ? g.shelter.wallHp() / g.shelter.wallMax() : 1;

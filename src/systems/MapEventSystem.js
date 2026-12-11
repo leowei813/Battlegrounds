@@ -1,6 +1,7 @@
 import {
   MAP_EVENT, MAP_EVENT_TYPES, MAP_EVENT_KEYS, MAP_EVENT_GUARD, NEST, MIGRATE, CARAVAN, MAP_EVENT_REWARD,
 } from '../config/mapEvents.js';
+import { TISSUE } from '../config/zombiePen.js';
 import { AIRDROP_ZONE, AIRDROP_AMOUNT, AIRDROP_GUARD_MIX } from '../config/airdrops.js';
 import { RARITY_ORDER } from '../config/equipment.js';
 import { xpToNext } from '../config/survivors.js';
@@ -40,6 +41,8 @@ export class MapEventSystem {
     m.tries = m.tries || {};
     m.nestSv = m.nestSv || {};
     m.claimed = m.claimed || [];
+    m.nestQ = m.nestQ || []; // v19.4：寫入失敗、待重試的巢穴傷害
+    m.nestHit = m.nestHit || {}; // v19.4：自己有造成傷害、還沒結算的巢穴（巢穴 id → 攻擊時間）
     m.seen = m.seen || [];
     return m;
   }
@@ -183,7 +186,7 @@ export class MapEventSystem {
     if (e.type === 'nest') {
       const dealt = MapEventSystem.total(rec);
       const hp = rec?.hp || NEST.hp;
-      if (rec?.k || dealt >= hp) return { state: 'killed', at: rec?.k || now, hp, dealt, left: 0, pct: 0 };
+      if (rec?.k || dealt >= hp) return { state: 'killed', at: rec?.k || 0, hp, dealt, left: 0, pct: 0 };
       if (this.persists(e)) {
         const ch = this.nestChain(now);
         if (ch.off.has(e.id) || e.slot < ch.from) return { state: 'gone', hp, dealt, left: hp - dealt, pct: 1 - dealt / hp };
@@ -482,26 +485,55 @@ export class MapEventSystem {
     this.st.nestSv[e.id] = [...new Set([...(this.st.nestSv[e.id] || []), ...members.map((x) => x.id)])];
     this.countGoal();
     this.petBonus(e);
-    const me = this.me();
     const name = String(g.state.player?.name || '倖存者').slice(0, 16);
-    const p = g.shared?.update(MAP_EVENT.kind, e.id, (cur) => {
-      const x = cur || { hp: NEST.hp, h: {} };
-      x.h = x.h || {};
-      if (x.k) return { fail: 'killed' };
-      const room = Math.max(0, x.hp - MapEventSystem.total(x));
-      const d = Math.min(room, dmg);
-      if (d <= 0) return { fail: 'killed' };
-      const mine = x.h[me] || [name, 0, 0];
-      x.h[me] = [name, (Number(mine[1]) || 0) + d, (Number(mine[2]) || 0) + 1];
-      if (MapEventSystem.total(x) >= x.hp) x.k = at;
-      return { data: x, result: { kill: !!x.k } };
-    }, { lat: null, lon: null });
+    this.st.nestHit = { ...this.st.nestHit, [e.id]: at };
+    const p = this.writeNestDmg(e.id, dmg, at, name);
     p?.then?.((res) => {
       if (res?.ok && res.result.kill) {
         m.events.push('🏆 變異巢穴被打掉了！結算後依傷害分配獎勵');
         g.log('🏆 變異巢穴被打掉了！', 'success');
       }
-    }).catch(() => {});
+      // v19.4：寫入失敗（多人同時攻擊、連線不穩）：稍後重試，避免結算時沒有自己的傷害
+      if (!res?.ok && res?.reason !== 'killed') this.st.nestQ = [...this.st.nestQ, { id: e.id, dmg, at, name }];
+    }).catch(() => { this.st.nestQ = [...this.st.nestQ, { id: e.id, dmg, at, name }]; });
+  }
+
+  /** v19.4：把自己的傷害寫入巢穴的共同紀錄；在巢穴被打掉之前發動的攻擊，晚一點寫入也算數 */
+  writeNestDmg(id, dmg, at, name) {
+    const me = this.me();
+    return this.game.shared?.update(MAP_EVENT.kind, id, (cur) => {
+      const x = cur || { hp: NEST.hp, h: {} };
+      x.h = x.h || {};
+      if (x.k && at > x.k) return { fail: 'killed' };
+      const d = x.k ? dmg : Math.min(Math.max(0, x.hp - MapEventSystem.total(x)), dmg);
+      if (d <= 0) return { fail: 'killed' };
+      const mine = x.h[me] || [name, 0, 0];
+      x.h[me] = [name, (Number(mine[1]) || 0) + d, (Number(mine[2]) || 0) + 1];
+      const kill = !x.k && MapEventSystem.total(x) >= x.hp;
+      if (kill) x.k = at;
+      return { data: x, result: { kill } };
+    }, { lat: null, lon: null });
+  }
+
+  /** v19.4：重試寫入失敗的傷害；有傷害但還沒結算的巢穴，定期完整同步一次（補收其他玩家打掉的紀錄） */
+  retryNests(now = Date.now()) {
+    const st = this.st;
+    const keep = (NEST.keepSlots + 12) * MAP_EVENT.slotMs;
+    Object.entries(st.nestHit).forEach(([id, t]) => { if (st.claimed.includes(id) || now - t > keep) delete st.nestHit[id]; });
+    st.nestQ = st.nestQ.filter((q) => now - q.at <= keep);
+    if (now - (this.retryAt || 0) < 60000) return;
+    this.retryAt = now;
+    const q = st.nestQ;
+    st.nestQ = [];
+    q.forEach((x) => {
+      const p = this.writeNestDmg(x.id, x.dmg, x.at, x.name);
+      p?.then?.((res) => { if (!res?.ok && res?.reason !== 'killed') this.st.nestQ = [...this.st.nestQ, x]; }).catch(() => { this.st.nestQ = [...this.st.nestQ, x]; });
+    });
+    const waiting = Object.keys(st.nestHit).some((id) => this.status(this.get(id), now).state !== 'killed');
+    if (waiting && this.game.shared && now - (this.fullSyncAt || 0) >= 10 * 60000) {
+      this.fullSyncAt = now;
+      this.game.shared.fullAt = 0; // 下次同步改為完整同步
+    }
   }
 
   /** 回到避難所的報告 */
@@ -560,6 +592,7 @@ export class MapEventSystem {
         const loot = this.boxLoot(e.zone, MAP_EVENT_REWARD.nestBoxes * share, `${e.id}:${this.me()}`);
         if (i === 0) loot.parts = (loot.parts || 0) + NEST.topParts;
         const got = g.grant(loot);
+        const tis = g.zpen?.tissue(i === 0 ? TISSUE.nest.top : TISSUE.nest.other) || 0; // v19.4
         const xpNames = [];
         (this.st.nestSv[e.id] || []).forEach((sid) => {
           const sv = g.survivors.get(sid);
@@ -570,7 +603,7 @@ export class MapEventSystem {
         delete this.st.nestSv[e.id];
         out.push({
           id: uid('rp'), poiName: '🕳️ 變異巢穴・結算', poiType: 'military', at: now,
-          events: ['🏆 變異巢穴被打掉了', `你的傷害 ${fmtWan(rk[i].d)}（${Math.round(share * 100)}%）・第 ${i + 1} 名${i === 0 ? '，另外得到稀有材料' : ''}`, ...(xpNames.length ? [`⭐ 參戰隊員獲得經驗：${xpNames.join('、')}`] : [])],
+          events: ['🏆 變異巢穴被打掉了', `你的傷害 ${fmtWan(rk[i].d)}（${Math.round(share * 100)}%）・第 ${i + 1} 名${i === 0 ? '，另外得到稀有材料' : ''}`, ...(tis ? [`🧠 變異組織 ×${tis}`] : []), ...(xpNames.length ? [`⭐ 參戰隊員獲得經驗：${xpNames.join('、')}`] : [])],
           resources: got, items: [], blueprints: [], kills: 0, xp: 0, success: true, members: [],
         });
       });
@@ -627,6 +660,7 @@ export class MapEventSystem {
     if (now - (this.tickAt || 0) < 5000) return;
     this.tickAt = now;
     this.notify(now);
+    this.retryNests(now);
     this.settleNests(now);
   }
 }

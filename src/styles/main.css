@@ -2066,3 +2066,133 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .cl-poi small:first-child { color: #ffca28; font-weight: 600; }
 .cl-chip { background: #ffb30022; border-color: #ffb300; color: #ffe082; }
 @media (max-width: 699px) { .cl-grid { grid-template-columns: 1fr; } }
+.qd-tool { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.qd-tool select { min-width: 96px; }
+/* v19.4：商隊收購精簡列 */
+.cv-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 8px; }
+.cv-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: #1f1d17; border: 1px solid #ffb74d44; font-size: 13px; min-width: 0; }
+.cv-row.done { opacity: .55; }
+.cv-row .cv-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.cv-row .cv-nm b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-row small { color: #bdbdbd; font-size: 11px; }
+.cv-row .cv-p { color: #ffe082; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; white-space: nowrap; }
+.cv-row .btn, .cv-row .tag { flex: none; min-width: 52px; }
+/* v19.4：地下賭場・廢墟小瑪莉 */
+.cs-layout { display: grid; grid-template-columns: minmax(0, 560px) 300px; gap: 14px; align-items: start; }
+@media (max-width: 760px) { .cs-layout { grid-template-columns: minmax(0, 1fr); } }
+.cs-machine { background: radial-gradient(#3a2a12, #1a140a); border: 3px solid #8d6e3f; border-radius: 16px; padding: 10px; box-shadow: 0 0 18px #ffb30033 inset; max-width: 560px; width: 100%; }
+.cs-ring { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(7, minmax(0, 1fr)); gap: 4px; aspect-ratio: 1; }
+.cs-c { background: #2b2418; border: 2px solid #5d4a2c; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: clamp(15px, 4vw, 26px); position: relative; transition: background .08s; min-width: 0; }
+.cs-c small { font-size: 9px; color: #ffe08299; position: absolute; bottom: 1px; white-space: nowrap; }
+.cs-c.z { background: #2a1515; border-color: #6d2b2b; }
+.cs-c.lk { background: #123024; border-color: #2e7d5b; }
+.cs-c.gr { background: #1e1a33; border-color: #7e57c2; }
+.cs-c.on { background: #ffca28; border-color: #fff8e1; box-shadow: 0 0 14px #ffca28; }
+.cs-c.on small { color: #3e2723; }
+.cs-center { grid-column: 2 / 7; grid-row: 2 / 7; background: #0d0b07; border-radius: 10px; border: 2px solid #5d4a2c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px; text-align: center; min-width: 0; }
+.cs-lcd { font-family: monospace; color: #ff5252; background: #000; padding: 4px 10px; border-radius: 6px; font-size: clamp(14px, 3.5vw, 22px); letter-spacing: 2px; }
+.cs-lbl { font-size: 12px; color: #cfd8dc; }
+.cs-dbl { justify-content: center; flex-wrap: wrap; gap: 4px; }
+.cs-dbl-b { background: #4527a0; border-color: #b39ddb; }
+.cs-chips { margin-top: 8px; align-items: center; }
+.cs-bets { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+@media (max-width: 760px) { .cs-bets { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.cs-bet { background: #2b2418; border: 2px solid #5d4a2c; border-radius: 8px; padding: 4px 2px; text-align: center; color: inherit; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.cs-bet .i { font-size: 20px; }
+.cs-bet b { color: #ffca28; font-size: 13px; }
+.cs-bet .x { color: #bdbdbd; font-size: 10px; white-space: nowrap; }
+.cs-bet.has { border-color: #ffca28; }
+.cs-ctrl { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.cs-ctrl .btn { flex: 1; }
+.cs-ctrl .cs-go { flex: 2; font-weight: 700; }
+.cs-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cs-card { background: #1f1d17; border: 1px solid #ffb74d44; border-radius: 12px; padding: 10px; font-size: 13px; }
+.cs-card h4 { margin: 0 0 6px; color: #ffca28; }
+.cs-pay { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 4px; }
+.cs-pay td { padding: 3px 2px; border-bottom: 1px solid #ffffff11; }
+.cs-pay td:last-child { text-align: right; color: #ffca28; }
+.cs-bar { height: 8px; background: #000; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+.cs-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffca28, #ff7043); }
+.cs-log { font-size: 12px; line-height: 1.7; }
+
+/* v19.4：殭屍圈養欄 */
+.zp-intro{font-size:12.5px}
+.zp-nb{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#7b1fa2;color:#fff;font-style:normal;font-size:11px;text-align:center}
+.zp-lay{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:start}
+.zp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:8px 0 12px}
+.zp-card{display:flex;gap:8px;align-items:center;text-align:left;padding:6px 8px;border-radius:10px;background:#1b1d22;border:2px solid var(--rc);color:inherit;font:inherit;cursor:pointer}
+.zp-card.sel{box-shadow:0 0 0 2px #ffca28 inset;background:#24221c}
+.zp-card.zp-pend{border-style:dashed;cursor:default}
+.zp-ic{flex:none;width:56px;display:flex;justify-content:center}
+.zp-cb{display:flex;flex-direction:column;gap:2px;min-width:0}
+.zp-cb b{color:var(--rc);font-size:14px}
+.zp-cb small{color:#bdbdbd;font-size:11.5px}
+.zp-cb .btn-row{margin-top:2px}
+.zp-t-ok{background:#2e7d3233;color:#a5d6a7}
+.zp-t-train{background:#1565c033;color:#90caf9}
+.zp-apts i,.zp-apt{font-style:normal;font-weight:700;margin:0 3px 0 1px}
+.zp-apt.aS{color:#ffca28}.zp-apt.aA{color:#ab47bc}.zp-apt.aB{color:#42a5f5}.zp-apt.aC{color:#66bb6a}.zp-apt.aD{color:#9e9e9e}
+.zp-detail{background:#1b1d22;border:2px solid var(--rc);border-radius:12px;padding:12px;font-size:13px;position:sticky;top:8px}
+.zp-detail h4{margin:12px 0 6px;font-size:13.5px}
+.zp-detail h4 small{font-weight:400;font-size:11.5px}
+.zp-dh{display:flex;gap:10px;align-items:center}
+.zp-big{flex:none;width:110px;display:flex;justify-content:center}
+.zp-dn{color:var(--rc);font-size:17px}
+.zp-xp{margin-top:6px}
+.zp-stats{margin:10px 0 4px;display:flex;flex-direction:column;gap:5px}
+.zp-stat{display:grid;grid-template-columns:64px 1fr 16px 30px 34px;gap:6px;align-items:center}
+.zp-stat i{font-style:normal;font-weight:700;text-align:center}
+.zp-stat b{text-align:right}
+.zp-line{margin:8px 0 0;font-size:12.5px;line-height:1.7}
+.zp-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.zp-form select{background:#111;color:#eee;border:1px solid #555;border-radius:6px;padding:3px 6px;font-size:12.5px;max-width:100%}
+.zp-foot{margin-top:12px;justify-content:flex-end}
+.zp-shop .zp-items{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:6px;font-size:13px}
+.zp-shop .zp-items span{display:inline-flex;align-items:center;gap:3px}
+.zp-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #ffffff12;font-size:12.5px}
+.zp-row span:last-child{display:flex;gap:4px;flex:none}
+.zb-img{display:block;height:auto}
+@media (max-width:900px){.zp-lay{grid-template-columns:1fr}.zp-detail{position:static}}
+@media (max-width:600px){.zp-grid{grid-template-columns:1fr}.zp-row{flex-wrap:wrap}}
+
+/* v19.4：殭屍競賽 */
+.cs-subs { margin: 0 0 10px; }
+.zr-page .cs-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+.zr-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.zr-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; margin-bottom: 8px; }
+.zr-head > b { font-size: 16px; color: #ffca28; }
+.zr-trk { font-size: 13px; color: #ffe0b2; }
+.zr-sched { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.zr-step { background: #1f1d17; border: 1px solid #ffb74d33; border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; font-size: 13px; opacity: .6; }
+.zr-step.on { opacity: 1; border-color: #ffca28; box-shadow: 0 0 0 1px #ffca2855 inset; }
+.zr-step small { color: #bcaaa4; }
+.zr-step .zr-left { color: #ffca28; }
+.zr-track { position: relative; background: repeating-linear-gradient(90deg, #3e2f22 0 38px, #45352a 38px 76px); border-radius: 10px; padding: 4px 0; overflow: hidden; }
+.zr-lane { position: relative; height: 38px; border-bottom: 1px dashed #ffffff1a; }
+.zr-lane.mine { background: #ffca2814; }
+.zr-no { position: absolute; left: 4px; top: 10px; font-size: 11px; color: #ffffff66; width: 14px; }
+.zr-run { position: absolute; top: 1px; margin-left: 16px; transition: none; }
+.zr-run img { display: block; width: 34px; height: 34px; }
+.zr-ev { position: absolute; top: -4px; right: -10px; font-style: normal; font-size: 14px; }
+.zr-nm { position: absolute; right: 8px; top: 10px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.zr-nm small { color: #90a4ae; }
+.zr-lane.mine .zr-nm { color: #ffca28; }
+.zr-goal { position: absolute; top: 0; bottom: 0; right: 10%; width: 4px; background: repeating-linear-gradient(0deg, #fff 0 6px, #000 6px 12px); opacity: .6; }
+.zr-tick { margin-top: 4px; min-height: 18px; }
+.zr-roster { width: 100%; border-collapse: collapse; font-size: 13px; }
+.zr-roster th { text-align: left; color: #bcaaa4; font-weight: normal; font-size: 12px; padding: 2px 4px; }
+.zr-roster td { padding: 3px 4px; border-top: 1px solid #ffffff12; vertical-align: middle; }
+.zr-roster tr[data-action] { cursor: pointer; }
+.zr-roster tr[data-action]:hover { background: #ffffff0d; }
+.zr-roster tr.mine td { background: #ffca2812; }
+.zr-roster tr.mine td:first-child { box-shadow: 3px 0 0 #ffca28 inset; }
+.zr-roster tr.sel td { background: #4caf5026; }
+.zr-pic img { display: block; width: 30px; height: 30px; }
+.zr-rw td:nth-child(3) { color: #bcaaa4; }
+.tag.zp-t-race { background: #ffca2833; color: #ffca28; }
+.tag.zp-t-rest { background: #5c6bc033; color: #9fa8da; }
+.tag.zp-t-inj { background: #e5393533; color: #ef9a9a; }
+@media (max-width: 900px) {
+  .zr-page .cs-layout { grid-template-columns: 1fr; }
+  .zr-roster td:nth-child(4), .zr-roster th:nth-child(4) { display: none; }
+}

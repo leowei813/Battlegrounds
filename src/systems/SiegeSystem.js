@@ -887,6 +887,7 @@ export class BaseSiege {
       vk.forEach((z) => { m[z.enemyId] = (m[z.enemyId] || 0) + 1; });
       this.nightVariants = m;
     }
+    this.game.zpen?.meatFromSiege(scored.length); // v19.4
     scored.forEach((z) => {
       st.kills += 1;
       st.siegeKills += 1;
@@ -1162,6 +1163,7 @@ export class SiegeSystem {
     const parts = Math.floor(kills / 60);
     this.game.state.stats.kills += kills;
     this.game.state.stats.siegeKills += kills;
+    this.game.zpen?.meatFromSiege(kills); // v19.4
     this.game.grant({ coins, parts });
     return { kills, coins, parts };
   }

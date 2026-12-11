@@ -80,10 +80,10 @@ export class QuestPanel {
     return `<div class="panel-inner">
       <h2>📜 任務</h2>
       <h3>主線 <small>${Math.min(g.state.quests.mainIndex + 1, MAIN_QUESTS.length)}/${MAIN_QUESTS.length}</small></h3>${mainHtml}
+      <h3>每日任務 <small class="muted">每天 00:00 重置</small></h3><div class="grid q2-grid">${dailies}</div>${chest}
       ${commissionsHtml(g)}
       ${goalHtml(g)}
       ${this.weekHtml()}
-      <h3>每日任務 <small class="muted">每天 00:00 重置</small></h3><div class="grid q2-grid">${dailies}</div>${chest}
       <h3>成就 <small>${doneAch}/${ACHIEVEMENTS.length}</small></h3><div class="grid q2-grid">${ach}</div>${doneHtml}
     </div>`;
   }

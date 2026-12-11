@@ -28,7 +28,7 @@ export const BADGES = {
   facWall: ['glyph', '#bc6c4a', 'brick-wall', 'bronze'], facWarehouse: ['glyph', '#c8a165', 'cardboard-box', 'bronze'], facItemStore: ['glyph', '#a1887f', 'wooden-crate', 'bronze'],
   facWatchtower: ['glyph', '#ffe082', 'flashlight', 'bronze'], facFarm: ['glyph', '#d4e157', 'wheat', 'bronze'], facGenerator: ['glyph', '#ffca28', 'power-generator', 'bronze'],
   facLumberMill: ['glyph', '#a1887f', 'wood-pile', 'bronze'], facDormitory: ['glyph', '#7986cb', 'bunk-beds', 'bronze'], facExchange: ['glyph', '#4db6ac', 'shop', 'bronze'],
-  facBroadcast: ['glyph', '#4fc3f7', 'radio-tower', 'bronze'], facCellar: ['glyph', '#a1887f', 'cellar-barrels', 'bronze'], facPetHouse: ['glyph', '#ffb74d', 'dog-house', 'bronze'],
+  facBroadcast: ['glyph', '#4fc3f7', 'radio-tower', 'bronze'], facCellar: ['glyph', '#a1887f', 'cellar-barrels', 'bronze'], facPetHouse: ['glyph', '#ffb74d', 'dog-house', 'bronze'], facZombiePen: ['glyph', '#8bc34a', 'shambling-zombie', 'bronze'],
   facClinic: ['glyph', '#ef5350', 'hospital-cross', 'bronze'], facWorkbench: ['glyph', '#90a4ae', 'anvil-impact', 'bronze'], facRebirth: ['glyph', '#ba68c8', 'dna2', 'bronze'],
   facResearchCenter: ['glyph', '#4dd0e1', 'microscope', 'bronze'],
   // v18.15：防禦設施（沿圖案加粗框線）

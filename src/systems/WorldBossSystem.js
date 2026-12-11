@@ -1,6 +1,7 @@
 import {
   WORLD_BOSS, WORLD_BOSS_ROSTER, WORLD_BOSS_PHASES, WORLD_BOSS_REWARD, EV_TZ_MS,
 } from '../config/eventModes.js';
+import { TISSUE } from '../config/zombiePen.js';
 import { AIRDROP_AMOUNT } from '../config/airdrops.js';
 import { SUPPLIES, SUPPLY_KEYS } from '../config/supplies.js';
 import { RARITY_ORDER } from '../config/equipment.js';
@@ -456,10 +457,12 @@ export class WorldBossSystem {
       const got = g.grant(box.gained);
       g.state.inventory.blueprints.push(...box.blueprints);
       const spec = WORLD_BOSS_REWARD.box[rk.box];
+      // v19.4：變異組織（時間到離開減半）
+      const tis = g.zpen?.tissue(Math.floor((TISSUE.worldBoss[rk.box] || 0) * (killed ? 1 : 0.5))) || 0;
       const head = killed ? `🏆 ${b.icon} ${b.name}已被擊倒` : `🏃 ${b.icon} ${b.name}時間到離開了（獎勵減半）`;
       const report = {
         id: uid('rp'), poiName: `${b.icon} ${b.name}・結算`, poiType: 'military', at: now,
-        events: [head, `你的傷害 ${fmtWan(rk.d)}・第 ${rk.rank} 名（共 ${rk.n} 人）`, `${spec.icon} 獲得${spec.name}`],
+        events: [head, `你的傷害 ${fmtWan(rk.d)}・第 ${rk.rank} 名（共 ${rk.n} 人）`, `${spec.icon} 獲得${spec.name}`, ...(tis ? [`🧠 變異組織 ×${tis}`] : [])],
         resources: got, items: [], blueprints: box.blueprints, kills: 0, xp: 0, success: true, members: [], worldBoss: true,
       };
       out.push(report);
