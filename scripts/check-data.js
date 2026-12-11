@@ -6825,18 +6825,18 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const r2 = SIM.simulate(field, 'chaos', 'seed-1');
   assert(JSON.stringify(r1) === JSON.stringify(r2) && r1.order.length === 16 && r1.dist[0].length === ZR.segs, '殭屍競賽：同樣的種子跑出同樣的結果（所有玩家看到的比賽相同）');
   assert(SIM.simulate(field, 'long', 'x').dist[0].length === 7, '長程賽道 7 段');
-  // 每種殭屍至少在一種賽道上奪冠率明顯較高（同品級、同等級，每種 2 隻，平均 12.5%）
-  const best = {};
+  // 平衡：同品級、同等級時，每種殭屍在擅長的賽道上奪冠率約 20%（每種 2 隻，平均 12.5%）
+  const favRate = [];
   ZP.ZTRACK_KEYS.forEach((t) => {
     const w = {};
-    for (let i = 0; i < 400; i += 1) {
+    for (let i = 0; i < 600; i += 1) {
       const res = SIM.simulate(field, t, `bal:${t}:${i}`, { light: true });
       const sp = field[res.order[0]].sp;
       w[sp] = (w[sp] || 0) + 1;
     }
-    ZP.ZSPECIES_KEYS.forEach((sp) => { best[sp] = Math.max(best[sp] || 0, (w[sp] || 0) / 400); });
+    ZP.ZTRACKS[t].favSp.forEach((sp) => favRate.push([t, sp, (w[sp] || 0) / 600]));
   });
-  assert(ZP.ZSPECIES_KEYS.every((sp) => best[sp] >= 0.1), `每種殭屍都有擅長的賽道（最佳奪冠率 ${ZP.ZSPECIES_KEYS.map((sp) => `${sp} ${Math.round(best[sp] * 100)}%`).join('、')}）`);
+  assert(favRate.every(([, , r]) => r >= 0.14 && r <= 0.27), `每種殭屍在擅長的賽道奪冠率約 20%（${favRate.map(([t, sp, r]) => `${ZP.ZTRACKS[t].name}/${ZP.ZSPECIES[sp].name} ${Math.round(r * 100)}%`).join('、')}）`);
   // 帶傷出賽約 15% 死亡；坦克屍、裝甲殭屍不會受傷
   let dead = 0;
   for (let i = 0; i < 300; i += 1) dead += SIM.simulate(field.map((e) => ({ ...e, inj: true })), 'straight', `inj:${i}`, { light: true }).dead.length;

@@ -202,13 +202,16 @@ export const ZRACE = {
   replayMs: 60000,
 };
 
-/** 賽道（每天隨機一種，17:00 公布） */
+/**
+ * 賽道（每天隨機一種，17:00 公布）。favSp：擅長這條賽道的種類；form：賽道適性（每段距離倍率），
+ * 以模擬校準成「同品級、同等級時，擅長的種類奪冠率約 20%」。
+ */
 export const ZTRACKS = {
-  straight: { name: '直線', icon: '➖', desc: '速度權重 ×1.2', fav: '感染者、夜魔', spdMul: 1.2 },
-  long: { name: '長程', icon: '🛣️', desc: '7 段、耐力衰減提早', fav: '坦克屍、普通殭屍', segs: 7, decayFrom: 1, decayMul: 2.5 },
-  obstacle: { name: '障礙', icon: '🚧', desc: '摔倒與卡住機率 ×4、爬牆者特性機率 ×2', fav: '爬牆者、裝甲殭屍', eventMul: 4, climbMul: 2 },
-  chaos: { name: '混戰', icon: '💥', desc: '衝突機率 ×4', fav: '狂暴者、裝甲殭屍', duelMul: 4, duelWinMul: 1.25 },
-  night: { name: '夜路', icon: '🌙', desc: '夜魔加成提高', fav: '夜魔', nightBonus: 0.08 },
+  straight: { name: '直線', icon: '➖', desc: '速度權重 ×1.2', fav: '感染者、夜魔', favSp: ['infected', 'night'], spdMul: 1.2, form: { walker: 1.009, infected: 0.971, tank: 1.023, berserker: 1.035, climber: 0.975, night: 0.988, mutant: 0.947, armored: 1.051 } },
+  long: { name: '長程', icon: '🛣️', desc: '7 段、耐力衰減提早', fav: '坦克屍、普通殭屍', favSp: ['tank', 'walker'], segs: 7, decayFrom: 1, decayMul: 2.5, form: { walker: 0.91, infected: 1.253, tank: 0.899, berserker: 1.074, climber: 0.866, night: 1.248, mutant: 0.856, armored: 0.894 } },
+  obstacle: { name: '障礙', icon: '🚧', desc: '摔倒與卡住機率 ×4、爬牆者特性機率 ×2', fav: '爬牆者、裝甲殭屍', favSp: ['climber', 'armored'], eventMul: 4, climbMul: 2, form: { walker: 1, infected: 0.96, tank: 1.03, berserker: 1.051, climber: 1, night: 0.967, mutant: 0.966, armored: 1.028 } },
+  chaos: { name: '混戰', icon: '💥', desc: '衝突機率 ×4', fav: '狂暴者、裝甲殭屍', favSp: ['berserker', 'armored'], duelMul: 4, duelWinMul: 1.25, form: { walker: 1.009, infected: 0.96, tank: 1.01, berserker: 1.03, climber: 1.022, night: 0.984, mutant: 0.969, armored: 1.017 } },
+  night: { name: '夜路', icon: '🌙', desc: '夜魔加成提高', fav: '夜魔', favSp: ['night'], nightBonus: 0.08, form: { walker: 1.016, infected: 0.959, tank: 1.027, berserker: 1.049, climber: 0.978, night: 0.965, mutant: 0.96, armored: 1.045 } },
 };
 export const ZTRACK_KEYS = Object.keys(ZTRACKS);
 export const zRaceReward = (rank) => ZRACE.rewards.find((x) => rank <= x.to) || ZRACE.rewards[ZRACE.rewards.length - 1];

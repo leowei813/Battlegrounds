@@ -130,7 +130,7 @@ export function simulate(list, trackKey, seed, { light = false } = {}) {
         base *= 1.6;
         if (!light) ev.push([seg, i, 'climb']);
       }
-      add[i] = base;
+      add[i] = base * (T.form?.[e.sp] || 1); // 賽道適性
       const fallP = e.sp === 'armored' ? 0 : ZRACE.fallP * evMul * (e.sp === 'walker' ? 0.5 : 1);
       if (rnd() < fallP) {
         mul[i] *= 0.5;
