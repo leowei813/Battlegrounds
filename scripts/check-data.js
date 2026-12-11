@@ -6717,8 +6717,9 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   bm.sellResource('fuel', 300, t);
   assert(gb.state.player.coins - c1 === 45, '燃料每 100 個 💰15');
   bm.sellResource('food', 99999, t);
-  assert(gb.state.resources.food === 4000 && bm.resourceLeft('food', t) === 0 && !bm.sellResource('food', 10, t).ok, '每種每天最多賣 5,000 個');
-  assert(bm.resourceLeft('food', t + 86400000) === RB.dailyMax && bm.sellResource('food', 100, t + 86400000).ok, '隔天（台灣時間）重新計算');
+  // v19.2：取消每日上限
+  assert(gb.state.resources.food === 0 && bm.resourceLeft('food', t) === Infinity && RB.dailyMax === Infinity, '基礎物資沒有每日上限，可以全部賣出');
+  gb.state.resources.food = 1000;
   assert(!bm.sellResource('wood', 5, t).ok, '數量太少不收');
 }
 
@@ -7731,25 +7732,38 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   // 變異巢穴：共同耐久、每人 2 次、打掉後依傷害分獎勵
   heal(ga); heal(gb);
   const ns = found.nest;
+  // v19.2：巢穴維持到打掉為止（以這個巢穴為第一個）
+  const pf0 = MES.persistFrom;
+  MES.persistFrom = ns.slot * ME.slotMs;
   const realStatus = ga.mapEvents.status.bind(ga.mapEvents);
   await ga.shared.update(ME.kind, ns.id, () => ({ data: { hp: 3000, h: {} } }), { lat: null, lon: null });
   await gb.shared.poll();
   const na = ga.mapEvents.start(ns.id, ids(ga), {}, ns.start + 60000);
-  assert(na.ok && ga.mapEvents.st.tries[ns.id] === 1, '巢穴：出擊一次');
+  assert(na.ok && ga.mapEvents.triesUsed(ns, ns.start + 60000) === 1, '巢穴：出擊一次');
   ga.exploration.update(na.exp.startAt + na.exp.travelMs + 1, { silent: true });
   await new Promise((r) => setTimeout(r, 20));
   const recN = ga.mapEvents.record(ns);
   assert(MES.total(recN) > 0, `巢穴：傷害寫入共同耐久（${MES.total(recN)}）`);
   ga.exploration.update(na.exp.endAt + 1, { silent: true });
   void realStatus;
-  // 沒打掉的巢穴：附近夜間殭屍群增加（挑一個開始前附近沒有其他剛結束巢穴的，避免依時間偶爾重疊）
-  const ns2 = Object.values(found).length && (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest' && ga.mapEvents.burstMul(x.lat, x.lon, x.start + 60000) === 1); if (e) return e; } return null; })();
-  assert(ns2 && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.end + 60000) === NS.burst.count && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.start + 60000) === 1, '沒打掉的巢穴結束後，附近夜間殭屍群數量增加');
+  // v19.2：沒打掉的巢穴一直存在：同時只有 1 個、超過 45 分鐘附近殭屍群增加、每 2 小時重新計算出擊次數
+  const ns2 = (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  MES.persistFrom = ns2.slot * ME.slotMs;
+  const later = (() => { for (let k = 1; k < 40; k += 1) { const e = ga.mapEvents.slotEvents(ns2.slot + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  const t2 = later.start + 60000;
+  assert(ga.mapEvents.status(ns2, t2).state === 'active' && ga.mapEvents.status(later, t2).state === 'gone' && ga.mapEvents.list(t2).filter((x) => x.type === 'nest').length === 1, '巢穴沒打掉會一直存在，期間不會出現新的巢穴');
+  assert(ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.start + 60000) === 1 && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.end + 60000) === NS.burst.count && ga.mapEvents.burstMul(ns2.lat, ns2.lon, t2) === NS.burst.count, '巢穴存在超過 45 分鐘，附近殭屍群數量增加');
+  ga.mapEvents.st.tries[ga.mapEvents.triesKey(ns2, t2)] = NS.tries;
+  assert(!ga.mapEvents.canGo(ns2, t2).ok && ga.mapEvents.triesUsed(ns2, t2 + ME.slotMs) === 0, '巢穴出擊次數每 2 小時重新計算');
+  await ga.shared.update(ME.kind, ns2.id, () => ({ data: { hp: 10, h: { x: ['x', 10, 1] }, k: t2 } }), { lat: null, lon: null });
+  assert(ga.mapEvents.burstMul(ns2.lat, ns2.lon, t2 + 60000) === 1 && ga.mapEvents.status(later, t2 + 60000).state === 'gone', '巢穴打掉後附近恢復，下一個巢穴之後才會出現');
+  MES.persistFrom = ns.slot * ME.slotMs;
   // 打掉的巢穴：結算
   if (MES.total(ga.mapEvents.record(ns)) >= 3000) {
     const out = ga.mapEvents.settleNests(ns.end + 10 * 60000);
     assert(out.length === 1 && out[0].events.some((x) => x.includes('第 1 名')), '打掉的巢穴依傷害分配獎勵（傷害最高另外得到稀有材料）');
   }
+  MES.persistFrom = pf0;
   // 屍群遷徙：攔截點、越晚越強
   heal(ga);
   const mg = found.migrate;

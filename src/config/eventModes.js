@@ -69,11 +69,12 @@ export const WORLD_BOSS_PHASES = [
  *  - silverTop：第 2～silverTop 名銀箱
  */
 export const WORLD_BOSS_REWARD = {
-  hit: { coins: 80, t3: 4, t4: 1 },
+  // v19.2：一週只有兩次，出擊與結算獎勵 ×3（設計圖機率：銀箱 100%、銅箱 50%）
+  hit: { coins: 240, t3: 12, t4: 3 },
   box: {
-    gold: { name: '金箱', icon: '🟨', kinds: 6, tiers: [4, 5], mul: 2.5, coins: 1500, parts: 12, bp: 1, bpMin: 'rare' },
-    silver: { name: '銀箱', icon: '⬜', kinds: 5, tiers: [3, 5], mul: 1.8, coins: 800, parts: 6, bp: 0.4, bpMin: 'rare' },
-    bronze: { name: '銅箱', icon: '🟫', kinds: 4, tiers: [3, 4], mul: 1.2, coins: 400, parts: 3, bp: 0.1 },
+    gold: { name: '金箱', icon: '🟨', kinds: 6, tiers: [4, 5], mul: 7.5, coins: 4500, parts: 36, bp: 1, bpMin: 'rare' },
+    silver: { name: '銀箱', icon: '⬜', kinds: 5, tiers: [3, 5], mul: 5.4, coins: 2400, parts: 18, bp: 1, bpMin: 'rare' },
+    bronze: { name: '銅箱', icon: '🟫', kinds: 4, tiers: [3, 4], mul: 3.6, coins: 1200, parts: 9, bp: 0.5 },
   },
   failMul: 0.5,
   silverTop: 10,

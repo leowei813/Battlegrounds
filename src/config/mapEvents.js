@@ -43,7 +43,7 @@ export const MAP_EVENT_GUARD = {
   migrateGrow: 1.5,
 };
 
-/** 變異巢穴：共同耐久、每人出擊次數、每場秒數、敵人（坦克屍 Lv50、攻擊 ×12）、沒打掉時附近夜間殭屍群數量 */
+/** 變異巢穴：共同耐久、每人出擊次數、每場秒數、敵人（坦克屍 Lv50、攻擊 ×12）、沒打掉時附近殭屍群數量 */
 export const NEST = {
   hp: 8000000,
   tries: 2,
@@ -54,6 +54,14 @@ export const NEST = {
   topParts: 3,
   /** 打掉後參戰隊員各得升級所需經驗的比例 */
   xpPct: 0.02,
+  /**
+   * v19.2：巢穴維持到被打掉為止（從 persistFrom 之後出現的巢穴起算）
+   *  - 全圖同時最多 1 個，還沒打掉時不會出現新的巢穴；最多保留 keepSlots 輪（7 天）
+   *  - tries 改為每輪（2 小時）每人可出擊次數
+   *  - 出現超過 MAP_EVENT.lastMs 還沒打掉：附近 burst.radiusM 內殭屍群數量 × burst.count，打掉後恢復
+   */
+  persistFrom: Date.UTC(2026, 11, 11),
+  keepSlots: 84,
 };
 
 /** 屍群遷徙：路線長度（公尺；地圖約 1.9 × 2.4 公里）、每位玩家每次遷徙可攔截一次 */

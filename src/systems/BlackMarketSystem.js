@@ -18,8 +18,8 @@ export const BLUEPRINT_PRICE_MUL = 1.5;
 export const BLUEPRINT_DUNGEON_PRICE = 5000;
 
 /** 價格基準（沿用過去流浪商人的定價，回收價也以此計算） */
-/** v15.11：黑市收購基礎物資（每個的價格），每種每天（台灣時間）最多收 dailyMax 個 */
-export const RESOURCE_BUYBACK = { price: { food: 0.1, wood: 0.1, fuel: 0.15 }, dailyMax: 5000 };
+/** v15.11：黑市收購基礎物資（每個的價格），每種每天（台灣時間）最多收 dailyMax 個（v19.2：取消上限＝Infinity） */
+export const RESOURCE_BUYBACK = { price: { food: 0.1, wood: 0.1, fuel: 0.15 }, dailyMax: Infinity };
 const twDay = (t) => new Date(t + 8 * 3600000).toISOString().slice(0, 10);
 
 export const TRADER = {

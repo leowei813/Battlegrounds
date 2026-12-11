@@ -93,12 +93,14 @@ export class WeeklySystem {
   /** 完成一項的獎勵 */
   rewardOf(id, now = Date.now()) {
     const R = WEEK_REWARD.goal;
-    return { coins: this.theme(now)?.goal === id ? R.themeCoins : R.coins, t2: R.t2, t3: R.t3 };
+    return {
+      coins: this.theme(now)?.goal === id ? R.themeCoins : R.coins, t2: R.t2 || 0, t3: R.t3 || 0, t4: R.t4 || 0, parts: R.parts || 0,
+    };
   }
 
   rewardText(id, now = Date.now()) {
     const r = this.rewardOf(id, now);
-    return `💰 ${r.coins}・🔩 2 階材料 ×${r.t2}・3 階材料 ×${r.t3}`;
+    return [`💰 ${r.coins.toLocaleString()}`, ...[[2, r.t2], [3, r.t3], [4, r.t4]].filter(([, n]) => n > 0).map(([t, n]) => `🔩 ${t} 階材料 ×${n}`), ...(r.parts ? [`⚙️ 稀有材料 ×${r.parts}`] : [])].join('・');
   }
 
   /** 領取一項（材料依存檔種子固定） */
@@ -110,7 +112,7 @@ export class WeeklySystem {
     const g = this.game;
     const r = this.rewardOf(id, now);
     const gained = withSeed(g.state.rng, 'craft', () => {
-      const out = { coins: r.coins };
+      const out = { coins: r.coins, ...(r.parts ? { parts: r.parts } : {}) };
       const add = (tier, n) => {
         for (let i = 0; i < n; i += 1) {
           const k = pickTierSupply(chance(0.65) ? 'part' : 'fabric', tier) || pickTierSupply('part', tier);
@@ -119,6 +121,7 @@ export class WeeklySystem {
       };
       add(2, r.t2);
       add(3, r.t3);
+      add(4, r.t4);
       return out;
     });
     g.grant(gained, true);
@@ -133,7 +136,7 @@ export class WeeklySystem {
     return this.st.week === weekIndex(now) && !this.st.chest && list.length > 0 && list.every((id) => this.claimed(id));
   }
 
-  /** 每週物資箱：每日物資箱 ×3 的內容，保底 1 件精良以上裝備 */
+  /** 每週物資箱：每日物資箱 × chest.mul 的內容，保底 1 件精良以上裝備 */
   openChest(now = Date.now()) {
     if (!this.chestReady(now)) return { ok: false, reason: this.st.chest ? '本週已經開過了' : '請先完成並領取全部本週目標' };
     const g = this.game;
@@ -143,12 +146,14 @@ export class WeeklySystem {
       const all = {
         supplies: {}, items: [], blueprints: [], coins: 0,
       };
-      for (let i = 0; i < WEEK_REWARD.chest.mul; i += 1) {
+      // v19.2：可以是小數（最後一箱只有材料與金錢，依比例）
+      const mul = WEEK_REWARD.chest.mul;
+      for (let i = 0; i < Math.ceil(mul); i += 1) {
+        const f = Math.min(1, mul - i);
         const r = g.quests.rollChest(level);
-        Object.entries(r.supplies).forEach(([k, v]) => { all.supplies[k] = (all.supplies[k] || 0) + v; });
-        all.items.push(...r.items);
-        all.blueprints.push(...r.blueprints);
-        all.coins += r.coins;
+        Object.entries(r.supplies).forEach(([k, v]) => { const n = Math.round(v * f); if (n > 0) all.supplies[k] = (all.supplies[k] || 0) + n; });
+        if (f >= 1) { all.items.push(...r.items); all.blueprints.push(...r.blueprints); }
+        all.coins += Math.round(r.coins * f);
       }
       const floor = WEEK_REWARD.chest.floor;
       if (!all.items.some((it) => RARITY_ORDER.indexOf(it.rarity) >= RARITY_ORDER.indexOf(floor))) {

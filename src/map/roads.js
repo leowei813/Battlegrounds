@@ -245,33 +245,31 @@ export function roadRoute(from, to, opts = {}) {
     if (opts.vehicle && damaged.has(e.id)) k *= ROAD_EVENT.damageSpeed;
     return k;
   };
+  // v19.2：地圖範圍外的路段成本加重（盡量不走），最後的路線再收進地圖範圍內
+  const qIn = (q) => q[0] >= 0 && q[1] >= 0 && q[0] <= WORLD_W && q[1] <= WORLD_H;
   const edgeCost = (e, len, a, b) => {
     let c = len / speedOf(e);
+    if (!qIn(a) || !qIn(b)) c *= 6;
     if (circles.length && circles.some((x) => segCircle(a, b, x.c) < x.r)) c *= 8;
     return c;
   };
   const xy = (k) => { const n = net.nodes.get(k); return [n.x, n.y]; };
-  // v19.2：只走地圖範圍內的路口（不會跑到地圖外的黑色區域）
-  const inside = (k) => { const n = net.nodes.get(k); return n.x >= 0 && n.y >= 0 && n.x <= WORLD_W && n.y <= WORLD_H; };
   // 起點：走到街廓邊上，再沿路段到兩端路口
   const dist = new Map();
   const prev = new Map();
   const heap = [];
   const push = (k, c, pv) => {
-    if (!inside(k)) return;
     if (c < (dist.get(k) ?? Infinity)) { dist.set(k, c); prev.set(k, pv); heapPush(heap, [c, k]); }
   };
-  const qIn = (q) => q[0] >= 0 && q[1] >= 0 && q[0] <= WORLD_W && q[1] <= WORLD_H;
   A.forEach((x) => {
-    if (blocked.has(x.edge.id) || !qIn(x.q)) return;
+    if (blocked.has(x.edge.id)) return;
     const ends = [[x.edge.a, x.t], [x.edge.b, 1 - x.t]];
     ends.forEach(([k, f]) => push(k, x.off + edgeCost(x.edge, x.edge.len * f, x.q, xy(k)), { start: x }));
   });
   const goal = new Map();
   B.forEach((x) => {
-    if (blocked.has(x.edge.id) || !qIn(x.q)) return;
+    if (blocked.has(x.edge.id)) return;
     [[x.edge.a, x.t], [x.edge.b, 1 - x.t]].forEach(([k, f]) => {
-      if (!inside(k)) return;
       const c = edgeCost(x.edge, x.edge.len * f, xy(k), x.q) + x.off;
       if (c < (goal.get(k)?.c ?? Infinity)) goal.set(k, { c, x });
     });
@@ -308,7 +306,9 @@ export function roadRoute(from, to, opts = {}) {
   const endX = goal.get(bestK).x;
   // 起點與終點所在的路段也算在內
   const allEdges = [startX.edge, ...es, endX.edge];
-  const pts = [P, startX.q, ...keys.map(xy), endX.q, Q];
+  // v19.2：路線收進地圖範圍內（不會跑到地圖外的黑色區域）
+  const clamp = ([x, y]) => [Math.min(WORLD_W - 2, Math.max(2, x)), Math.min(WORLD_H - 2, Math.max(2, y))];
+  const pts = [P, startX.q, ...keys.map(xy), endX.q, Q].map((p, i, arr) => (i === 0 || i === arr.length - 1 ? p : clamp(p)));
   // 去掉連續重複的點
   const clean = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.5);
   let geoM = 0;

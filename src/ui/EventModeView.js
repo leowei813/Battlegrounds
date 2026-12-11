@@ -43,7 +43,7 @@ export function eventPins(game, now = Date.now()) {
   // v17.7：地圖限時事件
   (game.mapEvents?.list(now) || []).forEach((e) => {
     const T = MAP_EVENT_TYPES[e.type];
-    const left = `剩 ${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`;
+    const left = game.mapEvents.persists?.(e) ? '直到被打掉' : `剩 ${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`;
     let label = `${T.name}・${left}`;
     let { lat, lon } = e;
     if (e.type === 'nest') label = `${T.name}・${Math.ceil(game.mapEvents.status(e, now).pct * 100)}%・${left}`;
@@ -75,7 +75,7 @@ export function mevListHtml(panel, now = Date.now()) {
   const open = panel.mevOpen ?? (typeof window === 'undefined' || window.innerWidth >= 700);
   const rows = list.map((e) => {
     const T = MAP_EVENT_TYPES[e.type];
-    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${badge('mev', e.type, 20, T.icon)} ${T.name}</span><small>${soon.includes(e) ? `⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後` : `${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`}</small></button>`;
+    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${badge('mev', e.type, 20, T.icon)} ${T.name}</span><small>${soon.includes(e) ? `⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後` : panel.game.mapEvents.persists?.(e) ? '直到清除' : `${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`}</small></button>`;
   }).join('');
   return `<div class="mev-list ${open ? 'open' : ''}"><button class="mev-head" data-action="mevFold">⏱️ 限時事件 ${list.length} ${open ? '▴' : '▾'}</button>${open ? rows : ''}</div>`;
 }
@@ -104,7 +104,7 @@ function bossBody(game, b) {
   const box = mi < 0 ? '' : mi === 0 ? '金箱' : mi < R.silverTop ? '銀箱' : '銅箱';
   const card = (title, text) => `<div class="ev-card"><b>${title}</b>${text}</div>`;
   const boxes = Object.entries(R.box).map(([k, s]) => card(`${iconImg(`chest${k.charAt(0).toUpperCase()}${k.slice(1)}`, 22, s.icon, 'ic-inline')} ${s.name}・${k === 'gold' ? '第 1 名' : k === 'silver' ? `2～${R.silverTop} 名` : '其他參與者'}`,
-    k === 'gold' ? '大量 4～5 階材料、稀有材料、設計圖（保底精良）' : k === 'silver' ? '3～5 階材料、稀有材料、設計圖機率' : '依傷害比例的材料與金錢')).join('');
+    k === 'gold' ? '大量 4～5 階材料、稀有材料、設計圖（保底精良）' : k === 'silver' ? `3～5 階材料、稀有材料、${s.bp >= 1 ? '設計圖（保底精良）' : '設計圖機率'}` : `依傷害比例的材料與金錢${s.bp ? `、${Math.round(s.bp * 100)}% 機率有設計圖` : ''}`)).join('');
   const canGo = st.state === 'active' && tries > 0 && !team && game.shelter.hasShelter();
   const wbi = WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name);
   return `<div class="wb-head">${iconImg(`wb${wbi}`, 56, b.icon)}<p>${tag}・${zoneTag(b.lat, b.lon)}・距避難所 ${wb.distanceTo(b).toLocaleString()} 公尺</p></div>
@@ -276,7 +276,7 @@ function mevBody(game, e, sel) {
   const T = MAP_EVENT_TYPES[e.type];
   const live = st.state === 'active';
   const soon = st.state === 'upcoming';
-  const head = `<p>${live ? '<span class="tag tag-amber">🔥 進行中</span>' : soon ? '<span class="tag tag-blue">📡 廣播塔情報</span>' : '<span class="tag">已結束</span>'} ${live ? `剩 <b>${left(e.end - now)}</b>・` : soon ? `<b>${left(e.start - now)}</b>後出現・` : ''}${zoneTag(e.lat, e.lon)}・距避難所 ${mv.distanceTo(e).toLocaleString()} 公尺</p>`;
+  const head = `<p>${live ? '<span class="tag tag-amber">🔥 進行中</span>' : soon ? '<span class="tag tag-blue">📡 廣播塔情報</span>' : '<span class="tag">已結束</span>'} ${live ? (mv.persists(e) ? '<b>直到被打掉</b>・' : `剩 <b>${left(e.end - now)}</b>・`) : soon ? `<b>${left(e.start - now)}</b>後出現・` : ''}${zoneTag(e.lat, e.lon)}・距避難所 ${mv.distanceTo(e).toLocaleString()} 公尺</p>`;
   const can = mv.canGo(e, now);
   const team = mv.myTeam(e);
   const teamLine = team ? `<p class="muted">🚶 你的隊伍正在前往（${left(team.startAt + (team.travelMs || 0) - now)}後抵達）</p>` : '';
@@ -299,15 +299,16 @@ function mevBody(game, e, sel) {
     const mi = rank.findIndex((x) => x.p === me);
     const medal = ['🥇', '🥈', '🥉'];
     const rows = rank.slice(0, 8).map((x, i) => `<div class="ev-row${x.p === me ? ' me' : ''}"><span>${medal[i] || `${i + 1}.`} ${escapeHtml(x.n)}${x.p === me ? '（你）' : ''}</span><b>${fmtWan(x.d)}</b></div>`).join('');
-    const tries = NEST.tries - (mv.st.tries[e.id] || 0);
+    const tries = NEST.tries - mv.triesUsed(e, now);
+    const keep = mv.persists(e);
     return `${head}
       <div class="label">巢穴耐久（全服共同）</div>
       <div class="bar nest"><div class="bar-fill" style="width:${Math.round((st.pct ?? 1) * 1000) / 10}%"></div><span>${fmtWan(st.left ?? NEST.hp)} / ${fmtWan(st.hp ?? NEST.hp)}（${Math.ceil((st.pct ?? 1) * 100)}%）・參與 ${rank.length} 人</span></div>
-      <p class="muted">45 分鐘內打掉：參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）夜間殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。</p>
+      <p class="muted">${keep ? `巢穴會一直存在到被打掉為止。打掉後參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。出現超過 45 分鐘還沒打掉：附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%，打掉後恢復。${st.burst ? '<b>（目前已爆發）</b>' : ''}` : `45 分鐘內打掉：參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。`}</p>
       ${rows ? `<div class="ev-sec">參與排行</div>${rows}` : ''}${mi >= 8 ? `<div class="ev-row me"><span>${mi + 1}. 你</span><b>${fmtWan(rank[mi].d)}</b></div>` : ''}
       <div class="ev-sec">打掉後的獎勵（依傷害比例分配）</div>
       <div class="ev-grid">${card('🔩 3～5 階材料', '依傷害比例分配')}${card('⚙️ 稀有材料', `傷害最高的人另外 +${NEST.topParts}`)}${card('⭐ 經驗', `參戰隊員各得升級所需的 ${Math.round(NEST.xpPct * 100)}%`)}</div>
-      <p class="muted">每位玩家同一個巢穴最多出擊 ${NEST.tries} 次，每次交戰 ${NEST.fightSec} 秒。建議隊伍總戰力 40 萬以上，一般需要 2～3 位玩家合作。</p>
+      <p class="muted">每位玩家${keep ? '每 2 小時' : '同一個巢穴'}最多出擊 ${NEST.tries} 次，每次交戰 ${NEST.fightSec} 秒。建議隊伍總戰力 40 萬以上，一般需要 2～3 位玩家合作。</p>
       ${teamLine}${go(`⚔️ 派隊攻擊（剩 ${Math.max(0, tries)} 次）`)}`;
   }
   if (e.type === 'caravan') {
