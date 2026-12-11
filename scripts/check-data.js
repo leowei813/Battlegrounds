@@ -6703,6 +6703,17 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(r.ok && keys.length > 0 && keys.some((k) => !['scrap', 'coarse'].includes(k)), `打贏殭屍群：材料依區域掉落（${keys.join('、')}）`);
 }
 
+// ---- v19.2：寵物的探索遇到留存品級 ----
+{
+  const gp = Game.newGame({ playerName: 'PK', classId: 'warrior', lat: 25, lon: 121 });
+  const P = gp.pets;
+  const mk = (r) => { const p = P.roll('danger'); p.rarity = r; return p; };
+  const n0 = P.st.strays.length;
+  assert(P.keepMin() === 'poor' && P.addStray(mk('poor'), 'A') && P.st.strays.length === n0 + 1, '寵物留存品級預設全部留下');
+  assert(P.setKeepMin('rare').ok && !P.setKeepMin('x').ok && P.keepMin() === 'rare', '可以設定寵物留存品級');
+  assert(P.addStray(mk('uncommon'), 'B') === null && P.st.strays.length === n0 + 1 && P.addStray(mk('epic'), 'C') && P.st.strays.length === n0 + 2, '品級不到的流浪動物自動放走，不進待收養名單');
+}
+
 // ---- v19.2：傳說候選人的發光提示：看過招募頁就不再發光，出現新的傳說才再亮 ----
 {
   const gl = Game.newGame({ playerName: 'LG', classId: 'warrior', lat: 25, lon: 121 });
