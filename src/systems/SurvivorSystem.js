@@ -1301,6 +1301,7 @@ export class SurvivorSystem {
     if (!sv || sv.severe && sv.status !== 'idle') return '';
     const rules = this.supplyRules(sv);
     const got = [];
+    if (this.atShelter(sv) && this.game.zpen?.refillCage?.(sv)) got.push('捕捉籠×1'); // v19.5
     ['ammo', 'med'].forEach((kind) => {
       const key = rules[kind];
       if (!key || key === MED_NONE) return;
@@ -1384,6 +1385,7 @@ export class SurvivorSystem {
     const sv = this.get(id);
     if (!sv || sv.isLeader) return { ok: false, reason: '無法驅逐領袖' };
     if (sv.status === 'exploring') return { ok: false, reason: '探索中無法驅逐' };
+    if (sv.cage > 0) { this.game.zpen?.addItem?.('cage', sv.cage); sv.cage = 0; } // v19.5：身上的捕捉籠放回倉庫
     this.removeSurvivor(id);
     this.game.log(`🚪 ${sv.name} 被驅逐出避難所`, 'info');
     return { ok: true, msg: `${sv.name} 已被驅逐` };

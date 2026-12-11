@@ -25,6 +25,7 @@ export const ZPEN = {
   process: { food: 50, coarse: 2, meat: 5 },
   /** 捕捉籠、防腐劑、突變血清的配方 */
   cageCost: { scrap: 100, ironWire: 100, coarse: 50 },
+  cageBuyDaily: 10, // v19.5：黑市每天最多買 10 個捕捉籠
   antiCost: { gauze: 5, fuel: 20 },
   serumCost: { tissue: 10, antibiotic: 2 },
   /** 訓練：每小時腐肉、經驗、能力點；陪練加成；訓練能力點上限（每項） */

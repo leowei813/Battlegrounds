@@ -1908,7 +1908,7 @@ export class ExplorationSystem {
       this.markVisited(exp, poi, cp, complete);
       if (cp.searchXp) report.events.push(`⭐ 搜完「${poi.name}」：每人經驗 +${cp.searchXp}`);
       this.game.pets?.rollExplore(poi, zoneAt(poi.lat, poi.lon).id, report);
-      this.game.zpen?.rollCapture(poi, zoneAt(poi.lat, poi.lon).id, report); // v19.4
+      this.game.zpen?.rollCapture(poi, zoneAt(poi.lat, poi.lon).id, report, undefined, undefined, members); // v19.5：身上有捕捉籠才能帶回
       return report;
     }
     // 這一站自己的收穫（報告只列這一站，前幾站的收穫已在各自的報告列出）
@@ -1956,7 +1956,7 @@ export class ExplorationSystem {
     if (cp.searchXp) report.events.push(`⭐ 搜完「${poi.name}」：每人經驗 +${cp.searchXp}`);
     // v18.6：遇到流浪動物
     this.game.pets?.rollExplore(poi, zoneAt(poi.lat, poi.lon).id, report);
-    this.game.zpen?.rollCapture(poi, zoneAt(poi.lat, poi.lon).id, report); // v19.4：帶著捕捉籠抓殭屍
+    this.game.zpen?.rollCapture(poi, zoneAt(poi.lat, poi.lon).id, report, undefined, undefined, members); // v19.5：身上有捕捉籠才能帶回
     return report;
   }
 

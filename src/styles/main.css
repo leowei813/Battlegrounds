@@ -2201,3 +2201,18 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .zr-count small { color: #bcaaa4; }
 .zp-count { margin: 2px 0 6px; font-size: 13px; color: #ffe0b2; }
 .zp-count b { color: #ffca28; font-variant-numeric: tabular-nums; }
+/* v19.5：待收容殭屍徽章（導覽列避難所圖示左上，寵物掌印在右上） */
+.badge.zb-b { background: none; width: 26px; height: 24px; padding: 0; top: 0; left: calc(50% - 30px); right: auto; border-radius: 0; }
+.zb-b svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zb-b b { position: absolute; left: 0; right: 0; top: 10px; text-align: center; font: 700 10px/12px sans-serif; color: #1b2e12; }
+.paw-inline.zb-b b { top: 8px; font-size: 9px; line-height: 11px; }
+/* v19.5：圈養欄工坊道具的問號說明 */
+.zp-help { display: inline-block; position: relative; margin-left: 4px; vertical-align: middle; }
+.zp-help summary { list-style: none; cursor: pointer; width: 18px; height: 18px; border-radius: 50%; background: #5d4037; color: #ffe0b2; font: 700 12px/18px sans-serif; text-align: center; }
+.zp-help summary::-webkit-details-marker { display: none; }
+.zp-help[open] summary { background: #ffca28; color: #3e2723; }
+.zp-tip { position: absolute; z-index: 30; top: 24px; left: -8px; width: min(280px, 80vw); padding: 8px 10px; border-radius: 8px; background: #2b2118; border: 1px solid #ffca2866; box-shadow: 0 4px 14px #0009; font-size: 12px; line-height: 1.55; color: #efebe9; white-space: normal; }
+.gear-head .gear-pills { margin-left: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.gear-head .gear-pills .med-chip { margin-left: 0; }
+.gear-head .cage-chip { border-color: #8bc34a99; }
+.gear-head .cage-chip.off { border-color: #ffffff33; color: #bcaaa4; }

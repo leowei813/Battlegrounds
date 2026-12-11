@@ -7,7 +7,7 @@ import { formatNumber } from '../utils/math.js';
 import { Toast } from './Toast.js';
 import { Modal } from './Modal.js';
 import { openSiegeResult, openRaidResult } from './SiegeResult.js';
-import { progressBar, metaOf, icoOf, rallyFlag, pawBadge } from './components.js';
+import { progressBar, metaOf, icoOf, rallyFlag, pawBadge, zombieBadge } from './components.js';
 import { NotifyStack } from './NotifyStack.js';
 import { openWeather, openWeek } from './WeatherDialog.js';
 import { MapPanel } from './panels/MapPanel.js';
@@ -100,7 +100,7 @@ export class UIManager {
     // 網頁版顯示全部分頁；手機版只顯示前 4 個，其餘收進「更多」
     this.nav.innerHTML = `${TABS.map((t) => `
       <button class="nav-btn ${t.more ? 'nav-secondary' : ''}" data-action="tab" data-tab="${t.id}">
-        <span class="nav-icon">${tabIcon(t.id, 26, t.icon)}</span><span class="nav-label">${t.name}</span><i class="badge" data-badge="${t.id}"></i>${t.id === 'map' ? '<i class="badge rally-b map-rally" data-badge="mapRally"></i>' : ''}
+        <span class="nav-icon">${tabIcon(t.id, 26, t.icon)}</span><span class="nav-label">${t.name}</span><i class="badge" data-badge="${t.id}"></i>${t.id === 'map' ? '<i class="badge rally-b map-rally" data-badge="mapRally"></i>' : ''}${t.id === 'shelter' ? '<i class="badge zb-b" data-badge="shelterZ"></i>' : ''}
       </button>`).join('')}
       <button class="nav-btn nav-more-btn" data-action="navMore" aria-expanded="false">
         <span class="nav-icon">${tabIcon('more', 26, '☰')}</span><span class="nav-label">更多</span><i class="badge" data-badge="more"></i>
@@ -518,6 +518,14 @@ export class UIManager {
         el.innerHTML = n ? `${key === 'map' ? '💬' : rallyFlag(11)}${Math.min(99, n)}` : '';
         el.classList.toggle('on', n > 0);
         el.classList.toggle('chat-b', key === 'map');
+        return;
+      }
+      // v19.5：避難所：待收容殭屍的殭屍頭數字（左上，與寵物掌印分開）
+      if (key === 'shelterZ') {
+        const n = g.zpen?.pending?.().length || 0;
+        el.innerHTML = n ? zombieBadge(n) : '';
+        el.classList.toggle('on', n > 0);
+        el.title = n ? `${n} 隻抓到的殭屍待收容` : '';
         return;
       }
       // v19.2：避難所：待收養寵物的掌印數字

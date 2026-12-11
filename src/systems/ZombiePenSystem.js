@@ -156,23 +156,46 @@ export class ZombiePenSystem {
   }
 
   /** 探索搜完一個地點：帶著捕捉籠就有機會抓到殭屍 */
-  rollCapture(poi, zone, report, rnd = chance, now = Date.now()) {
+  rollCapture(poi, zone, report, rnd = chance, now = Date.now(), members = []) {
     const g = this.game;
     if (!g.shelter?.hasShelter?.() || this.level() < 1) return null;
-    if (this.item('cage') < 1) return null;
+    // v19.5：隊伍裡要有人身上帶著捕捉籠
+    const holder = (members || []).find((m) => m && m.cage > 0);
+    if (!holder) return null;
     if (!rnd(ZPEN.capture[zone] ?? ZPEN.capture.normal)) return null;
     const night = ['night', 'midnight'].includes(g.time?.phaseId?.(now));
     const z = this.make(zone, poi?.type || '', now, { night });
-    this.st.items.cage -= 1;
-    const p = { ...z, at: now, where: poi?.name || '' };
+    // v19.5：低於留存品級的直接放生，不消耗捕捉籠
+    if (!this.keeps(z)) {
+      report?.events?.push(`🪤 遇到一隻${this.name(z)}，低於留存品級，直接放生`);
+      return null;
+    }
+    holder.cage -= 1;
+    const p = { ...z, at: now, where: poi?.name || '', by: holder.name };
     const st = this.st;
     st.pending.push(p);
     while (st.pending.length > ZPEN.pendingMax) st.pending.shift();
     const nm = this.name(p);
-    report?.events?.push(`🪤 用捕捉籠抓到一隻${nm}（到殭屍圈養欄決定是否收容）`);
+    report?.events?.push(`🪤 ${holder.name}用捕捉籠抓到一隻${nm}（到殭屍圈養欄決定是否收容）`);
     g.log(`🪤 ${poi?.name ? `在「${poi.name}」` : ''}抓到${nm}（到殭屍圈養欄決定是否收容）`, 'success');
     g.toast?.(`🪤 抓到殭屍：${nm}`, 'success');
     return p;
+  }
+
+  /** v19.5：捕捉留存的最低品級（預設全部留下） */
+  keepMin() {
+    const k = this.st.keepMin;
+    return ZRARITY_KEYS.includes(k) ? k : ZRARITY_KEYS[0];
+  }
+
+  setKeepMin(k) {
+    if (!ZRARITY_KEYS.includes(k)) return { ok: false, reason: '沒有這個品級' };
+    this.st.keepMin = k;
+    return { ok: true };
+  }
+
+  keeps(z) {
+    return ZRARITY_KEYS.indexOf(z?.r) >= ZRARITY_KEYS.indexOf(this.keepMin());
   }
 
   /** 待收容名單（過期的自動放生） */
@@ -331,13 +354,48 @@ export class ZombiePenSystem {
     return Math.round(Object.entries(ZPEN.cageCost).reduce((s, [k, v]) => s + v * (bm?.supplyPrice?.(k) || 1), 0));
   }
 
-  buyCage(n = 1) {
+  /** v19.5：這位倖存者是否設定攜帶捕捉籠（預設攜帶） */
+  carries(sv) {
+    return sv?.cageOff !== true;
+  }
+
+  /** v19.5：在避難所時把身上的捕捉籠補到 1 個（從倉庫拿）；回傳是否有補 */
+  refillCage(sv) {
+    if (!sv || sv.status === 'dead' || !this.carries(sv) || sv.cage > 0 || this.level() < 1) return false;
+    if (this.item('cage') < 1) return false;
+    this.st.items.cage -= 1;
+    sv.cage = 1;
+    return true;
+  }
+
+  /** v19.5：設定攜帶或不攜帶；不攜帶時在避難所把身上的籠子放回倉庫 */
+  setCarry(sv, on) {
+    if (!sv) return { ok: false, reason: '找不到這位倖存者' };
+    sv.cageOff = !on;
+    const home = this.game.survivors?.atShelter?.(sv);
+    if (!on && sv.cage > 0 && home) { this.addItem('cage', sv.cage); sv.cage = 0; }
+    if (on && home) this.refillCage(sv);
+    return { ok: true, msg: on ? `${sv.name} 會攜帶捕捉籠（出門時自動補充）` : `${sv.name} 不攜帶捕捉籠` };
+  }
+
+  /** v19.5：今天還能向黑市買幾個捕捉籠（台灣時間 00:00 重置） */
+  cageBuyLeft(now = Date.now()) {
+    const day = Math.floor((now + 8 * 3600000) / 86400000);
+    const b = this.st.cageBuy;
+    return Math.max(0, ZPEN.cageBuyDaily - (b?.day === day ? b.n : 0));
+  }
+
+  buyCage(n = 1, now = Date.now()) {
     const g = this.game;
     const cnt = Math.max(1, Math.floor(n));
+    const left = this.cageBuyLeft(now);
+    if (cnt > left) return { ok: false, reason: left ? `今天黑市只剩 ${left} 個捕捉籠` : `黑市的捕捉籠今天賣完了（每天 ${ZPEN.cageBuyDaily} 個，00:00 補貨）` };
+    const day = Math.floor((now + 8 * 3600000) / 86400000);
     const price = this.cagePrice() * cnt;
     if ((g.state.player.coins || 0) < price) return { ok: false, reason: `金錢不足（需要 💰${price.toLocaleString()}）` };
     g.state.player.coins -= price;
     this.addItem('cage', cnt);
+    this.st.cageBuy = { day, n: ZPEN.cageBuyDaily - left + cnt };
     g.log(`🕶️ 向黑市買了 🪤捕捉籠 ×${cnt}（💰${price.toLocaleString()}）`, 'info');
     return { ok: true, msg: `買了 🪤捕捉籠 ×${cnt}` };
   }

@@ -543,6 +543,11 @@ export class SurvivorPanel {
     }, true);
     el.addEventListener('change', (e) => {
       if (this.ui.tab !== 'survivors') return;
+      if (e.target.classList?.contains('lo-cage')) {
+        this.ui.result(this.game.zpen.setCarry(this.game.survivors.get(this.selId), e.target.value === '1'));
+        this.game.changed();
+        this.ui.refresh(true);
+      }
       if (e.target.classList?.contains('lo-med')) {
         this.ui.result(this.game.survivors.setSupply(this.selId, 'med', e.target.value));
         this.game.changed();
@@ -653,7 +658,7 @@ export class SurvivorPanel {
     const statsCard = `<section class="sh-card"><h3>能力 <small class="muted">${sv.isLeader ? '' : '素質越高，基礎能力與每次升級的成長越多'}</small></h3>${this.abilityRows(sv, s)}<small class="muted">暴傷 +${Math.round((s.critDmg - 1) * 100)}%${s.lifeSteal ? `・吸血 ${(s.lifeSteal * 100).toFixed(1)}%` : ''}${sv.isLeader ? '' : g.rebirth.level() > 0 ? '・素質 100% 以金色顯示' : '・素質 100% 以金色顯示，招募時決定；建造「脫胎換骨還你漂漂重生器」後可以重新洗鍊'}</small>${!sv.isLeader && g.rebirth.level() > 0 ? `<div class="rb-entry"><small class="muted">平均素質 ${g.survivors.avgQuality(sv)}%</small>${btn('🧬 超渡他', 'rebirth', {}, { cls: 'btn-sm rb-go', disabled: sv.status !== 'idle', title: sv.status !== 'idle' ? '倖存者要在避難所內才能超渡' : '' })}</div>` : ''}
       ${hurt ? `<div class="heal-box ${sv.severe ? 'warn' : ''}"><div class="row-between">${sv.severe ? '🩸 重傷：無法行動，生命回到 30% 才能脫離' : '🩹 受傷：有醫療站或醫生照護時才會慢慢恢復，也可以直接用藥'}${starving ? '<span class="tag tag-red">🍽️ 飢餓中：生命會持續流失</span>' : ''}</div>
       <div class="label">💊 治療：選擇要使用的藥品</div>${this.medsHtml(sv)}</div>` : ''}</section>`;
-    const gearCard = `<section class="sh-card"><div class="gear-head"><h3>裝備</h3>${sv.status === 'dead' ? '' : this.medPill(sv)}</div>${this.gearGrid(sv)}<small class="muted block">戰鬥時優先使用遠程武器，子彈不足時自動改用近戰武器；生命低於 35% 時自動使用藥品欄的藥。子彈與藥品都會自動補給。</small></section>`;
+    const gearCard = `<section class="sh-card"><div class="gear-head"><h3>裝備</h3>${sv.status === 'dead' ? '' : `<span class="gear-pills">${this.cagePill(sv)}${this.medPill(sv)}</span>`}</div>${this.gearGrid(sv)}<small class="muted block">戰鬥時優先使用遠程武器，子彈不足時自動改用近戰武器；生命低於 35% 時自動使用藥品欄的藥。子彈與藥品都會自動補給。</small></section>`;
     const bagCard = `<section class="sh-card">${this.bagHtml(sv)}</section>`;
     const skills = cls.skills.map((sk, i) => {
       const locked = i >= skillSlots;
@@ -750,6 +755,16 @@ export class SurvivorPanel {
     const cur = SUPPLIES[rules.med];
     if (none) return `<label class="med-chip empty" title="不攜帶藥品：戰鬥後不會自動用藥，點一下選擇要攜帶的藥品">🚫 不攜帶藥品 <span class="dd">▾</span><select class="lo-med" aria-label="自動補給的藥品">${opts}</select></label>`;
     return `<label class="med-chip ${lo ? '' : 'empty'}" title="藥品欄一律自動補給，點一下更換種類">${cur?.icon || '💊'} ${escapeHtml(cur?.name || '藥品')} <b>${lo?.key === rules.med ? lo.qty : 0}</b>/${LOADOUT_MAX.med} <span class="auto-tag">🔄</span> <span class="dd">▾</span><select class="lo-med" aria-label="自動補給的藥品">${opts}</select></label>`;
+  }
+
+  /** v19.5：裝備標題旁：捕捉籠（每人最多 1 個，自動補充；身上有籠子遇到殭屍才能帶回家） */
+  cagePill(sv) {
+    const P = this.game.zpen;
+    if (!P || P.level() < 1) return '';
+    const on = P.carries(sv);
+    const has = sv.cage > 0;
+    const opts = `<option value="1" ${on ? 'selected' : ''}>🪤 攜帶捕捉籠（自動補充・倉庫 ${P.item('cage')}）</option><option value="0" ${on ? '' : 'selected'}>🚫 不攜帶捕捉籠</option>`;
+    return `<label class="med-chip cage-chip ${on && !has ? 'empty' : ''} ${on ? '' : 'off'}" title="身上有捕捉籠，探索遇到殭屍時才能抓回家；每人最多 1 個，用掉後從倉庫自動補充">${on ? `🪤 捕捉籠 <b>${has ? 1 : 0}</b>/1 <span class="auto-tag">🔄</span>` : '🚫 不帶捕捉籠'} <span class="dd">▾</span><select class="lo-cage" aria-label="攜帶捕捉籠">${opts}</select></label>`;
   }
 
   /** 可使用的藥品：每種藥品回復不同比例的生命（大型醫藥箱 100%），由玩家選擇要用哪一種 */
