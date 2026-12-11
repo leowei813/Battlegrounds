@@ -2196,3 +2196,8 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
   .zr-page .cs-layout { grid-template-columns: 1fr; }
   .zr-roster td:nth-child(4), .zr-roster th:nth-child(4) { display: none; }
 }
+.zr-count { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 4px 0 10px; padding: 10px; border-radius: 10px; background: #00000033; border: 1px solid #ffca2844; }
+.zr-count b { font-size: 34px; letter-spacing: 2px; color: #ffca28; font-variant-numeric: tabular-nums; }
+.zr-count small { color: #bcaaa4; }
+.zp-count { margin: 2px 0 6px; font-size: 13px; color: #ffe0b2; }
+.zp-count b { color: #ffca28; font-variant-numeric: tabular-nums; }

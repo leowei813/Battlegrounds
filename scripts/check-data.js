@@ -5433,6 +5433,10 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   s.update(120);
   assert(s.wave >= 2, `一次補算 120 秒後波次照常推進（第 ${s.wave} 波）`);
   assert(Math.abs(s.clock - 120.1) < 0.01, '模擬時鐘跟著補算推進');
+{
+  const { clock } = await import('../src/ui/ZombieRaceView.js');
+  assert(clock((6 * 3600 + 59 * 60 + 58) * 1000) === '06:59:58' && clock(-5) === '00:00:00', '殭屍競賽報名倒數顯示為 HH:MM:SS，過了截止顯示 00:00:00');
+}
 }
 
 // ---- 123. 脫胎換骨還你漂漂重生器：超渡（洗鍊素質）、鎖定、費用、越洗越貴、快樂重生／還你原形、就是要鎖你取得 ----

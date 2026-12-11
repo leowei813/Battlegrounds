@@ -3,6 +3,8 @@ import { formatDuration } from '../utils/math.js';
 import { btn, progressBar } from './components.js';
 import { iconImg } from './itemIcons.js';
 import { zombieImg } from './zombieArt.js';
+import { clock } from './ZombieRaceView.js';
+import { ZombieRaceSystem } from '../systems/ZombieRaceSystem.js';
 import {
   ZPEN, ZRACE, ZSTATS, ZSTAT_KEYS, ZSPECIES, ZITEMS, ZAPT_KEYS, ZRARITY_KEYS, zXpToNext, zRarityName, zRarityColor,
 } from '../config/zombiePen.js';
@@ -120,7 +122,10 @@ function raceBox(ui, P, z, now) {
   const sign = locked
     ? (phase === 'signup' ? btn('取消報名', 'zpUnsign', {}, { cls: 'btn-xs btn-ghost' }) : '<span class="tag zp-t-race">🏁 已報名，等待開賽</span>')
     : btn('🏁 報名今天的競賽', 'zpSign', { id: z.id }, { cls: 'btn-xs btn-primary', disabled: !!why, title: why });
+  const T = ZombieRaceSystem.times(ZombieRaceSystem.day(now));
+  const cd = phase === 'signup' ? `⏳ 報名截止倒數 <b>${clock(T.lock - now)}</b>` : phase === 'bet' || phase === 'wait' ? `⏳ 今天報名已截止・開賽倒數 <b>${clock(T.race - now)}</b>` : `⏳ 明天報名開放倒數 <b>${clock(ZombieRaceSystem.times(ZombieRaceSystem.day(now) + 1).start - now)}</b>`;
   return `<h4>🏁 殭屍競賽 <small class="muted">每天 00:00～17:00 報名、21:00 開賽・${rec}</small></h4>
+    <div class="zp-count">${cd}</div>
     <div class="btn-row">${sign}${inj ? btn(`🩸 治療（止痛藥 ×${ZRACE.healCost.painkiller}）`, 'zpHeal', { id: z.id }, { cls: 'btn-xs', disabled: locked }) : ''}${btn('查看競賽', 'zpGoRace', {}, { cls: 'btn-xs btn-ghost' })}</div>
     ${!locked && why && phase === 'signup' && why !== '已經報名了' ? `<small class="muted block">${escapeHtml(why)}</small>` : ''}
     ${inj && !locked ? `<small class="neg block">⚠️ 帶傷出賽：能力 −${Math.round((1 - ZRACE.injuredMul) * 100)}%，比賽中有 ${Math.round(ZRACE.injuredDeathP * 100)}% 機率死亡</small>` : ''}
