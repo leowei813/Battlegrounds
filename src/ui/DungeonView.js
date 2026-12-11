@@ -143,7 +143,7 @@ export function hudHtml(g, now = Date.now()) {
 function timeline(now) {
   const t = DungeonSystem.times(DungeonSystem.dayStart(now));
   const row = (at, label, text) => `<b class="${now >= at ? 'past' : ''}">${label}</b><span>${text}${now >= at ? ' ✓' : ''}</span>`;
-  return `<div class="dg-tl">${row(t.open, '00:00', '開放報名')}${row(t.close, '17:40', `報名截止${now < t.close && now >= t.open ? `（剩 ${formatDuration(t.close - now)}）` : ''}`)}${row(t.lock, '17:50', '鎖定倖存者：外出中自動回家、重傷自動用藥治療')}${row(t.depart, '17:55', '出發集結')}${row(t.start, '18:00', `開始攻略，${DG_FLOORS} 層、約 3 小時`)}</div>`;
+  return `<div class="dg-tl">${row(t.open, '00:00', '開放報名')}${row(t.close, '17:40', `報名截止${now < t.close && now >= t.open ? `（剩 ${formatDuration(t.close - now)}）` : ''}`)}${row(t.lock, '17:50', '鎖定倖存者：外出中自動回家、重傷自動用藥治療')}${row(t.depart, '17:55', '出發集結')}${row(t.start, '18:00', `開始攻略，${DG_FLOORS} 層、約 ${Math.round((DG_FLOORS * DG_TIME.floorMs) / 60000)} 分鐘`)}</div>`;
 }
 
 const ROLE = ['warrior', 'medic', 'engineer', 'scout', 'farmer'];
