@@ -80,6 +80,7 @@ export const WEEK_GOAL_COUNT = 5;
  *  - chest：5 項全部完成可開的每週物資箱＝mul 個每日物資箱的量，保底 floor 品級以上的裝備 1 件
  */
 export const WEEK_REWARD = {
-  goal: { coins: 200, themeCoins: 300, t2: 5, t3: 2 },
-  chest: { mul: 3, floor: 'rare' },
+  // v19.2：提高（每項：金錢、3 階 ×t3、4 階 ×t4、稀有材料 ×parts；每週物資箱＝7.5 個每日物資箱）
+  goal: { coins: 1500, themeCoins: 2250, t3: 9, t4: 3, parts: 3 },
+  chest: { mul: 7.5, floor: 'rare' },
 };

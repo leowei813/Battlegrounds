@@ -350,6 +350,57 @@ export class ZombieSpawnSystem {
   }
 
   /**
+   * 擊退屍群的戰利品（直接攻擊與路口遭遇戰相同）：裝備、零件與布料（Boss 另有多件裝備與高階材料），直接放進倉庫。
+   * @returns {{ items: object[], resources: object }}
+   */
+  victoryLoot(g, result) {
+    const loot = { items: [] };
+    const poi = this.game.state.map.pois.find((p) => p.id === g.poiId);
+    const dropChance = (g.boss ? 1 : 0.12 * g.count) * (g.elite ? 2 : 1) * NIGHT_GROUP_DROP.chanceMul;
+    if (chance(Math.min(1, dropChance))) {
+      const item = this.game.equipment.generate({
+        level: g.level,
+        bias: poi ? POI_TYPES[poi.type].itemBias : undefined,
+        boost: (g.boss ? 0.6 : g.elite ? 0.3 : 0.05) + NIGHT_GROUP_DROP.boost + (poi ? zoneAt(poi.lat, poi.lon).rarityBoost : 0),
+        minRarity: g.boss ? 'rare' : undefined,
+      });
+      this.game.equipment.addItem(item, '戰鬥');
+      loot.items.push(item);
+    }
+    // Boss 額外掉落：多件裝備與多種高階材料
+    if (g.boss) {
+      const extra = randInt(1, 2);
+      for (let i = 0; i < extra; i += 1) {
+        const it = this.game.equipment.generate({ level: g.level, boost: 0.4 + (poi ? zoneAt(poi.lat, poi.lon).rarityBoost : 0), minRarity: 'uncommon' });
+        if (this.game.equipment.addItem(it, 'Boss')) loot.items.push(it);
+      }
+    }
+    // 殭屍身上的零碎物品：少量零件與布料（Boss 掉落多種高階材料與藥品）
+    // v15.11：材料依區域（越危險越容易出現高階零件與布料），數量跟著殭屍數
+    const mats = chance(0.15) ? { bandage: 1 } : {};
+    const zi = Math.max(0, ZONES.findIndex((z) => z.id === (poi ? zoneAt(poi.lat, poi.lon).id : 'safe')));
+    for (let i = 0; i < g.count; i += 1) {
+      const k = pickSupply(chance(0.7) ? 'part' : 'fabric', Math.random, zi);
+      mats[k] = (mats[k] || 0) + randInt(1, 2);
+    }
+    if (g.boss) {
+      const pool = SUPPLY_KEYS.filter((k) => ['part', 'fabric', 'med'].includes(SUPPLIES[k].cat) && SUPPLIES[k].tier >= 2);
+      for (let i = 0; i < randInt(4, 6); i += 1) {
+        const k = pick(pool);
+        mats[k] = (mats[k] || 0) + (SUPPLIES[k].cat === 'med' ? randInt(1, 2) : randInt(3, 8));
+      }
+    }
+    // v15.11：研究「戰利品搜刮」：材料與金錢提升
+    const lb = this.game.research.bonus('battleLootPct');
+    if (lb > 0) {
+      Object.keys(mats).forEach((k) => { mats[k] = Math.round(mats[k] * (1 + lb)); });
+      mats.coins = Math.round((result.coins || 0) * lb);
+    }
+    loot.resources = this.game.grant(mats);
+    return loot;
+  }
+
+  /**
    * @param {{arrived?:boolean, at?:number}} [opts] arrived：派出的隊伍已抵達（隊員在外，不檢查是否在家）
    */
   attackNow(groupId, memberIds, { arrived = false, at = Date.now() } = {}) {
@@ -372,54 +423,13 @@ export class ZombieSpawnSystem {
     }
     this.game.combat.applyOutcome(members, result, at);
 
-    const loot = { items: [] };
+    let loot = { items: [] };
     if (result.victory) {
       this.game.state.stats.battlesWon += 1;
       // v16.1：指揮官個人任務「打贏一次夜間 Boss 殭屍群」
       if (g.boss) members.forEach((m) => this.game.survivors.pqAdd(m, 'nightBoss'));
       this.killGroup(g, this.game.state.player.name);
-      const poi = this.game.state.map.pois.find((p) => p.id === g.poiId);
-      const dropChance = (g.boss ? 1 : 0.12 * g.count) * (g.elite ? 2 : 1) * NIGHT_GROUP_DROP.chanceMul;
-      if (chance(Math.min(1, dropChance))) {
-        const item = this.game.equipment.generate({
-          level: g.level,
-          bias: poi ? POI_TYPES[poi.type].itemBias : undefined,
-          boost: (g.boss ? 0.6 : g.elite ? 0.3 : 0.05) + NIGHT_GROUP_DROP.boost + (poi ? zoneAt(poi.lat, poi.lon).rarityBoost : 0),
-          minRarity: g.boss ? 'rare' : undefined,
-        });
-        this.game.equipment.addItem(item, '戰鬥');
-        loot.items.push(item);
-      }
-      // Boss 額外掉落：多件裝備與多種高階材料
-      if (g.boss) {
-        const extra = randInt(1, 2);
-        for (let i = 0; i < extra; i += 1) {
-          const it = this.game.equipment.generate({ level: g.level, boost: 0.4 + (poi ? zoneAt(poi.lat, poi.lon).rarityBoost : 0), minRarity: 'uncommon' });
-          if (this.game.equipment.addItem(it, 'Boss')) loot.items.push(it);
-        }
-      }
-      // 殭屍身上的零碎物品：少量零件與布料（Boss 掉落多種高階材料與藥品）
-      // v15.11：材料依區域（越危險越容易出現高階零件與布料），數量跟著殭屍數
-      const mats = chance(0.15) ? { bandage: 1 } : {};
-      const zi = Math.max(0, ZONES.findIndex((z) => z.id === (poi ? zoneAt(poi.lat, poi.lon).id : 'safe')));
-      for (let i = 0; i < g.count; i += 1) {
-        const k = pickSupply(chance(0.7) ? 'part' : 'fabric', Math.random, zi);
-        mats[k] = (mats[k] || 0) + randInt(1, 2);
-      }
-      if (g.boss) {
-        const pool = SUPPLY_KEYS.filter((k) => ['part', 'fabric', 'med'].includes(SUPPLIES[k].cat) && SUPPLIES[k].tier >= 2);
-        for (let i = 0; i < randInt(4, 6); i += 1) {
-          const k = pick(pool);
-          mats[k] = (mats[k] || 0) + (SUPPLIES[k].cat === 'med' ? randInt(1, 2) : randInt(3, 8));
-        }
-      }
-      // v15.11：研究「戰利品搜刮」：材料與金錢提升
-      const lb = this.game.research.bonus('battleLootPct');
-      if (lb > 0) {
-        Object.keys(mats).forEach((k) => { mats[k] = Math.round(mats[k] * (1 + lb)); });
-        mats.coins = Math.round((result.coins || 0) * lb);
-      }
-      loot.resources = this.game.grant(mats);
+      loot = this.victoryLoot(g, result);
     } else {
       this.game.state.stats.battlesLost += 1;
       this.hurtGroup(g, result.kills.length);

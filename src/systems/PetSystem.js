@@ -4,6 +4,9 @@ import {
 } from '../config/pets.js';
 import { chance, pick, uid, weightedPick } from '../utils/math.js';
 
+/** v19.2：留存品級（低到高） */
+export const PET_KEEP_ORDER = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'];
+
 /**
  * v18.6：寵物系統。
  * 存檔 state.pets = {
@@ -127,6 +130,8 @@ export class PetSystem {
   /** 放進待收養名單 */
   addStray(p, where = '', now = Date.now()) {
     const st = this.st;
+    // v19.2：品級不到留存設定的自動放走（不進待收養、不提示）
+    if (!this.keeps(p)) return null;
     const s = {
       id: p.id || uid('pet'), species: p.species, rarity: p.rarity, name: p.name, at: now, where, zone: p.zone || null,
     };
@@ -145,6 +150,7 @@ export class PetSystem {
     const p = PET_ENCOUNTER[zone] ?? PET_ENCOUNTER.normal;
     if (!rnd(p)) return null;
     const s = this.addStray(this.roll(zone), poi?.name || '');
+    if (!s) return null;
     report?.events?.push(`🐾 遇到一隻流浪的${this.name(s)}，牠跟著隊伍回到避難所（到寵物屋決定是否收養）`);
     return s;
   }
@@ -156,6 +162,23 @@ export class PetSystem {
     const i = Math.max(0, PET_ZONE_ORDER.indexOf(zone));
     const up = PET_ZONE_ORDER[Math.min(PET_ZONE_ORDER.length - 1, i + 1)];
     return this.addStray(this.roll(up), where);
+  }
+
+  /** v19.2：探索遇到的流浪動物留下的最低品級（預設全部留下） */
+  keepMin() {
+    const k = this.st.keepMin;
+    return PET_KEEP_ORDER.includes(k) ? k : 'poor';
+  }
+
+  setKeepMin(k) {
+    if (!PET_KEEP_ORDER.includes(k)) return { ok: false, reason: '沒有這個品級' };
+    this.st.keepMin = k;
+    return { ok: true };
+  }
+
+  keeps(p) {
+    const r = PET_KEEP_ORDER.indexOf(p?.rarity);
+    return r < 0 || r >= PET_KEEP_ORDER.indexOf(this.keepMin());
   }
 
   /** 待收養名單（過期的自動離開） */

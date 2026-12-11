@@ -74,13 +74,13 @@ export function blackMarketBody(ui, view = 'buy') {
       const b = (q, label, cls = 'btn-xs') => btn(`${label}（💰${bm.resourcePrice(k, Math.min(q, can))}）`, 'bmSellRes', { key: k, qty: q }, { cls, disabled: bm.resourcePrice(k, Math.min(q, can)) <= 0 });
       return bmRow({
         icon: iconImg(k, 20, RESOURCES[k].icon), name: `${RESOURCES[k].name} <small class="muted">倉庫 ${formatNumber(have)}</small>`,
-        sub: `每 100 個 💰${per100}・今天還可賣 ${left.toLocaleString()} 個`,
+        sub: `每 100 個 💰${per100}${Number.isFinite(left) ? `・今天還可賣 ${left.toLocaleString()} 個` : ''}`,
         right: `${b(100, '賣 100')}${b(1000, '賣 1,000')}${b(can, `全賣 ${can.toLocaleString()}`, 'btn-xs btn-primary')}`,
         cls: 'bm-res',
       });
     }).join('');
     return `${head}<p class="muted">收購倉庫裡的物資、材料與裝備，越稀有回收比例越好。上鎖與穿戴中的裝備不會賣出。</p>
-      <h4>基礎物資 <small class="muted">每種每天最多 ${RESOURCE_BUYBACK.dailyMax.toLocaleString()} 個</small></h4><div class="bm-list">${res}</div>
+      <h4>基礎物資${Number.isFinite(RESOURCE_BUYBACK.dailyMax) ? ` <small class="muted">每種每天最多 ${RESOURCE_BUYBACK.dailyMax.toLocaleString()} 個</small>` : ''}</h4><div class="bm-list">${res}</div>
       <h4>材料</h4><div class="bm-list">${sells || '<p class="muted">倉庫裡沒有可以回收的物資。</p>'}</div>
       <div class="row-between"><h4>裝備</h4>${btn('一鍵賣出劣質/一般', 'bmSellCommon', {}, { cls: 'btn-sm btn-ghost' })}</div>
       <div class="bm-list">${gear || '<p class="muted">倉庫裡沒有裝備。</p>'}</div>`;

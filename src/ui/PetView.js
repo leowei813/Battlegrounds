@@ -2,6 +2,8 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
 import { btn } from './components.js';
 import { PET, PET_SPECIES, petRarityColor } from '../config/pets.js';
+import { RARITIES } from '../config/equipment.js';
+import { PET_KEEP_ORDER } from '../systems/PetSystem.js';
 import { petCard, petStatText, petSkillHtml } from './petCards.js';
 import { svIcon, petIcon } from './itemIcons.js';
 
@@ -37,7 +39,11 @@ export function petsTabHtml(ui) {
   const head = `<h3 class="sh-title">🐾 寵物屋 <small class="muted">${lv > 0 ? `Lv${lv}・可養 ${P.cap()} 隻（${list.length}/${P.cap()}）・每隻每小時吃 🥫${PET.foodPerHour}` : '尚未建造'}</small></h3>
     <p class="muted pet-intro">寵物跟著主人出門：戰鬥型提高戰力，探索型提高物資、探索速度與運載量。跟著主人探索、戰鬥會升級（最高 Lv${PET.maxLevel}，食物見底時不會成長）。探索時有機會遇到流浪動物，可以付食物收養。</p>`;
   const noHouse = lv < 1 ? `<p class="neg">需要先在「🏗️ 設施」建造🐾寵物屋，才能收養寵物。</p>` : '';
-  const strayHtml = strays.length ? `<h4>🐾 待收養（${strays.length}）</h4><p class="muted">遇到的流浪動物會在這裡等 ${Math.round(PET.strayMs / 3600000)} 小時，沒有收養就會自己離開。</p><div class="pet-grid">${strays.map((s) => strayCard(g, s, now)).join('')}</div>` : '';
+  // v19.2：探索遇到的流浪動物留下的最低品級
+  const cur = P.keepMin();
+  const keepOpts = PET_KEEP_ORDER.map((r, i) => `<option value="${r}" ${r === cur ? 'selected' : ''}>${i === 0 ? '全部留下' : i === PET_KEEP_ORDER.length - 1 ? `只留${RARITIES[r].name}` : `${RARITIES[r].name}以上`}</option>`).join('');
+  const keepRow = lv > 0 ? `<div class="keep-row">⚙️ 探索遇到留存品級<select class="keep-min pet-keep-min" aria-label="探索遇到的流浪動物留下品級">${keepOpts}</select><small class="muted">其他自動放走</small></div>` : '';
+  const strayHtml = strays.length ? `<h4>🐾 待收養（${strays.length}）</h4>${keepRow}<p class="muted">遇到的流浪動物會在這裡等 ${Math.round(PET.strayMs / 3600000)} 小時，沒有收養就會自己離開。</p><div class="pet-grid">${strays.map((s) => strayCard(g, s, now)).join('')}</div>` : '';
   const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['combat', '⚔️ 戰鬥型'], ['explore', '🧭 探索型'], ['idle', `未指派 ${list.filter((p) => !p.owner).length}`]]
     .map(([k, l]) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="petFilter" data-f="${k}">${l}</button>`).join('')}</div>`;
   const mkOk = (g.market?.level() || 0) >= 1;
@@ -50,7 +56,7 @@ export function petsTabHtml(ui) {
         + (mkOk ? btn('📤 刊登交易所', 'petSell', {}, { cls: 'btn-xs btn-ghost' }) : '')
         + btn('放生', 'petRelease', { id: p.id }, { cls: 'btn-xs btn-ghost' }),
   })).join('');
-  return `${head}${noHouse}${strayHtml}<h4>🐾 我的寵物</h4>${chips}<div class="pet-grid">${cards || '<p class="muted">還沒有寵物。</p>'}</div>`;
+  return `${head}${noHouse}${strayHtml || (keepRow ? `<h4>🐾 待收養</h4>${keepRow}<p class="muted">目前沒有待收養的流浪動物。</p>` : '')}<h4>🐾 我的寵物</h4>${chips}<div class="pet-grid">${cards || '<p class="muted">還沒有寵物。</p>'}</div>`;
 }
 
 /** 選擇主人的視窗：在避難所、沒有外出的倖存者 */

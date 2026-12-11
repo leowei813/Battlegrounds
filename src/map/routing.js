@@ -2,6 +2,7 @@
  * 路線規劃（純函式）：以直線前進，遇到需要避開的圓形警戒範圍時加入繞行點。
  * 座標在小範圍內以平面近似（公尺）。
  */
+import { inWorld } from '../config/world.js';
 const M_PER_LAT = 111320;
 
 const mPerLon = (lat) => M_PER_LAT * Math.cos((lat * Math.PI) / 180);
@@ -72,11 +73,14 @@ export function planRoute(from, to, avoid = []) {
   const SIDES = 8;
   const R = 1.0 / Math.cos(Math.PI / SIDES) + 0.08;
   const nodes = [A, B];
+  const bound = inWorld(from.lat, from.lon) && inWorld(to.lat, to.lon);
   circles.forEach((c) => {
     for (let k = 0; k < SIDES; k += 1) {
       const ang = (2 * Math.PI * k) / SIDES + Math.PI / SIDES;
       const v = { x: c.x + Math.cos(ang) * c.r * R, y: c.y + Math.sin(ang) * c.r * R };
-      if (!circles.some((c2) => dist(v, c2) < c2.r)) nodes.push(v);
+      // v19.2：繞行點不能在地圖範圍外（不會跑到黑色區域）
+      const ll = toLatLon(v, o);
+      if (!circles.some((c2) => dist(v, c2) < c2.r) && (!bound || inWorld(ll.lat, ll.lon))) nodes.push(v);
     }
   });
   const n = nodes.length;

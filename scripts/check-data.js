@@ -2413,6 +2413,15 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   }
   assert(found && found[1].lengthM >= found[0].lengthM, `勾選避開危險路口會繞路（${found?.[0].hordes.length} → ${found?.[1].hordes.length} 個路口，${Math.round(found?.[0].lengthM)} → ${Math.round(found?.[1].lengthM)} m）`);
   void passing;
+  // v19.2：路線不會跑到地圖範圍外
+  const { inWorld } = await import('../src/config/world.js');
+  let outN = 0;
+  for (let i = 0; i < pois.length; i += 11) {
+    for (let j = 3; j < pois.length; j += 37) {
+      if (rd.roadRoute(pois[i], pois[j], { hordes: hs }).path.some((q) => !inWorld(q.lat, q.lon, -1))) outN += 1;
+    }
+  }
+  assert(outN === 0, `路線不會超出地圖範圍（超出 ${outN} 條）`);
 }
 
 // ---- 34b. v19：道路事件（路障、車禍、損壞路段） ----
@@ -2526,6 +2535,36 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(Array.isArray(mig.map.zombieGroups) && !mig.map.zombieGroups.length, '存檔 48：舊的夜間殭屍群清除');
   // 寵物升級經驗 ×5
   assert([1, 10, 30].every((lv) => Math.abs(pxn(lv) - 5 * 30 * lv ** 1.7 * (1 + (lv / 15) ** 2)) <= 1), `寵物升級所需經驗提高為 5 倍（Lv1→2 需要 ${pxn(1)}）`);
+}
+
+// ---- 34d. v19.1.1：路口遭遇戰打贏有戰利品與即時戰報 ----
+{
+  const { HORDE: H2 } = await import('../src/config/roads.js');
+  const ga = Game.newGame({ playerName: 'Amb', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  ga.genMap();
+  ga.shelter.establish(ga.state.map.pois.find((p) => ga.shelter.canEstablish(p).ok));
+  ga.zombies.refresh();
+  const lead = ga.survivors.leader();
+  let tgt = null;
+  for (const p of ga.state.map.pois) {
+    if (!ga.exploration.validate(p.id, [lead.id]).ok) continue;
+    if ((ga.exploration.plan(p, [lead], 4, Date.now(), [], {}).hordes || []).length) { tgt = p; break; }
+  }
+  const keep = H2.ambushChance;
+  H2.ambushChance = 5;
+  const t0 = Date.now();
+  const st = ga.exploration.start(tgt.id, [lead.id], 0, false, t0, {});
+  ga.state.map.zombieGroups.forEach((z) => { z.count = 3; z.level = 1; z.elite = false; z.boss = false; z.minions = 0; z.moon = false; });
+  lead.level = 30;
+  ga.survivors.setHp(lead, ga.survivors.maxHp(lead));
+  const r0 = ga.state.reports.length;
+  let fights = [];
+  for (let s2 = t0; s2 < st.exp.endAt && !fights.length; s2 += 1000) fights = ga.exploration.checkAmbush(s2);
+  H2.ambushChance = keep;
+  const rep = ga.state.reports[0];
+  assert(fights[0]?.result.victory && ga.state.reports.length === r0 + 1 && rep.poiName.includes('路口遭遇戰'), `路口遭遇戰打贏立刻寫入戰報（${rep?.poiName}）`);
+  assert(rep.kills === 3 && Object.keys(rep.resources).some((k) => k !== 'coins'), `路口遭遇戰有零件、布料等戰利品（${JSON.stringify(rep.resources)}）`);
+  assert(st.exp.travelEvents.some((e) => e.includes('戰利品已送回倉庫')), '探索報告也記下路口遭遇戰的戰利品');
 }
 
 // ---- 35. v8.18：NPC 傷亡、NPC 抵禦屍群、偵查情報 ----
@@ -6664,6 +6703,30 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(r.ok && keys.length > 0 && keys.some((k) => !['scrap', 'coarse'].includes(k)), `打贏殭屍群：材料依區域掉落（${keys.join('、')}）`);
 }
 
+// ---- v19.2：寵物的探索遇到留存品級 ----
+{
+  const gp = Game.newGame({ playerName: 'PK', classId: 'warrior', lat: 25, lon: 121 });
+  const P = gp.pets;
+  const mk = (r) => { const p = P.roll('danger'); p.rarity = r; return p; };
+  const n0 = P.st.strays.length;
+  assert(P.keepMin() === 'poor' && P.addStray(mk('poor'), 'A') && P.st.strays.length === n0 + 1, '寵物留存品級預設全部留下');
+  assert(P.setKeepMin('rare').ok && !P.setKeepMin('x').ok && P.keepMin() === 'rare', '可以設定寵物留存品級');
+  assert(P.addStray(mk('uncommon'), 'B') === null && P.st.strays.length === n0 + 1 && P.addStray(mk('epic'), 'C') && P.st.strays.length === n0 + 2, '品級不到的流浪動物自動放走，不進待收養名單');
+}
+
+// ---- v19.2：傳說候選人的發光提示：看過招募頁就不再發光，出現新的傳說才再亮 ----
+{
+  const gl = Game.newGame({ playerName: 'LG', classId: 'warrior', lat: 25, lon: 121 });
+  const c1 = gl.survivors.makeCandidate(10); c1.rarity = 'legendary';
+  gl.state.recruitPool = [c1];
+  const on1 = gl.survivors.legendUnseen();
+  gl.survivors.markLegendSeen();
+  const off1 = !gl.survivors.legendUnseen();
+  const c2 = gl.survivors.makeCandidate(10); c2.rarity = 'legendary';
+  gl.state.recruitBoard = { list: [c2], refreshAt: Date.now() + 3600000 };
+  assert(on1 && off1 && gl.survivors.legendUnseen(), '傳說候選人看過後不再發光，新的傳說出現才再發光');
+}
+
 // ---- v15.11：黑市收購基礎物資（每 100 個 💰10、燃料 💰15，每種每天最多 5,000 個） ----
 {
   const { RESOURCE_BUYBACK: RB } = await import('../src/systems/BlackMarketSystem.js');
@@ -6678,8 +6741,9 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   bm.sellResource('fuel', 300, t);
   assert(gb.state.player.coins - c1 === 45, '燃料每 100 個 💰15');
   bm.sellResource('food', 99999, t);
-  assert(gb.state.resources.food === 4000 && bm.resourceLeft('food', t) === 0 && !bm.sellResource('food', 10, t).ok, '每種每天最多賣 5,000 個');
-  assert(bm.resourceLeft('food', t + 86400000) === RB.dailyMax && bm.sellResource('food', 100, t + 86400000).ok, '隔天（台灣時間）重新計算');
+  // v19.2：取消每日上限
+  assert(gb.state.resources.food === 0 && bm.resourceLeft('food', t) === Infinity && RB.dailyMax === Infinity, '基礎物資沒有每日上限，可以全部賣出');
+  gb.state.resources.food = 1000;
   assert(!bm.sellResource('wood', 5, t).ok, '數量太少不收');
 }
 
@@ -7692,25 +7756,38 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   // 變異巢穴：共同耐久、每人 2 次、打掉後依傷害分獎勵
   heal(ga); heal(gb);
   const ns = found.nest;
+  // v19.2：巢穴維持到打掉為止（以這個巢穴為第一個）
+  const pf0 = MES.persistFrom;
+  MES.persistFrom = ns.slot * ME.slotMs;
   const realStatus = ga.mapEvents.status.bind(ga.mapEvents);
   await ga.shared.update(ME.kind, ns.id, () => ({ data: { hp: 3000, h: {} } }), { lat: null, lon: null });
   await gb.shared.poll();
   const na = ga.mapEvents.start(ns.id, ids(ga), {}, ns.start + 60000);
-  assert(na.ok && ga.mapEvents.st.tries[ns.id] === 1, '巢穴：出擊一次');
+  assert(na.ok && ga.mapEvents.triesUsed(ns, ns.start + 60000) === 1, '巢穴：出擊一次');
   ga.exploration.update(na.exp.startAt + na.exp.travelMs + 1, { silent: true });
   await new Promise((r) => setTimeout(r, 20));
   const recN = ga.mapEvents.record(ns);
   assert(MES.total(recN) > 0, `巢穴：傷害寫入共同耐久（${MES.total(recN)}）`);
   ga.exploration.update(na.exp.endAt + 1, { silent: true });
   void realStatus;
-  // 沒打掉的巢穴：附近夜間殭屍群增加（挑一個開始前附近沒有其他剛結束巢穴的，避免依時間偶爾重疊）
-  const ns2 = Object.values(found).length && (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest' && ga.mapEvents.burstMul(x.lat, x.lon, x.start + 60000) === 1); if (e) return e; } return null; })();
-  assert(ns2 && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.end + 60000) === NS.burst.count && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.start + 60000) === 1, '沒打掉的巢穴結束後，附近夜間殭屍群數量增加');
+  // v19.2：沒打掉的巢穴一直存在：同時只有 1 個、超過 45 分鐘附近殭屍群增加、每 2 小時重新計算出擊次數
+  const ns2 = (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  MES.persistFrom = ns2.slot * ME.slotMs;
+  const later = (() => { for (let k = 1; k < 40; k += 1) { const e = ga.mapEvents.slotEvents(ns2.slot + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  const t2 = later.start + 60000;
+  assert(ga.mapEvents.status(ns2, t2).state === 'active' && ga.mapEvents.status(later, t2).state === 'gone' && ga.mapEvents.list(t2).filter((x) => x.type === 'nest').length === 1, '巢穴沒打掉會一直存在，期間不會出現新的巢穴');
+  assert(ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.start + 60000) === 1 && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.end + 60000) === NS.burst.count && ga.mapEvents.burstMul(ns2.lat, ns2.lon, t2) === NS.burst.count, '巢穴存在超過 45 分鐘，附近殭屍群數量增加');
+  ga.mapEvents.st.tries[ga.mapEvents.triesKey(ns2, t2)] = NS.tries;
+  assert(!ga.mapEvents.canGo(ns2, t2).ok && ga.mapEvents.triesUsed(ns2, t2 + ME.slotMs) === 0, '巢穴出擊次數每 2 小時重新計算');
+  await ga.shared.update(ME.kind, ns2.id, () => ({ data: { hp: 10, h: { x: ['x', 10, 1] }, k: t2 } }), { lat: null, lon: null });
+  assert(ga.mapEvents.burstMul(ns2.lat, ns2.lon, t2 + 60000) === 1 && ga.mapEvents.status(later, t2 + 60000).state === 'gone', '巢穴打掉後附近恢復，下一個巢穴之後才會出現');
+  MES.persistFrom = ns.slot * ME.slotMs;
   // 打掉的巢穴：結算
   if (MES.total(ga.mapEvents.record(ns)) >= 3000) {
     const out = ga.mapEvents.settleNests(ns.end + 10 * 60000);
     assert(out.length === 1 && out[0].events.some((x) => x.includes('第 1 名')), '打掉的巢穴依傷害分配獎勵（傷害最高另外得到稀有材料）');
   }
+  MES.persistFrom = pf0;
   // 屍群遷徙：攔截點、越晚越強
   heal(ga);
   const mg = found.migrate;

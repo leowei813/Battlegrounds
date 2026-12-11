@@ -778,10 +778,18 @@ export class ExplorationSystem {
   ambush(exp, g, members, now) {
     const poi = this.poi(exp.poiId);
     const enemies = Array.from({ length: g.count }, () => this.game.combat.createEnemy(g.enemyId, g.level, g.elite, this.game.zombies.groupMul(g)));
+    // v19.1：Boss 帶著同區的普通殭屍（和直接攻擊屍群相同）
+    for (let i = 0; i < (g.minions || 0); i += 1) enemies.push(this.game.combat.createEnemy(g.minionId || 'walker', g.minionLv || g.level, false, this.game.zombies.groupMul({ ...g, boss: false, elite: false })));
     // 載具特性（靈活、裝甲）：伏擊時隊員受傷減少
     const hurt = this.rideTraits(exp, members).hurtMul;
     if (hurt < 1) enemies.forEach((e) => { e.atk = Math.max(1, Math.round(e.atk * hurt)); });
     const result = this.game.combat.simulate(members, enemies, { title: `🧟 途中遭遇 ${this.game.zombies.groupLabel(g)}`, ref: exp });
+    // 血月的屍群：金錢與經驗加成（和直接攻擊相同）
+    if (g.reward) {
+      result.coins = Math.round((result.coins || 0) * g.reward);
+      result.xp = Math.round((result.xp || 0) * g.reward);
+    }
+    const xpBefore = Object.fromEntries(members.map((m) => [m.id, this.game.survivors.totalXp(m)]));
     this.game.combat.applyOutcome(members, result, now);
     if (result.refills) exp.travelEvents.push(`💊 ${result.refills.join('；')}`);
     const label = `${ALL_ENEMIES[g.enemyId].icon} ${this.game.zombies.groupLabel(g)}`;
@@ -790,8 +798,26 @@ export class ExplorationSystem {
     const where = this.progress(exp, now)?.phase === 'returning' ? '返程途中' : '前往途中';
     if (result.victory) {
       this.game.state.stats.battlesWon += 1;
+      if (g.boss) members.forEach((m) => this.game.survivors.pqAdd(m, 'nightBoss'));
       this.game.zombies.killGroup(g, this.game.state.player.name);
-      exp.travelEvents.push(`⚔️ ${where}遭遇${label}，擊退！（擊殺 ${result.kills.length}，💰${Math.round(result.coins * COIN_GAIN_MUL)}）`);
+      // v19.1：路口遭遇戰的戰利品和直接攻擊屍群相同（直接放進倉庫），並立刻寫一份戰報
+      const loot = this.game.zombies.victoryLoot(g, result);
+      const coins = Math.round(result.coins * COIN_GAIN_MUL);
+      const got = Object.entries(loot.resources || {}).filter(([, v]) => v > 0);
+      const lootTxt = [...got.map(([k, v]) => `${RESOURCES[k]?.name || SUPPLIES[k]?.name || k} ×${v}`), ...loot.items.map((it) => it.name)].join('、');
+      exp.travelEvents.push(`⚔️ ${where}遭遇${label}，擊退！（擊殺 ${result.kills.length}，💰${coins}）${lootTxt ? `，戰利品已送回倉庫：${lootTxt}` : ''}`);
+      const rep = {
+        id: uid('rp'), poiName: `🧟 路口遭遇戰：${this.game.zombies.groupLabel(g)}`, poiType: 'military', at: now,
+        events: [`⚔️ 前往「${poi?.name || '目的地'}」的隊伍${where}遭遇${label}，擊退！`, ...(result.refills ? [`💊 ${result.refills.join('；')}`] : []), ...(lootTxt ? [`🎁 戰利品已送回倉庫：${lootTxt}`] : [])],
+        resources: { ...(coins ? { coins } : {}), ...Object.fromEntries(got) }, items: [...loot.items], blueprints: [],
+        kills: result.kills.length, xp: result.xp, success: true, members: members.map((m) => m.name), battleIds: exp.battleIds?.length ? [exp.battleIds[exp.battleIds.length - 1]] : undefined,
+      };
+      const xpBy = members.map((m) => ({ n: m.name, d: Math.round(this.game.survivors.totalXp(m) - (xpBefore[m.id] ?? 0)) }));
+      if (xpBy.some((x) => x.d)) rep.xpBy = xpBy;
+      if (!rep.battleIds) delete rep.battleIds;
+      this.tagZone(rep, exp);
+      this.game.state.reports = trimReports([rep, ...(this.game.state.reports || [])]);
+      this.game.bus.emit('expedition:done', [rep]);
       this.game.toast(`⚔️ 前往「${poi?.name}」的隊伍${where}遭遇殭屍，成功擊退`, 'success');
       this.game.log(`⚔️ 探索隊${where}擊退${this.game.zombies.groupLabel(g)}`, 'success');
       this.game.bus.emit('map:changed');

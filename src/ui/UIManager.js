@@ -7,7 +7,7 @@ import { formatNumber } from '../utils/math.js';
 import { Toast } from './Toast.js';
 import { Modal } from './Modal.js';
 import { openSiegeResult, openRaidResult } from './SiegeResult.js';
-import { progressBar, metaOf, icoOf, rallyFlag } from './components.js';
+import { progressBar, metaOf, icoOf, rallyFlag, pawBadge } from './components.js';
 import { NotifyStack } from './NotifyStack.js';
 import { openWeather, openWeek } from './WeatherDialog.js';
 import { MapPanel } from './panels/MapPanel.js';
@@ -490,10 +490,11 @@ export class UIManager {
     const rs = this.researchBadge();
     // 市場：刊登中的總筆數（藍色，只顯示數量）
     const mk = this.panels.market?.listingCount() || 0;
-    // 呼吸光：市場＝黑市換新後這一輪還沒看過；倖存者＝有傳說候選人等待招募
+    // 呼吸光：市場＝黑市換新後這一輪還沒看過；倖存者＝有還沒看過的傳說候選人
     const st = g.state;
     const bmNew = !!g.blackMarket && (st.settings?.bmSeenTick ?? -1) !== g.blackMarket.tick();
-    const legend = [...(st.recruitOffer || []), ...(st.recruitPool || []), ...(st.recruitBoard?.list || [])].some((c) => c.rarity === 'legendary');
+    // v19.2：看過（進入招募頁）後不再發光，直到出現新的傳說候選人
+    const legend = !!g.survivors.legendUnseen?.();
     this.nav.querySelector('[data-tab="market"]')?.classList.toggle('glow-bm', bmNew);
     this.nav.querySelector('[data-tab="survivors"]')?.classList.toggle('glow-legend', legend);
     this.notify?.tick();
@@ -507,6 +508,15 @@ export class UIManager {
         el.innerHTML = n ? `${key === 'map' ? '💬' : rallyFlag(11)}${Math.min(99, n)}` : '';
         el.classList.toggle('on', n > 0);
         el.classList.toggle('chat-b', key === 'map');
+        return;
+      }
+      // v19.2：避難所：待收養寵物的掌印數字
+      if (key === 'shelter') {
+        const n = g.pets?.strays?.().length || 0;
+        el.innerHTML = n ? pawBadge(n) : '';
+        el.classList.toggle('on', n > 0);
+        el.classList.toggle('paw-b', n > 0);
+        el.title = n ? `${n} 隻流浪動物待收養` : '';
         return;
       }
       if (key === 'market') {

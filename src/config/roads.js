@@ -44,7 +44,7 @@ export const ROAD_EVENT = {
   /** 每處持續時間（沒人清除也會自動結束，換到別的路段） */
   lastMs: { block: 3 * 3600 * 1000, crash: 3 * 3600 * 1000 },
   /** 損壞路段載具速度倍率 */
-  damageSpeed: 0.6,
+  damageSpeed: 0.3,
 };
 
 export const ROAD_EVENT_TYPES = {

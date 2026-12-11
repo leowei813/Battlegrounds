@@ -265,3 +265,9 @@ export function rallyFlag(size = 16) {
 export function flagText(html, size = 14) {
   return String(html).replace(/🚩/g, rallyFlag(size));
 }
+
+/** v19.2：待收養寵物的掌印數字徽章（數字在掌心） */
+export function pawBadge(n) {
+  const c = (x, y) => `<circle cx="${x}" cy="${y}" r="3" fill="#ffb300" stroke="#3e2723" stroke-width="1"/>`;
+  return `<svg viewBox="0 0 26 24" aria-hidden="true"><ellipse cx="13" cy="15" rx="8" ry="7" fill="#ffb300" stroke="#3e2723" stroke-width="1"/>${c(4.5, 7.5)}${c(10, 3.6)}${c(16, 3.6)}${c(21.5, 7.5)}</svg><b>${Math.min(99, n)}</b>`;
+}

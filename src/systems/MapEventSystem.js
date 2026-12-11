@@ -23,6 +23,9 @@ const RARITY_MIN = (r, floor) => (RARITY_ORDER.indexOf(r) < RARITY_ORDER.indexOf
  * 存檔 state.mev：{ used: 已參加的事件（商隊、遷徙）, tries: 巢穴出擊次數, nestSv: 參加巢穴的倖存者, claimed: 已領的巢穴獎勵, seen: 已提示的事件 }
  */
 export class MapEventSystem {
+  /** v19.2：巢穴維持到打掉為止的起始時間（測試可改） */
+  static persistFrom = NEST.persistFrom;
+
   constructor(game) {
     this.game = game;
     this.cache = new Map();
@@ -90,15 +93,63 @@ export class MapEventSystem {
       }
       return list;
     });
-    if (this.cache.size > 16) this.cache.clear();
+    if (this.cache.size > 120) this.cache.clear();
     this.cache.set(slot, out);
     return out;
   }
 
-  /** 進行中的事件（前一輪與這一輪） */
+  /** 進行中的事件（前一輪與這一輪；v19.2：加上還沒打掉的巢穴） */
   list(now = Date.now()) {
     const s = MapEventSystem.slotOf(now);
-    return [...this.slotEvents(s - 1), ...this.slotEvents(s)].filter((e) => now >= e.start && now < e.end && this.status(e, now).state === 'active');
+    const out = [...this.slotEvents(s - 1), ...this.slotEvents(s)].filter((e) => now >= e.start && (now < e.end || this.persists(e)) && this.status(e, now).state === 'active');
+    const alive = this.nestChain(now).alive;
+    if (alive && !out.includes(alive) && this.status(alive, now).state === 'active') out.unshift(alive);
+    return out;
+  }
+
+  /** v19.2：這個巢穴是否維持到被打掉為止 */
+  persists(e) {
+    return e?.type === 'nest' && e.slot >= MapEventSystem.slotOf(MapEventSystem.persistFrom);
+  }
+
+  /** v19.2：巢穴打掉的時間（還沒打掉＝null） */
+  killedAt(e) {
+    const rec = this.record(e);
+    if (rec?.k) return rec.k;
+    return rec && MapEventSystem.total(rec) >= (rec.hp || NEST.hp) ? 0 : null;
+  }
+
+  /**
+   * v19.2：巢穴輪替：依時間順序，沒有存活巢穴時新巢穴才會出現；存活中再出現的巢穴不會出現（off）。
+   * alive：目前存活（已出現、還沒打掉）的巢穴
+   */
+  nestChain(now = Date.now()) {
+    const s = MapEventSystem.slotOf(now);
+    const from = Math.max(MapEventSystem.slotOf(MapEventSystem.persistFrom), s - NEST.keepSlots);
+    let alive = null;
+    const off = new Set();
+    for (let k = from; k <= s + 1; k += 1) {
+      this.slotEvents(k).forEach((e) => {
+        if (e.type !== 'nest') return;
+        if (alive) {
+          const kAt = this.killedAt(alive);
+          if (kAt != null && kAt <= e.start) alive = null;
+        }
+        if (alive) { off.add(e.id); return; }
+        if (e.start <= now) alive = e;
+      });
+    }
+    if (alive && this.killedAt(alive) != null) alive = null;
+    return { alive, off, from };
+  }
+
+  /** v19.2：巢穴出擊次數的計次鍵（每輪重新計算） */
+  triesKey(e, now = Date.now()) {
+    return this.persists(e) ? `${e.id}@${MapEventSystem.slotOf(now)}` : e.id;
+  }
+
+  triesUsed(e, now = Date.now()) {
+    return this.st.tries[this.triesKey(e, now)] || 0;
   }
 
   /** v18.4：廣播塔 Lv5 起，即將出現的事件（提早 15 分鐘看到） */
@@ -106,7 +157,8 @@ export class MapEventSystem {
     const early = this.game.airdrop?.earlyMs?.() || 0;
     if (!early) return [];
     const s = MapEventSystem.slotOf(now);
-    return [...this.slotEvents(s), ...this.slotEvents(s + 1)].filter((e) => e.start > now && e.start - now <= early);
+    const off = this.nestChain(now).off;
+    return [...this.slotEvents(s), ...this.slotEvents(s + 1)].filter((e) => e.start > now && e.start - now <= early && !off.has(e.id));
   }
 
   get(id) {
@@ -132,6 +184,12 @@ export class MapEventSystem {
       const dealt = MapEventSystem.total(rec);
       const hp = rec?.hp || NEST.hp;
       if (rec?.k || dealt >= hp) return { state: 'killed', at: rec?.k || now, hp, dealt, left: 0, pct: 0 };
+      if (this.persists(e)) {
+        const ch = this.nestChain(now);
+        if (ch.off.has(e.id) || e.slot < ch.from) return { state: 'gone', hp, dealt, left: hp - dealt, pct: 1 - dealt / hp };
+        if (now < e.start) return { state: 'upcoming', hp, dealt, left: hp - dealt, pct: 1 - dealt / hp };
+        return { state: 'active', hp, dealt, left: hp - dealt, pct: 1 - dealt / hp, players: Object.keys(rec?.h || {}).length, burst: now >= e.start + MAP_EVENT.lastMs };
+      }
       if (now < e.start) return { state: 'upcoming', hp, dealt, left: hp - dealt, pct: 1 - dealt / hp };
       if (now >= e.end) return { state: 'gone', hp, dealt, left: hp - dealt, pct: 1 - dealt / hp, burst: true };
       return { state: 'active', hp, dealt, left: hp - dealt, pct: 1 - dealt / hp, players: Object.keys(rec?.h || {}).length };
@@ -221,7 +279,7 @@ export class MapEventSystem {
     if (!this.game.shelter.hasShelter()) return { ok: false, reason: '請先建立避難所' };
     if (this.myTeam(e)) return { ok: false, reason: '已經有隊伍前往這個事件' };
     if ((e.type === 'caravan' || e.type === 'migrate') && this.st.used.includes(e.id)) return { ok: false, reason: '這個事件每人只能參加一次' };
-    if (e.type === 'nest' && (this.st.tries[e.id] || 0) >= NEST.tries) return { ok: false, reason: `這個巢穴的 ${NEST.tries} 次出擊已經用完` };
+    if (e.type === 'nest' && this.triesUsed(e, now) >= NEST.tries) return { ok: false, reason: this.persists(e) ? `這 2 小時的 ${NEST.tries} 次出擊已經用完（${Math.max(1, Math.ceil(((MapEventSystem.slotOf(now) + 1) * MAP_EVENT.slotMs - now) / 60000))} 分鐘後恢復）` : `這個巢穴的 ${NEST.tries} 次出擊已經用完` };
     return { ok: true };
   }
 
@@ -262,7 +320,12 @@ export class MapEventSystem {
     if (e.type === 'nest') {
       exp.searchMs = NEST.fightSec * 1000;
       exp.endAt += exp.searchMs;
-      this.st.tries[e.id] = (this.st.tries[e.id] || 0) + 1;
+      const tk = this.triesKey(e, now);
+      exp.mev.tk = tk;
+      this.st.tries[tk] = (this.st.tries[tk] || 0) + 1;
+      // 只保留最近的計次
+      const keys = Object.keys(this.st.tries);
+      if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((x) => delete this.st.tries[x]);
     }
     if (e.type === 'caravan') {
       g.state.player.coins -= cost;
@@ -279,7 +342,7 @@ export class MapEventSystem {
     if (!m || m.done) return;
     m.done = true;
     if (m.type === 'caravan' && m.paid) { this.game.state.player.coins += m.paid; m.events = ['↩️ 沒有抵達商隊，貨款全額退回']; }
-    if (m.type === 'nest' && this.st.tries[m.id] > 0) this.st.tries[m.id] -= 1;
+    if (m.type === 'nest' && this.st.tries[m.tk || m.id] > 0) this.st.tries[m.tk || m.id] -= 1;
   }
 
   /** 商隊今天的貨（依事件固定） */
@@ -336,7 +399,7 @@ export class MapEventSystem {
     }
     if (!e || st.state !== 'active') {
       miss(st.state === 'taken' ? `已經被「${st.by}」搶先了` : st.state === 'killed' ? '巢穴已經被打掉了' : '事件已經結束');
-      if (m.type === 'nest' && this.st.tries[m.id] > 0) this.st.tries[m.id] -= 1;
+      if (m.type === 'nest' && this.st.tries[m.tk || m.id] > 0) this.st.tries[m.tk || m.id] -= 1;
       return;
     }
     const members = exp.memberIds.map((x) => g.survivors.get(x)).filter((x) => x && !x.severe);
@@ -482,7 +545,8 @@ export class MapEventSystem {
     const g = this.game;
     const s = MapEventSystem.slotOf(now);
     const out = [];
-    for (let k = s - 12; k <= s; k += 1) {
+    // v19.2：巢穴可能維持好幾天，往回找到保留期限
+    for (let k = s - Math.max(12, NEST.keepSlots); k <= s; k += 1) {
       this.slotEvents(k).filter((e) => e.type === 'nest').forEach((e) => {
         if (this.st.claimed.includes(e.id)) return;
         const st = this.status(e, now);
@@ -514,6 +578,8 @@ export class MapEventSystem {
     if (out.length) {
       g.state.reports = trimReports([...out, ...(g.state.reports || [])]);
       g.bus.emit('expedition:done', out);
+      // v19.2：結算時提示（獎勵在戰報）
+      if (g.started) g.toast?.('🏆 變異巢穴結算完成，獎勵已送回倉庫（明細見「戰報」）', 'success');
     }
     return out;
   }
@@ -522,8 +588,11 @@ export class MapEventSystem {
   burstMul(lat, lon, at = Date.now()) {
     const s = MapEventSystem.slotOf(at);
     let mul = 1;
+    // v19.2：存活超過 45 分鐘的巢穴，附近殭屍群增加，打掉後恢復
+    const alive = this.nestChain(at).alive;
+    if (alive && at >= alive.start + MAP_EVENT.lastMs && haversine(lat, lon, alive.lat, alive.lon) <= NEST.burst.radiusM) mul = NEST.burst.count;
     for (let k = s - 3; k <= s; k += 1) {
-      this.slotEvents(k).filter((e) => e.type === 'nest' && at >= e.end && at < e.end + NEST.burst.hours * 3600000).forEach((e) => {
+      this.slotEvents(k).filter((e) => e.type === 'nest' && !this.persists(e) && at >= e.end && at < e.end + NEST.burst.hours * 3600000).forEach((e) => {
         if (this.status(e, at).state === 'killed') return;
         if (haversine(lat, lon, e.lat, e.lon) <= NEST.burst.radiusM) mul = Math.max(mul, NEST.burst.count);
       });
@@ -550,7 +619,7 @@ export class MapEventSystem {
     if (!this.game.started) return;
     fresh.forEach((e) => {
       const T = MAP_EVENT_TYPES[e.type];
-      this.game.toast?.(`⏱️ 地圖出現限時事件：${T.icon} ${T.name}（${zoneAt(e.lat, e.lon).name}・${Math.round((e.end - now) / 60000)} 分鐘）`, 'info');
+      this.game.toast?.(`⏱️ 地圖出現限時事件：${T.icon} ${T.name}（${zoneAt(e.lat, e.lon).name}・${this.persists(e) ? '直到被打掉' : `${Math.round((e.end - now) / 60000)} 分鐘`}）`, 'info');
     });
   }
 

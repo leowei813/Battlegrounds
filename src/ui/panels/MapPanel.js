@@ -34,7 +34,10 @@ import { openTeamPicker } from '../TeamPicker.js';
 import { openMessages, unreadCount } from '../MessageDialog.js';
 import { openAbandonDialog } from '../AbandonDialog.js';
 import { zoneAt, ZONES } from '../../config/zones.js';
-import { badge } from '../itemIcons.js';
+import { badge, iconImg } from '../itemIcons.js';
+
+/** v19.2：地圖右側按鈕圖示（開源圖庫徽章） */
+const mapIc = (k, fallback) => iconImg(`map${k}`, 26, fallback);
 
 const stars = (n) => '☠'.repeat(Math.min(7, n));
 /** 戰力顯示：1 萬以上以「萬」為單位 */
@@ -382,12 +385,12 @@ export class MapPanel {
     const html = `
       ${has ? (st.freeRelocate ? '<div class="map-hint reloc">🏠 地圖已重新規劃：點任何區域的建築都可以<b>免費</b>重新選擇避難所（全部保留）</div>' : '') : '<div class="map-hint">👆 點選地圖上<b>安全區</b>的建築，將它設為你的<b>避難所</b></div>'}
       <div class="map-tools">
-        ${btn('🏰', 'gotoShelter', {}, { cls: 'btn-icon', disabled: !has, title: '回到避難所' })}
-        ${btn(`🔔<small class="alert-lbl ${this.game.shelter.alert ? 'on' : ''}">${this.game.shelter.alert ? '警戒中' : '正常'}</small>`, 'mapAlert', {}, { cls: `btn-icon alert-btn ${this.game.shelter.alert ? 'on' : ''}`, disabled: !has, title: this.game.shelter.alert ? '警戒中：按一下解除警戒' : '按一下切換警戒（全部倖存者暫時防禦駐守）' })}
-        ${btn(`📜<em class="ic-lbl">戰報</em>${unreadCount(this.game) ? `<small class="unread">${unreadCount(this.game)}</small>` : ''}`, 'messages', {}, { cls: 'btn-icon', title: '消息：探索報告與避難所紀錄' })}
-        ${btn(`💬<em class="ic-lbl">聊天</em>${this.game.chat.unread() ? `<small class="unread">${Math.min(99, this.game.chat.unread())}</small>` : ''}`, 'chat', {}, { cls: `btn-icon ${this.ui.chatView?.isOpen ? 'on' : ''}`, title: '全服聊天：所有玩家都看得到' })}
-        ${btn(`🏠<small class="home-lbl ${this.game.autoHome.on() ? 'on' : ''}">${this.game.autoHome.on() ? `${AUTO_HOME_LABEL} 回家` : '關閉'}</small>`, 'autoHome', {}, { cls: `btn-icon home-btn ${this.game.autoHome.on() ? 'on' : ''}`, title: this.game.autoHome.on() ? `自動回家：遊戲時間 ${AUTO_HOME_LABEL} 所有外派隊伍自動回家（按一下關閉）` : '自動回家已關閉（按一下打開）' })}
-        ${btn('🧾', 'legend', {}, { cls: 'btn-icon', title: '圖例' })}
+        ${btn(mapIc('Shelter', '🏰'), 'gotoShelter', {}, { cls: 'btn-icon', disabled: !has, title: '回到避難所' })}
+        ${btn(`${mapIc('Alert', '🔔')}<small class="alert-lbl ${this.game.shelter.alert ? 'on' : ''}">${this.game.shelter.alert ? '警戒中' : '正常'}</small>`, 'mapAlert', {}, { cls: `btn-icon alert-btn ${this.game.shelter.alert ? 'on' : ''}`, disabled: !has, title: this.game.shelter.alert ? '警戒中：按一下解除警戒' : '按一下切換警戒（全部倖存者暫時防禦駐守）' })}
+        ${btn(`${mapIc('Log', '📜')}<em class="ic-lbl">戰報</em>${unreadCount(this.game) ? `<small class="unread">${unreadCount(this.game)}</small>` : ''}`, 'messages', {}, { cls: 'btn-icon', title: '消息：探索報告與避難所紀錄' })}
+        ${btn(`${mapIc('Chat', '💬')}<em class="ic-lbl">聊天</em>${this.game.chat.unread() ? `<small class="unread">${Math.min(99, this.game.chat.unread())}</small>` : ''}`, 'chat', {}, { cls: `btn-icon ${this.ui.chatView?.isOpen ? 'on' : ''}`, title: '全服聊天：所有玩家都看得到' })}
+        ${btn(`${mapIc('Home', '🏠')}<small class="home-lbl ${this.game.autoHome.on() ? 'on' : ''}">${this.game.autoHome.on() ? `${AUTO_HOME_LABEL} 回家` : '關閉'}</small>`, 'autoHome', {}, { cls: `btn-icon home-btn ${this.game.autoHome.on() ? 'on' : ''}`, title: this.game.autoHome.on() ? `自動回家：遊戲時間 ${AUTO_HOME_LABEL} 所有外派隊伍自動回家（按一下關閉）` : '自動回家已關閉（按一下打開）' })}
+        ${btn(mapIc('Legend', '🧾'), 'legend', {}, { cls: 'btn-icon', title: '圖例' })}
       </div>
       <div class="map-topleft">${hudHtml(this.game)}${this.siegeBanner()}${this.feedHtml()}</div>
       ${this.scanning ? `<div class="scan-progress">📡 掃描建築中 ${this.scanProgress || ''}</div>` : ''}

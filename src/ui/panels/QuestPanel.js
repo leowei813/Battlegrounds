@@ -2,7 +2,7 @@ import { ACHIEVEMENTS, MAIN_QUESTS } from '../../config/quests.js';
 import { btn, progressBar } from '../components.js';
 import { formatNumber } from '../../utils/math.js';
 import { escapeHtml } from '../../utils/dom.js';
-import { WEEK_GOALS } from '../../config/weekly.js';
+import { WEEK_GOALS, WEEK_REWARD } from '../../config/weekly.js';
 import { weekHead, weekSpan } from '../WeatherDialog.js';
 import {
   commissionsHtml, goalHtml, openDonate, openGoalRank, openCmGo,
@@ -45,7 +45,7 @@ export class QuestPanel {
       return `<div class="wk-goal ${claimed ? 'done' : ''}"><span class="gi">${badge('go', id, 24, d.icon, '')}</span><span><b>${d.name} ${d.value.toLocaleString()} ${d.unit}</b>${t?.goal === id ? ' <span class="tag tag-red">主題</span>' : ''}<small class="block">🎁 ${wk.rewardText(id)}</small></span>${progressBar(p.cur / p.max, 'q2-bar', `${Math.floor(Math.min(p.cur, p.max)).toLocaleString()}/${p.max.toLocaleString()}`)}${act}</div>`;
     }).join('');
     const n = ids.filter((id) => wk.claimed(id)).length;
-    const chest = `<div class="wk-chest"><div><b>🎁 每週物資箱</b> <small class="muted">完成並領取全部 ${ids.length} 個本週目標（${n}/${ids.length}）可開啟・約 3 個每日物資箱的量，保底 1 件精良以上裝備</small></div>
+    const chest = `<div class="wk-chest"><div><b>🎁 每週物資箱</b> <small class="muted">完成並領取全部 ${ids.length} 個本週目標（${n}/${ids.length}）可開啟・約 ${WEEK_REWARD.chest.mul} 個每日物資箱的量，保底 1 件精良以上裝備</small></div>
       ${wk.st.chest ? '<span class="tag">本週已開啟</span>' : btn('開啟', 'openWeekChest', {}, { cls: 'btn-xs btn-primary', disabled: !wk.chestReady() })}</div>`;
     return `<h3>📅 本週目標 <small class="muted">${sp ? `剩 ${sp.left}・` : ''}每週一 00:00 重置</small></h3>
       ${t ? weekHead(t, `${t.short}・與每日天候效果疊加`) : ''}

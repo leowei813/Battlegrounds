@@ -812,6 +812,26 @@ export class SurvivorSystem {
   }
 
   /** 招募候選人的等級：目前隊伍平均等級附近 */
+  /** v19.2：等待招募的傳說候選人（招募、附近的倖存者、廣播回應） */
+  legendCandidates() {
+    const st = this.game.state;
+    return [...(st.recruitOffer || []), ...(st.recruitPool || []), ...(st.recruitBoard?.list || [])].filter((c) => c.rarity === 'legendary');
+  }
+
+  /** v19.2：有還沒看過的傳說候選人（進入招募頁看過後就不再發光） */
+  legendUnseen() {
+    const seen = this.game.state.settings?.legendSeen || [];
+    return this.legendCandidates().some((c) => !seen.includes(c.id));
+  }
+
+  markLegendSeen() {
+    const st = this.game.state;
+    st.settings = st.settings || {};
+    const ids = this.legendCandidates().map((c) => c.id);
+    if (!ids.some((id) => !(st.settings.legendSeen || []).includes(id))) return;
+    st.settings.legendSeen = [...new Set([...(st.settings.legendSeen || []), ...ids])].slice(-40);
+  }
+
   candidateLevel() {
     const avgLv = Math.max(1, Math.round(this.list.reduce((s, v) => s + v.level, 0) / Math.max(1, this.list.length)) - 1);
     return randInt(Math.max(1, avgLv - 2), avgLv + 1);
