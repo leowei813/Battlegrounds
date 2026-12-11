@@ -1,0 +1,165 @@
+import { escapeHtml } from '../utils/dom.js';
+import { formatDuration } from '../utils/math.js';
+import { btn, progressBar } from './components.js';
+import { iconImg } from './itemIcons.js';
+import { zombieImg } from './zombieArt.js';
+import {
+  ZPEN, ZSTATS, ZSTAT_KEYS, ZSPECIES, ZITEMS, ZAPT_KEYS, ZRARITY_KEYS, zXpToNext, zRarityName, zRarityColor,
+} from '../config/zombiePen.js';
+import { SUPPLIES } from '../config/supplies.js';
+import { RESOURCES } from '../config/constants.js';
+
+/** v19.4：避難所「🧟 殭屍圈養欄」分頁 */
+export const ZPEN_ACTIONS = ['zpFilter', 'zpSel', 'zpAccept', 'zpDismiss', 'zpRelease', 'zpFeed', 'zpTrain', 'zpSerum', 'zpAnti', 'zpFuse', 'zpProcess', 'zpCraft', 'zpBuyCage'];
+
+const nameOf = (k) => (k === 'tissue' ? ZITEMS.tissue.name : RESOURCES[k]?.name || SUPPLIES[k]?.name || k);
+const costText = (cost) => Object.entries(cost).map(([k, v]) => `${nameOf(k)} ${v}`).join('＋');
+const aptCls = (a) => `zp-apt a${a}`;
+const val = (sel) => document.querySelector(sel)?.value || '';
+
+function statusTag(P, z, now) {
+  const t = P.busy(z, now);
+  if (t) return `<span class="tag zp-t-train">🏋️ 訓練${ZSTATS[t.stat].name} ${formatDuration(t.until - now)}</span>`;
+  const host = P.partnerOf(z.id, now);
+  if (host) return `<span class="tag zp-t-train">🤝 陪練 ${formatDuration(host.train.until - now)}</span>`;
+  return '<span class="tag zp-t-ok">待命</span>';
+}
+
+function card(P, z, now, sel) {
+  const sp = ZSPECIES[z.sp];
+  const c = zRarityColor(z.r);
+  return `<button class="zp-card ${sel ? 'sel' : ''}" style="--rc:${c}" data-action="zpSel" data-id="${z.id}">
+    <span class="zp-ic">${zombieImg(z.sp, 56, c)}</span>
+    <span class="zp-cb"><b>${escapeHtml(z.name)} <small>Lv${z.lv}</small></b>
+    <small>${zRarityName(z.r)} ${sp.name}・腐化 ${Math.round(P.decay(z, now) * 100)}%</small>
+    ${statusTag(P, z, now)}</span></button>`;
+}
+
+function pendingCard(P, p, now) {
+  const sp = ZSPECIES[p.sp];
+  const c = zRarityColor(p.r);
+  const left = Math.max(0, ZPEN.pendingMs - (now - (p.at || 0)));
+  return `<div class="zp-card zp-pend" style="--rc:${c}">
+    <span class="zp-ic">${zombieImg(p.sp, 56, c)}</span>
+    <span class="zp-cb"><b>${zRarityName(p.r)} ${sp.name}</b>
+    <small>${p.where ? `在「${escapeHtml(p.where)}」抓到・` : ''}${formatDuration(left)}內決定</small>
+    <small class="zp-apts">${ZSTAT_KEYS.map((k) => `${ZSTATS[k].name}<i class="${aptCls(p.apt[k])}">${p.apt[k]}</i>`).join(' ')}</small>
+    <span class="btn-row">${btn('收容', 'zpAccept', { id: p.id }, { cls: 'btn-xs btn-primary', disabled: P.room() < 1 })}${btn('放生', 'zpDismiss', { id: p.id }, { cls: 'btn-xs btn-ghost' })}</span></span></div>`;
+}
+
+function detail(ui, P, z, now) {
+  const g = ui.game;
+  const sp = ZSPECIES[z.sp];
+  const c = zRarityColor(z.r);
+  const busy = P.busy(z, now) || P.partnerOf(z.id, now);
+  const xpPct = z.lv >= ZPEN.maxLevel ? 1 : (z.xp || 0) / zXpToNext(z.lv);
+  const stats = ZSTAT_KEYS.map((k) => {
+    const v = P.stat(z, k);
+    const mx = P.statMax(z, k);
+    return `<div class="zp-stat"><span>${ZSTATS[k].icon} ${ZSTATS[k].name}</span>${progressBar(v / Math.max(1, mx), '', '')}<i class="${aptCls(z.apt[k])}">${z.apt[k]}</i><b>${v}</b><small class="muted">/${mx}</small></div>`;
+  }).join('');
+  const meat = Math.floor(g.state.resources.meat || 0);
+  const mLeft = P.feedLeft(z, 'meat', now);
+  const tLeft = P.feedLeft(z, 'tissue', now);
+  const maxed = z.lv >= ZPEN.maxLevel;
+  const others = P.list.filter((o) => o.id !== z.id);
+  const idleOthers = others.filter((o) => !P.busy(o, now) && !P.partnerOf(o.id, now));
+  const statOpts = (cls) => `<select class="${cls}">${ZSTAT_KEYS.map((k) => `<option value="${k}">${ZSTATS[k].name}</option>`).join('')}</select>`;
+  const cores = Object.entries(P.st.cores).filter(([, n]) => n > 0);
+  const fuseOpts = [
+    ...idleOthers.map((o) => `<option value="z:${o.id}">${escapeHtml(`${o.name}（${zRarityName(o.r)} ${ZSPECIES[o.sp].name} Lv${o.lv}）`)}</option>`),
+    ...cores.map(([r, n]) => `<option value="c:${r}">${zRarityName(r)}殭屍核心 ×${n}</option>`),
+  ].join('');
+  const sMax = P.serumMax(z);
+  return `<aside class="zp-detail" style="--rc:${c}">
+    <div class="zp-dh"><span class="zp-big">${zombieImg(z.sp, 110, c)}</span>
+      <div><b class="zp-dn">${escapeHtml(z.name)}</b> <span class="muted">Lv${z.lv}${maxed ? '（滿級）' : ''}</span>
+      <small class="block">${zRarityName(z.r)}・${sp.name}・${sp.trait.icon} ${sp.trait.name}：${sp.trait.desc}</small>
+      ${maxed ? '' : `<div class="zp-xp">${progressBar(xpPct, '', `經驗 ${z.xp || 0}/${zXpToNext(z.lv)}`)}</div>`}</div></div>
+    <div class="zp-stats">${stats}</div>
+    <small class="muted block">字母＝素質（成長速度）・長條＝目前能力／上限（含訓練 +${ZPEN.trainMax}）・訓練 ${ZSTAT_KEYS.map((k) => `${ZSTATS[k].name}+${z.tr?.[k] || 0}`).join(' ')}</small>
+    <p class="zp-line">🧪 腐化度 ${Math.round(P.decay(z, now) * 100)}%（約 ${Math.ceil(P.daysLeft(z, now))} 天後自然死亡）・💉 血清 ${z.serum || 0}/${sMax}・🧴 防腐劑 ${z.anti || 0}/${ZPEN.antiMax}<br>${statusTag(P, z, now)}</p>
+    <h4>🍖 餵食 <small class="muted">今天還能吃 🍖${mLeft}・🧠${tLeft}</small></h4>
+    <div class="btn-row">${btn(`🍖×1（+${ZPEN.meatXp}）`, 'zpFeed', { id: z.id, k: 'meat', n: 1 }, { cls: 'btn-xs', disabled: maxed || !mLeft || meat < 1 })}${btn('🍖×10', 'zpFeed', { id: z.id, k: 'meat', n: 10 }, { cls: 'btn-xs', disabled: maxed || !mLeft || meat < 1 })}${btn(`🍖吃滿 ${Math.min(mLeft, meat)}`, 'zpFeed', { id: z.id, k: 'meat', n: mLeft }, { cls: 'btn-xs btn-primary', disabled: maxed || !mLeft || meat < 1 })}${btn(`🧠×1（+${ZPEN.tissueXp}）`, 'zpFeed', { id: z.id, k: 'tissue', n: 1 }, { cls: 'btn-xs', disabled: maxed || !tLeft || P.item('tissue') < 1 })}</div>
+    <h4>🏋️ 訓練 <small class="muted">每小時 🍖${ZPEN.trainMeatPerHour}・能力 +${ZPEN.trainPtPerHour}・經驗 +${ZPEN.trainXpPerHour}；陪練效果 ×${ZPEN.spar.mainMul}</small></h4>
+    <div class="zp-form">${statOpts('zp-tr-stat')}<select class="zp-tr-h">${ZPEN.trainHours.map((h) => `<option value="${h}">${h} 小時</option>`).join('')}</select>
+      <select class="zp-tr-p"><option value="">不陪練</option>${idleOthers.map((o) => `<option value="${o.id}">🤝 ${escapeHtml(o.name)} 陪練</option>`).join('')}</select>
+      ${btn('開始訓練', 'zpTrain', { id: z.id }, { cls: 'btn-xs btn-primary', disabled: !!busy })}</div>
+    <h4>💉 突變血清 <small class="muted">指定一項素質提升一級（最高 S）・擁有 ${P.item('serum')}</small></h4>
+    <div class="zp-form">${statOpts('zp-se-stat')}${btn(`使用（${z.serum || 0}/${sMax}）`, 'zpSerum', { id: z.id }, { cls: 'btn-xs', disabled: (z.serum || 0) >= sMax || P.item('serum') < 1 })}
+      ${btn(`🧴 防腐劑 +${ZPEN.antiDays} 天（擁有 ${P.item('anti')}）`, 'zpAnti', { id: z.id }, { cls: 'btn-xs', disabled: (z.anti || 0) >= ZPEN.antiMax || P.item('anti') < 1 })}</div>
+    <h4>🧬 吞噬融合 <small class="muted">吞掉另一隻殭屍或殭屍核心換大量經驗，有機率繼承較好的素質（同種類機率較高）</small></h4>
+    <div class="zp-form"><select class="zp-fu">${fuseOpts || '<option value="">沒有可以吞噬的對象</option>'}</select>${btn('吞噬', 'zpFuse', { id: z.id }, { cls: 'btn-xs btn-danger', disabled: !fuseOpts || !!busy })}</div>
+    <div class="btn-row zp-foot">${btn('放生', 'zpRelease', { id: z.id }, { cls: 'btn-xs btn-ghost', disabled: !!busy })}</div>
+  </aside>`;
+}
+
+function workshop(ui, P) {
+  const g = ui.game;
+  const it = (k) => `${ZITEMS[k].icon}${ZITEMS[k].name} <b>${P.item(k)}</b>`;
+  const pr = ZPEN.process;
+  const cage = P.cagePrice();
+  return `<section class="sh-card zp-shop"><h4>🛠️ 圈養欄工坊</h4>
+    <div class="zp-items">${['cage', 'tissue', 'anti', 'serum'].map(it).join('')}<span>${iconImg('meat', 18, '🍖')}腐肉 <b>${Math.floor(g.state.resources.meat || 0)}</b></span></div>
+    <div class="zp-row"><span>🍖 加工腐肉：🥫${pr.food}＋粗布 ${pr.coarse} → 🍖${pr.meat}</span><span>${btn('×1', 'zpProcess', { n: 1 }, { cls: 'btn-xs' })}${btn('×10', 'zpProcess', { n: 10 }, { cls: 'btn-xs' })}</span></div>
+    <div class="zp-row"><span>🪤 捕捉籠：${costText(ZPEN.cageCost)}</span><span>${btn('製作', 'zpCraft', { k: 'cage', n: 1 }, { cls: 'btn-xs', disabled: !P.canCraft('cage') })}${btn(`黑市買 💰${cage.toLocaleString()}`, 'zpBuyCage', { n: 1 }, { cls: 'btn-xs', disabled: (g.state.player.coins || 0) < cage })}</span></div>
+    <div class="zp-row"><span>🧴 防腐劑：${costText(ZPEN.antiCost)}</span><span>${btn('製作', 'zpCraft', { k: 'anti', n: 1 }, { cls: 'btn-xs', disabled: !P.canCraft('anti') })}</span></div>
+    <div class="zp-row"><span>💉 突變血清：${costText(ZPEN.serumCost)}</span><span>${btn('製作', 'zpCraft', { k: 'serum', n: 1 }, { cls: 'btn-xs', disabled: !P.canCraft('serum') })}</span></div>
+    <small class="muted block">🍖 腐肉：打倒殭屍每隻 ${ZPEN.meatPerKill}、屍潮守城每隻 ${ZPEN.meatPerSiegeKill}。🧠 變異組織：打倒 Boss、變異巢穴與世界 BOSS 結算、危險區以上的空投。</small>
+  </section>`;
+}
+
+export function zpenTabHtml(ui) {
+  const g = ui.game;
+  const P = g.zpen;
+  const now = Date.now();
+  const lv = P.level();
+  const list = P.list;
+  const pend = P.pending(now);
+  const f = ui.zpFilter || 'all';
+  const shown = list.filter((z) => (f === 'idle' ? !P.busy(z, now) && !P.partnerOf(z.id, now) : f === 'train' ? P.busy(z, now) || P.partnerOf(z.id, now) : true))
+    .sort((a, b) => ZRARITY_KEYS.indexOf(b.r) - ZRARITY_KEYS.indexOf(a.r) || b.lv - a.lv);
+  if (!P.get(P.st.sel)) P.st.sel = list[0]?.id || null;
+  const sel = P.get(P.st.sel);
+  const head = `<h3 class="sh-title">${iconImg('zombiePen', 22, '🧟', 'ic-inline')} 殭屍圈養欄 <small class="muted">${lv > 0 ? `Lv${lv}・${list.length}/${P.cap()} 隻` : '尚未建造'}</small></h3>
+    <p class="muted zp-intro">探索搜完地點時，帶著 🪤捕捉籠（擁有 ${P.item('cage')}）就有機會抓到殭屍。用 🍖腐肉餵食、訓練培養；殭屍會慢慢腐化，腐化滿了會自然死亡並留下殭屍核心。殭屍競賽將在下一版開放。</p>
+    ${lv < 1 ? '<p class="neg">需要先在「🏗️ 設施」建造🧟殭屍圈養欄，才能收容殭屍。</p>' : ''}`;
+  const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['idle', '待命'], ['train', '訓練中']].map(([k, l]) => `<button class="chip ${f === k ? 'active' : ''}" data-action="zpFilter" data-f="${k}">${l}</button>`).join('')}</div>`;
+  const pendHtml = pend.length ? `<h4>🪤 待收容（${pend.length}）<small class="muted">${Math.round(ZPEN.pendingMs / 60000)} 分鐘內沒有收容會跑掉</small></h4><div class="zp-grid">${pend.map((p) => pendingCard(P, p, now)).join('')}</div>` : '';
+  const cards = shown.map((z) => card(P, z, now, sel && z.id === sel.id)).join('');
+  return `${head}${pendHtml}<div class="zp-lay"><div class="zp-main">${chips}<div class="zp-grid">${cards || '<p class="muted">還沒有殭屍。</p>'}</div>${workshop(ui, P)}</div>
+    ${sel ? detail(ui, P, sel, now) : ''}</div>`;
+}
+
+export function zpenAction(ui, action, data) {
+  if (!ZPEN_ACTIONS.includes(action)) return false;
+  const g = ui.game;
+  const P = g.zpen;
+  if (action === 'zpFilter') ui.zpFilter = data.f;
+  else if (action === 'zpSel') P.st.sel = data.id;
+  else if (action === 'zpAccept') ui.result(P.accept(data.id));
+  else if (action === 'zpDismiss') ui.result(P.dismiss(data.id));
+  else if (action === 'zpRelease') {
+    const z = P.get(data.id);
+    if (z && confirm(`放生${P.name(z)}？不能復原。`)) ui.result(P.release(data.id));
+  } else if (action === 'zpFeed') ui.result(P.feed(data.id, data.k, +data.n || 1));
+  else if (action === 'zpTrain') ui.result(P.train(data.id, val('.zp-tr-stat'), +val('.zp-tr-h') || 1, val('.zp-tr-p') || null));
+  else if (action === 'zpSerum') ui.result(P.useSerum(data.id, val('.zp-se-stat')));
+  else if (action === 'zpAnti') ui.result(P.useAnti(data.id));
+  else if (action === 'zpFuse') {
+    const v = val('.zp-fu');
+    const z = P.get(data.id);
+    if (!v || !z) return true;
+    if (v.startsWith('c:')) ui.result(P.fuseCore(z.id, v.slice(2)));
+    else {
+      const o = P.get(v.slice(2));
+      if (o && confirm(`讓 ${z.name} 吞噬${P.name(o)}？被吞噬的殭屍會消失，不能復原。`)) ui.result(P.fuse(z.id, o.id));
+    }
+  } else if (action === 'zpProcess') ui.result(P.process(+data.n || 1));
+  else if (action === 'zpCraft') ui.result(P.craft(data.k, +data.n || 1));
+  else if (action === 'zpBuyCage') ui.result(P.buyCage(+data.n || 1));
+  ui.refresh(true);
+  return true;
+}
+
+void ZAPT_KEYS;

@@ -704,6 +704,11 @@ export class SaveManager {
       // v19.3：特殊蒐集品（收藏冊）
       if (!data.collect || typeof data.collect !== 'object') data.collect = {};
     }
+    if (v < 50) {
+      // v19.4：🍖腐肉資源與殭屍圈養欄
+      if (data.resources && typeof data.resources === 'object' && !Number.isFinite(data.resources.meat)) data.resources.meat = 0;
+      if (!data.zpen || typeof data.zpen !== 'object') data.zpen = {};
+    }
     data.version = SAVE_VERSION;
     return data;
   }

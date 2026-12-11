@@ -6716,6 +6716,93 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(r.ok && keys.length > 0 && keys.some((k) => !['scrap', 'coarse'].includes(k)), `打贏殭屍群：材料依區域掉落（${keys.join('、')}）`);
 }
 
+// ---- v19.4：殭屍圈養欄（第一版：捕捉與培養） ----
+{
+  const ZP = await import('../src/config/zombiePen.js');
+  const { RESOURCES: RS } = await import('../src/config/constants.js');
+  const { SaveManager: SMZ } = await import('../src/core/SaveManager.js');
+  const { zombieSvg } = await import('../src/ui/zombieArt.js');
+  assert(Object.keys(RS).join(',') === 'food,wood,fuel,meat', '🍖腐肉是基礎資源，排在燃料之後');
+  assert(ZP.ZSPECIES_KEYS.length === 8 && ZP.ZSPECIES_KEYS.every((k) => zombieSvg(k, 40).startsWith('<svg')), '8 種殭屍都有立體方塊風圖案');
+  const gz = Game.newGame({ playerName: 'ZPN', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gz.state.map.pois = fillPois([], 25.03, 121.56);
+  gz.shelter.establish(gz.state.map.pois.find((p) => gz.shelter.canEstablish(p).ok));
+  const P = gz.zpen;
+  assert(gz.state.resources.meat === 0, '新遊戲腐肉 0');
+  // 腐肉：打倒殭屍每隻 0.5（掠奪者不算）、屍潮每隻 0.1
+  P.meatFromKills([{ enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'raider' }, {}]);
+  assert(gz.state.resources.meat === 1, '打倒 2 隻殭屍得到 🍖1（掠奪者不掉腐肉）');
+  P.meatFromSiege(10);
+  assert(gz.state.resources.meat === 2, '屍潮守城擊殺 10 隻得到 🍖1');
+  // 沒有圈養欄或捕捉籠就不會抓到
+  const poi = gz.state.map.pois.find((x) => x.type === 'military') || gz.state.map.pois[0];
+  assert(!P.rollCapture(poi, 'danger', null, () => true), '沒有圈養欄不會抓殭屍');
+  gz.shelter.maxLevel = (k) => (k === 'zombiePen' ? 2 : 1);
+  assert(P.cap() === 4, '圈養欄 Lv2 可以養 4 隻');
+  assert(!P.rollCapture(poi, 'danger', null, () => true), '沒有捕捉籠不會抓殭屍');
+  // 捕捉籠：製作或黑市買（價格＝材料黑市售價）
+  const cc = ZP.ZPEN.cageCost;
+  assert(cc.scrap === 100 && cc.ironWire === 100 && cc.coarse === 50, '捕捉籠配方：廢鐵 100＋鐵絲 100＋粗布 50');
+  const price = Object.entries(cc).reduce((a, [k, v]) => a + v * gz.blackMarket.supplyPrice(k), 0);
+  assert(P.cagePrice() === Math.round(price), '黑市捕捉籠價格＝材料在黑市的售價總和');
+  Object.entries(cc).forEach(([k, v]) => { gz.state.supplies[k] = v; });
+  assert(P.craft('cage').ok && P.item('cage') === 1 && !gz.state.supplies.scrap, '製作捕捉籠會扣材料');
+  gz.state.player.coins = P.cagePrice() * 3;
+  assert(P.buyCage(2).ok && P.item('cage') === 3 && gz.state.player.coins === P.cagePrice(), '黑市買捕捉籠');
+  const rep = { events: [] };
+  const p1 = P.rollCapture(poi, 'danger', rep, () => true);
+  assert(p1 && P.item('cage') === 2 && P.pending().length === 1 && rep.events.some((e) => e.includes('捕捉籠')), '帶著捕捉籠搜完地點有機會抓到殭屍，先放進待收容');
+  assert(ZP.ZSTAT_KEYS.every((k) => 'SABCD'.includes(p1.apt[k])), '每項能力都有 S～D 素質');
+  assert(P.accept(p1.id).ok && P.list.length === 1, '收容殭屍');
+  const z = P.list[0];
+  z.sp = 'infected'; z.r = 'rare'; z.apt = { spd: 'S', sta: 'D', bur: 'B', fer: 'C' }; z.lv = 1;
+  assert(P.stat(z, 'spd') > P.stat(z, 'sta'), '感染者速度比耐力高');
+  const s1 = P.stat(z, 'spd');
+  // 餵食：每天最多 30 塊
+  gz.state.resources.meat = 100;
+  const f = P.feed(z.id, 'meat', 50);
+  assert(f.ok && gz.state.resources.meat === 70 && P.feedLeft(z) === 0 && z.lv > 1, `每隻每天最多吃 🍖${ZP.ZPEN.feedDaily}，餵食增加經驗`);
+  assert(!P.feed(z.id, 'meat', 1).ok, '吃滿了不能再餵');
+  assert(P.stat(z, 'spd') > s1, '升級後能力提高');
+  // 加工：🥫50＋粗布 2 → 🍖5
+  gz.state.resources.food = 100; gz.state.supplies.coarse = 4;
+  assert(P.process(2).ok && gz.state.resources.meat === 80 && gz.state.resources.food === 0, '圈養欄加工：🥫50＋粗布 2 → 🍖5');
+  // 訓練與陪練
+  P.st.pending.push({ ...P.make('normal', 'school'), at: Date.now() });
+  P.accept(P.st.pending[0].id);
+  const z2 = P.list.find((x) => x.id !== z.id);
+  const t0 = Date.now();
+  assert(P.train(z.id, 'spd', 2, z2.id, t0).ok && gz.state.resources.meat === 76, '訓練每小時花 🍖2');
+  assert(!P.train(z2.id, 'sta', 1, null, t0).ok, '陪練中的殭屍不能同時訓練');
+  P.update(t0 + 2 * 3600000 + 1);
+  assert(z.tr.spd === 3 && !z.train, '陪練讓訓練效果 ×1.5（2 小時 +3）');
+  // 突變血清：每隻 3 劑（傳奇 4 劑），每劑提升一級
+  P.st.items.serum = 5;
+  assert(P.useSerum(z.id, 'sta').ok && z.apt.sta === 'C', '突變血清讓素質提升一級');
+  assert(!P.useSerum(z.id, 'spd').ok, '素質已經是 S 不能再提升');
+  P.useSerum(z.id, 'sta'); P.useSerum(z.id, 'sta');
+  assert(z.serum === 3 && !P.useSerum(z.id, 'fer').ok, '每隻最多 3 劑突變血清');
+  assert(P.serumMax({ r: 'legendary' }) === 4, '傳奇殭屍可以用 4 劑');
+  // 吞噬融合
+  z2.sp = 'infected'; z2.apt = { spd: 'D', sta: 'D', bur: 'S', fer: 'D' }; z2.xpTot = 1000;
+  const lv0 = z.lv;
+  const fu = P.fuse(z.id, z2.id, () => true);
+  assert(fu.ok && P.list.length === 1 && z.apt.bur === 'S' && z.lv >= lv0, '吞噬融合：被吞的殭屍消失，得到經驗並繼承較好的素質');
+  // 防腐劑與腐化死亡
+  P.st.items.anti = 1;
+  const left0 = P.daysLeft(z);
+  assert(P.useAnti(z.id).ok && Math.round(P.daysLeft(z) - left0) === ZP.ZPEN.antiDays, `防腐劑延長 ${ZP.ZPEN.antiDays} 天`);
+  P.update(z.born + z.life + z.pres + 1000);
+  assert(!P.list.length && P.st.cores[z.r] === 1, '腐化滿了自然死亡，留下殭屍核心');
+  // 變異組織
+  P.tissueAirdrop('abyss');
+  assert(P.item('tissue') === ZP.TISSUE.airdrop.abyss, '深淵空投得到變異組織');
+  // 存檔遷移
+  const old = { version: 49, resources: { food: 1, wood: 1, fuel: 1 } };
+  const mig = SMZ.migrate ? SMZ.migrate(old) : new SMZ().migrate(old);
+  assert(mig.resources.meat === 0 && mig.zpen && typeof mig.zpen === 'object', '舊存檔補上腐肉與圈養欄');
+}
+
 // ---- v19.4：地下賭場・廢墟小瑪莉 ----
 {
   const { CASINO: CA, SLOT_SYMBOLS: SS, SLOT_KEYS: SK, SLOT_RING: SR, slotWeights } = await import('../src/config/casino.js');

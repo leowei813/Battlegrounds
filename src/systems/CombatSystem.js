@@ -495,6 +495,9 @@ export class CombatSystem {
     st.kills += result.kills.length;
     st.bossKills += result.bossKills;
     st.eliteKills += result.eliteKills;
+    // v19.4：打倒殭屍掉落🍖腐肉、打倒 Boss 得到🧠變異組織
+    this.game.zpen?.meatFromKills(result.kills);
+    if (result.bossKills > 0) this.game.zpen?.tissue(result.bossKills * 1, '打倒 Boss');
     const xpEach = Math.round(result.xp / Math.max(1, survivors.length)) + (result.victory ? 5 : 0);
     result.xpEach = Math.round(xpEach * (1 + this.game.research.bonus('xpPct')));
     survivors.forEach((sv) => {

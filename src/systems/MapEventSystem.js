@@ -1,6 +1,7 @@
 import {
   MAP_EVENT, MAP_EVENT_TYPES, MAP_EVENT_KEYS, MAP_EVENT_GUARD, NEST, MIGRATE, CARAVAN, MAP_EVENT_REWARD,
 } from '../config/mapEvents.js';
+import { TISSUE } from '../config/zombiePen.js';
 import { AIRDROP_ZONE, AIRDROP_AMOUNT, AIRDROP_GUARD_MIX } from '../config/airdrops.js';
 import { RARITY_ORDER } from '../config/equipment.js';
 import { xpToNext } from '../config/survivors.js';
@@ -591,6 +592,7 @@ export class MapEventSystem {
         const loot = this.boxLoot(e.zone, MAP_EVENT_REWARD.nestBoxes * share, `${e.id}:${this.me()}`);
         if (i === 0) loot.parts = (loot.parts || 0) + NEST.topParts;
         const got = g.grant(loot);
+        const tis = g.zpen?.tissue(i === 0 ? TISSUE.nest.top : TISSUE.nest.other) || 0; // v19.4
         const xpNames = [];
         (this.st.nestSv[e.id] || []).forEach((sid) => {
           const sv = g.survivors.get(sid);
@@ -601,7 +603,7 @@ export class MapEventSystem {
         delete this.st.nestSv[e.id];
         out.push({
           id: uid('rp'), poiName: '🕳️ 變異巢穴・結算', poiType: 'military', at: now,
-          events: ['🏆 變異巢穴被打掉了', `你的傷害 ${fmtWan(rk[i].d)}（${Math.round(share * 100)}%）・第 ${i + 1} 名${i === 0 ? '，另外得到稀有材料' : ''}`, ...(xpNames.length ? [`⭐ 參戰隊員獲得經驗：${xpNames.join('、')}`] : [])],
+          events: ['🏆 變異巢穴被打掉了', `你的傷害 ${fmtWan(rk[i].d)}（${Math.round(share * 100)}%）・第 ${i + 1} 名${i === 0 ? '，另外得到稀有材料' : ''}`, ...(tis ? [`🧠 變異組織 ×${tis}`] : []), ...(xpNames.length ? [`⭐ 參戰隊員獲得經驗：${xpNames.join('、')}`] : [])],
           resources: got, items: [], blueprints: [], kills: 0, xp: 0, success: true, members: [],
         });
       });

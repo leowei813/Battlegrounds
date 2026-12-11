@@ -2,6 +2,7 @@ import { BROADCAST, TRADE_POST } from './broadcast.js';
 import { materialize, tierFromLevel } from './supplies.js';
 import { REBIRTH } from './rebirth.js';
 import { PET } from './pets.js';
+import { ZPEN } from './zombiePen.js';
 import {
   MAX_LEVEL, timeCurve, costCurve, hardMul, HARD_PLAIN, HARD_MAT,
 } from './leveling.js';
@@ -114,6 +115,12 @@ export const FACILITIES = {
     desc: '收養探索時遇到的流浪動物。寵物跟著倖存者出門：戰鬥型提高戰力，探索型提高物資、探索速度與運載量。Lv1 可以養 2 隻，每升一級 +1 隻；每隻每小時吃 🥫1。',
     cost: (lv) => mat('petHouse', ['struct'], { wood: 80, metal: 25, cloth: 40 }, lv),
     effectText: (lv) => (lv > 0 ? `可以養 ${PET.cap(lv)} 隻寵物` : '尚未建造：不能收養寵物'),
+  },
+  zombiePen: {
+    name: '殭屍圈養欄', icon: '🧟', startLevel: 0,
+    desc: '收容探索時用🪤捕捉籠抓到的殭屍，用🍖腐肉餵食、訓練培養，之後可以參加殭屍競賽。Lv1 可以養 3 隻，每升一級 +1 隻。也可以把食物加工成腐肉。',
+    cost: (lv) => mat('zombiePen', ['struct'], { wood: 90, metal: 35, cloth: 30 }, lv),
+    effectText: (lv) => (lv > 0 ? `可以養 ${ZPEN.cap(lv)} 隻殭屍` : '尚未建造：不能收容殭屍'),
   },
   clinic: {
     name: '醫療站', icon: '🏥', startLevel: 0,

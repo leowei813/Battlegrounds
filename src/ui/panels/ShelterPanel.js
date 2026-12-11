@@ -17,6 +17,7 @@ import { BUILD_QUEUE_SIZE } from '../../config/constants.js';
 import { SUPPLIES } from '../../config/supplies.js';
 import { petsTabHtml, petAction } from '../PetView.js';
 import { collectTabHtml, collectAction } from '../CollectView.js';
+import { zpenTabHtml, zpenAction } from '../ZombiePenView.js';
 import { facIcon, defIcon, tabIcon, iconImg, svIcon, badge } from '../itemIcons.js';
 
 /** 總覽的彈藥・藥品庫存：短名稱與偏低門檻 */
@@ -38,7 +39,7 @@ export function siegeCompare(f, last) {
   return `<br><small class="muted">比前一晚：</small>${parts.length ? parts.join('・') : '<small class="muted">和前一晚相同</small>'}`;
 }
 
-const SHELTER_TABS = ['overview', 'facilities', 'defense', 'storage', 'garage', 'pets', 'collect'];
+const SHELTER_TABS = ['overview', 'facilities', 'defense', 'storage', 'garage', 'pets', 'zpen', 'collect'];
 /** 避難所面板本身處理的操作（其餘在倉庫、車庫分頁時交給倉庫面板） */
 const SHELTER_ACTIONS = ['bcLevels', 'shareDefense', 'gotoMap', 'upgrade', 'slot', 'viewBase', 'abandon', 'cancelBuild', 'toggleAlert', 'facFilter', 'gotoTab', 'defBuild', 'defDemolish', 'defGarrison'];
 
@@ -217,6 +218,7 @@ export class ShelterPanel {
         ${navItem('storage', `${iconImg('itemStore', 20, '🗄️', 'ic-inline')} 倉庫`, storeN)}
         ${navItem('garage', `${iconImg('car', 20, '🚗', 'ic-inline')} 車庫`, `${st.vehicles.length}/${g.vehicles.garageSize()}`)}
         ${g.shelter.isPrimary(sh) ? navItem('pets', `${iconImg('petHouse', 20, '🐾', 'ic-inline')} 寵物${g.pets.strays().length ? ` <i class="paw-b paw-inline">${pawBadge(g.pets.strays().length)}</i>` : ''}`, g.pets.houseLevel() ? `${g.pets.list.length}/${g.pets.cap()}` : '') : ''}
+        ${g.shelter.isPrimary(sh) ? navItem('zpen', `${iconImg('zombiePen', 20, '🧟', 'ic-inline')} 殭屍${g.zpen.pending().length ? ` <i class="zp-nb">${g.zpen.pending().length}</i>` : ''}`, g.zpen.level() ? `${g.zpen.list.length}/${g.zpen.cap()}` : '') : ''}
         ${g.shelter.isPrimary(sh) ? navItem('collect', '🏆 收藏冊', (() => { const s = g.collect.summary(); return `${s.found}/${s.total}`; })()) : ''}
       </div>
     </nav>`;
@@ -277,6 +279,7 @@ export class ShelterPanel {
       storage: tab === 'storage' ? `<h3 class="sh-title">🗄️ 物品倉庫（${storeN} 格）</h3>${inv.renderItems()}` : '',
       garage: tab === 'garage' ? inv.renderGarage() : '',
       pets: tab === 'pets' ? petsTabHtml(ui) : '',
+      zpen: tab === 'zpen' ? zpenTabHtml(ui) : '',
       collect: tab === 'collect' ? collectTabHtml(ui) : '',
     };
     void head;
@@ -350,6 +353,7 @@ export class ShelterPanel {
     const g = this.game;
     if (petAction(this.ui, action, data)) return;
     if (collectAction(this.ui, action, data)) return;
+    if (zpenAction(this.ui, action, data)) return;
     if (action === 'gotoMap') this.ui.switchTab('map');
     const base = this.ui.viewBase();
     if (action === 'upgrade') this.ui.result(g.shelter.upgradeFacility(base, data.id));

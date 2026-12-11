@@ -394,7 +394,7 @@ export class UIManager {
       const r = net[k];
       const full = v >= cap;
       return `<div class="res ${full ? 'full' : ''} ${v < 1 && r < 0 ? 'empty' : ''}" title="${RESOURCES[k].name}：總計 ${Math.floor(v + carried)}（倉庫 ${Math.floor(v)}/${cap}、隊員攜帶 ${Math.floor(carried)}）・${r >= 0 ? '+' : ''}${r.toFixed(1)}/時">
-        <span>${iconImg(k, 18, RESOURCES[k].icon)}</span><b>${formatNumber(v + carried)}</b><small class="${r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${formatNumber(r)}</small></div>`;
+        <span>${iconImg(k, 18, RESOURCES[k].icon)}</span><b>${formatNumber(v + carried)}</b>${k === 'meat' ? '' : `<small class="${r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${formatNumber(r)}</small>`}</div>`;
     }).join('');
     const hasBase = g.shelter.hasShelter();
     const wallRatio = hasBase ? g.shelter.wallHp() / g.shelter.wallMax() : 1;
