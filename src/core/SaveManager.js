@@ -719,6 +719,12 @@ export class SaveManager {
         }
       });
     }
+    if (v < 52) {
+      // v19.5：倖存者身上攜帶捕捉籠（預設攜帶，身上 0 個，在避難所時自動補充）
+      (data.survivors || []).forEach((sv) => {
+        if (sv && typeof sv === 'object') sv.cage = Number(sv.cage) > 0 ? 1 : 0;
+      });
+    }
     data.version = SAVE_VERSION;
     return data;
   }

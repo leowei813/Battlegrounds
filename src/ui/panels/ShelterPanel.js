@@ -7,7 +7,7 @@ import { siegeDetailHtml, raidRewardHtml } from '../SiegeResult.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { battlesSectionHtml } from '../BattleLog.js';
 import {
-  btn, costHtml, needHtml, timerBar, progressBar, metaOf, icoOf, affordable, pawBadge,
+  btn, costHtml, needHtml, timerBar, progressBar, metaOf, icoOf, affordable, pawBadge, zombieBadge,
 } from '../components.js';
 import { formatDuration, formatNumber, haversine } from '../../utils/math.js';
 import { BROADCAST, BROADCAST_LEVELS } from '../../config/broadcast.js';
@@ -218,7 +218,7 @@ export class ShelterPanel {
         ${navItem('storage', `${iconImg('itemStore', 20, '🗄️', 'ic-inline')} 倉庫`, storeN)}
         ${navItem('garage', `${iconImg('car', 20, '🚗', 'ic-inline')} 車庫`, `${st.vehicles.length}/${g.vehicles.garageSize()}`)}
         ${g.shelter.isPrimary(sh) ? navItem('pets', `${iconImg('petHouse', 20, '🐾', 'ic-inline')} 寵物${g.pets.strays().length ? ` <i class="paw-b paw-inline">${pawBadge(g.pets.strays().length)}</i>` : ''}`, g.pets.houseLevel() ? `${g.pets.list.length}/${g.pets.cap()}` : '') : ''}
-        ${g.shelter.isPrimary(sh) ? navItem('zpen', `${iconImg('zombiePen', 20, '🧟', 'ic-inline')} 殭屍${g.zpen.pending().length ? ` <i class="zp-nb">${g.zpen.pending().length}</i>` : ''}`, g.zpen.level() ? `${g.zpen.list.length}/${g.zpen.cap()}` : '') : ''}
+        ${g.shelter.isPrimary(sh) ? navItem('zpen', `${iconImg('zombiePen', 20, '🧟', 'ic-inline')} 殭屍${g.zpen.pending().length ? ` <i class="zb-b paw-inline">${zombieBadge(g.zpen.pending().length)}</i>` : ''}`, g.zpen.level() ? `${g.zpen.list.length}/${g.zpen.cap()}` : '') : ''}
         ${g.shelter.isPrimary(sh) ? navItem('collect', '🏆 收藏冊', (() => { const s = g.collect.summary(); return `${s.found}/${s.total}`; })()) : ''}
       </div>
     </nav>`;
@@ -400,10 +400,25 @@ export class ShelterPanel {
     el.querySelector('.civ-more')?.addEventListener('toggle', (e) => { this.civOpen = e.target.open; });
     if (this.boundEl === el) return;
     this.boundEl = el;
+    // v19.5：圈養欄工坊的問號說明，重繪時保持展開（一次只開一個）
+    el.addEventListener('toggle', (e) => {
+      const d = e.target;
+      if (!d.classList?.contains('zp-help')) return;
+      const k = d.querySelector('summary')?.dataset.k;
+      if (d.open) this.ui.zpHelp = k; else if (this.ui.zpHelp === k) this.ui.zpHelp = null;
+      if (d.open) el.querySelectorAll('details.zp-help[open]').forEach((x) => { if (x !== d) x.open = false; });
+    }, true);
     el.addEventListener('change', (e) => {
       // v19.2：寵物的探索遇到留存品級
       if (this.ui.tab === 'shelter' && e.target.classList?.contains('pet-keep-min')) {
         this.ui.result(this.game.pets.setKeepMin(e.target.value));
+        this.game.changed?.();
+        this.ui.refresh(true);
+        return;
+      }
+      // v19.5：殭屍的捕捉留存品級
+      if (this.ui.tab === 'shelter' && e.target.classList?.contains('zp-keep-min')) {
+        this.ui.result(this.game.zpen.setKeepMin(e.target.value));
         this.game.changed?.();
         this.ui.refresh(true);
         return;

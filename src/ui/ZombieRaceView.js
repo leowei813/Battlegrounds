@@ -10,6 +10,11 @@ import { ZombieRaceSystem } from '../systems/ZombieRaceSystem.js';
  */
 const fmt = (n) => Number(n || 0).toLocaleString();
 const hm = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' });
+/** 倒數 HH:MM:SS */
+export const clock = (ms) => {
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  return [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60].map((v) => String(v).padStart(2, '0')).join(':');
+};
 const EV_ICON = { fall: '🤕', stuck: '🪨', bitten: '🦷', shoved: '💥', climb: '🧗' };
 const EV_TEXT = { fall: '摔倒', stuck: '被障礙卡住', bitten: '被咬', shoved: '被撞倒', climb: '抄近路超前' };
 
@@ -156,7 +161,9 @@ export function raceBody(ui) {
     main = `<div class="cs-card"><h4>▶ 重播：第 ${ZombieRaceSystem.edition(play.data.day)} 屆・第 ${play.data.g + 1} 組・${ZTRACKS[play.data.track]?.name || ''}賽道 ${btn('停止', 'zrStop', {}, { cls: 'btn-xs btn-ghost' })}</h4>${lanesHtml(play.data, p)}</div>`;
   } else if (phase === 'signup') {
     const n = R.count(day);
-    main = `<div class="cs-card zr-wait"><h4>📝 報名中</h4><p>目前已有 <b>${n}</b> 位玩家報名・${hm(t.lock)} 截止（剩 ${formatDuration(t.lock - now)}）</p>
+    main = `<div class="cs-card zr-wait"><h4>📝 報名中</h4>
+      <div class="zr-count"><small>報名截止倒數</small><b>${clock(t.lock - now)}</b><small>${hm(t.lock)} 截止・21:00 開賽</small></div>
+      <p>目前已有 <b>${n}</b> 位玩家報名</p>
       <p class="muted">截止後每組 ${ZRACE.size} 隻（超過 ${ZRACE.size} 人自動分組，不足由 NPC 殭屍補滿），公布賽道與賠率。沒有玩家報名的日子不開賽。</p></div>`;
   } else if (!groups.length) {
     main = `<div class="cs-card zr-wait"><h4>😴 今天沒有比賽</h4><p class="muted">今天沒有玩家報名${R.synced(day) ? '' : '（名單同步中…）'}。明天 00:00 開放報名。</p></div>`;

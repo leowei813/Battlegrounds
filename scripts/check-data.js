@@ -5433,6 +5433,10 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   s.update(120);
   assert(s.wave >= 2, `一次補算 120 秒後波次照常推進（第 ${s.wave} 波）`);
   assert(Math.abs(s.clock - 120.1) < 0.01, '模擬時鐘跟著補算推進');
+{
+  const { clock } = await import('../src/ui/ZombieRaceView.js');
+  assert(clock((6 * 3600 + 59 * 60 + 58) * 1000) === '06:59:58' && clock(-5) === '00:00:00', '殭屍競賽報名倒數顯示為 HH:MM:SS，過了截止顯示 00:00:00');
+}
 }
 
 // ---- 123. 脫胎換骨還你漂漂重生器：超渡（洗鍊素質）、鎖定、費用、越洗越貴、快樂重生／還你原形、就是要鎖你取得 ----
@@ -6755,9 +6759,41 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(P.craft('cage').ok && P.item('cage') === 1 && !gz.state.supplies.scrap, '製作捕捉籠會扣材料');
   gz.state.player.coins = P.cagePrice() * 3;
   assert(P.buyCage(2).ok && P.item('cage') === 3 && gz.state.player.coins === P.cagePrice(), '黑市買捕捉籠');
+  // v19.5：捕捉籠由隊員攜帶（每人 1 個，在避難所自動補充），身上有籠子才能帶回
+  const hunter = gz.state.survivors[0];
+  assert(!P.rollCapture(poi, 'danger', null, () => true, Date.now(), [hunter]), '隊員身上沒有捕捉籠不會抓殭屍');
+  assert(gz.survivors.autoResupply(hunter).includes('捕捉籠') && hunter.cage === 1 && P.item('cage') === 2, '在避難所自動從倉庫補 1 個捕捉籠到身上');
+  gz.survivors.autoResupply(hunter);
+  assert(hunter.cage === 1 && P.item('cage') === 2, '每人最多帶 1 個捕捉籠');
   const rep = { events: [] };
-  const p1 = P.rollCapture(poi, 'danger', rep, () => true);
-  assert(p1 && P.item('cage') === 2 && P.pending().length === 1 && rep.events.some((e) => e.includes('捕捉籠')), '帶著捕捉籠搜完地點有機會抓到殭屍，先放進待收容');
+  const p1 = P.rollCapture(poi, 'danger', rep, () => true, Date.now(), [hunter]);
+  assert(p1 && hunter.cage === 0 && P.item('cage') === 2 && P.pending().length === 1 && rep.events.some((e) => e.includes('捕捉籠')), '隊員帶著捕捉籠搜完地點有機會抓到殭屍，用掉身上的籠子，先放進待收容');
+  assert(!P.rollCapture(poi, 'danger', null, () => true, Date.now(), [hunter]), '籠子用掉後同一趟不能再抓');
+  assert(P.setCarry(hunter, false).ok && !P.carries(hunter) && !gz.survivors.autoResupply(hunter).includes('捕捉籠') && hunter.cage === 0, '設定不攜帶就不會補充捕捉籠');
+  P.setCarry(hunter, true);
+  assert(hunter.cage === 1 && P.item('cage') === 1, '改回攜帶時在避難所立刻補充');
+  P.setCarry(hunter, false);
+  assert(hunter.cage === 0 && P.item('cage') === 2, '改成不攜帶時身上的籠子放回倉庫');
+  P.setCarry(hunter, true);
+  // v19.5：低於留存品級的不帶回、不消耗捕捉籠
+  P.setKeepMin('legendary');
+  const r2 = { events: [] };
+  assert(!P.rollCapture(poi, 'danger', r2, () => true, Date.now(), [hunter]) && hunter.cage === 1 && r2.events.some((e) => e.includes('低於留存品級')), '低於留存品級的直接放生，不消耗捕捉籠');
+  P.setKeepMin('common');
+  // v19.5：黑市捕捉籠每天限購 10 個
+  const tb = Date.now();
+  gz.state.player.coins = P.cagePrice() * 20;
+  const c0 = P.item('cage');
+  assert(P.buyCage(8, tb).ok && P.cageBuyLeft(tb) === 0 && !P.buyCage(1, tb).ok && P.item('cage') === c0 + 8, '黑市捕捉籠每天最多買 10 個');
+  assert(P.cageBuyLeft(tb + 86400000) === 10, '隔天 00:00 補貨');
+  P.st.items.cage = c0;
+  {
+    const old = JSON.parse(JSON.stringify(gz.state));
+    old.version = 51;
+    old.survivors.forEach((x) => { delete x.cage; delete x.cageOff; });
+    const mg = SaveManager.migrate(old);
+    assert(mg.survivors.every((x) => x.cage === 0 && x.cageOff === undefined), '舊存檔轉換：倖存者預設攜帶捕捉籠、身上 0 個');
+  }
   assert(ZP.ZSTAT_KEYS.every((k) => 'SABCD'.includes(p1.apt[k])), '每項能力都有 S～D 素質');
   assert(P.accept(p1.id).ok && P.list.length === 1, '收容殭屍');
   const z = P.list[0];

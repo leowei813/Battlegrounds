@@ -266,6 +266,11 @@ export function flagText(html, size = 14) {
   return String(html).replace(/🚩/g, rallyFlag(size));
 }
 
+/** v19.5：待收容殭屍的殭屍頭數字徽章（數字在臉上，與寵物掌印分開顯示） */
+export function zombieBadge(n) {
+  return `<svg viewBox="0 0 26 24" aria-hidden="true"><path d="M5 9 Q5 2 13 2 Q21 2 21 9 L21 17 Q21 22 13 22 Q5 22 5 17 Z" fill="#8bc34a" stroke="#1b2e12" stroke-width="1"/><path d="M5 8 Q9 3 13 6 Q17 3 21 8 L21 5 Q17 1 13 2 Q9 1 5 5 Z" fill="#4e342e"/><path d="M15 3 l1 3 M17 3 l0 3" stroke="#1b2e12" stroke-width=".8"/></svg><b>${Math.min(99, n)}</b>`;
+}
+
 /** v19.2：待收養寵物的掌印數字徽章（數字在掌心） */
 export function pawBadge(n) {
   const c = (x, y) => `<circle cx="${x}" cy="${y}" r="3" fill="#ffb300" stroke="#3e2723" stroke-width="1"/>`;
