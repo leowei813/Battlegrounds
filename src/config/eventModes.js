@@ -96,7 +96,7 @@ export const WORLD_BOSS_REWARD = {
 export const BLOCKADE = {
   hours: [12, 21],
   openMs: 3 * HOUR,
-  roundMs: 10 * MIN,
+  roundMs: 5 * MIN, // v19.3：每輪 10 → 5 分鐘
   exitMs: 5 * MIN,
   closeExitMs: 15 * MIN,
   enterBeforeMs: 30 * MIN,
