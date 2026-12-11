@@ -2559,7 +2559,11 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   ga.survivors.setHp(lead, ga.survivors.maxHp(lead));
   const r0 = ga.state.reports.length;
   let fights = [];
-  for (let s2 = t0; s2 < st.exp.endAt && !fights.length; s2 += 1000) fights = ga.exploration.checkAmbush(s2);
+  // 伏擊機率上限 95%：沒遇到就重走一次（避免偶發失敗）
+  for (let pass = 0; pass < 20 && !fights.length; pass += 1) {
+    st.exp.encountered = [];
+    for (let s2 = t0; s2 < st.exp.endAt && !fights.length; s2 += 1000) fights = ga.exploration.checkAmbush(s2);
+  }
   H2.ambushChance = keep;
   const rep = ga.state.reports[0];
   assert(fights[0]?.result.victory && ga.state.reports.length === r0 + 1 && rep.poiName.includes('路口遭遇戰'), `路口遭遇戰打贏立刻寫入戰報（${rep?.poiName}）`);
@@ -6731,10 +6735,16 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(t2 < t1 * 0.9 && t2 > t1 * 0.84, `傳說蒐集品 ★5：同種建築搜刮時間 −15%（${t1} → ${t2}）`);
   // 實際探索：找到蒐集品會寫進戰報
   C.chanceOf = () => 1;
+  // 戰鬥固定打贏（避免隊伍半路撤退、到不了最後一個搜索點）
+  const simOrig = gc.combat.simulate.bind(gc.combat);
+  gc.combat.simulate = (m, en, o) => simOrig(m, en.map((x) => ({ ...x, hp: 1, maxHp: 1, atk: 0 })), o);
   const t0 = Date.now();
-  const r = gc.exploration.start(poi.id, ['leader'], 10, false, t0);
+  // 只有 1 個搜索點的小建築：第一個搜索點就是最後一個（不會因背包裝滿提早回家）
+  const poiS = gc.state.map.pois.find((p) => gc.exploration.checkpointCount(p) === 1 && CL[`${p.type}_common`] && !gc.shelter.baseAtPoi(p.id));
+  const r = gc.exploration.start(poiS.id, ['leader'], 10, false, t0);
   gc.exploration.update(r.exp.endAt + 1, { silent: true });
-  const rep = gc.state.reports.find((x) => x.poiName?.includes(poi.name) || x.collect);
+  gc.combat.simulate = simOrig;
+  const rep = gc.state.reports.find((x) => x.collect);
   assert(rep?.collect?.length === 1 && rep.events.some((e) => e.includes('✨ 蒐集品')), `戰報列出找到的蒐集品（${JSON.stringify(rep?.collect || null)}）`);
   // 存檔遷移
   const { default: SM } = await import('../src/core/SaveManager.js').then((m) => ({ default: m.SaveManager }));
