@@ -6703,6 +6703,19 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(r.ok && keys.length > 0 && keys.some((k) => !['scrap', 'coarse'].includes(k)), `打贏殭屍群：材料依區域掉落（${keys.join('、')}）`);
 }
 
+// ---- v19.2：傳說候選人的發光提示：看過招募頁就不再發光，出現新的傳說才再亮 ----
+{
+  const gl = Game.newGame({ playerName: 'LG', classId: 'warrior', lat: 25, lon: 121 });
+  const c1 = gl.survivors.makeCandidate(10); c1.rarity = 'legendary';
+  gl.state.recruitPool = [c1];
+  const on1 = gl.survivors.legendUnseen();
+  gl.survivors.markLegendSeen();
+  const off1 = !gl.survivors.legendUnseen();
+  const c2 = gl.survivors.makeCandidate(10); c2.rarity = 'legendary';
+  gl.state.recruitBoard = { list: [c2], refreshAt: Date.now() + 3600000 };
+  assert(on1 && off1 && gl.survivors.legendUnseen(), '傳說候選人看過後不再發光，新的傳說出現才再發光');
+}
+
 // ---- v15.11：黑市收購基礎物資（每 100 個 💰10、燃料 💰15，每種每天最多 5,000 個） ----
 {
   const { RESOURCE_BUYBACK: RB } = await import('../src/systems/BlackMarketSystem.js');
