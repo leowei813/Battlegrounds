@@ -7,7 +7,7 @@ import { formatNumber } from '../utils/math.js';
 import { Toast } from './Toast.js';
 import { Modal } from './Modal.js';
 import { openSiegeResult, openRaidResult } from './SiegeResult.js';
-import { progressBar, metaOf, icoOf, rallyFlag } from './components.js';
+import { progressBar, metaOf, icoOf, rallyFlag, pawBadge } from './components.js';
 import { NotifyStack } from './NotifyStack.js';
 import { openWeather, openWeek } from './WeatherDialog.js';
 import { MapPanel } from './panels/MapPanel.js';
@@ -508,6 +508,15 @@ export class UIManager {
         el.innerHTML = n ? `${key === 'map' ? '💬' : rallyFlag(11)}${Math.min(99, n)}` : '';
         el.classList.toggle('on', n > 0);
         el.classList.toggle('chat-b', key === 'map');
+        return;
+      }
+      // v19.2：避難所：待收養寵物的掌印數字
+      if (key === 'shelter') {
+        const n = g.pets?.strays?.().length || 0;
+        el.innerHTML = n ? pawBadge(n) : '';
+        el.classList.toggle('on', n > 0);
+        el.classList.toggle('paw-b', n > 0);
+        el.title = n ? `${n} 隻流浪動物待收養` : '';
         return;
       }
       if (key === 'market') {

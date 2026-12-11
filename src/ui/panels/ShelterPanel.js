@@ -7,7 +7,7 @@ import { siegeDetailHtml, raidRewardHtml } from '../SiegeResult.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { battlesSectionHtml } from '../BattleLog.js';
 import {
-  btn, costHtml, needHtml, timerBar, progressBar, metaOf, icoOf, affordable,
+  btn, costHtml, needHtml, timerBar, progressBar, metaOf, icoOf, affordable, pawBadge,
 } from '../components.js';
 import { formatDuration, formatNumber, haversine } from '../../utils/math.js';
 import { BROADCAST, BROADCAST_LEVELS } from '../../config/broadcast.js';
@@ -215,7 +215,7 @@ export class ShelterPanel {
         ${navItem('defense', `${iconImg('defMachineGun', 20, '🛡️', 'ic-inline')} 防禦`)}
         ${navItem('storage', `${iconImg('itemStore', 20, '🗄️', 'ic-inline')} 倉庫`, storeN)}
         ${navItem('garage', `${iconImg('car', 20, '🚗', 'ic-inline')} 車庫`, `${st.vehicles.length}/${g.vehicles.garageSize()}`)}
-        ${g.shelter.isPrimary(sh) ? navItem('pets', `${iconImg('petHouse', 20, '🐾', 'ic-inline')} 寵物${g.pets.strays().length ? ' 🔔' : ''}`, g.pets.houseLevel() ? `${g.pets.list.length}/${g.pets.cap()}` : '') : ''}
+        ${g.shelter.isPrimary(sh) ? navItem('pets', `${iconImg('petHouse', 20, '🐾', 'ic-inline')} 寵物${g.pets.strays().length ? ` <i class="paw-b paw-inline">${pawBadge(g.pets.strays().length)}</i>` : ''}`, g.pets.houseLevel() ? `${g.pets.list.length}/${g.pets.cap()}` : '') : ''}
       </div>
     </nav>`;
 
@@ -393,6 +393,13 @@ export class ShelterPanel {
     if (this.boundEl === el) return;
     this.boundEl = el;
     el.addEventListener('change', (e) => {
+      // v19.2：寵物的探索遇到留存品級
+      if (this.ui.tab === 'shelter' && e.target.classList?.contains('pet-keep-min')) {
+        this.ui.result(this.game.pets.setKeepMin(e.target.value));
+        this.game.changed?.();
+        this.ui.refresh(true);
+        return;
+      }
       if (this.ui.tab !== 'shelter' || !e.target.classList?.contains('def-gar-sel')) return;
       this.ui.result(this.game.shelter.garrison(this.ui.viewBase(), +e.target.dataset.slot, e.target.value || null));
       this.game.changed?.();
