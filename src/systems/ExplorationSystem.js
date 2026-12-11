@@ -22,7 +22,7 @@ export const CHAIN_RETURN_LOAD = 0.9;
 export const QUICK_QUEUE_HOP_M = 600;
 const nameOf = (k) => RESOURCES[k]?.name || SUPPLIES[k]?.name || k;
 import { POI_TYPES } from '../config/poiTypes.js';
-import { RARITIES } from '../config/equipment.js';
+import { RARITIES, RARITY_ORDER } from '../config/equipment.js';
 import {
   withSeed,
   chance, pick, randInt, uid, weightedPick, haversine, randFloat, lerp,
@@ -202,6 +202,12 @@ export class ExplorationSystem {
     return [];
   }
 
+  // v19.3：戰報一定列出找到的蒐集品（撤退時檢核點的事件可能被省略）
+  collectLines(report) {
+    if ((report.events || []).some((e) => String(e).includes('✨ 蒐集品'))) return;
+    (report.collect || []).forEach((col) => report.events.push(col.coins ? `✨ 蒐集品「${col.name}」（已滿星，換成 💰${col.coins.toLocaleString()}）` : `✨ 蒐集品「${col.name}」★${col.star}`));
+  }
+
   plan(poi, members, durationMin, at = Date.now(), vehicles = [], {
     avoidHostile = false, from: fromAt = null, routeMode = 'road', avoidHorde = false,
   } = {}) {
@@ -237,7 +243,9 @@ export class ExplorationSystem {
     // 協防友好玩家：趕路較快
     if (poi?.assist) walkMin *= ASSIST_TRAVEL_MUL;
     const travelMs = Math.round((walkMin / (speed * trip.speed)) * 60000);
-    const searchMs = Math.round((durationMin / (speed * teamMul)) * 60000);
+    // v19.3：傳說蒐集品縮短同種建築的搜刮時間
+    const colTime = poi?.type && this.game.collect ? Math.max(0.5, 1 + this.game.collect.bonus(poi.type).time) : 1;
+    const searchMs = Math.round(((durationMin * colTime) / (speed * teamMul)) * 60000);
     const info = {
       routeMode: road ? 'road' : 'cut', mainM: Math.round(out.mainM || 0), bridges: out.bridges || [], hordes: out.hordes || [], wearDiv: div,
     };
@@ -1617,6 +1625,18 @@ export class ExplorationSystem {
           const k = pickSupply('part', Math.random, ctx.pt.danger + Math.max(0, zone.danger || 0), ctx.poi.type);
           stock.resources[k] = (stock.resources[k] || 0) + randInt(2, 6);
         }
+        // v19.3：蒐集品：多 1 種物資（稀有「封箱的神秘箱」機率、集滿套組必定）
+        const cb = this.game.collect?.bonus(ctx.poi.type);
+        if (cb && !stock.partial && !stock.empty && (cb.set || cb.kind > 0)) {
+          const extraKinds = (cb.set ? 1 : 0) + (cb.kind > 0 && chance(cb.kind) ? 1 : 0);
+          const zone = zoneAt(ctx.poi.lat, ctx.poi.lon);
+          const cats = Object.keys(ctx.pt.loot || {}).filter((c) => c === 'part' || c === 'fabric');
+          for (let i = 0; i < extraKinds; i += 1) {
+            const cat = cats.length ? cats[randInt(0, cats.length - 1)] : 'part';
+            const k = pickSupply(cat, Math.random, ctx.pt.danger + Math.max(0, zone.danger || 0), ctx.poi.type);
+            if (k) stock.resources[k] = (stock.resources[k] || 0) + randInt(2, 6);
+          }
+        }
         exp.cp = {
           emptyBy: stock.empty ? this.emptyReason(ctx.poi, ctx.arriveAt) : null,
           // 搜過一部分：從剩下的檢核點繼續（offset＝前一位已經搜完的數量）
@@ -1667,7 +1687,7 @@ export class ExplorationSystem {
       const share = cp.stock.partial || last ? left : Math.min(left, (cp.stock.resources[key] / cp.total) * randFloat(0.8, 1.25));
       if (share < 1) return;
       cp.remaining[key] = left - share;
-      const mul = ctx.lootMul * (key === 'food' ? 1 + ctx.forage : 1);
+      const mul = ctx.lootMul * (key === 'food' ? 1 + ctx.forage : 1) * (this.game.collect?.lootMul(poi.type, key) || 1); // v19.3：蒐集品
       // 記下加成倍率：帶不走的部分換回原始數量留在建築裡，下次再來才不會重複加成
       cp.mul = cp.mul || {};
       cp.mul[key] = mul;
@@ -1690,14 +1710,20 @@ export class ExplorationSystem {
     });
     const share = (1 + 0.25 * (cp.total - 1)) / cp.total; // 大建築總機率略高
     const extra = [];
-    if (cp.stock.gear && chance(pt.itemChance * ctx.itemBoost * cp.stock.itemMul * share)) {
-      const item = this.game.equipment.generate({ level, bias: pt.itemBias, boost: danger * 0.05 + zone.rarityBoost });
+    const cb = this.game.collect?.bonus(poi.type);
+    if (cp.stock.gear && chance(pt.itemChance * ctx.itemBoost * cp.stock.itemMul * share * (1 + (cb?.item || 0)))) {
+      let item = this.game.equipment.generate({ level, bias: pt.itemBias, boost: danger * 0.05 + zone.rarityBoost });
+      // v19.3：稀有蒐集品「勳章」：裝備品級提升一級（同部位重新產生）
+      if (cb?.gearUp > 0 && chance(cb.gearUp)) {
+        const ri = RARITY_ORDER.indexOf(item.rarity);
+        if (ri >= 0 && ri < RARITY_ORDER.length - 1) item = this.game.equipment.generate({ level, type: item.type, rarity: RARITY_ORDER[ri + 1] });
+      }
       cp.items.push(item);
       extra.push(`🎁 ${RARITIES[item.rarity].name}「${item.name}」`);
     }
     if (cp.stock.vehicle) {
       const find = this.game.vehicles.rollFind(poi.type);
-      if (chance(find.chance * share) && !this.game.vehicles.isFull() && !cp.vehicles.length) {
+      if (chance(find.chance * share * (1 + (cb?.vehicle || 0))) && !this.game.vehicles.isFull() && !cp.vehicles.length) {
         cp.vehicles.push(find.vehicle);
         extra.push(`🚗 ${this.game.vehicles.def(find.vehicle).name}（耐久 ${find.vehicle.durability}）`);
       }
@@ -1713,6 +1739,12 @@ export class ExplorationSystem {
         this.game.rebirth.addLocks(locks);
         cp.locks = (cp.locks || 0) + locks;
         extra.push(`🔒 就是要鎖你 ×${locks}`);
+      }
+      // v19.3：特殊蒐集品
+      const col = this.game.collect?.roll(poi.type, zone?.id);
+      if (col) {
+        cp.collect = [...(cp.collect || []), col];
+        extra.push(col.coins ? `✨ 蒐集品「${col.name}」（已滿星，換成 💰${col.coins.toLocaleString()}）` : `✨ 蒐集品「${col.name}」★${col.star}`);
       }
     }
     // 有找到東西才顯示
@@ -1870,6 +1902,7 @@ export class ExplorationSystem {
       report.blueprints = [...cp.blueprints];
       report.carried = true;
       if (cp.locks) report.locks = cp.locks;
+      if (cp.collect?.length) { report.collect = [...cp.collect]; this.collectLines(report); }
       this.markVisited(exp, poi, cp, complete);
       if (cp.searchXp) report.events.push(`⭐ 搜完「${poi.name}」：每人經驗 +${cp.searchXp}`);
       this.game.pets?.rollExplore(poi, zoneAt(poi.lat, poi.lon).id, report);
@@ -1914,6 +1947,7 @@ export class ExplorationSystem {
     report.vehicles = ownVehicles;
     report.blueprints = ownBlueprints;
     if (cp.locks) report.locks = cp.locks;
+    if (cp.collect?.length) { report.collect = [...cp.collect]; this.collectLines(report); }
     this.game.state.inventory.blueprints.push(...cp.blueprints);
     this.markVisited(exp, poi, cp, complete);
     if (cp.searchXp) report.events.push(`⭐ 搜完「${poi.name}」：每人經驗 +${cp.searchXp}`);

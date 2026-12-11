@@ -109,6 +109,12 @@ function glyphSvg(c, d, metal, px, id) {
     + `<path d="${d}" fill="url(#${id}m)" stroke="url(#${id}m)" stroke-width="38" stroke-linejoin="round"/><path d="${d}" fill="url(#${id}f)"/></g></svg>`;
 }
 
+/** v19.3：直接用圖案名稱與顏色畫無外框圖示（蒐集品） */
+export function glyphIcon(color, name, px = 48, id = `g${name}`, metal = 'bronze') {
+  const d = GI_PATHS[name];
+  return d ? glyphSvg(color, d, metal, px, id) : '';
+}
+
 export function badgeSvg(key, { px = 48, id = `b${key}` } = {}) {
   const b = BADGES[key];
   if (!b) return '';

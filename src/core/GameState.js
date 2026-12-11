@@ -109,6 +109,8 @@ export function createInitialState({ playerName, classId, lat, lon }) {
     lastSaveAt: now,
     lastTickAt: now,
     player: { name: playerName, coins: STARTING_COINS, parts: 0, locks: 0 },
+    // v19.3：特殊蒐集品（收藏冊）：{ 蒐集品編號: 星數 }
+    collect: {},
     map: {
       center: { lat, lon },
       pois: [],

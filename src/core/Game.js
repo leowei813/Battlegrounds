@@ -34,6 +34,7 @@ import { MapEventSystem } from '../systems/MapEventSystem.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
 import { CaravanSystem } from '../systems/CaravanSystem.js';
 import { PetSystem } from '../systems/PetSystem.js';
+import { CollectSystem } from '../systems/CollectSystem.js';
 import { GoalSystem } from '../systems/GoalSystem.js';
 import { AutoHomeSystem } from '../systems/AutoHomeSystem.js';
 import { POI_TYPES } from '../config/poiTypes.js';
@@ -103,6 +104,7 @@ export class Game {
     this.commissions = new CommissionSystem(this);
     this.caravan = new CaravanSystem(this);
     this.pets = new PetSystem(this);
+    this.collect = new CollectSystem(this); // v19.3：特殊蒐集品
     this.goal = new GoalSystem(this);
     this.assist = new AssistSystem(this);
     this.rebirth = new RebirthSystem(this);

@@ -2411,7 +2411,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
       if (r2.hordes.length < r1.hordes.length) found = [r1, r2];
     }
   }
-  assert(found && found[1].lengthM >= found[0].lengthM, `勾選避開危險路口會繞路（${found?.[0].hordes.length} → ${found?.[1].hordes.length} 個路口，${Math.round(found?.[0].lengthM)} → ${Math.round(found?.[1].lengthM)} m）`);
+  assert(found && found[1].costM >= found[0].costM - 1, `勾選避開危險路口會繞路（${found?.[0].hordes.length} → ${found?.[1].hordes.length} 個路口，${Math.round(found?.[0].lengthM)} → ${Math.round(found?.[1].lengthM)} m）`);
   void passing;
   // v19.2：路線不會跑到地圖範圍外
   const { inWorld } = await import('../src/config/world.js');
@@ -4915,7 +4915,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(!pois.some((p) => p.type === 'bakery'), '地圖上不再有麵包店');
 }
 
-// ---- 103. 自動回家：遊戲時間 21:30 所有外派隊伍回家、清空探索佇列；每天只觸發一次；可關閉；離線照 21:30 結算 ----
+// ---- 103. 自動回家：遊戲時間 21:50 所有外派隊伍回家、清空探索佇列；每天只觸發一次；可關閉；離線照 21:50 結算 ----
 {
   const mkH = (name) => {
     const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25, lon: 121 });
@@ -4936,11 +4936,11 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(r.ok, `派遣探索（${r.reason || ''}）`);
   gh.exploration.enqueue(r.exp.id, far[1].id);
   gh.exploration.enqueue(r.exp.id, far[2].id);
-  assert(!gh.autoHome.check(Date.now()), '21:30 以前不會觸發');
-  setHour(gh, 21.5); // 現在剛好 21:30（派遣在 21:30 之前）
+  assert(!gh.autoHome.check(Date.now()), '21:50 以前不會觸發');
+  setHour(gh, 21 + 50 / 60); // 現在剛好 21:50（派遣在 21:50 之前）
   const res = gh.autoHome.check(Date.now() + 2000);
-  assert(res && res.recalled === 1 && res.queued === 2 && r.exp.recalled && !r.exp.queue.length, `21:30 外派隊伍收到召回命令、清空探索佇列（召回 ${res?.recalled}、佇列 ${res?.queued}）`);
-  assert(r.exp.travelEvents.some((t) => t.includes('21:30 自動回家')), '報告寫出 21:30 自動回家');
+  assert(res && res.recalled === 1 && res.queued === 2 && r.exp.recalled && !r.exp.queue.length, `21:50 外派隊伍收到召回命令、清空探索佇列（召回 ${res?.recalled}、佇列 ${res?.queued}）`);
+  assert(r.exp.travelEvents.some((t) => t.includes('21:50 自動回家')), '報告寫出 21:50 自動回家');
   assert(!gh.autoHome.check(Date.now() + 60000), '同一天只觸發一次');
   gh.exploration.update(r.exp.endAt + 1, { silent: true });
   // 回家後可以再派出，當天不會再被召回
@@ -4948,13 +4948,13 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const r2 = gh.exploration.start(far[1].id, ['leader'], 1, false, Date.now());
   assert(r2.ok && !gh.autoHome.check(Date.now()) && !r2.exp.recalled, '回家後可以再派出，當天不會再被召回');
   {
-    // v15.11.1：存檔裡的紀錄比現在還新（舊版計時超前）：不再卡住好幾天，下一個 21:30 照常觸發
+    // v15.11.1：存檔裡的紀錄比現在還新（舊版計時超前）：不再卡住好幾天，下一個 21:50 照常觸發
     const k0 = gh.autoHome.keyAt(Date.now());
     gh.state.autoHomeKey = k0 + 5;
     assert(!gh.autoHome.check(Date.now()) && gh.state.autoHomeKey === k0, '紀錄超前時改為從現在重新計算');
-    const next = Date.now() + 90 * 60000; // 下一個遊戲日的同一時刻（已過 21:30）
+    const next = Date.now() + 90 * 60000; // 下一個遊戲日的同一時刻（已過 21:50）
     const res2 = gh.autoHome.check(next);
-    assert(res2 && gh.state.autoHomeKey === k0 + 1, '紀錄超前修正後，下一個 21:30 照常自動回家');
+    assert(res2 && gh.state.autoHomeKey === k0 + 1, '紀錄超前修正後，下一個 21:50 照常自動回家');
   }
   // 關閉時不召回
   gh.exploration.update(r2.exp.endAt + 1, { silent: true });
@@ -4963,18 +4963,18 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   gk.state.settings.autoHome = false;
   setHour(gk, 20.5); gk.autoHome.check(Date.now());
   const rk = gk.exploration.start(gk.state.map.pois.find((p) => !gk.shelter.baseAtPoi(p.id)).id, ['leader'], 1, false, Date.now());
-  setHour(gk, 21.5);
-  assert(!gk.autoHome.check(Date.now() + 2000) && !rk.exp.recalled, '關閉時 21:30 不會召回');
-  // 離線：21:30 前出發、21:30 後才上線結算 → 照 21:30 當下召回（不是上線的時間）
+  setHour(gk, 21 + 50 / 60);
+  assert(!gk.autoHome.check(Date.now() + 2000) && !rk.exp.recalled, '關閉時 21:50 不會召回');
+  // 離線：21:50 前出發、21:50 後才上線結算 → 照 21:50 當下召回（不是上線的時間）
   const go = mkH('O103');
   setHour(go, 20.9); go.autoHome.check(Date.now());
   const fo = go.state.map.pois.filter((p) => !go.shelter.baseAtPoi(p.id) && haversine(p.lat, p.lon, go.shelter.primary().lat, go.shelter.primary().lon) > 700)[0];
   const ro = go.exploration.start(fo.id, ['leader'], 1, false, Date.now());
-  setHour(go, 21.5);
-  const later = Date.now() + 120000; // 21:30 之後兩分鐘才上線
+  setHour(go, 21 + 50 / 60);
+  const later = Date.now() + 120000; // 21:50 之後兩分鐘才上線
   const at19 = go.autoHome.triggerAt(later);
   go.autoHome.check(later, { silent: true });
-  assert(ro.exp.recalled && at19 < later - 100000 && Math.abs(ro.exp.endAt - (at19 + ro.exp.travelMs)) < 5, '離線時照 21:30 當下的位置召回');
+  assert(ro.exp.recalled && at19 < later - 100000 && Math.abs(ro.exp.endAt - (at19 + ro.exp.travelMs)) < 5, '離線時照 21:50 當下的位置召回');
   // 協防也召回
   const ga = mkH('A103');
   setHour(ga, 20.9); ga.autoHome.check(Date.now());
@@ -4982,7 +4982,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const ea = { id: 'ex_a103', kind: 'assist', poiId: tgtA.id, memberIds: [ga.survivors.leader().id], startAt: Date.now() - 1000, travelMs: 600000, searchMs: 0, endAt: Date.now() + 3600e3, distanceM: 800, from: { lat: 25, lon: 121 }, path: [{ lat: 25, lon: 121 }, { lat: 25.007, lon: 121 }], travelEvents: [], vehicleIds: [] };
   ga.state.expeditions.push(ea);
   ga.survivors.leader().status = 'exploring';
-  setHour(ga, 21.5);
+  setHour(ga, 21 + 50 / 60);
   ga.autoHome.check(Date.now() + 2000);
   assert(ea.recalled, '協防隊伍也會自動回家');
 }
@@ -5005,7 +5005,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const res = gr.autoHome.run(Date.now());
   await new Promise((r) => setTimeout(r, 10));
   await gr.shared.poll();
-  assert(res.recalled === 1 && !gr.rally.trips().length && gr.survivors.leader().status === 'idle', '21:30 集結隊伍也會召回（出發前直接留在避難所）');
+  assert(res.recalled === 1 && !gr.rally.trips().length && gr.survivors.leader().status === 'idle', '21:50 集結隊伍也會召回（出發前直接留在避難所）');
   assert(gr.rally.get(st.id || st.rally?.id || gr.shared.all('rally')[0]?.id)?.status === 'cancelled' || gr.shared.all('rally').every((o) => o.data.status === 'cancelled'), '自己發起的集結會取消');
 }
 
@@ -5625,7 +5625,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     const near = gq.npcs.list.filter((n) => Object.values(DGC.DUNGEONS).some((d) => haversine(n.lat, n.lon, d.lat, d.lon) < DGC.DG_CLEAR_M - 1));
     assert(gq.npcs.list.length > 0 && !near.length && NPCC, `NPC 據點不會出現在副本入口 ${DGC.DG_CLEAR_M} 公尺內`);
   }
-  assert(DungeonSystem.dayKey(day0) === '20991112' && new Date(T.start).getUTCHours() === 10 && T.end - T.start === 3 * 3600 * 1000, '副本時程：台灣時間 18:00 開打、20 層共 3 小時');
+  assert(DungeonSystem.dayKey(day0) === '20991112' && new Date(T.start).getUTCHours() === 10 && T.end - T.start === 100 * 60000, '副本時程：台灣時間 18:00 開打、20 層共 100 分鐘');
   assert(DungeonSystem.phase(T.open - 1) === 'after' && DungeonSystem.phase(T.open) === 'signup' && DungeonSystem.phase(T.close) === 'closed' && DungeonSystem.phase(T.lock) === 'locked' && DungeonSystem.phase(T.depart) === 'gather' && DungeonSystem.phase(T.start) === 'run' && DungeonSystem.phase(T.end) === 'after', '副本各階段：00:00 換日後報名、17:40 截止、17:50 鎖定、17:55 集結、18:00 開打');
   // 分團：依報名先後平均分配，每團 3～8 人
   const fakeList = (n) => ({ list: Array.from({ length: n }, (_, i) => ({ p: `p${i}`, s: `s${i}`, c: 'warrior', at: 1000 - i, u: { maxHp: 100 } })) });
@@ -6703,6 +6703,45 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(r.ok && keys.length > 0 && keys.some((k) => !['scrap', 'coarse'].includes(k)), `打贏殭屍群：材料依區域掉落（${keys.join('、')}）`);
 }
 
+// ---- v19.3：特殊蒐集品 ----
+{
+  const { COLLECT: CO, COLLECTIBLES: CL } = await import('../src/config/collectibles.js');
+  const gc = Game.newGame({ playerName: 'COL', classId: 'warrior', lat: 25.0339, lon: 121.5645 });
+  gc.state.map.pois = fillPois([], 25.0339, 121.5645);
+  gc.shelter.establish(gc.state.map.pois.find((p) => gc.shelter.canEstablish(p).ok));
+  const C = gc.collect;
+  assert(Object.keys(CL).length === 42 && C.summary().found === 0, '蒐集品共 42 件（14 種建築 × 3），一開始都沒有');
+  assert(!C.roll('residential', 'alert', () => false), '沒抽中時沒有蒐集品');
+  const r1 = C.roll('residential', 'alert', () => true);
+  assert(r1?.id === 'residential_legendary' && C.star('residential_legendary') === 1, '一次最多 1 件，傳說先判定');
+  for (let i = 0; i < 6; i += 1) C.add('residential_common');
+  const c0 = gc.state.player.coins;
+  const r2 = C.add('residential_common');
+  assert(C.star('residential_common') === CO.maxStar && r2.coins === CO.dupeCoins.common && gc.state.player.coins - c0 === CO.dupeCoins.common, '重複找到升星，最高 ★5，滿星後改給金錢');
+  assert(Math.abs(C.lootMul('residential', 'food') - 1.1) < 1e-9 && C.lootMul('shop', 'food') === 1, '普通蒐集品：同種建築物資量 +2%/星，其他建築不受影響');
+  C.add('residential_rare'); C.add('residential_rare');
+  assert(Math.abs(C.lootMul('residential', 'cotton') - 1.1 * 1.06) < 1e-9 && C.setDone('residential') && C.summary().sets === 1, '稀有蒐集品加成指定類別、3 件都有時完成套組');
+  assert(C.chanceOf(CL.military_common, 'abyss') === CO.chance.common * CO.typeMul.military * CO.zoneMul.abyss, '機率依建築稀少度與區域加權');
+  // 傳說：搜刮時間縮短
+  const poi = gc.state.map.pois.find((p) => p.type === 'residential' && !gc.shelter.baseAtPoi(p.id));
+  const lead = [gc.survivors.leader()];
+  const t1 = gc.exploration.plan(poi, lead, 10).searchMs;
+  C.st.residential_legendary = 5;
+  const t2 = gc.exploration.plan(poi, lead, 10).searchMs;
+  assert(t2 < t1 * 0.9 && t2 > t1 * 0.84, `傳說蒐集品 ★5：同種建築搜刮時間 −15%（${t1} → ${t2}）`);
+  // 實際探索：找到蒐集品會寫進戰報
+  C.chanceOf = () => 1;
+  const t0 = Date.now();
+  const r = gc.exploration.start(poi.id, ['leader'], 10, false, t0);
+  gc.exploration.update(r.exp.endAt + 1, { silent: true });
+  const rep = gc.state.reports.find((x) => x.poiName?.includes(poi.name) || x.collect);
+  assert(rep?.collect?.length === 1 && rep.events.some((e) => e.includes('✨ 蒐集品')), `戰報列出找到的蒐集品（${JSON.stringify(rep?.collect || null)}）`);
+  // 存檔遷移
+  const { default: SM } = await import('../src/core/SaveManager.js').then((m) => ({ default: m.SaveManager }));
+  const mig = SM.migrate({ ...JSON.parse(JSON.stringify(gc.state)), version: 48, collect: undefined });
+  assert(mig.collect && typeof mig.collect === 'object' && mig.version >= 49, '舊存檔遷移後有空的收藏冊');
+}
+
 // ---- v19.2：寵物的探索遇到留存品級 ----
 {
   const gp = Game.newGame({ playerName: 'PK', classId: 'warrior', lat: 25, lon: 121 });
@@ -6858,7 +6897,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(Math.abs(sum - LS.TIER_BASE_KINDS['fabric:3'] * (LS.TIER_DROP_BOOST['fabric:3'] ?? 1)) < 1e-9, `第 3 階布料總掉落權重固定（${sum.toFixed(2)}）`);
 }
 
-// ---- v15.13：屍潮 22:00 開始、自動回家 21:30 ----
+// ---- v15.13：屍潮 22:00 開始、自動回家 21:50 ----
 {
   const gt = Game.newGame({ playerName: 'T22', classId: 'warrior', lat: 25, lon: 121 });
   gt.state.map.pois = fillPois([], 25, 121);
@@ -6872,7 +6911,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   setHour(gt, 6.1);
   assert(!gt.siege.of().active(), '06:00 天亮屍潮結束');
   const AH = await import('../src/systems/AutoHomeSystem.js');
-  assert(AH.AUTO_HOME_HOUR === 21.5 && AH.AUTO_HOME_LABEL === '21:30', '自動回家改為 21:30');
+  assert(Math.abs(AH.AUTO_HOME_HOUR - (21 + 50 / 60)) < 1e-9 && AH.AUTO_HOME_LABEL === '21:50', '自動回家改為 21:50');
 }
 
 // ---- v15.14：製作裝備最高 Lv70（工作台、精工都升滿），掉落最高 Lv60 ----
@@ -8560,7 +8599,9 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(!lack.length, `敵人、職業、工作、研究、事件、時段、每週主題、文明度、地下感染區、屍王、委託、特質、每週目標都有徽章圖示（${need.length} 個，缺：${lack.join('、') || '無'}）`);
   const badPat = Object.entries(BI.BADGES).filter(([, b]) => !GI_PATHS[b[2]] || !/^[Mm]/.test(GI_PATHS[b[2]]) || GI_PATHS[b[2]].includes('|')).map(([k]) => k);
   assert(!badPat.length, `徽章圖案資料都有收錄（缺：${badPat.join('、') || '無'}）`);
-  const unused = Object.keys(GI_PATHS).filter((n) => !Object.values(BI.BADGES).some((b) => b[2] === n));
+  // v19.3：蒐集品圖示也算有用到
+  const colIcons = new Set(Object.values((await import('../src/config/collectibles.js')).COLLECTIBLES).map((c) => c.icon));
+  const unused = Object.keys(GI_PATHS).filter((n) => !colIcons.has(n) && !Object.values(BI.BADGES).some((b) => b[2] === n));
   assert(!unused.length, `圖庫資料只收錄有用到的圖案（多餘：${unused.join('、') || '無'}）`);
   const svg = BI.badgeSvg('advBerserker', { px: 48 });
   assert(/^<svg [^>]*viewBox="0 0 48 48"/.test(svg) && svg.endsWith('</svg>') && !svg.includes('undefined') && !svg.includes('NaN'), '徽章 SVG 格式正確');

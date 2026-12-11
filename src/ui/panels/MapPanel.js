@@ -932,6 +932,7 @@ export class MapPanel {
           <div><span class="zone-tag" style="--zc:${zone.color}">${zone.name}</span> <small class="muted">物資 ×${zone.lootMul}・殭屍 +${Math.max(0, zone.danger)} 危險度</small></div>
           ${dist != null ? `<div class="muted">距避難所 ${dist} 公尺</div>` : ''}
           ${this.stockHtml(poi)}
+          ${(() => { const ls = g.collect?.activeLines(poi.type) || []; return ls.length ? `<div class="cl-poi"><small>🏆 蒐集品增益</small>${ls.map((l) => `<small class="block">${escapeHtml(l)}</small>`).join('')}</div>` : ''; })()}
           ${exploring ? `<div class="tag tag-blue">${exploring} 支隊伍探索中</div>` : ''}
         </div>
       </div>
