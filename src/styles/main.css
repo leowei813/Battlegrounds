@@ -2066,3 +2066,5 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .cl-poi small:first-child { color: #ffca28; font-weight: 600; }
 .cl-chip { background: #ffb30022; border-color: #ffb300; color: #ffe082; }
 @media (max-width: 699px) { .cl-grid { grid-template-columns: 1fr; } }
+.qd-tool { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.qd-tool select { min-width: 96px; }

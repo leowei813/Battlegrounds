@@ -4285,6 +4285,15 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const r = eq.dismantleMany(made.map((i) => i.id));
   assert(r.ok && r.n === 3 && eq.getItem(made[2].id) && !eq.getItem(made[0].id) && !eq.getItem(made[3].id), '一次拆解多件，上鎖的保留');
   assert(!eq.dismantleMany([made[2].id]).ok, '只選到上鎖的裝備時不能拆解');
+  // v19.4：快速拆解改用品級下拉（預設一般以下，會記住），只挑倉庫裡未上鎖的裝備
+  const { InventoryPanel } = await import('../src/ui/panels/InventoryPanel.js');
+  const ip = new InventoryPanel({ game: gd });
+  ['poor', 'common', 'uncommon', 'epic'].forEach((r, i) => { const it = eq.generate({ level: 5, rarity: r }); it.loc = 'store'; gd.state.inventory.items.push(it); });
+  const lockC = eq.generate({ level: 5, rarity: 'common' }); lockC.loc = 'store'; lockC.locked = true; gd.state.inventory.items.push(lockC);
+  const rs = () => ip.qdTargets().map((i) => i.rarity).sort().join(',');
+  assert(ip.qdMax() === 'common' && rs() === 'common,poor', `快速拆解預設「一般以下」，上鎖的不算（${rs()}）`);
+  gd.state.settings.qdMax = 'uncommon';
+  assert(rs() === 'common,poor,uncommon' && ip.qdToolHtml().includes('優良以下'), '選擇的品級會記住，拆解該品級以下的裝備');
 }
 
 // ---- 84. 召回需要回程時間（連續探索在同一地點再搜索時也一樣）----
@@ -8241,7 +8250,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const seen5 = AD.list(tA).some((d) => d.id === drop.id);
   assert(drop && !seen4 && seen5 && !AD.list(drop.announceAt - BC.BROADCAST.earlyMs - 60000).some((d) => d.id === drop.id), '廣播塔 Lv5：空投落點提早 15 分鐘出現在地圖上');
   const MV = g.mapEvents;
-  const ev = MV.slotEvents(Math.floor(Date.now() / 7200000) + 2)[0];
+  const ev = MV.slotEvents(Math.floor(Date.now() / 7200000) + 2).find((e) => e.type !== 'nest'); // 巢穴在前一個還沒打掉時不會出現
   const tE = ev.start - 5 * 60000;
   setBc(4);
   const up4 = MV.upcoming(tE).some((e) => e.id === ev.id);
