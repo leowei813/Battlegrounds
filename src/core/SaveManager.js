@@ -700,6 +700,10 @@ export class SaveManager {
         data.map.lastZombieRefresh = 0;
       }
     }
+    if (v < 49) {
+      // v19.3：特殊蒐集品（收藏冊）
+      if (!data.collect || typeof data.collect !== 'object') data.collect = {};
+    }
     data.version = SAVE_VERSION;
     return data;
   }

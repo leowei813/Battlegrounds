@@ -147,7 +147,8 @@ export class PetSystem {
   /** 探索完一個地點：依區域機率遇到流浪動物 */
   rollExplore(poi, zone, report, rnd = chance) {
     if (!this.game.shelter?.hasShelter?.()) return null;
-    const p = PET_ENCOUNTER[zone] ?? PET_ENCOUNTER.normal;
+    // v19.3：蒐集品「鳥巢」提高樹林遇到流浪動物的機率
+    const p = (PET_ENCOUNTER[zone] ?? PET_ENCOUNTER.normal) * (1 + (poi?.type ? this.game.collect?.bonus(poi.type).pet || 0 : 0));
     if (!rnd(p)) return null;
     const s = this.addStray(this.roll(zone), poi?.name || '');
     if (!s) return null;
