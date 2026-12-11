@@ -2545,6 +2545,8 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   // 固定白天條件（夜晚的殭屍加成會讓測試結果依執行時段而不同）
   const phase0 = ga.time.phase.bind(ga.time);
   ga.time.phase = (...x) => ({ ...phase0(...x), zombies: false });
+  // 不被 NPC 據點的駐守人員攔截（據點位置隨機，路線偶爾會經過）
+  ga.territory.noticed = () => false;
   ga.shelter.establish(ga.state.map.pois.find((p) => ga.shelter.canEstablish(p).ok));
   ga.zombies.refresh();
   const lead = ga.survivors.leader();
@@ -2558,7 +2560,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const t0 = Date.now();
   const st = ga.exploration.start(tgt.id, [lead.id], 0, false, t0, {});
   ga.state.map.zombieGroups.forEach((z) => { z.count = 3; z.level = 1; z.elite = false; z.boss = false; z.minions = 0; z.moon = false; });
-  lead.level = 30;
+  lead.level = 60;
   ga.survivors.setHp(lead, ga.survivors.maxHp(lead));
   const r0 = ga.state.reports.length;
   let fights = [];
@@ -2569,6 +2571,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   }
   H2.ambushChance = keep;
   const rep = ga.state.reports[0];
+  if (!fights[0]?.result.victory) console.log('路口遭遇戰測試失敗明細', fights.length, JSON.stringify(rep?.events), JSON.stringify((fights[0]?.result?.team || []).map((u) => [u.hp, u.maxHp, u.down])));
   assert(fights[0]?.result.victory && ga.state.reports.length === r0 + 1 && rep.poiName.includes('路口遭遇戰'), `路口遭遇戰打贏立刻寫入戰報（${rep?.poiName}）`);
   assert(rep.kills === 3 && Object.keys(rep.resources).some((k) => k !== 'coins'), `路口遭遇戰有零件、布料等戰利品（${JSON.stringify(rep.resources)}）`);
   assert(st.exp.travelEvents.some((e) => e.includes('戰利品已送回倉庫')), '探索報告也記下路口遭遇戰的戰利品');
