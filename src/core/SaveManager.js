@@ -725,6 +725,10 @@ export class SaveManager {
         if (sv && typeof sv === 'object') sv.cage = Number(sv.cage) > 0 ? 1 : 0;
       });
     }
+    if (v < 53) {
+      // v19.6：殭屍融合繼承素質的次數（舊殭屍從 0 開始算）
+      (data.zpen?.list || []).forEach((z) => { if (z && typeof z === 'object') z.inh = Number(z.inh) || 0; });
+    }
     data.version = SAVE_VERSION;
     return data;
   }

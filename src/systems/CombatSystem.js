@@ -191,6 +191,8 @@ export class CombatSystem {
       hp: opts.keepFoeHp ? Math.max(1, Math.min(e.maxHp, e.hp ?? e.maxHp)) : e.maxHp,
       cd: opts.evenStart ? randFloat(0, 0.3) : randFloat(0.3, 1),
       skills: opts.foeSkills ? (e.skills || {}) : {},
+      // v19.6：自帶藥品的敵人（NPC 據點守軍）也會在生命低於 35% 時用藥
+      ...(e.meds ? { meds: { ...e.meds }, medsUsed: 0 } : {}),
       ...(opts.foeSkills ? {
         healCd: e.skills?.healEvery || 0, firstHit: true, lifeSteal: e.lifeSteal || 0, medsUsed: 0, meds: e.meds ? { ...e.meds } : null,
       } : {}),

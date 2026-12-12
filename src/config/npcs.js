@@ -45,6 +45,11 @@ export const NPC_BASE = {
   max: 3,
   level: 50,
   power: 1400000,
+  // v19.6：實際強度倍率（顯示的建議戰力仍為 power；藥品與技能不算進戰力，讓不帶藥品約 140 萬才打得贏）
+  assaultMul: 1.1,
+  // v19.6：守軍也帶藥品（生命低於 35% 自動使用，每次回復最大生命的 pct）
+  guardMeds: { qty: 6, pct: 0.45 },
+  chiefMeds: { qty: 7, pct: 0.45 },
   guards: 14,
   chiefPct: 0.1,
   blockM: 200,

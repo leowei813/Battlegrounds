@@ -491,9 +491,11 @@ export class ZombiePenSystem {
     const xp = Math.round((o.xpTot || 0) * ZPEN.fuseXpPct + ZPEN.fuseRarityXp * (ZRARITY_KEYS.indexOf(o.r) + 1));
     const better = ZSTAT_KEYS.filter((k) => ZAPT_KEYS.indexOf(o.apt?.[k]) > ZAPT_KEYS.indexOf(z.apt?.[k]));
     let inherited = null;
-    if (better.length && rnd(z.sp === o.sp ? ZPEN.inherit.same : ZPEN.inherit.other)) {
+    // v19.6：每隻一輩子最多繼承 ZPEN.inheritMax 次素質，用完後融合只拿經驗
+    if ((z.inh || 0) < ZPEN.inheritMax && better.length && rnd(z.sp === o.sp ? ZPEN.inherit.same : ZPEN.inherit.other)) {
       const k = pick(better);
       z.apt[k] = o.apt[k];
+      z.inh = (z.inh || 0) + 1;
       inherited = k;
     }
     this.remove(o.id);
