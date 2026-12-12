@@ -18,7 +18,7 @@ export const NPC_CONFIG = {
   /** 高等級 NPC 的人數：from 級起每 step 級多 1 人 */
   lateGarrison: { from: 28, step: 2 },
   /** 擊退 NPC 掠奪隊的獎勵：賞金（擊倒人數 × NPC 等級 × bounty）、遺落裝備（首領／每名掠奪者的機率）、參與防守的人獲得升級所需經驗的 xpPct */
-  raidReward: { bounty: 0.5, chiefGear: 0.3, raiderGear: 0.05, xpPct: 0.03 },
+  raidReward: { bounty: 0.5, chiefGear: 0.3, raiderGear: 0.05, xpPct: 0.01 }, // v19.7：守住掠奪經驗 3% → 1%
   woundHealMs: 20000, // v15.8：攻打據點時的守軍每 20 秒補回 1 名（v18：傷亡以掠奪隊人數計，攻打時的 NPC_BASE.guards 名守軍依比例換算）
   /** 同時有其他 NPC 正在掠奪玩家時，再發動掠奪的機率（文明度達到 concurrentCiv 後才逐漸提高） */
   concurrentChance: 0.05,
@@ -73,7 +73,7 @@ export const NPC_REWARD_MUL = 4;
 /** 集結攻陷時的分配：保底比例（平均分給每支隊伍），其餘依造成的傷害分配 */
 export const RALLY_SHARE_FLOOR = 0.2;
 /** 集結戰鬥的經驗：打贏時沒倒下的隊員額外獲得「自己升級所需經驗」的 winPct；倒下的懲罰改為升級所需經驗的 downPct（一般為 10%） */
-export const RALLY_XP = { winPct: 0.03, downPct: 0.03 };
+export const RALLY_XP = { winPct: 0.01, downPct: 0.03 }; // v19.7：打贏 3% → 1%（倒下扣 3% 不變）
 
 /**
  * NPC 勢力名稱（v12 中二風格）：前綴 × 後綴組合，共 640 種；同一張地圖上不會重複（見 NpcSystem.uniqueNames）。

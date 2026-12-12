@@ -3924,6 +3924,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   s.markDefenders(); // 波次來襲時記錄參與防守的人
   b.wallHp = gs.shelter.wallMax(b) * 0.9;
   const coins0 = gs.state.player.coins;
+  sv.level = Math.max(sv.level, 10); // v19.7：經驗 1%，Lv1 只有 0.4 點會被捨去
   const xp0 = sv.xp; const lv0 = sv.level;
   s.endNight();
   const ok = gs.state.defenseLog[0];
@@ -3932,7 +3933,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const nParts = Object.entries(ok.siege.items).filter(([k]) => SP[k].cat === 'part').reduce((a, [, v]) => a + v, 0);
   const nAmmo = Object.entries(ok.siege.items).filter(([k]) => SP[k].cat === 'ammo').reduce((a, [, v]) => a + v, 0);
   assert(nParts === Math.round(4 * SR.partsPerWave * 1.5) && nAmmo === Math.round(4 * SR.ammoPerWave * 1.5), `物資箱：零件 ${nParts}、彈藥 ${nAmmo}`);
-  assert(ok.siege.xp.length === 1 && ok.siege.xp[0].xp === Math.round(xpn(lv0) * SR.guardXpPct) && (sv.level > lv0 || sv.xp > xp0), '整晚駐守的人獲得升級所需 5% 經驗');
+  assert(ok.siege.xp.length === 1 && ok.siege.xp[0].xp === Math.round(xpn(lv0) * SR.guardXpPct) && (sv.level > lv0 || sv.xp > xp0), '整晚駐守的人獲得升級所需 1% 經驗');
   // v10.16：天亮後才補結算、駐守的人已經出門探索：仍然拿到駐守經驗
   s.startNight(); s.wave = 3; s.nightKills = 30;
   s.markDefenders();
@@ -4093,6 +4094,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const all = Array.from({ length: 6 }, () => g79.combat.createEnemy('raider', 20));
   all.push(g79.combat.createEnemy('raiderChief', 20));
   const L = g79.survivors.leader();
+  L.level = Math.max(L.level, 10);
   const xp0 = L.xp; const lv0 = L.level; const c0 = g79.state.player.coins;
   const R = NC.raidReward;
   let drops = 0; let chiefDrops = 0;
@@ -6063,6 +6065,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   await npcFill(gh);
   const n = gh.npcs.list[0];
   const a = gh.survivors.leader();
+  a.level = Math.max(a.level, 10);
   a.xp = xpn135(a.level) - 1; // 這次經驗會升級（生命上限變高）
   const b = createSurvivor('受傷者', 'medic', 10);
   gh.state.survivors.push(b);
@@ -6093,7 +6096,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const x0 = ga.survivors.totalXp(sv);
   const rep = ga.assist.report(exp);
   const got = Math.round(ga.survivors.totalXp(sv) - x0);
-  assert(ASSIST_GUARD_XP_PCT === 0.02 && got === want + 20, `協防守住：守城經驗 = 升級所需 2%＋擊殺經驗（${got} = ${want}+20）`);
+  assert(ASSIST_GUARD_XP_PCT === 0.01 && got === want + 20, `協防守住：守城經驗 = 升級所需 1%＋擊殺經驗（${got} = ${want}+20）`);
   const x1 = ga.survivors.totalXp(sv);
   ga.assist.report(exp);
   assert(Math.round(ga.survivors.totalXp(sv) - x1) === 20, '同一晚的守城經驗只給一次');
@@ -6108,7 +6111,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const x3 = ga.survivors.totalXp(sv);
   const r3 = { night: 'n3', result: 'ok', team: true, dmg: 50, kills: 2 };
   ga.assist.patchReport('p1', ga.assist.resultText('阿許', r3), 2, r3);
-  assert(Math.round(ga.survivors.totalXp(sv) - x3) === Math.round(xpn136(sv.level === 30 ? 30 : 30) * 0.02) && pend.xpBy?.some((x) => x.n === sv.name && x.d > 0), '回家後才收到守住戰果：補發守城經驗並列在報告經驗');
+  assert(Math.round(ga.survivors.totalXp(sv) - x3) === Math.round(xpn136(sv.level === 30 ? 30 : 30) * 0.01) && pend.xpBy?.some((x) => x.n === sv.name && x.d > 0), '回家後才收到守住戰果：補發守城經驗並列在報告經驗');
   void rep;
 }
 
@@ -6623,7 +6626,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const res = { kills: [], bossKills: 0, eliteKills: 0, xp: 0, coins: 0, parts: {}, victory: true, team: [{ id: sv.id, hp: 50, down: false }] };
   gx.combat.applyOutcome([sv], res, Date.now(), { attackXp: RX });
   const gain = gx.survivors.totalXp(sv) - tot0;
-  assert(Math.abs(gain - (5 + Math.round(x2n(20) * 0.03))) <= 2 && res.winBonus?.length === 1, `攻打打贏：沒倒下的隊員另得升級所需經驗的 3%（+${gain}）`);
+  assert(Math.abs(gain - (5 + Math.round(x2n(20) * 0.01))) <= 2 && res.winBonus?.length === 1, `攻打打贏：沒倒下的隊員另得升級所需經驗的 1%（+${gain}）`);
   const tot1 = gx.survivors.totalXp(sv);
   gx.combat.applyOutcome([sv], { ...res, victory: false, winBonus: null, team: [{ id: sv.id, hp: 0, down: true }] }, Date.now(), { attackXp: RX });
   const lost = tot1 - gx.survivors.totalXp(sv);
@@ -8832,6 +8835,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const pw0 = gp.survivors.stats(sv);
   const petDog = P.list.find((x) => x.species === 'dog');
   petDog.level = 30;
+  petDog.apt = { atkPct: 'B', hpPct: 'B' }; // v19.7：素質固定 B，量測原本的數值
   assert(P.assign(petDog.id, sv.id).ok && P.of(sv) === petDog, '指派寵物給倖存者');
   const pw1 = gp.survivors.stats(sv);
   assert(Math.abs(pw1.power / pw0.power - 1.15) < 0.02, `傳奇軍犬讓戰力約 +15%（${((pw1.power / pw0.power - 1) * 100).toFixed(1)}%）`);

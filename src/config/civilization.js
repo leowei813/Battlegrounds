@@ -115,7 +115,7 @@ export const SIEGE_REWARD = {
   partsPerWave: 2,
   ammoPerWave: 10,
   blueprintChance: 0.05, // 評價「優秀」時
-  guardXpPct: 0.05, // 整晚駐守：每人獲得升級所需經驗的 5%
+  guardXpPct: 0.01, // 整晚駐守：每人獲得升級所需經驗的 1%（v19.7：5% → 1%）
   boss: { parts: 8, gearChance: 0.25, blueprintChance: 0.1 },
 };
 export const SIEGE_PENALTY = {

@@ -25,7 +25,7 @@ const clampNum = (v, min, max, d = min) => (Number.isFinite(v) ? Math.min(max, M
 /** 協防隊回家後多久內收到的戰果還會補進協防報告 */
 const PATCH_KEEP_MS = 12 * 3600000;
 /** 協防隊在對方守住屍潮時獲得的守城經驗：每人升級所需經驗的 2%（據點駐守人員為 5%） */
-export const ASSIST_GUARD_XP_PCT = 0.02;
+export const ASSIST_GUARD_XP_PCT = 0.01; // v19.7：2% → 1%
 
 /**
  * 友好玩家的屍潮協防：
