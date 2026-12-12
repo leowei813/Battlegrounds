@@ -10,8 +10,11 @@ const fmt = (k, v) => (k === 'carry' ? `+${Math.round(v)}` : `+${+(v * 100).toFi
 export function petStatText(g, p) {
   const sp = PET_SPECIES[p.species];
   const s = g.pets.stats(p);
-  return `${sp?.type === 'combat' ? '⚔️' : '🧭'} ${Object.entries(s).map(([k, v]) => `${PET_STAT_NAMES[k] || k} ${fmt(k, v)}`).join('・')}`;
+  return `${sp?.type === 'combat' ? '⚔️' : '🧭'} ${Object.entries(s).map(([k, v]) => `${PET_STAT_NAMES[k] || k} ${fmt(k, v)}${petAptTag(g.pets.apt(p, k))}`).join('・')}`;
 }
+
+/** v19.7：素質字母（顏色同殭屍素質） */
+export const petAptTag = (a) => `<i class="zp-apt a${a}" title="素質 ${a}">${a}</i>`;
 
 /** 技能列表 */
 export function petSkillHtml(g, p, cls = 'pet-sk') {

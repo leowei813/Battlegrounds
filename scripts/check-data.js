@@ -5459,6 +5459,25 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     && BC.bcRepMul(11) === 1.15 && BC.bcRepMul(12) === 1.25 && BC.bcRallyMul(13) === 1 && BC.bcRallyMul(14) === 1.05 && BC.bcRallyMul(15) === 1.1,
   '廣播塔 Lv6 提早 20 分鐘、Lv8 委託 +2、Lv12 聲望 +25%、Lv14 集結 +5%、Lv15 +10%');
   assert(RS.v_garage.maxLevel === 7 && RS.c_level.maxLevel === 10 && RS.r_level.maxLevel === 4, '車庫擴建 7 級、精工 10 級、老手 4 級');
+  // v19.7：寵物素質
+  {
+    const { Game: GP } = await import('../src/core/Game.js');
+    const { PET_APT: PA, PET_APT_ODDS: PO, PET_SPECIES: PS } = await import('../src/config/pets.js');
+    const gp = GP.newGame({ playerName: 'apt', classId: 'warrior', lat: 25.04, lon: 121.52 });
+    const P = gp.pets;
+    const pt = P.roll('danger');
+    assert(Object.keys(pt.apt).join() === Object.keys(PS[pt.species].stats).join() && Object.values(pt.apt).every((a) => PA[a]), `寵物兩項能力各有天生素質（${JSON.stringify(pt.apt)}）`);
+    const mean = Object.entries(PO).reduce((t, [k, w]) => t + PA[k] * w, 0) / Object.values(PO).reduce((t, w) => t + w, 0);
+    assert(Math.abs(mean - 1) < 0.02, `寵物素質平均倍率約 1（${mean.toFixed(3)}）`);
+    const old = { species: 'wolf', rarity: 'legendary', level: 30, name: 'x' };
+    const sB = P.stats(old);
+    const sS = P.stats({ ...old, apt: { atkPct: 'S', crit: 'D' } });
+    assert(P.apt(old, 'atkPct') === 'B' && Math.abs(sS.atkPct / sB.atkPct - 1.15) < 1e-9 && Math.abs(sS.crit / sB.crit - 0.85) < 1e-9, '舊寵物素質視為 B；S ×1.15、D ×0.85');
+    const sk1 = JSON.stringify(P.skills(old)); const sk2 = JSON.stringify(P.skills({ ...old, apt: { atkPct: 'S', crit: 'S' } }));
+    assert(sk1 === sk2, '寵物技能強度不受素質影響');
+    const put = P.put({ ...old, id: 'pz', apt: { atkPct: 'S', crit: 'X', hpPct: 'S' } }, true);
+    assert(put.apt.atkPct === 'S' && put.apt.crit === 'B' && !('hpPct' in put.apt), '交易轉移時保留素質並清掉不合法資料');
+  }
   // 舊存檔：超過新上限的等級降回上限並退還材料
   const { clampResearchLevels } = await import('../src/core/SaveManager.js');
   const { researchCost: rc } = await import('../src/config/research.js');
