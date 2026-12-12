@@ -3,7 +3,7 @@ import { compareVersions } from '../utils/changelog.js';
 import { escapeHtml } from '../utils/dom.js';
 
 const SEEN_KEY = 'jdqs_seen_version';
-const SECTION_ICON = { 新增: '✨', 調整: '🔧', 修正: '🐛', 移除: '🗑️' };
+const SECTION_ICON = { 新增: '✨', 調整: '🔧', 平衡性調整: '⚖️', 修正: '🐛', 移除: '🗑️' };
 
 /** 單一版本的改動內容 */
 export function versionHtml(entry, { open = true, label = '' } = {}) {
