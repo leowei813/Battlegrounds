@@ -7065,8 +7065,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const keyB = grpA[0].list.find((e) => e.key.startsWith('p:') && e.zid === zB.id).key;
   gA.state.player.coins = 20000;
   assert(!gA.zrace.bet(0, keyB, 'win', 1000, t10).ok, '17:00 前不能下注');
+  const w0 = gA.casino.st.wagered;
+  gA.casino.st.wagered = 1e9; // 小瑪莉額度用完也能押殭屍競賽
   const bt = gA.zrace.bet(0, keyB, 'win', 1000, T.lock + 60000);
-  assert(bt.ok && gA.state.player.coins === 19000 && gA.casino.st.wagered >= 1000, '下注扣錢，計入賭場每日額度');
+  assert(bt.ok && gA.state.player.coins === 19000 && gA.casino.st.wagered === 1e9, '下注扣錢；殭屍競賽額度另計，不計入小瑪莉每日額度');
+  gA.casino.st.wagered = w0;
   const keyA = grpA[0].list.find((e) => e.zid === zA.id).key;
   assert(gA.zrace.bet(0, keyA, 'top3', 500, T.lock + 60000).ok, '可以押自己的殭屍');
   assert(!gA.zrace.bet(0, keyB, 'win', ZR.betMax, T.lock + 60000).ok, `每場最多押 💰${ZR.betMax}`);

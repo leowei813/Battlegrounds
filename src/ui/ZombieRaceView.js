@@ -124,7 +124,7 @@ function betHtml(ui, R, day, gi, phase) {
       ${btn(`下注 💰${fmt(amt)}`, 'zrBet', {}, { cls: 'btn-primary', disabled: !e || g.state.player.coins < amt })}`;
   } else if (phase === 'signup') form = '<p class="muted">17:00 截止報名後公布分組與賠率，開放下注到 20:50。</p>';
   else form = '<p class="muted">下注已經截止。</p>';
-  return `<div class="cs-card"><h4>🎫 下注 <small class="muted">每場最多 💰${fmt(ZRACE.betMax)}（已押 💰${fmt(total)}），計入賭場每日額度</small></h4>${form}
+  return `<div class="cs-card"><h4>🎫 下注 <small class="muted">每場最多 💰${fmt(ZRACE.betMax)}（已押 💰${fmt(total)}）</small></h4>${form}
     ${mine ? `<h4>我的下注</h4><div class="cs-log">${mine}</div>` : ''}</div>`;
 }
 

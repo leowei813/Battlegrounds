@@ -75,7 +75,7 @@ export function casinoBody(ui) {
     </div>
     <div class="cs-side">
       <div class="cs-card"><h4>💰 你的金錢 ${fmt(g.state.player.coins)}</h4>本局押注 💰${fmt(total)}・待領 💰${fmt(st.pending)}
-        <div class="cs-lbl" style="margin-top:6px">今日下注額度（每天 00:00 重置）</div><div class="cs-bar"><i style="width:${pct}%"></i></div></div>
+        <div class="cs-lbl" style="margin-top:6px">小瑪莉今日下注額度（每天 00:00 重置）</div><div class="cs-bar"><i style="width:${pct}%"></i></div></div>
       <div class="cs-card"><h4>📋 倍數表</h4><table class="cs-pay">${pay}</table>
         <small class="muted block">⚔️ 裝備箱：有押注就送 1 件裝備（今天 ${st.gearN}/${CASINO.gearDaily} 件），品級依這局押注總額：<br>${tiers}<br>💀 殭屍：這局全輸・🍀 好運燈：再送 1～3 盞燈</small></div>
       <div class="cs-card"><h4>🕘 最近紀錄</h4><div class="cs-log">${(st.log || []).map((l) => `<div>${escapeHtml(l)}</div>`).join('') || '<small class="muted">還沒玩過</small>'}</div></div>
