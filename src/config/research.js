@@ -93,7 +93,7 @@ export const RESEARCH = {
   m_regen: r('medical', 1, '休養', '生命自然回復加快', { regenPct: 0.08 }),
   m_heal: r('medical', 1, '急救', '藥品治療回復量提升', { healPct: 0.04 }),
   m_hp: r('medical', 1, '體能訓練', '全隊生命提升', { hpPct: 0.02 }),
-  m_cost: r('medical', 2, '藥品節約', '治療時有機率不消耗藥品', { healCostReduce: 0.05 }, { req: [['m_heal', 2]] }),
+  m_cost: r('medical', 2, '藥品節約', '治療時有機率不消耗藥品', { healCostReduce: 0.5 / 15 }, { req: [['m_heal', 2]] }),
   m_def: r('medical', 2, '抗打擊', '全隊防禦提升', { defPct: 0.02 }, { req: [['m_hp', 2]] }),
   m_dodge: r('medical', 2, '反應訓練', '閃避率提升', { dodgeAdd: 0.004 }),
   m_med: r('medical', 2, '草藥學', '每小時產出紗布', { medicinePerHour: 0.2 }),
@@ -137,12 +137,12 @@ export const RESEARCH = {
   v_speed: r('vehicles', 2, '改裝引擎', '載具速度提升', { vehicleSpeedPct: 0.03 }, { req: [['v_repair', 2]] }),
   v_cargo: r('vehicles', 2, '貨架改裝', '載具運載量提升', { vehicleCargoPct: 0.04 }),
   v_find: r('vehicles', 2, '車輛搜尋', '探索時找到載具的機率提升', { vehicleFindPct: 0.1 }),
-  v_garage: r('vehicles', 2, '車庫擴建', '車庫容量提升（每 2 級 +1）', { garageSlots: 0.5 }),
+  v_garage: r('vehicles', 2, '車庫擴建', '車庫容量提升（每級 +1）', { garageSlots: 1 }, { max: 7 }),
   // ---- 製作 ----
   c_tech: r('crafting', 1, '製作技術', '製作出高品級裝備的機率提升（滿級時傳奇 3%）', { craftTech: 1 }),
   c_cost: r('crafting', 1, '材料節約', '製作裝備、彈藥與藥品的材料降低', { craftCostReduce: 0.03 }),
   c_gun: r('crafting', 2, '槍械製造', '解鎖槍械製作：Lv1 手槍、Lv2 十字弓、Lv3 衝鋒槍、Lv4 散彈槍、Lv5 步槍、Lv7 狙擊槍、Lv9 輕機槍', { gunCraft: 1 }, { req: [['c_tech', 1]] }),
-  c_level: r('crafting', 2, '精工', '製作的裝備等級提升（每 3 級 +2，最高 +10；工作台與精工都升滿可做出 Lv70 裝備）', { craftLevelAdd: 1 }, { req: [['c_tech', 2]] }),
+  c_level: r('crafting', 2, '精工', '製作的裝備等級提升（每級 +1；工作台與精工都升滿可做出 Lv70 裝備）', { craftLevelAdd: 1 }, { req: [['c_tech', 2]], max: 10 }),
   c_bp: r('crafting', 3, '設計圖解析', '用設計圖製作時有機會提升一個品級', { craftBpBoost: 0.01 }, { req: [['c_tech', 3]] }),
   c_quality: r('crafting', 3, '品質控管', '製作裝備的素質提升', { craftQualityAdd: 0.03 }, { req: [['c_level', 2]] }),
   // ---- 招募 ----
@@ -153,7 +153,7 @@ export const RESEARCH = {
   r_gene: r('recruitment', 2, '基因調理', '重生器洗鍊（超渡）費用降低', { washCostReduce: 0.03 }),
   r_radar: r('recruitment', 2, '鎖定雷達', '搜索建築時找到「就是要鎖你」的機率提升', { lockDropAdd: 0.1 }),
   r_eugen: r('recruitment', 3, '優生學', '重生器洗鍊時每項素質的最低保底提升', { washFloor: 2 }, { req: [['r_gene', 3]], max: 5 }),
-  r_level: r('recruitment', 3, '老手', '招募到的倖存者等級提升', { recruitLevelAdd: 0.3 }, { req: [['r_tech', 3]] }),
+  r_level: r('recruitment', 3, '老手', '招募到的倖存者等級提升（每級 +1）', { recruitLevelAdd: 1 }, { req: [['r_tech', 3]], max: 4 }),
 };
 
 export const requiredLabLevel = (tier) => tier * 2 - 1;
@@ -204,13 +204,13 @@ dismantlePct: (v) => `拆解材料 +${pct(v)}`, sellPct: (v) => `商人回收價
   nightPenaltyReduce: (v) => `夜間懲罰 −${pct(v)}`, ambushReduce: (v) => `遇襲機率 −${pct(v)}`, itemFindPct: (v) => `裝備掉落 +${pct(v)}`,
   survivorFindPct: (v) => `遇到倖存者 +${pct(v)}`, blueprintPct: (v) => `設計圖 +${pct(v)}`, vehicleWearReduce: (v) => `載具磨損 −${pct(v)}`,
   vehicleFuelReduce: (v) => `載具耗油 −${pct(v)}`, repairCostReduce: (v) => `維修費用 −${pct(v)}`, vehicleSpeedPct: (v) => `載具速度 +${pct(v)}`,
-  vehicleCargoPct: (v) => `載具運載 +${pct(v)}`, vehicleFindPct: (v) => `找到載具 +${pct(v)}`, garageSlots: (v) => `車庫 +${Math.floor(v)}`,
+  vehicleCargoPct: (v) => `載具運載 +${pct(v)}`, vehicleFindPct: (v) => `找到載具 +${pct(v)}`, garageSlots: (v) => `車庫 +${Math.floor(v + 1e-9)}`,
   storeSlots: (v) => `物品格子 +${v}`, intel: (v) => `偵查 Lv${Math.round(v)}`,
   craftTech: (v) => `製作技術 Lv${v}`, craftCostReduce: (v) => `製作費用 −${pct(v)}`, gunCraft: (v) => `槍械製造 Lv${v}`,
-  craftLevelAdd: (v) => `製作裝備等級 +${Math.min(10, Math.floor((v * 2) / 3))}（最高 +10）`, craftBpBoost: (v) => `設計圖升階 ${pct(v)}`, craftQualityAdd: (v) => `製作素質 +${pct(v)}`,
+  craftLevelAdd: (v) => `製作裝備等級 +${Math.min(10, Math.floor(v + 1e-9))}`, craftBpBoost: (v) => `設計圖升階 ${pct(v)}`, craftQualityAdd: (v) => `製作素質 +${pct(v)}`,
   recruitTech: (v) => `招募技術 Lv${v}`, recruitCostReduce: (v) => `招募費用 −${pct(v)}`, boardSlots: (v) => `每小時倖存者 +${Math.floor(v)}`,
   washCostReduce: (v) => `洗鍊費用 −${pct(v)}`, lockDropAdd: (v) => `鎖你掉落 +${pct(v)}`, washFloor: (v) => `素質保底 ${Math.round(v)}%`,
-  xpPct: (v) => `經驗 +${pct(v)}`, recruitLevelAdd: (v) => `招募等級 +${Math.floor(v)}`, outposts: (v) => `前哨站 ${v} 座`,
+  xpPct: (v) => `經驗 +${pct(v)}`, recruitLevelAdd: (v) => `招募等級 +${Math.floor(v + 1e-9)}`, outposts: (v) => `前哨站 ${v} 座`,
   establishCostReduce: (v) => `前哨站費用 −${pct(v)}`, outpostWallPct: (v) => `前哨站圍牆 +${pct(v)}`,
 };
 Object.entries(CATS).forEach(([k, n]) => { LABELS[`catAtk_${k}`] = (v) => `${n}攻擊 +${pct(v)}`; });

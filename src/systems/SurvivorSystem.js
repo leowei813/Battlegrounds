@@ -16,6 +16,7 @@ export const LOADOUT_MAX = { ammo: 300, med: 10 };
 /** 彈藥欄可自選的攜帶數量（每位倖存者各自設定，預設最高） */
 export const AMMO_CAP_OPTIONS = [100, 150, 200, 250, 300];
 import { createSurvivor } from '../core/GameState.js';
+import { GENE, geneHours } from '../config/gene.js';
 import {
   TRAITS, CLASS_QUESTS, LEADER_DG_STEP, ADVANCED, QUEST_LEVEL, rollTraits, traitRandom,
 } from '../config/traits.js';
@@ -125,7 +126,7 @@ export class SurvivorSystem {
 
   /** 已解放的技能：品級允許的前幾個技能中，等級已達到的 */
   activeSkills(sv) {
-    return CLASSES[sv.classId].skills.slice(0, this.skillSlots(sv)).filter((sk) => sv.level >= sk.unlock);
+    return CLASSES[sv.classId].skills.slice(0, this.skillSlots(sv)).filter((sk) => this.skillLevel(sv) >= sk.unlock);
   }
 
   /** 合併所有已解鎖技能效果（v16：再加上特質與轉職） */
@@ -337,9 +338,14 @@ export class SurvivorSystem {
       else if (set.stat === 'hp') hpPct += set.pct;
       else defPct += set.pct;
     }
-    s.atk = Math.round(s.atk * (1 + atkPct));
-    s.hp = Math.round(s.hp * (1 + hpPct));
-    s.def = Math.round(s.def * (1 + defPct));
+    // v19.7：基因改造：生命、攻擊、防禦、暴擊、閃避、攻速每星 +2%
+    const gm = this.geneMul(sv);
+    s.atk = Math.round(s.atk * (1 + atkPct) * gm);
+    s.hp = Math.round(s.hp * (1 + hpPct) * gm);
+    s.def = Math.round(s.def * (1 + defPct) * gm);
+    s.crit *= gm;
+    s.dodge *= gm;
+    s.atkSpeed *= gm;
     s.crit = clamp(s.crit, 0, 0.75);
     s.dodge = clamp(s.dodge, 0, 0.6);
     s.atkSpeed = clamp(+s.atkSpeed.toFixed(2), 0.3, 3);
@@ -351,7 +357,88 @@ export class SurvivorSystem {
     return s;
   }
 
+  // ---------------- v19.7：基因改造 ----------------
+
+  /** 解鎖技能用的等級（基因改造後保留已學會的技能） */
+  skillLevel(sv) {
+    return Math.max(sv.level || 1, sv.geneSkillLv || 0);
+  }
+
+  /** 改造次數 */
+  geneStars(sv) {
+    return Math.max(0, Math.min(GENE.maxStars, Math.floor(sv?.gene || 0)));
+  }
+
+  /** 能力倍率 */
+  geneMul(sv) {
+    return 1 + GENE.statPct * this.geneStars(sv);
+  }
+
+  /** 改造中 */
+  geneBusy(sv) {
+    return !!sv?.geneJob;
+  }
+
+  canGene(sv, now = Date.now()) {
+    const g = this.game;
+    if (!sv) return { ok: false, reason: '找不到倖存者' };
+    const n = this.geneStars(sv);
+    if (n >= GENE.maxStars) return { ok: false, reason: `已改造 ${GENE.maxStars}/${GENE.maxStars} 次` };
+    if (sv.geneJob) return { ok: false, reason: '基因改造中' };
+    if (sv.level < MAX_SURVIVOR_LEVEL) return { ok: false, reason: `要到 Lv${MAX_SURVIVOR_LEVEL} 才能改造` };
+    if (sv.status !== 'idle' || !this.atShelter(sv)) return { ok: false, reason: '要在避難所待命才能改造' };
+    if (sv.severe) return { ok: false, reason: '重傷中不能改造' };
+    if (g.dungeon?.isLocked(sv, now)) return { ok: false, reason: '地下感染區進行中，結算後才能改造' };
+    const c = GENE.cost;
+    if ((g.state.player.coins || 0) < c.coins) return { ok: false, reason: `金錢不足（需要 💰${c.coins.toLocaleString()}）` };
+    if ((g.zpen?.item('tissue') || 0) < c.tissue) return { ok: false, reason: `變異組織不足（需要 🧠${c.tissue}）` };
+    if ((g.zpen?.item('serum') || 0) < c.serum) return { ok: false, reason: `突變血清不足（需要 💉${c.serum}）` };
+    return { ok: true, to: n + 1, hours: geneHours(n + 1) };
+  }
+
+  /** 開始改造（今天報名了地下感染區且還能取消時，自動取消報名） */
+  async startGene(id, now = Date.now()) {
+    const g = this.game;
+    const sv = this.get(id);
+    const ck = this.canGene(sv, now);
+    if (!ck.ok) return ck;
+    const dg = g.dungeon?.signedDungeon(sv.id, now);
+    if (dg) {
+      const r = await g.dungeon.cancel(dg, now);
+      if (!r.ok) return { ok: false, reason: `無法取消地下感染區報名：${r.reason}` };
+    }
+    const ck2 = this.canGene(sv, now);
+    if (!ck2.ok) return ck2;
+    const c = GENE.cost;
+    g.state.player.coins -= c.coins;
+    g.zpen.st.items.tissue -= c.tissue;
+    g.zpen.st.items.serum -= c.serum;
+    sv.job = 'idle';
+    sv.geneJob = { to: ck.to, at: now, endAt: now + ck.hours * 3600000 };
+    g.log(`🧬 ${sv.name} 開始基因改造（${ck.to - 1}/${GENE.maxStars} → ${ck.to}/${GENE.maxStars}，${ck.hours} 小時）${dg ? '，已取消地下感染區報名' : ''}`, 'info');
+    g.changed?.();
+    return { ok: true, msg: `${sv.name} 開始基因改造（${ck.hours} 小時）` };
+  }
+
+  /** 改造完成：回到 Lv1、經驗歸零，技能保留 */
+  updateGene(now = Date.now(), silent = false) {
+    this.list.forEach((sv) => {
+      const j = sv.geneJob;
+      if (!j || now < j.endAt) return;
+      const hpPct = this.hpOf(sv) / Math.max(1, this.maxHp(sv));
+      sv.geneSkillLv = Math.max(sv.geneSkillLv || 0, sv.level);
+      sv.gene = Math.min(GENE.maxStars, j.to);
+      sv.level = 1;
+      sv.xp = 0;
+      delete sv.geneJob;
+      this.setHp(sv, this.maxHp(sv) * Math.min(1, hpPct));
+      this.game.log(`🧬 ${sv.name} 基因改造完成（${sv.gene}/${GENE.maxStars}）：回到 Lv1，全能力 +${Math.round(GENE.statPct * sv.gene * 100)}%`, 'success');
+      if (!silent) this.game.toast?.(`🧬 ${sv.name} 基因改造完成（${sv.gene}/${GENE.maxStars}）`, 'success');
+    });
+  }
+
   isAvailable(sv) {
+    if (sv.geneJob) return false; // v19.7：基因改造中
     const at = this.game.shelter.garrisonOf(sv.id);
     // 駐守前哨站的人不能派出；主要避難所的瞭望塔人員出門時就離開瞭望塔
     // 副本：17:50 鎖定後到結算前不能外出
@@ -579,7 +666,7 @@ export class SurvivorSystem {
       sv.xp -= xpToNext(sv.level);
       sv.level += 1;
       this.game.log(`⬆️ ${sv.name} 升到 Lv${sv.level}`, 'success');
-      const newSkill = CLASSES[sv.classId].skills.find((sk) => sk.unlock === sv.level);
+      const newSkill = sv.level > (sv.geneSkillLv || 0) && CLASSES[sv.classId].skills.find((sk) => sk.unlock === sv.level);
       if (newSkill) this.game.toast(`${sv.name} 習得技能「${newSkill.name}」`, 'success');
     }
   }
@@ -703,6 +790,7 @@ export class SurvivorSystem {
     const sv = this.get(id);
     if (!sv || !JOBS[job]) return { ok: false, reason: '無效指令' };
     if (sv.status === 'exploring') return { ok: false, reason: '探索中' };
+    if (sv.geneJob) return { ok: false, reason: '基因改造中' };
     sv.job = job;
     return { ok: true };
   }

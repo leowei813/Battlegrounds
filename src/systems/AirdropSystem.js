@@ -1,4 +1,4 @@
-import { BROADCAST } from '../config/broadcast.js';
+import { BROADCAST, bcEarlyMs } from '../config/broadcast.js';
 import {
   AIRDROP, AIRDROP_ZONE, AIRDROP_AMOUNT, AIRDROP_GUARD_MIX, AIRDROP_FABRIC_MUL,
 } from '../config/airdrops.js';
@@ -116,7 +116,7 @@ export class AirdropSystem {
 
   /** v18.4：廣播塔 Lv5 起，空投與限時事件提早出現的時間 */
   earlyMs() {
-    return (this.game.shelter?.maxLevel?.('broadcast') || 0) >= BROADCAST.early ? BROADCAST.earlyMs : 0;
+    return bcEarlyMs(this.game.shelter?.maxLevel?.('broadcast') || 0);
   }
 
   get(id, now = Date.now()) {

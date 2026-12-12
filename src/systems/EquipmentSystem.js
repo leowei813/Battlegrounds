@@ -829,7 +829,7 @@ export class EquipmentSystem {
     const fine = Math.floor(this.game.research.bonus('craftLevelAdd'));
     if (md?.simple) return clamp(Math.max(1, wb * 3) + fine, 1, DROP_MAX_LEVEL);
     const bench = Math.min(wb, 10) * 5 + Math.max(0, Math.min(wb, 15) - 10) * 2;
-    return clamp(Math.max(1, bench) + Math.min(10, Math.floor((fine * 2) / 3)), 1, CRAFT_MAX_LEVEL);
+    return clamp(Math.max(1, bench) + Math.min(10, fine), 1, CRAFT_MAX_LEVEL);
   }
 
   /** @returns {{ok:boolean, reason?:string}} */

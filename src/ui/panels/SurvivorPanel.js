@@ -5,8 +5,10 @@ import { petStatText } from '../petCards.js';
 import { openRebirthDialog } from '../RebirthDialog.js';
 import { formatDuration } from '../../utils/math.js';
 import {
-  CLASSES, JOBS, QUALITY_KEYS, QUALITY_NAMES, xpToNext, survivorRarityTable, FOOD_PER_SURVIVOR_HOUR, FOOD_PER_SURVIVOR_HOUR_OFFLINE, FOOD_LEVEL_STEP, MAX_SURVIVORS,
+  CLASSES, JOBS, QUALITY_KEYS, QUALITY_NAMES, xpToNext, survivorRarityTable, FOOD_PER_SURVIVOR_HOUR, FOOD_PER_SURVIVOR_HOUR_OFFLINE, FOOD_LEVEL_STEP, MAX_SURVIVORS, MAX_SURVIVOR_LEVEL,
 } from '../../config/survivors.js';
+import { GENE, GENE_COLORS, geneHours } from '../../config/gene.js';
+import { DUNGEONS } from '../../config/dungeons.js';
 import { RESOURCE_KEYS } from '../../config/constants.js';
 import { SUPPLIES, SUPPLY_KEYS, SUPPLY_CATS, unitWeight } from '../../config/supplies.js';
 import { SLOT_KEYS, SLOTS } from '../../config/equipment.js';
@@ -20,7 +22,7 @@ export function traitChips(game, sv) {
 }
 import { LOADOUT_MAX, AMMO_CAP_OPTIONS, MED_NONE, KEEP_ORDER } from '../../systems/SurvivorSystem.js';
 import {
-  btn, costHtml, survivorCard, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, icoOf, affixChips, towerTag, rallyFlag,
+  btn, costHtml, survivorCard, geneStar, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, icoOf, affixChips, towerTag, rallyFlag,
 } from '../components.js';
 import {
   RARITIES, ITEM_MODELS, ITEM_TYPES, itemWeight, STACK_MAX,
@@ -229,7 +231,7 @@ export class SurvivorPanel {
         <span class="sv-qe-btn up" role="button" data-action="miniQuickEquip" data-id="${sv.id}" title="快速換裝">👕<i>▲</i></span>
         <span class="sv-qe-btn down" role="button" data-action="miniQuickUnequip" data-id="${sv.id}" title="快速脫裝">👕<i>▼</i></span></span>` : '';
     return `<button class="sv-mini v2 ${this.selId === sv.id ? 'on' : ''}" data-action="selSv" data-id="${sv.id}" data-sv="${sv.id}" style="--rc:${r}" title="長按可拖移調整順序">
-      <span class="sv-mini-top"><b>${svIcon(g, sv, 20)} ${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}</b></span>
+      <span class="sv-mini-top"><b>${svIcon(g, sv, 20)} ${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}${geneStar(g, sv)}</b></span>
       <small class="muted sv-mini-sub">${g.survivors.className(sv)} Lv${sv.level}・戰力 <b>${s.power}</b></small>
       ${this.hpRow(sv, hp)}
       <span class="sv-mini-act"><span class="sv-mini-actl">${act}</span>${qe}</span>
@@ -415,6 +417,10 @@ export class SurvivorPanel {
       this.bagSel = null;
       this.ui.refresh(true);
       this.ui.panelEl.scrollTop = 0;
+      return;
+    }
+    if (action === 'geneOpen' && id) {
+      this.openGene(id);
       return;
     }
     if (action === 'rebirth' && id) {
@@ -636,10 +642,11 @@ export class SurvivorPanel {
     const head = `<div class="sv-pane-head">
         ${btn('‹', 'svBack', {}, { cls: 'btn-sm sv-back', title: '返回列表' })}
         <span class="sv-icon big" style="--cc:${cls.color}">${svIcon(g, sv, 54, '')}</span>
-        <div class="grow"><b class="sv-name">${escapeHtml(sv.name)}${sv.isLeader ? ' <small class="tag tag-amber">👑 領袖</small>' : ''}</b>
+        <div class="grow"><b class="sv-name">${escapeHtml(sv.name)}${geneStar(g, sv)}${sv.isLeader ? ' <small class="tag tag-amber">👑 領袖</small>' : ''}</b>
           <small class="muted block">${sv.isLeader ? '' : rarityTag(sv.rarity)} ${g.survivors.advOf(sv) ? `<b style="color:${cls.color}">${g.survivors.className(sv)}</b>（${cls.name}）` : cls.name} Lv${sv.level}・戰力 ${s.power}・成長 ×${g.survivors.growthMul(sv)}${sv.isLeader ? '' : `・平均素質 ${g.survivors.avgQuality(sv)}%`}</small>${traitChips(g, sv)}</div>
         ${survivorStatus(g, sv)}
         ${hurt ? btn('💊 治療', 'healOpen', {}, { cls: 'btn-sm', title: starving ? '飢餓中：治療後生命仍會持續流失' : '' }) : ''}
+        ${sv.level >= MAX_SURVIVOR_LEVEL && !sv.geneJob && g.survivors.geneStars(sv) < GENE.maxStars ? btn('🧬 基因改造', 'geneOpen', {}, { cls: 'btn-sm btn-gene' }) : ''}
         ${sv.status === 'idle' ? btn('⚡ 快速換裝', 'quickEquip', {}, { cls: 'btn-sm btn-primary', title: '從倉庫與在家隊員的背包，每個部位換上戰力最高的裝備' }) : ''}
         ${sv.status === 'idle' ? btn('🧺 快速脫裝', 'quickUnequip', {}, { cls: 'btn-sm btn-ghost', title: '卸下身上全部裝備放回倉庫（倉庫滿了放自己的背包）', disabled: !SLOT_KEYS.some((k) => sv.equipment[k]) }) : ''}
       </div>
@@ -662,7 +669,7 @@ export class SurvivorPanel {
     const bagCard = `<section class="sh-card">${this.bagHtml(sv)}</section>`;
     const skills = cls.skills.map((sk, i) => {
       const locked = i >= skillSlots;
-      const on = !locked && sv.level >= sk.unlock;
+      const on = !locked && g.survivors.skillLevel(sv) >= sk.unlock;
       return `<li class="${on ? 'on' : 'off'}"><b>${sk.name}</b>（Lv${sk.unlock}）${sk.desc}${locked ? ' <span class="tag">🔒 品級不足</span>' : ''}</li>`;
     }).join('');
     const skillsCard = `${this.traitCard(sv)}${this.questCard(sv)}<section class="sh-card"><h3>技能 <small class="muted">（品級可解放 ${skillSlots}/${cls.skills.length} 個）</small></h3><ul class="skill-list">${skills}</ul></section>`;
@@ -802,6 +809,43 @@ export class SurvivorPanel {
           return;
         }
         m.update(body());
+      },
+    });
+  }
+
+  /** v19.7：基因改造確認視窗 */
+  openGene(id) {
+    const g = this.game;
+    const sv = g.survivors.get(id);
+    if (!sv) return;
+    const n = g.survivors.geneStars(sv);
+    const to = n + 1;
+    const max = GENE.maxStars;
+    const s0 = g.survivors.stats(sv);
+    const after = g.survivors.stats({ ...sv, level: 1, xp: 0, gene: to, geneSkillLv: Math.max(sv.geneSkillLv || 0, sv.level) });
+    const dg = g.dungeon?.signedDungeon(sv.id);
+    const c = GENE.cost;
+    const row = (k, v, cls = '') => `<div class="gn-row"><span>${k}</span><span class="${cls}">${v}</span></div>`;
+    const star = (k) => `<i class="gene-st" style="color:${GENE_COLORS[k]}">★</i>`;
+    const body = `<div class="gn-dlg">
+      ${row('改造次數', `${n}/${max} → ${to}/${max} ${star(to)}`, 'ok')}
+      ${row('等級', `Lv${sv.level} → Lv1（經驗歸零）`, 'bad')}
+      ${row('全能力', `+${Math.round(GENE.statPct * n * 100)}% → +${Math.round(GENE.statPct * to * 100)}%`, 'ok')}
+      ${row('所需時間', `⏳ ${geneHours(to)} 小時`)}
+      ${row('戰力（改造後 Lv1）', `${s0.power.toLocaleString()} → 約 ${after.power.toLocaleString()}`, 'bad')}
+      ${dg ? `<div class="gn-warn">⚠️ ${escapeHtml(sv.name)} 已報名地下感染區「${DUNGEONS[dg]?.name || dg}」，進行改造會自動取消報名</div>` : ''}
+      <div class="gn-cost">費用：🧠 變異組織 ×${c.tissue}（有 ${g.zpen.item('tissue')}）・💉 突變血清 ×${c.serum}（有 ${g.zpen.item('serum')}）・💰 ${c.coins.toLocaleString()}</div>
+      <div class="btn-row">${btn('確認改造', 'geneGo', {}, { cls: 'btn-primary btn-gene' })}${btn('取消', 'geneCancel', {}, { cls: 'btn-ghost' })}</div>
+    </div>`;
+    this.ui.modal.open({
+      title: `🧬 基因改造：${escapeHtml(sv.name)}`,
+      body,
+      onAction: async (action, data, m) => {
+        if (action === 'geneCancel') { m.close(); return; }
+        if (action !== 'geneGo') return;
+        const r = this.ui.result(await g.survivors.startGene(id));
+        if (r.ok) m.close();
+        this.ui.refresh(true);
       },
     });
   }

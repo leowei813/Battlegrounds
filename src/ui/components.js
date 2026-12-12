@@ -4,6 +4,7 @@ import {
   RARITIES, SLOTS, AFFIXES, ITEM_TYPES, ITEM_MODELS, itemWeight,
 } from '../config/equipment.js';
 import { CLASSES, JOBS, xpToNext } from '../config/survivors.js';
+import { GENE, GENE_COLORS } from '../config/gene.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatNumber, formatDuration } from '../utils/math.js';
 import { canAfford, amountOf } from '../systems/costUtils.js';
@@ -196,6 +197,12 @@ export function outLabel(game, sv) {
   return OUT_LABELS[ex?.kind] ? flagText(OUT_LABELS[ex.kind]) : `${badge('sts', 'out', 14, '')} 探索中`;
 }
 
+/** v19.7：基因改造星星（顏色代表改造次數） */
+export function geneStar(game, sv) {
+  const n = game.survivors.geneStars(sv);
+  return n ? `<i class="gene-st${n >= GENE.maxStars ? ' max' : ''}" style="color:${GENE_COLORS[n]}" title="基因改造 ${n}/${GENE.maxStars}：全能力 +${Math.round(GENE.statPct * n * 100)}%">★</i>` : '';
+}
+
 export function survivorStatus(game, sv, now = Date.now()) {
   const tags = [];
   const death = game.survivors.deathCountdown(sv, now);
@@ -203,6 +210,7 @@ export function survivorStatus(game, sv, now = Date.now()) {
   if (sv.severe) tags.push(`<span class="tag tag-red">${badge('sts', 'severe', 14, '🩸')} 重傷</span>`);
   if (game.survivors.isStarving()) tags.push(`<span class="tag tag-red">${badge('sts', 'starving', 14, '🍽️')} 飢餓</span>`);
   if (sv.status === 'exploring') tags.push(`<span class="tag tag-blue">${outLabel(game, sv)}</span>`);
+  else if (sv.geneJob) tags.push(`<span class="tag tag-gene">🧬 基因改造中（${sv.geneJob.to - 1}/${GENE.maxStars} → ${sv.geneJob.to}/${GENE.maxStars}）・剩 ${formatDuration(Math.max(0, sv.geneJob.endAt - now))}</span>`);
   else if (!sv.severe) tags.push(`<span class="tag">${badge('job', JOBS[sv.job] ? sv.job : 'idle', 14, JOBS[sv.job]?.icon || '')} ${JOBS[sv.job]?.name || '閒置'}</span>`);
   // 副本：今天已報名（還沒結算）
   const dg = !sv.dungeon && game.dungeon?.signedDungeon(sv.id, now);
@@ -229,7 +237,7 @@ export function survivorCard(game, sv, { actions = '', selected = false } = {}) 
     <div class="sv-head">
       <span class="sv-icon">${svIcon(game, sv, 38, '')}</span>
       <div class="sv-title">
-        <b>${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}</b>
+        <b>${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}${geneStar(game, sv)}</b>
         <small>${sv.isLeader ? '' : rarityTag(sv.rarity)} ${game.survivors.className(sv)} Lv${sv.level} · 戰力 ${s.power} · 成長 ×${game.survivors.growthMul(sv)}</small>
       </div>
     </div>

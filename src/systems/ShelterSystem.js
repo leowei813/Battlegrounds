@@ -774,7 +774,7 @@ export class ShelterSystem {
     if (on === this.alert) return { ok: true, msg: on ? '已經在警戒中' : '已經是正常狀態' };
     if (on) {
       const prev = {};
-      st.survivors.forEach((sv) => { prev[sv.id] = sv.job; sv.job = 'guard'; });
+      st.survivors.forEach((sv) => { prev[sv.id] = sv.job; if (!sv.geneJob) sv.job = 'guard'; }); // v19.7：基因改造中的人不駐守
       st.alert = { on: true, prev, at: Date.now() };
       this.game.log('🚨 進入警戒：全部倖存者暫時改為防禦駐守', 'danger');
       return { ok: true, msg: '🚨 警戒中：全部倖存者改為防禦駐守' };

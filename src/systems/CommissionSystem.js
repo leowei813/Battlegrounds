@@ -7,7 +7,7 @@ import { SUPPLIES, SUPPLY_KEYS } from '../config/supplies.js';
 import { RARITY_ORDER, ITEM_TYPES } from '../config/equipment.js';
 import { zoneAt, ZONES } from '../config/zones.js';
 import { EXCHANGE } from './BlackMarketSystem.js';
-import { BROADCAST } from '../config/broadcast.js';
+import { BROADCAST, bcCmAdd, bcRepMul } from '../config/broadcast.js';
 import { pickTierSupply } from './WorldBossSystem.js';
 import { canAfford, payCost, amountOf } from './costUtils.js';
 import { QuestSystem } from './QuestSystem.js';
@@ -203,7 +203,7 @@ export class CommissionSystem {
 
   /** 每天的委託數 */
   dailyCount() {
-    return CM.daily + (this.bcLevel() >= BROADCAST.cmDaily ? 1 : 0);
+    return CM.daily + bcCmAdd(this.bcLevel());
   }
 
   /** 每天免費換委託次數 */
@@ -442,7 +442,7 @@ export class CommissionSystem {
       if (g.equipment.addItem(it, '特別委託')) items.push(it);
     }
     // v18.4：廣播塔 Lv11 委託聲望加成
-    const rep = Math.round(R.rep * (this.bcLevel() >= BROADCAST.rep ? BROADCAST.repMul : 1));
+    const rep = Math.round(R.rep * bcRepMul(this.bcLevel()));
     this.st.rep[c.fac] = this.repOf(c.fac) + rep;
     g.state.stats.commissions = (g.state.stats.commissions || 0) + 1;
     g.pets?.rollBonus('commission', c.target?.zone || c.scout?.zone || 'normal', 'NPC 委託'); // v18.6

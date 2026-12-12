@@ -102,6 +102,14 @@ function pct(v) {
 }
 
 /** 能力名稱 */
+/**
+ * v19.7：寵物素質。每隻寵物的兩項基礎能力各有一個天生素質（S～D，不能改變），乘上能力倍率。
+ * B 等於原本的數值；舊寵物沒有素質資料時視為 B。技能強度不受素質影響。
+ */
+export const PET_APT = { S: 1.15, A: 1.08, B: 1, C: 0.95, D: 0.85 };
+export const PET_APT_KEYS = ['D', 'C', 'B', 'A', 'S'];
+export const PET_APT_ODDS = { S: 7, A: 18, B: 30, C: 30, D: 15 };
+
 export const PET_STAT_NAMES = {
   atkPct: '攻擊', hpPct: '生命', defPct: '防禦', crit: '暴擊率', dodge: '閃避', lootBonus: '物資加成', exploreSpeed: '探索速度', carry: '運載量',
 };

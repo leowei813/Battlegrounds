@@ -3924,6 +3924,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   s.markDefenders(); // 波次來襲時記錄參與防守的人
   b.wallHp = gs.shelter.wallMax(b) * 0.9;
   const coins0 = gs.state.player.coins;
+  sv.level = Math.max(sv.level, 10); // v19.7：經驗 1%，Lv1 只有 0.4 點會被捨去
   const xp0 = sv.xp; const lv0 = sv.level;
   s.endNight();
   const ok = gs.state.defenseLog[0];
@@ -3932,7 +3933,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const nParts = Object.entries(ok.siege.items).filter(([k]) => SP[k].cat === 'part').reduce((a, [, v]) => a + v, 0);
   const nAmmo = Object.entries(ok.siege.items).filter(([k]) => SP[k].cat === 'ammo').reduce((a, [, v]) => a + v, 0);
   assert(nParts === Math.round(4 * SR.partsPerWave * 1.5) && nAmmo === Math.round(4 * SR.ammoPerWave * 1.5), `物資箱：零件 ${nParts}、彈藥 ${nAmmo}`);
-  assert(ok.siege.xp.length === 1 && ok.siege.xp[0].xp === Math.round(xpn(lv0) * SR.guardXpPct) && (sv.level > lv0 || sv.xp > xp0), '整晚駐守的人獲得升級所需 5% 經驗');
+  assert(ok.siege.xp.length === 1 && ok.siege.xp[0].xp === Math.round(xpn(lv0) * SR.guardXpPct) && (sv.level > lv0 || sv.xp > xp0), '整晚駐守的人獲得升級所需 1% 經驗');
   // v10.16：天亮後才補結算、駐守的人已經出門探索：仍然拿到駐守經驗
   s.startNight(); s.wave = 3; s.nightKills = 30;
   s.markDefenders();
@@ -4093,6 +4094,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const all = Array.from({ length: 6 }, () => g79.combat.createEnemy('raider', 20));
   all.push(g79.combat.createEnemy('raiderChief', 20));
   const L = g79.survivors.leader();
+  L.level = Math.max(L.level, 10);
   const xp0 = L.xp; const lv0 = L.level; const c0 = g79.state.player.coins;
   const R = NC.raidReward;
   let drops = 0; let chiefDrops = 0;
@@ -5437,6 +5439,103 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const { clock } = await import('../src/ui/ZombieRaceView.js');
   assert(clock((6 * 3600 + 59 * 60 + 58) * 1000) === '06:59:58' && clock(-5) === '00:00:00', '殭屍競賽報名倒數顯示為 HH:MM:SS，過了截止顯示 00:00:00');
 }
+
+// v19.7：建築與研究每一級都要有效果
+{
+  const { FACILITIES: FA, FACILITY_MAX_LEVEL: FML } = await import('../src/config/facilities.js');
+  const { RESEARCH: RS, effectText: rsText } = await import('../src/config/research.js');
+  const deadF = [];
+  Object.entries(FA).forEach(([id, f]) => {
+    if (typeof f.effectText !== 'function') return;
+    const max = f.maxLevel || FML;
+    for (let lv = 2; lv <= max; lv += 1) if (String(f.effectText(lv)) === String(f.effectText(lv - 1))) deadF.push(`${f.name} Lv${lv}`);
+  });
+  assert(!deadF.length, `每座建築每一級都有效果（${deadF.join('、') || '無'}）`);
+  const deadR = [];
+  Object.entries(RS).forEach(([id, d]) => {
+    for (let lv = 2; lv <= d.maxLevel; lv += 1) if (String(rsText(id, lv)) === String(rsText(id, lv - 1))) deadR.push(`${d.name} Lv${lv}`);
+  });
+  assert(!deadR.length, `每項研究每一級都有效果（${deadR.join('、') || '無'}）`);
+  const BC = await import('../src/config/broadcast.js');
+  assert(BC.bcEarlyMs(5) === 15 * 60000 && BC.bcEarlyMs(6) === 20 * 60000 && BC.bcCmAdd(7) === 1 && BC.bcCmAdd(8) === 2
+    && BC.bcRepMul(11) === 1.15 && BC.bcRepMul(12) === 1.25 && BC.bcRallyMul(13) === 1 && BC.bcRallyMul(14) === 1.05 && BC.bcRallyMul(15) === 1.1,
+  '廣播塔 Lv6 提早 20 分鐘、Lv8 委託 +2、Lv12 聲望 +25%、Lv14 集結 +5%、Lv15 +10%');
+  assert(RS.v_garage.maxLevel === 7 && RS.c_level.maxLevel === 10 && RS.r_level.maxLevel === 4, '車庫擴建 7 級、精工 10 級、老手 4 級');
+  // v19.7：基因改造
+  {
+    const { Game: GG } = await import('../src/core/Game.js');
+    const { GENE: GN } = await import('../src/config/gene.js');
+    const { MAX_SURVIVOR_LEVEL: MXL } = await import('../src/config/survivors.js');
+    const gg = GG.newGame({ playerName: 'gene', classId: 'warrior', lat: 25.04, lon: 121.52 });
+    gg.shelter.hasShelter = () => true; // 測試用：視為已有避難所
+    const sv = gg.survivors.leader();
+    sv.status = 'idle';
+    assert(!gg.survivors.canGene(sv).ok, '未滿級不能基因改造');
+    sv.level = MXL; sv.xp = 0;
+    gg.state.player.coins = GN.cost.coins * 3;
+    gg.zpen.st.items.tissue = GN.cost.tissue * 3; gg.zpen.st.items.serum = GN.cost.serum * 3;
+    const p0 = gg.survivors.stats(sv);
+    // 已報名地下感染區：改造時自動取消
+    let cancelled = 0;
+    gg.dungeon.signedDungeon = () => (cancelled ? null : 'subway');
+    gg.dungeon.cancel = async () => { cancelled += 1; return { ok: true }; };
+    const t0 = Date.now();
+    const r = await gg.survivors.startGene(sv.id, t0);
+    assert(r.ok && cancelled === 1 && sv.geneJob?.to === 1 && sv.geneJob.endAt === t0 + GN.hoursPerStar * 3600000, `開始基因改造：自動取消地下感染區報名，第 1 星 ${GN.hoursPerStar} 小時（${r.reason || ''}）`);
+    assert(gg.state.player.coins === GN.cost.coins * 2 && gg.zpen.item('tissue') === GN.cost.tissue * 2 && gg.zpen.item('serum') === GN.cost.serum * 2, '基因改造扣除金錢、變異組織、突變血清');
+    assert(!gg.survivors.isAvailable(sv) && !gg.survivors.setJob(sv.id, 'guard').ok && !gg.survivors.canGene(sv).ok, '改造中不能出門、指派工作或重複改造');
+    gg.survivors.updateGene(t0 + GN.hoursPerStar * 3600000 - 1, true);
+    assert(sv.level === MXL && sv.geneJob, '時間沒到不會完成');
+    gg.survivors.updateGene(t0 + GN.hoursPerStar * 3600000, true);
+    const p1 = gg.survivors.stats(sv);
+    assert(sv.level === 1 && sv.xp === 0 && sv.gene === 1 && !sv.geneJob && gg.survivors.activeSkills(sv).length >= 3, `改造完成：回到 Lv1、經驗歸零、星數 1、技能保留（技能 ${gg.survivors.activeSkills(sv).length}）`);
+    const hi0 = gg.survivors.stats({ ...sv, level: MXL, gene: 0 });
+    const hi1 = gg.survivors.stats({ ...sv, level: MXL, gene: 1 });
+    assert(Math.abs(hi1.atk / hi0.atk - 1.02) < 0.005 && Math.abs(hi1.hp / hi0.hp - 1.02) < 0.005 && Math.abs(hi1.crit / hi0.crit - 1.02) < 1e-6 && Math.abs(hi1.dodge / hi0.dodge - 1.02) < 1e-6, '基因改造 1 星：生命、攻擊、暴擊、閃避 +2%');
+    assert(p1.power < p0.power, '改造後回到 Lv1，戰力下降');
+    sv.level = MXL;
+    const r2 = await gg.survivors.startGene(sv.id, t0);
+    assert(r2.ok && sv.geneJob.endAt === t0 + 2 * GN.hoursPerStar * 3600000, '第 2 星需要 8 小時');
+    sv.gene = GN.maxStars; delete sv.geneJob;
+    assert(!gg.survivors.canGene(sv).ok, `最多改造 ${GN.maxStars} 次`);
+  }
+  // v19.7：寵物素質
+  {
+    const { Game: GP } = await import('../src/core/Game.js');
+    const { PET_APT: PA, PET_APT_ODDS: PO, PET_SPECIES: PS } = await import('../src/config/pets.js');
+    const gp = GP.newGame({ playerName: 'apt', classId: 'warrior', lat: 25.04, lon: 121.52 });
+    const P = gp.pets;
+    const pt = P.roll('danger');
+    assert(Object.keys(pt.apt).join() === Object.keys(PS[pt.species].stats).join() && Object.values(pt.apt).every((a) => PA[a]), `寵物兩項能力各有天生素質（${JSON.stringify(pt.apt)}）`);
+    const mean = Object.entries(PO).reduce((t, [k, w]) => t + PA[k] * w, 0) / Object.values(PO).reduce((t, w) => t + w, 0);
+    assert(Math.abs(mean - 1) < 0.02, `寵物素質平均倍率約 1（${mean.toFixed(3)}）`);
+    const old = { species: 'wolf', rarity: 'legendary', level: 30, name: 'x' };
+    const sB = P.stats(old);
+    const sS = P.stats({ ...old, apt: { atkPct: 'S', crit: 'D' } });
+    assert(P.apt(old, 'atkPct') === 'B' && Math.abs(sS.atkPct / sB.atkPct - 1.15) < 1e-9 && Math.abs(sS.crit / sB.crit - 0.85) < 1e-9, '舊寵物素質視為 B；S ×1.15、D ×0.85');
+    const sk1 = JSON.stringify(P.skills(old)); const sk2 = JSON.stringify(P.skills({ ...old, apt: { atkPct: 'S', crit: 'S' } }));
+    assert(sk1 === sk2, '寵物技能強度不受素質影響');
+    const put = P.put({ ...old, id: 'pz', apt: { atkPct: 'S', crit: 'X', hpPct: 'S' } }, true);
+    assert(put.apt.atkPct === 'S' && put.apt.crit === 'B' && !('hpPct' in put.apt), '交易轉移時保留素質並清掉不合法資料');
+  }
+  // 舊存檔：超過新上限的等級降回上限並退還材料
+  const { clampResearchLevels } = await import('../src/core/SaveManager.js');
+  const { researchCost: rc } = await import('../src/config/research.js');
+  const dm = { player: {}, resources: {}, research: { levels: { v_garage: 15, c_level: 12, r_level: 3 }, active: { id: 'c_level', level: 13, cost: { parts: 5 } }, queue: [{ id: 'v_garage', level: 16, cost: { parts: 7 } }, { id: 'r_level', level: 4, cost: { parts: 1 } }] }, log: [] };
+  const want = {};
+  const addW = (c) => Object.entries(c).forEach(([k, n]) => { want[k] = (want[k] || 0) + n; });
+  for (let i = 8; i <= 15; i += 1) addW(rc('v_garage', i));
+  for (let i = 11; i <= 12; i += 1) addW(rc('c_level', i));
+  addW({ parts: 12 });
+  clampResearchLevels(dm);
+  const lv = dm.research.levels;
+  assert(lv.v_garage === 7 && lv.c_level === 10 && lv.r_level === 3 && dm.research.active === null
+    && dm.research.queue.length === 1 && dm.research.queue[0].id === 'r_level' && dm.log[0]?.msg.includes('退還'),
+  `研究上限降低：等級降回上限、超過上限的進行中與排隊研究移除（${JSON.stringify(lv)}）`);
+  const have = (k) => (k === 'parts' ? dm.player.parts : k === 'coins' ? dm.player.coins : (dm.resources[k] ?? dm.supplies?.[k])) || 0;
+  const ok = Object.entries(want).every(([k, n]) => Math.abs(have(k) - Math.round(n)) <= 1);
+  assert(ok, '多升的研究等級材料全額退還');
+}
 }
 
 // ---- 123. 脫胎換骨還你漂漂重生器：超渡（洗鍊素質）、鎖定、費用、越洗越貴、快樂重生／還你原形、就是要鎖你取得 ----
@@ -5480,7 +5579,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const r3 = gr.rebirth.wash(sv.id, [], () => 0);
   assert(r3.ok && Object.values(r3.after).every((v) => v >= 10), `優生學滿級保底 10%（${JSON.stringify(r3.after)}）`);
   gr.rebirth.decide(sv.id, false);
-  assert(Math.abs(gr.rebirth.discount() - 0.48) < 1e-9 && RB.maxDiscount === 0.5, `重生器 Lv6（−18%）＋基因調理滿級（−30%）＝ −48%，上限 −50%（${gr.rebirth.discount()}）`);
+  assert(Math.abs(gr.rebirth.discount() - 0.48) < 1e-9 && RB.maxDiscount === 0.7, `重生器 Lv6（−18%）＋基因調理滿級（−30%）＝ −48%，上限 −70%（${gr.rebirth.discount()}）`);
   // 搜索掉落率
   assert(gr.rebirth.rollSearch('normal', () => 0.0039) === 1 && gr.rebirth.rollSearch('normal', () => 0.0041) === 0, '一般區每棟 0.4%');
   assert(gr.rebirth.rollSearch('abyss', () => 0.0119) === 1 && gr.rebirth.rollSearch('abyss', () => 0.0121) === 0, '深淵區 ×3');
@@ -6004,6 +6103,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   await npcFill(gh);
   const n = gh.npcs.list[0];
   const a = gh.survivors.leader();
+  a.level = Math.max(a.level, 10);
   a.xp = xpn135(a.level) - 1; // 這次經驗會升級（生命上限變高）
   const b = createSurvivor('受傷者', 'medic', 10);
   gh.state.survivors.push(b);
@@ -6034,7 +6134,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const x0 = ga.survivors.totalXp(sv);
   const rep = ga.assist.report(exp);
   const got = Math.round(ga.survivors.totalXp(sv) - x0);
-  assert(ASSIST_GUARD_XP_PCT === 0.02 && got === want + 20, `協防守住：守城經驗 = 升級所需 2%＋擊殺經驗（${got} = ${want}+20）`);
+  assert(ASSIST_GUARD_XP_PCT === 0.01 && got === want + 20, `協防守住：守城經驗 = 升級所需 1%＋擊殺經驗（${got} = ${want}+20）`);
   const x1 = ga.survivors.totalXp(sv);
   ga.assist.report(exp);
   assert(Math.round(ga.survivors.totalXp(sv) - x1) === 20, '同一晚的守城經驗只給一次');
@@ -6049,7 +6149,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const x3 = ga.survivors.totalXp(sv);
   const r3 = { night: 'n3', result: 'ok', team: true, dmg: 50, kills: 2 };
   ga.assist.patchReport('p1', ga.assist.resultText('阿許', r3), 2, r3);
-  assert(Math.round(ga.survivors.totalXp(sv) - x3) === Math.round(xpn136(sv.level === 30 ? 30 : 30) * 0.02) && pend.xpBy?.some((x) => x.n === sv.name && x.d > 0), '回家後才收到守住戰果：補發守城經驗並列在報告經驗');
+  assert(Math.round(ga.survivors.totalXp(sv) - x3) === Math.round(xpn136(sv.level === 30 ? 30 : 30) * 0.01) && pend.xpBy?.some((x) => x.n === sv.name && x.d > 0), '回家後才收到守住戰果：補發守城經驗並列在報告經驗');
   void rep;
 }
 
@@ -6564,7 +6664,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const res = { kills: [], bossKills: 0, eliteKills: 0, xp: 0, coins: 0, parts: {}, victory: true, team: [{ id: sv.id, hp: 50, down: false }] };
   gx.combat.applyOutcome([sv], res, Date.now(), { attackXp: RX });
   const gain = gx.survivors.totalXp(sv) - tot0;
-  assert(Math.abs(gain - (5 + Math.round(x2n(20) * 0.03))) <= 2 && res.winBonus?.length === 1, `攻打打贏：沒倒下的隊員另得升級所需經驗的 3%（+${gain}）`);
+  assert(Math.abs(gain - (5 + Math.round(x2n(20) * 0.01))) <= 2 && res.winBonus?.length === 1, `攻打打贏：沒倒下的隊員另得升級所需經驗的 1%（+${gain}）`);
   const tot1 = gx.survivors.totalXp(sv);
   gx.combat.applyOutcome([sv], { ...res, victory: false, winBonus: null, team: [{ id: sv.id, hp: 0, down: true }] }, Date.now(), { attackXp: RX });
   const lost = tot1 - gx.survivors.totalXp(sv);
@@ -6778,7 +6878,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   // v19.5：低於留存品級的不帶回、不消耗捕捉籠
   P.setKeepMin('legendary');
   const r2 = { events: [] };
-  assert(!P.rollCapture(poi, 'danger', r2, () => true, Date.now(), [hunter]) && hunter.cage === 1 && r2.events.some((e) => e.includes('低於留存品級')), '低於留存品級的直接放生，不消耗捕捉籠');
+  const mk0 = P.make;
+  P.make = (...a) => ({ ...mk0.apply(P, a), r: 'common' }); // 固定抓到一般品級，避免隨機抽到傳奇
+  const kept = P.rollCapture(poi, 'danger', r2, () => true, Date.now(), [hunter]);
+  P.make = mk0;
+  assert(!kept && hunter.cage === 1 && r2.events.some((e) => e.includes('低於留存品級')), '低於留存品級的直接放生，不消耗捕捉籠');
   P.setKeepMin('common');
   // v19.5：黑市捕捉籠每天限購 10 個
   const tb = Date.now();
@@ -7292,8 +7396,8 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const top = Object.keys(IM).find((k) => !IM[k].simple && !IM[k].dg);
   const simple = Object.keys(IM).find((k) => IM[k].simple);
   assert(lvAt(15, 15, top) === 70, `工作台 Lv15＋精工 Lv15 做出 Lv70（${lvAt(15, 15, top)}）`);
-  assert(lvAt(14, 15, top) < 70 && lvAt(15, 14, top) < 70, '兩項都升滿才到 Lv70');
-  assert(lvAt(9, 5, top) === 48 && lvAt(10, 0, top) === 50, `中期等級（工作台 9＋精工 5 → ${lvAt(9, 5, top)}）`);
+  assert(lvAt(14, 10, top) < 70 && lvAt(15, 9, top) < 70 && lvAt(15, 10, top) === 70, '工作台 Lv15 與精工 Lv10（v19.7 上限）都升滿才到 Lv70');
+  assert(lvAt(9, 5, top) === 50 && lvAt(10, 0, top) === 50 && lvAt(10, 1, top) === 51, `中期等級（工作台 9＋精工 5 → ${lvAt(9, 5, top)}，精工每級 +1）`);
   assert(lvAt(15, 15, simple) === 60, '簡易裝備最高 Lv60');
   const drop = gc.equipment.generate({ level: 80, model: top, rarity: 'rare' });
   assert(drop.level === 60, `掉落的裝備最高 Lv60（${drop.level}）`);
@@ -8322,9 +8426,10 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     const real = gn.npcs.garrison(n0, { assault: true });
     assert(NB18.assaultMul === 1.1 && Math.abs(real[0].maxHp / raw[0].maxHp - NB18.assaultMul) < 0.01, 'NPC 據點守軍實際強度 ×1.1');
     assert(real.slice(0, -1).every((e) => e.meds?.qty === NB18.guardMeds.qty) && real[real.length - 1].meds.qty === NB18.chiefMeds.qty, `NPC 據點守軍每人帶 ${NB18.guardMeds.qty} 個藥品（首領 ${NB18.chiefMeds.qty} 個）`);
-    const foe = { ...real[0], hp: 1 };
+    const low = Math.floor(real[0].maxHp * 0.3); // 低於 35%，木樁攻擊 1 打不死
+    const foe = { ...real[0], hp: low };
     const r = gn.combat.simulate([], [foe], { allies: [{ id: 'dummy', name: '木樁', maxHp: 1e9, hp: 1e9, atk: 1, def: 0, atkSpeed: 0.01, crit: 0, critDmg: 1.5, dodge: 0 }], record: false, maxTime: 3, keepFoeHp: true });
-    assert(r.foes?.[0]?.hp > 1, 'NPC 據點守軍生命偏低時會用藥品');
+    assert(r.foes?.[0]?.hp > low, 'NPC 據點守軍生命偏低時會用藥品');
   }
 
   // 4. 累積資源：最多 3 天；消滅時掠奪 50%
@@ -8768,6 +8873,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const pw0 = gp.survivors.stats(sv);
   const petDog = P.list.find((x) => x.species === 'dog');
   petDog.level = 30;
+  petDog.apt = { atkPct: 'B', hpPct: 'B' }; // v19.7：素質固定 B，量測原本的數值
   assert(P.assign(petDog.id, sv.id).ok && P.of(sv) === petDog, '指派寵物給倖存者');
   const pw1 = gp.survivors.stats(sv);
   assert(Math.abs(pw1.power / pw0.power - 1.15) < 0.02, `傳奇軍犬讓戰力約 +15%（${((pw1.power / pw0.power - 1) * 100).toFixed(1)}%）`);

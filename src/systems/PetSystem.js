@@ -1,5 +1,5 @@
 import {
-  PET, PET_RARITY, PET_SPECIES, PET_SPECIES_KEYS, PET_ENCOUNTER, PET_ODDS, PET_ZONE_ORDER, PET_NAMES,
+  PET, PET_APT, PET_APT_ODDS, PET_RARITY, PET_SPECIES, PET_SPECIES_KEYS, PET_ENCOUNTER, PET_ODDS, PET_ZONE_ORDER, PET_NAMES,
   petRarityF, petRarityName, petXpToNext,
 } from '../config/pets.js';
 import { chance, pick, uid, weightedPick } from '../utils/math.js';
@@ -72,10 +72,28 @@ export class PetSystem {
     const lp = this.levelPct(p);
     const out = {};
     Object.entries(sp.stats).forEach(([k, v]) => {
-      const base = v === 'combat' ? R.combat : v === 'explore' ? R.explore : v * f;
+      const base = (v === 'combat' ? R.combat : v === 'explore' ? R.explore : v * f) * PET_APT[this.apt(p, k)];
       out[k] = k === 'carry' ? Math.round(base * lp) : base * lp;
     });
     return out;
+  }
+
+  /** v19.7：某項能力的素質（沒有資料或資料不對時為 B） */
+  apt(p, k) {
+    const a = p?.apt?.[k];
+    return PET_APT[a] ? a : 'B';
+  }
+
+  /** v19.7：依物種擲兩項能力的天生素質 */
+  rollApt(species) {
+    const sp = PET_SPECIES[species];
+    return Object.fromEntries(Object.keys(sp?.stats || {}).map((k) => [k, weightedPick(PET_APT_ODDS)]));
+  }
+
+  /** 複製素質（只留這個物種的能力、合法的字母） */
+  cleanApt(p) {
+    const sp = PET_SPECIES[p?.species];
+    return Object.fromEntries(Object.keys(sp?.stats || {}).map((k) => [k, this.apt(p, k)]));
   }
 
   /** 已解鎖的技能（優良以上 1 個，罕見以上 2 個），fx 依稀有度縮放 */
@@ -118,7 +136,7 @@ export class PetSystem {
     const rarity = weightedPick(Object.fromEntries(Object.entries(PET_ODDS[z]).filter(([, w]) => w > 0)));
     const species = pick(PET_SPECIES_KEYS);
     return {
-      id: uid('pet'), species, rarity, name: pick(PET_NAMES), level: 1, xp: 0, owner: null, ...extra,
+      id: uid('pet'), species, rarity, apt: this.rollApt(species), name: pick(PET_NAMES), level: 1, xp: 0, owner: null, ...extra,
     };
   }
 
@@ -133,7 +151,7 @@ export class PetSystem {
     // v19.2：品級不到留存設定的自動放走（不進待收養、不提示）
     if (!this.keeps(p)) return null;
     const s = {
-      id: p.id || uid('pet'), species: p.species, rarity: p.rarity, name: p.name, at: now, where, zone: p.zone || null,
+      id: p.id || uid('pet'), species: p.species, rarity: p.rarity, apt: p.apt ? this.cleanApt(p) : this.rollApt(p.species), name: p.name, at: now, where, zone: p.zone || null,
     };
     st.strays.push(s);
     while (st.strays.length > PET.strayMax) st.strays.shift();
@@ -202,7 +220,7 @@ export class PetSystem {
     g.state.resources.food -= fee;
     this.st.strays = this.st.strays.filter((x) => x.id !== id);
     const p = {
-      id: uid('pet'), species: s.species, rarity: s.rarity, name: s.name, level: 1, xp: 0, owner: null,
+      id: uid('pet'), species: s.species, rarity: s.rarity, apt: this.cleanApt(s), name: s.name, level: 1, xp: 0, owner: null,
     };
     this.st.list.push(p);
     g.state.stats.petsAdopted = (g.state.stats.petsAdopted || 0) + 1;
@@ -294,7 +312,7 @@ export class PetSystem {
   /** 放回寵物屋（刊登失敗、下架；交易買來的換新編號） */
   put(p, fresh = false) {
     const copy = {
-      id: fresh ? uid('pet') : p.id, species: p.species, rarity: p.rarity, name: p.name, level: Math.min(PET.maxLevel, Math.max(1, Math.floor(p.level) || 1)), xp: Math.max(0, Math.floor(p.xp) || 0), owner: null,
+      id: fresh ? uid('pet') : p.id, species: p.species, rarity: p.rarity, apt: this.cleanApt(p), name: p.name, level: Math.min(PET.maxLevel, Math.max(1, Math.floor(p.level) || 1)), xp: Math.max(0, Math.floor(p.xp) || 0), owner: null,
     };
     if (!fresh && this.get(copy.id)) return copy;
     this.st.list.push(copy);
