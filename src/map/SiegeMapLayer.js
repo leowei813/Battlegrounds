@@ -6,6 +6,22 @@ import { RallySystem } from '../systems/RallySystem.js';
 import { rallyTripView } from '../multiplayer/WorldSync.js';
 import { formatDuration } from '../utils/math.js';
 import { IDLE_LOW_FPS, MAP_FPS_OPTIONS, MAP_FPS_DEFAULT } from '../config/constants.js';
+import { zombieDataUrl, ENEMY_ART } from '../ui/zombieArt.js';
+
+/** v19.9：屍潮殭屍改畫方塊殭屍（腳下光圈：一般暗影、貼牆紅光、Boss 紫光） */
+const VOX_GLOW = { n: 'rgba(0,0,0,0.55)', w: '#ff1744', b: '#e040fb' };
+const voxImgs = new Map();
+export function siegeVoxImg(enemyId, glow) {
+  const k = `${enemyId}|${glow}`;
+  if (!voxImgs.has(k)) {
+    if (typeof Image === 'undefined') return null;
+    const im = new Image();
+    im.src = zombieDataUrl(ENEMY_ART[enemyId] || 'walker', 96, VOX_GLOW[glow]);
+    voxImgs.set(k, im);
+  }
+  const im = voxImgs.get(k);
+  return im.complete && im.naturalWidth ? im : null;
+}
 
 /** 停在目的地時的狀態名稱（不是探索） */
 const STAY_NAMES = { assist: '🛡️ 協防中' };
@@ -167,11 +183,30 @@ export const SiegeMapLayer = L.Layer.extend({
       const showGlyph = k > 0.9;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      s.zombies.forEach((z) => {
+      const list = showGlyph ? [...s.zombies].sort((p, q) => p.y - q.y) : s.zombies;
+      list.forEach((z) => {
         const x = c.x + z.x * k;
         const y = c.y + z.y * k + Math.sin(z.t * 8) * 0.6;
         const rad = z.boss ? zr * 2 : zr;
         const atWall = Math.hypot(z.x, z.y) <= WORLD.WALL_R + 3;
+        // v19.9：放大時畫方塊殭屍（面向避難所），縮小時維持圓點
+        const im = showGlyph ? siegeVoxImg(z.enemyId, z.boss ? 'b' : atWall ? 'w' : 'n') : null;
+        if (im) {
+          const h = rad * 3.7, w = (h * im.naturalWidth) / im.naturalHeight;
+          ctx.save();
+          ctx.translate(x, y);
+          if (z.x > 0) ctx.scale(-1, 1);
+          ctx.drawImage(im, -w / 2, -h * 0.78, w, h);
+          ctx.restore();
+          if (k > 1.1 && z.hp < z.maxHp) {
+            const bw = (z.boss ? 26 : 12) * Math.min(k, 2);
+            ctx.fillStyle = 'rgba(0,0,0,0.6)';
+            ctx.fillRect(x - bw / 2, y - h * 0.78 - 5, bw, 3);
+            ctx.fillStyle = '#ef5350';
+            ctx.fillRect(x - bw / 2, y - h * 0.78 - 5, bw * Math.max(0, z.hp / z.maxHp), 3);
+          }
+          return;
+        }
         ctx.beginPath();
         ctx.arc(x, y, rad, 0, Math.PI * 2);
         ctx.fillStyle = css(z.color);

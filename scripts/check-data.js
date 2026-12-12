@@ -53,6 +53,8 @@ import { haversine } from '../src/utils/math.js';
 import { fetchPois, classify } from '../src/map/OverpassService.js';
 import crypto from 'node:crypto';
 import { SUPPLY_KEYS, SUPPLIES as SUPPLIES_ALL } from '../src/config/supplies.js';
+import { ENEMY_ART as ENEMY_ART199, zombieSvg as zombieSvg199 } from '../src/ui/zombieArt.js';
+import { ENEMIES as EN199, BOSSES as BO199, SIEGE_VARIANTS as SV199 } from '../src/config/enemies.js';
 
 const SUPPLIES_T = Object.fromEntries(Object.entries(SUPPLIES_ALL).map(([k, v]) => [k, v.tier]));
 
@@ -9261,6 +9263,16 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
+
+// v19.9：屍潮殭屍都有方塊造型（不會退回普通殭屍）
+{
+  const zIds = [...Object.keys(EN199), ...Object.keys(BO199), ...Object.keys(SV199)].filter((k) => k !== 'raider' && !EN199[k]?.human);
+  const missing = zIds.filter((k) => !ENEMY_ART199[k]);
+  assert(!missing.length, `屍潮殭屍都有方塊造型（缺：${missing.join('、') || '無'}）`);
+  const walkerSvg = zombieSvg199('walker', 40);
+  const bad = Object.entries(ENEMY_ART199).filter(([, sp]) => sp !== 'walker' && zombieSvg199(sp, 40) === walkerSvg).map(([k]) => k);
+  assert(!bad.length, `方塊造型對應都存在（錯誤：${bad.join('、') || '無'}）`);
+}
 
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
