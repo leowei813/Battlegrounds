@@ -186,7 +186,7 @@ export const ZRACE = {
   armoredRestDays: 1,
   injureDays: [1, 3],
   healCost: { painkiller: 3 },
-  /** 下注：每場上限（計入賭場每日額度）、賠率＝返還率 ÷ 機率、賠率範圍、模擬場數 */
+  /** 下注：每場上限（v19.8：另計，不計入小瑪莉的每日額度）、賠率＝返還率 ÷ 機率、賠率範圍、模擬場數 */
   betMax: 10000,
   chips: [100, 500, 1000, 5000],
   rtp: 0.95,

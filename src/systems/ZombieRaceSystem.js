@@ -218,12 +218,9 @@ export class ZombieRaceSystem {
     const n = Math.floor(Number(amt) || 0);
     if (n <= 0) return { ok: false, reason: '請選擇下注金額' };
     if (this.betTotal(day) + n > ZRACE.betMax) return { ok: false, reason: `每場最多押 💰${ZRACE.betMax.toLocaleString()}（已押 💰${this.betTotal(day).toLocaleString()}）` };
-    const cs = game.casino;
-    if (cs && n > cs.dailyLeft()) return { ok: false, reason: `賭場今天的下注額度剩 💰${cs.dailyLeft().toLocaleString()}` };
     if (game.state.player.coins < n) return { ok: false, reason: '金錢不足' };
     const o = this.odds(day, g)[i];
-    game.state.player.coins -= n;
-    if (cs) cs.st.wagered += n;
+    game.state.player.coins -= n; // v19.8：殭屍競賽額度另計（每場 betMax），不計入小瑪莉的每日額度
     if (!this.st.bets || this.st.bets.day !== day) this.st.bets = { day, list: [] };
     const odds = type === 'win' ? o.win : o.top3;
     this.st.bets.list.push({ g, key, type, amt: n, odds, name: grp.list[i].name });
