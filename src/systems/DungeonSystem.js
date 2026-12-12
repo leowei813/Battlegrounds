@@ -162,6 +162,7 @@ export class DungeonSystem {
     const sv = g.survivors.get(svId);
     if (!sv) return { ok: false, reason: '找不到倖存者' };
     if (sv.isLeader) return { ok: false, reason: '指揮官不能參加副本' };
+    if (sv.geneJob) return { ok: false, reason: `${sv.name} 正在基因改造` };
     if (this.record(dg, now) && !this.record(dg, now).cancelled) return { ok: false, reason: '今天已經報名這個副本（每個副本每天一次）' };
     const other = this.signedDungeon(svId, now);
     if (other) return { ok: false, reason: `${sv.name} 今天已經報名「${DUNGEONS[other].name}」` };

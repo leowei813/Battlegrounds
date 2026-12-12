@@ -2216,3 +2216,12 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .gear-head .gear-pills .med-chip { margin-left: 0; }
 .gear-head .cage-chip { border-color: #8bc34a99; }
 .gear-head .cage-chip.off { border-color: #ffffff33; color: #bcaaa4; }
+/* v19.7：基因改造 */
+.gene-st{font-style:normal;margin-left:3px;font-size:1em;vertical-align:0}
+.gene-st.max{text-shadow:0 0 6px #ff5252aa,0 0 10px #ffca2888}
+.tag.tag-gene{background:#4a148c55;border-color:#ab47bc;color:#e1bee7}
+.btn-gene{background:#6a1b9a;border-color:#ab47bc;color:#fff}
+.gn-dlg .gn-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed #ffffff22}
+.gn-dlg .ok{color:#81c784}.gn-dlg .bad{color:#ef9a9a}
+.gn-dlg .gn-warn{margin:8px 0;padding:8px;border-radius:8px;background:#ff980022;border:1px solid #ff9800;color:#ffcc80}
+.gn-dlg .gn-cost{margin:8px 0;padding:8px;border-radius:8px;background:#0004}

@@ -761,6 +761,10 @@ export class SaveManager {
       // v19.6：殭屍融合繼承素質的次數（舊殭屍從 0 開始算）
       (data.zpen?.list || []).forEach((z) => { if (z && typeof z === 'object') z.inh = Number(z.inh) || 0; });
     }
+    if (v < 55) {
+      // v19.7：基因改造（改造次數從 0 開始）
+      (data.survivors || []).forEach((sv) => { if (sv && typeof sv === 'object') sv.gene = Math.max(0, Math.min(5, Math.floor(Number(sv.gene) || 0))); });
+    }
     if (v < 54) clampResearchLevels(data); // v19.7：車庫擴建、精工、老手等級上限降低，多升的等級退還材料
     data.version = SAVE_VERSION;
     return data;

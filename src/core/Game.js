@@ -302,6 +302,7 @@ export class Game {
     this.shelter.update(now, Math.min(dt, 5000));
     this.research.update(now);
     this.survivors.updateVitals(now, dt, this.resources.lastStarvingMs);
+    this.survivors.updateGene(now, silent); // v19.7
     this.survivors.updateBoard(now);
     this.autoHome.check(now, { silent });
     this.dungeon.update(now);
@@ -342,6 +343,7 @@ export class Game {
     this.shelter.update(now, elapsed);
     this.research.update(now);
     this.survivors.updateVitals(now, elapsed, this.resources.lastStarvingMs);
+    this.survivors.updateGene(now, true); // v19.7：離線期間完成的基因改造
     // 離線期間跨過 21:30：照 21:30 當下的狀態自動回家
     this.autoHome.check(now, { silent: true });
     this.dungeon.update(now);

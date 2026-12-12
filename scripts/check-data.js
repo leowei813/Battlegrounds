@@ -5461,6 +5461,44 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     && BC.bcRepMul(11) === 1.15 && BC.bcRepMul(12) === 1.25 && BC.bcRallyMul(13) === 1 && BC.bcRallyMul(14) === 1.05 && BC.bcRallyMul(15) === 1.1,
   '廣播塔 Lv6 提早 20 分鐘、Lv8 委託 +2、Lv12 聲望 +25%、Lv14 集結 +5%、Lv15 +10%');
   assert(RS.v_garage.maxLevel === 7 && RS.c_level.maxLevel === 10 && RS.r_level.maxLevel === 4, '車庫擴建 7 級、精工 10 級、老手 4 級');
+  // v19.7：基因改造
+  {
+    const { Game: GG } = await import('../src/core/Game.js');
+    const { GENE: GN } = await import('../src/config/gene.js');
+    const { MAX_SURVIVOR_LEVEL: MXL } = await import('../src/config/survivors.js');
+    const gg = GG.newGame({ playerName: 'gene', classId: 'warrior', lat: 25.04, lon: 121.52 });
+    gg.shelter.hasShelter = () => true; // 測試用：視為已有避難所
+    const sv = gg.survivors.leader();
+    sv.status = 'idle';
+    assert(!gg.survivors.canGene(sv).ok, '未滿級不能基因改造');
+    sv.level = MXL; sv.xp = 0;
+    gg.state.player.coins = GN.cost.coins * 3;
+    gg.zpen.st.items.tissue = GN.cost.tissue * 3; gg.zpen.st.items.serum = GN.cost.serum * 3;
+    const p0 = gg.survivors.stats(sv);
+    // 已報名地下感染區：改造時自動取消
+    let cancelled = 0;
+    gg.dungeon.signedDungeon = () => (cancelled ? null : 'subway');
+    gg.dungeon.cancel = async () => { cancelled += 1; return { ok: true }; };
+    const t0 = Date.now();
+    const r = await gg.survivors.startGene(sv.id, t0);
+    assert(r.ok && cancelled === 1 && sv.geneJob?.to === 1 && sv.geneJob.endAt === t0 + GN.hoursPerStar * 3600000, `開始基因改造：自動取消地下感染區報名，第 1 星 ${GN.hoursPerStar} 小時（${r.reason || ''}）`);
+    assert(gg.state.player.coins === GN.cost.coins * 2 && gg.zpen.item('tissue') === GN.cost.tissue * 2 && gg.zpen.item('serum') === GN.cost.serum * 2, '基因改造扣除金錢、變異組織、突變血清');
+    assert(!gg.survivors.isAvailable(sv) && !gg.survivors.setJob(sv.id, 'guard').ok && !gg.survivors.canGene(sv).ok, '改造中不能出門、指派工作或重複改造');
+    gg.survivors.updateGene(t0 + GN.hoursPerStar * 3600000 - 1, true);
+    assert(sv.level === MXL && sv.geneJob, '時間沒到不會完成');
+    gg.survivors.updateGene(t0 + GN.hoursPerStar * 3600000, true);
+    const p1 = gg.survivors.stats(sv);
+    assert(sv.level === 1 && sv.xp === 0 && sv.gene === 1 && !sv.geneJob && gg.survivors.activeSkills(sv).length >= 3, `改造完成：回到 Lv1、經驗歸零、星數 1、技能保留（技能 ${gg.survivors.activeSkills(sv).length}）`);
+    const hi0 = gg.survivors.stats({ ...sv, level: MXL, gene: 0 });
+    const hi1 = gg.survivors.stats({ ...sv, level: MXL, gene: 1 });
+    assert(Math.abs(hi1.atk / hi0.atk - 1.02) < 0.005 && Math.abs(hi1.hp / hi0.hp - 1.02) < 0.005 && Math.abs(hi1.crit / hi0.crit - 1.02) < 1e-6 && Math.abs(hi1.dodge / hi0.dodge - 1.02) < 1e-6, '基因改造 1 星：生命、攻擊、暴擊、閃避 +2%');
+    assert(p1.power < p0.power, '改造後回到 Lv1，戰力下降');
+    sv.level = MXL;
+    const r2 = await gg.survivors.startGene(sv.id, t0);
+    assert(r2.ok && sv.geneJob.endAt === t0 + 2 * GN.hoursPerStar * 3600000, '第 2 星需要 8 小時');
+    sv.gene = GN.maxStars; delete sv.geneJob;
+    assert(!gg.survivors.canGene(sv).ok, `最多改造 ${GN.maxStars} 次`);
+  }
   // v19.7：寵物素質
   {
     const { Game: GP } = await import('../src/core/Game.js');
