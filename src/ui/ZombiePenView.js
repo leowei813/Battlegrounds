@@ -93,7 +93,7 @@ function detail(ui, P, z, now) {
       ${maxed ? '' : `<div class="zp-xp">${progressBar(xpPct, '', `經驗 ${z.xp || 0}/${zXpToNext(z.lv)}`)}</div>`}</div></div>
     <div class="zp-stats">${stats}</div>
     <small class="muted block">字母＝素質（成長速度）・長條＝目前能力／上限（含訓練 +${ZPEN.trainMax}）・訓練 ${ZSTAT_KEYS.map((k) => `${ZSTATS[k].name}+${z.tr?.[k] || 0}`).join(' ')}</small>
-    <p class="zp-line">🧪 腐化度 ${Math.round(P.decay(z, now) * 100)}%（約 ${Math.ceil(P.daysLeft(z, now))} 天後自然死亡）・💉 血清 ${z.serum || 0}/${sMax}・🧴 防腐劑 ${z.anti || 0}/${ZPEN.antiMax}<br>${statusTag(P, z, now)}</p>
+    <p class="zp-line">🧪 腐化度 ${Math.round(P.decay(z, now) * 100)}%（約 ${Math.ceil(P.daysLeft(z, now))} 天後自然死亡）・💉 血清 ${z.serum || 0}/${sMax}・🧬 繼承 ${z.inh || 0}/${ZPEN.inheritMax}・🧴 防腐劑 ${z.anti || 0}/${ZPEN.antiMax}<br>${statusTag(P, z, now)}</p>
     ${raceBox(ui, P, z, now)}
     <h4>🍖 餵食 <small class="muted">今天還能吃 🍖${mLeft}・🧠${tLeft}</small></h4>
     <div class="btn-row">${btn(`🍖×1（+${ZPEN.meatXp}）`, 'zpFeed', { id: z.id, k: 'meat', n: 1 }, { cls: 'btn-xs', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn('🍖×10', 'zpFeed', { id: z.id, k: 'meat', n: 10 }, { cls: 'btn-xs', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn(`🍖吃滿 ${Math.min(mLeft, meat)}`, 'zpFeed', { id: z.id, k: 'meat', n: mLeft }, { cls: 'btn-xs btn-primary', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn(`🧠×1（+${ZPEN.tissueXp}）`, 'zpFeed', { id: z.id, k: 'tissue', n: 1 }, { cls: 'btn-xs', disabled: !!lock || maxed || !tLeft || P.item('tissue') < 1 })}</div>
@@ -104,7 +104,7 @@ function detail(ui, P, z, now) {
     <h4>💉 突變血清 <small class="muted">指定一項素質提升一級（最高 S）・擁有 ${P.item('serum')}</small></h4>
     <div class="zp-form">${statOpts('zp-se-stat')}${btn(`使用（${z.serum || 0}/${sMax}）`, 'zpSerum', { id: z.id }, { cls: 'btn-xs', disabled: !!lock || (z.serum || 0) >= sMax || P.item('serum') < 1 })}
       ${btn(`🧴 防腐劑 +${ZPEN.antiDays} 天（擁有 ${P.item('anti')}）`, 'zpAnti', { id: z.id }, { cls: 'btn-xs', disabled: (z.anti || 0) >= ZPEN.antiMax || P.item('anti') < 1 })}</div>
-    <h4>🧬 吞噬融合 <small class="muted">吞掉另一隻殭屍或殭屍核心換大量經驗，有機率繼承較好的素質（同種類機率較高）</small></h4>
+    <h4>🧬 吞噬融合 <small class="muted">吞掉另一隻殭屍或殭屍核心換大量經驗，有機率繼承較好的素質（同種類機率較高，每隻最多繼承 ${ZPEN.inheritMax} 次）</small></h4>
     <div class="zp-form"><select class="zp-fu">${fuseOpts || '<option value="">沒有可以吞噬的對象</option>'}</select>${btn('吞噬', 'zpFuse', { id: z.id }, { cls: 'btn-xs btn-danger', disabled: !fuseOpts || !!busy })}</div>
     <div class="btn-row zp-foot">${btn('放生', 'zpRelease', { id: z.id }, { cls: 'btn-xs btn-ghost', disabled: !!busy })}</div>
   </aside>`;

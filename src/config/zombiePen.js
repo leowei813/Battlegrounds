@@ -45,6 +45,7 @@ export const ZPEN = {
   fuseXpPct: 0.5,
   fuseRarityXp: 500,
   inherit: { same: 0.5, other: 0.25 },
+  inheritMax: 2, // v19.6：每隻一輩子最多透過融合繼承 2 次素質
   /** 殭屍核心的經驗（依死亡殭屍品級） */
   coreXp: { common: 1000, uncommon: 2000, rare: 3500, epic: 5500, legendary: 8000 },
   /** 捕捉機率（每搜完一個地點，需要捕捉籠） */

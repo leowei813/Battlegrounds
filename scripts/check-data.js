@@ -6830,6 +6830,14 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const lv0 = z.lv;
   const fu = P.fuse(z.id, z2.id, () => true);
   assert(fu.ok && P.list.length === 1 && z.apt.bur === 'S' && z.lv >= lv0, '吞噬融合：被吞的殭屍消失，得到經驗並繼承較好的素質');
+  {
+    // v19.6：每隻最多透過融合繼承 2 次素質
+    const mk = (apt) => { const x = P.make('normal', 'school'); x.sp = z.sp; x.apt = apt; P.st.list.push(x); return x; };
+    z.inh = 1; z.apt.fer = 'D'; z.apt.sta = 'D';
+    assert(P.fuse(z.id, mk({ spd: 'D', sta: 'D', bur: 'D', fer: 'S' }).id, () => true).inherited === 'fer' && z.inh === 2, '第 2 次融合仍可繼承素質');
+    const f3 = P.fuse(z.id, mk({ spd: 'D', sta: 'S', bur: 'D', fer: 'D' }).id, () => true);
+    assert(f3.ok && !f3.inherited && z.apt.sta === 'D' && z.inh === 2, `繼承 ${ZP.ZPEN.inheritMax} 次後融合只拿經驗、不再繼承素質`);
+  }
   // 防腐劑與腐化死亡
   P.st.items.anti = 1;
   const left0 = P.daysLeft(z);
