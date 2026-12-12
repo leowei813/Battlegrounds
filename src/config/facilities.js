@@ -1,4 +1,6 @@
-import { BROADCAST, TRADE_POST } from './broadcast.js';
+import {
+  BROADCAST, TRADE_POST, bcEarlyMs, bcCmAdd, bcRepMul, bcRallyMul,
+} from './broadcast.js';
 import { materialize, tierFromLevel } from './supplies.js';
 import { REBIRTH } from './rebirth.js';
 import { PET } from './pets.js';
@@ -200,12 +202,12 @@ export const clinicRegen = (lv) => (lv > 0 ? (0.002 + 0.0015 * (lv - 1)) * 3 : 0
 export function broadcastEffectText(lv) {
   if (lv <= 0) return '尚未建造';
   const out = [`集結最多 ${Math.min(BROADCAST.rallyMax, lv + 1)} 支隊伍`, `同時 ${lv >= 10 ? 3 : lv >= 5 ? 2 : 1} 個集結`];
-  if (lv >= BROADCAST.cmDaily) out.push('每日委託 +1');
-  if (lv >= BROADCAST.early) out.push(`限時事件與空投提早 ${BROADCAST.earlyMs / 60000} 分鐘`);
+  if (bcCmAdd(lv)) out.push(`每日委託 +${bcCmAdd(lv)}`);
+  if (bcEarlyMs(lv)) out.push(`限時事件與空投提早 ${bcEarlyMs(lv) / 60000} 分鐘`);
   if (lv >= BROADCAST.reroll) out.push('換委託 +1 次');
   if (lv >= BROADCAST.siegeWarn) out.push('屍潮預警');
-  if (lv >= BROADCAST.rep) out.push(`委託聲望 +${Math.round((BROADCAST.repMul - 1) * 100)}%`);
+  if (bcRepMul(lv) > 1) out.push(`委託聲望 +${Math.round((bcRepMul(lv) - 1) * 100)}%`);
   if (lv >= BROADCAST.active) out.push('同時進行委託 +1');
-  if (lv >= BROADCAST.rally) out.push(`集結戰力 +${Math.round((BROADCAST.rallyMul - 1) * 100)}%`);
+  if (bcRallyMul(lv) > 1) out.push(`集結戰力 +${Math.round((bcRallyMul(lv) - 1) * 100)}%`);
   return out.join('・');
 }

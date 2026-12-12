@@ -79,6 +79,38 @@ function removeOutposts(data, rs) {
 }
 
 /**
+ * v19.7：研究等級上限降低（每一級都有效果）：超過新上限的等級降回上限，
+ * 多升的等級與進行中／排隊中超過上限的研究，材料全額退還
+ */
+export function clampResearchLevels(data) {
+  const rs = data.research;
+  if (!rs || typeof rs !== 'object') return;
+  const refund = {};
+  const add = (cost) => Object.entries(cost || {}).forEach(([k, n]) => { if (Number.isFinite(n)) refund[k] = (refund[k] || 0) + n; });
+  const names = [];
+  ['v_garage', 'c_level', 'r_level'].forEach((id) => {
+    const max = RESEARCH[id].maxLevel;
+    const lv = rs.levels?.[id] || 0;
+    if (lv > max) {
+      for (let i = max + 1; i <= lv; i += 1) add(researchCost(id, i));
+      rs.levels[id] = max;
+      names.push(RESEARCH[id].name);
+    }
+    const over = (q) => q && q.id === id && (q.level || 0) > max;
+    ['active', 'active2'].forEach((k) => { if (over(rs[k])) { add(rs[k].cost); rs[k] = null; if (!names.includes(RESEARCH[id].name)) names.push(RESEARCH[id].name); } });
+    if (Array.isArray(rs.queue)) {
+      rs.queue.filter(over).forEach((q) => { add(q.cost); if (!names.includes(RESEARCH[id].name)) names.push(RESEARCH[id].name); });
+      rs.queue = rs.queue.filter((q) => !over(q));
+    }
+  });
+  if (!names.length) return;
+  Object.keys(refund).forEach((k) => { refund[k] = Math.round(refund[k]); });
+  grantRaw(data, refund);
+  data.log = data.log || [];
+  data.log.unshift({ t: Date.now(), msg: `🔬 研究「${names.join('」「')}」改為每一級都有效果，等級上限降低；多升的等級已降回上限（效果不變），材料全額退還`, type: 'info' });
+}
+
+/**
  * v18：移除控制點與三大勢力，地圖區域改為隨機分布。
  *  - 駐防、攻打控制點與集結攻打控制點的隊伍回家；控制點報告與交戰戰報移除
  *  - 「據點駐防」研究移除，研究材料全額退還
@@ -729,6 +761,7 @@ export class SaveManager {
       // v19.6：殭屍融合繼承素質的次數（舊殭屍從 0 開始算）
       (data.zpen?.list || []).forEach((z) => { if (z && typeof z === 'object') z.inh = Number(z.inh) || 0; });
     }
+    if (v < 54) clampResearchLevels(data); // v19.7：車庫擴建、精工、老手等級上限降低，多升的等級退還材料
     data.version = SAVE_VERSION;
     return data;
   }

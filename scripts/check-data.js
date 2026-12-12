@@ -5437,6 +5437,46 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const { clock } = await import('../src/ui/ZombieRaceView.js');
   assert(clock((6 * 3600 + 59 * 60 + 58) * 1000) === '06:59:58' && clock(-5) === '00:00:00', '殭屍競賽報名倒數顯示為 HH:MM:SS，過了截止顯示 00:00:00');
 }
+
+// v19.7：建築與研究每一級都要有效果
+{
+  const { FACILITIES: FA, FACILITY_MAX_LEVEL: FML } = await import('../src/config/facilities.js');
+  const { RESEARCH: RS, effectText: rsText } = await import('../src/config/research.js');
+  const deadF = [];
+  Object.entries(FA).forEach(([id, f]) => {
+    if (typeof f.effectText !== 'function') return;
+    const max = f.maxLevel || FML;
+    for (let lv = 2; lv <= max; lv += 1) if (String(f.effectText(lv)) === String(f.effectText(lv - 1))) deadF.push(`${f.name} Lv${lv}`);
+  });
+  assert(!deadF.length, `每座建築每一級都有效果（${deadF.join('、') || '無'}）`);
+  const deadR = [];
+  Object.entries(RS).forEach(([id, d]) => {
+    for (let lv = 2; lv <= d.maxLevel; lv += 1) if (String(rsText(id, lv)) === String(rsText(id, lv - 1))) deadR.push(`${d.name} Lv${lv}`);
+  });
+  assert(!deadR.length, `每項研究每一級都有效果（${deadR.join('、') || '無'}）`);
+  const BC = await import('../src/config/broadcast.js');
+  assert(BC.bcEarlyMs(5) === 15 * 60000 && BC.bcEarlyMs(6) === 20 * 60000 && BC.bcCmAdd(7) === 1 && BC.bcCmAdd(8) === 2
+    && BC.bcRepMul(11) === 1.15 && BC.bcRepMul(12) === 1.25 && BC.bcRallyMul(13) === 1 && BC.bcRallyMul(14) === 1.05 && BC.bcRallyMul(15) === 1.1,
+  '廣播塔 Lv6 提早 20 分鐘、Lv8 委託 +2、Lv12 聲望 +25%、Lv14 集結 +5%、Lv15 +10%');
+  assert(RS.v_garage.maxLevel === 7 && RS.c_level.maxLevel === 10 && RS.r_level.maxLevel === 4, '車庫擴建 7 級、精工 10 級、老手 4 級');
+  // 舊存檔：超過新上限的等級降回上限並退還材料
+  const { clampResearchLevels } = await import('../src/core/SaveManager.js');
+  const { researchCost: rc } = await import('../src/config/research.js');
+  const dm = { player: {}, resources: {}, research: { levels: { v_garage: 15, c_level: 12, r_level: 3 }, active: { id: 'c_level', level: 13, cost: { parts: 5 } }, queue: [{ id: 'v_garage', level: 16, cost: { parts: 7 } }, { id: 'r_level', level: 4, cost: { parts: 1 } }] }, log: [] };
+  const want = {};
+  const addW = (c) => Object.entries(c).forEach(([k, n]) => { want[k] = (want[k] || 0) + n; });
+  for (let i = 8; i <= 15; i += 1) addW(rc('v_garage', i));
+  for (let i = 11; i <= 12; i += 1) addW(rc('c_level', i));
+  addW({ parts: 12 });
+  clampResearchLevels(dm);
+  const lv = dm.research.levels;
+  assert(lv.v_garage === 7 && lv.c_level === 10 && lv.r_level === 3 && dm.research.active === null
+    && dm.research.queue.length === 1 && dm.research.queue[0].id === 'r_level' && dm.log[0]?.msg.includes('退還'),
+  `研究上限降低：等級降回上限、超過上限的進行中與排隊研究移除（${JSON.stringify(lv)}）`);
+  const have = (k) => (k === 'parts' ? dm.player.parts : k === 'coins' ? dm.player.coins : (dm.resources[k] ?? dm.supplies?.[k])) || 0;
+  const ok = Object.entries(want).every(([k, n]) => Math.abs(have(k) - Math.round(n)) <= 1);
+  assert(ok, '多升的研究等級材料全額退還');
+}
 }
 
 // ---- 123. 脫胎換骨還你漂漂重生器：超渡（洗鍊素質）、鎖定、費用、越洗越貴、快樂重生／還你原形、就是要鎖你取得 ----
@@ -5480,7 +5520,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const r3 = gr.rebirth.wash(sv.id, [], () => 0);
   assert(r3.ok && Object.values(r3.after).every((v) => v >= 10), `優生學滿級保底 10%（${JSON.stringify(r3.after)}）`);
   gr.rebirth.decide(sv.id, false);
-  assert(Math.abs(gr.rebirth.discount() - 0.48) < 1e-9 && RB.maxDiscount === 0.5, `重生器 Lv6（−18%）＋基因調理滿級（−30%）＝ −48%，上限 −50%（${gr.rebirth.discount()}）`);
+  assert(Math.abs(gr.rebirth.discount() - 0.48) < 1e-9 && RB.maxDiscount === 0.7, `重生器 Lv6（−18%）＋基因調理滿級（−30%）＝ −48%，上限 −70%（${gr.rebirth.discount()}）`);
   // 搜索掉落率
   assert(gr.rebirth.rollSearch('normal', () => 0.0039) === 1 && gr.rebirth.rollSearch('normal', () => 0.0041) === 0, '一般區每棟 0.4%');
   assert(gr.rebirth.rollSearch('abyss', () => 0.0119) === 1 && gr.rebirth.rollSearch('abyss', () => 0.0121) === 0, '深淵區 ×3');
@@ -6778,7 +6818,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   // v19.5：低於留存品級的不帶回、不消耗捕捉籠
   P.setKeepMin('legendary');
   const r2 = { events: [] };
-  assert(!P.rollCapture(poi, 'danger', r2, () => true, Date.now(), [hunter]) && hunter.cage === 1 && r2.events.some((e) => e.includes('低於留存品級')), '低於留存品級的直接放生，不消耗捕捉籠');
+  const mk0 = P.make;
+  P.make = (...a) => ({ ...mk0.apply(P, a), r: 'common' }); // 固定抓到一般品級，避免隨機抽到傳奇
+  const kept = P.rollCapture(poi, 'danger', r2, () => true, Date.now(), [hunter]);
+  P.make = mk0;
+  assert(!kept && hunter.cage === 1 && r2.events.some((e) => e.includes('低於留存品級')), '低於留存品級的直接放生，不消耗捕捉籠');
   P.setKeepMin('common');
   // v19.5：黑市捕捉籠每天限購 10 個
   const tb = Date.now();
@@ -7292,8 +7336,8 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const top = Object.keys(IM).find((k) => !IM[k].simple && !IM[k].dg);
   const simple = Object.keys(IM).find((k) => IM[k].simple);
   assert(lvAt(15, 15, top) === 70, `工作台 Lv15＋精工 Lv15 做出 Lv70（${lvAt(15, 15, top)}）`);
-  assert(lvAt(14, 15, top) < 70 && lvAt(15, 14, top) < 70, '兩項都升滿才到 Lv70');
-  assert(lvAt(9, 5, top) === 48 && lvAt(10, 0, top) === 50, `中期等級（工作台 9＋精工 5 → ${lvAt(9, 5, top)}）`);
+  assert(lvAt(14, 10, top) < 70 && lvAt(15, 9, top) < 70 && lvAt(15, 10, top) === 70, '工作台 Lv15 與精工 Lv10（v19.7 上限）都升滿才到 Lv70');
+  assert(lvAt(9, 5, top) === 50 && lvAt(10, 0, top) === 50 && lvAt(10, 1, top) === 51, `中期等級（工作台 9＋精工 5 → ${lvAt(9, 5, top)}，精工每級 +1）`);
   assert(lvAt(15, 15, simple) === 60, '簡易裝備最高 Lv60');
   const drop = gc.equipment.generate({ level: 80, model: top, rarity: 'rare' });
   assert(drop.level === 60, `掉落的裝備最高 Lv60（${drop.level}）`);
@@ -8322,9 +8366,10 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     const real = gn.npcs.garrison(n0, { assault: true });
     assert(NB18.assaultMul === 1.1 && Math.abs(real[0].maxHp / raw[0].maxHp - NB18.assaultMul) < 0.01, 'NPC 據點守軍實際強度 ×1.1');
     assert(real.slice(0, -1).every((e) => e.meds?.qty === NB18.guardMeds.qty) && real[real.length - 1].meds.qty === NB18.chiefMeds.qty, `NPC 據點守軍每人帶 ${NB18.guardMeds.qty} 個藥品（首領 ${NB18.chiefMeds.qty} 個）`);
-    const foe = { ...real[0], hp: 1 };
+    const low = Math.floor(real[0].maxHp * 0.3); // 低於 35%，木樁攻擊 1 打不死
+    const foe = { ...real[0], hp: low };
     const r = gn.combat.simulate([], [foe], { allies: [{ id: 'dummy', name: '木樁', maxHp: 1e9, hp: 1e9, atk: 1, def: 0, atkSpeed: 0.01, crit: 0, critDmg: 1.5, dodge: 0 }], record: false, maxTime: 3, keepFoeHp: true });
-    assert(r.foes?.[0]?.hp > 1, 'NPC 據點守軍生命偏低時會用藥品');
+    assert(r.foes?.[0]?.hp > low, 'NPC 據點守軍生命偏低時會用藥品');
   }
 
   // 4. 累積資源：最多 3 天；消滅時掠奪 50%
