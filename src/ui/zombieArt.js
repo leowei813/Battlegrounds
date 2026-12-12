@@ -107,6 +107,37 @@ const M = {
     [0, 0, 13, 7, 5, 5, '#8bc34a'], [-1, -1, 16, 9, 6, 3, '#607d8b'], [0, 0, 19, 7, 5, 1, '#78909c'],
     [0, 4, 15, 7, 1, 1, '#1c262b'], [1, 4, 15, 1, 1, 1, '#ff1744'], [5, 4, 15, 1, 1, 1, '#ff1744'],
   ],
+  // v19.9：屍潮變種
+  exploder: () => [
+    ...legs('#5d4037', '#2b1d14', 1, 6, 1, 1, 5),
+    [-1, -1, 5, 10, 7, 8, '#ff8f00'], [0, 0, 4, 8, 5, 1, '#ef6c00'], [0, 0, 13, 8, 5, 1, '#ef6c00'],
+    [1, 5, 7, 1, 1, 3, '#ffeb3b'], [4, 5, 6, 1, 1, 2, '#ffeb3b'], [6, 5, 9, 1, 1, 3, '#ffeb3b'], [3, 5, 11, 2, 1, 1, '#fff59d'],
+    [-2, 1, 9, 1, 3, 3, '#aed581'], [9, 1, 9, 1, 3, 3, '#aed581'],
+    [1, 1, 14, 6, 4, 5, '#aed581'], [1, 1, 19, 6, 4, 1, '#4e5d2c'],
+    [2, 4, 16, 1, 1, 1, '#ff1744'], [5, 4, 16, 1, 1, 1, '#ff1744'], [3, 4, 14, 2, 1, 1, '#3b0a0a'],
+  ],
+  screamer: () => [
+    ...legs('#880e4f', '#1b1b1b', 1, 4, 1, 1, 7),
+    [1, 0, 7, 5, 4, 6, '#f06292'], [2, 3, 9, 1, 1, 2, '#880e4f'],
+    [0, 1, 12, 1, 2, 2, '#f8bbd0'], [6, 1, 12, 1, 2, 2, '#f8bbd0'], [-1, 1, 14, 1, 2, 4, '#f8bbd0'], [7, 1, 14, 1, 2, 4, '#f8bbd0'],
+    [0, 0, 13, 7, 5, 7, '#f8bbd0'], [-1, 0, 17, 1, 5, 4, '#424242'], [7, 0, 17, 1, 5, 4, '#424242'], [0, 0, 20, 7, 5, 1, '#424242'],
+    ...face(0, 18, '#ffffff', 4), [2, 4, 13, 3, 1, 4, '#3b0a0a'], [2, 4, 16, 3, 1, 1, '#fffde7'],
+    [9, 2, 15, 1, 1, 1, '#ff80ab'], [10, 2, 17, 1, 1, 1, '#ff80ab'], [9, 2, 19, 1, 1, 1, '#ff80ab'],
+  ],
+  breaker: () => [
+    ...legs('#3e2723', '#1b1b1b', 1, 5, 1, 1, 6),
+    [0, 0, 6, 8, 5, 7, '#6d4c41'], [0, 4, 9, 8, 1, 1, '#4e342e'],
+    [-2, 1, 9, 2, 3, 4, '#9ccc65'], [-3, 1, 5, 3, 3, 4, '#8d6e63'],
+    [8, 1, 10, 2, 3, 3, '#9ccc65'], [10, 2, 11, 1, 1, 8, '#795548'], [9, 1, 19, 4, 4, 3, '#9e9e9e'], [9, 1, 22, 4, 4, 1, '#bdbdbd'],
+    [1, 0, 13, 6, 5, 5, '#9ccc65'], [1, 0, 18, 6, 5, 1, '#3e2723'],
+    ...face(1, 16, '#ffab00', 4), [2, 4, 14, 3, 1, 1, '#3b0a0a'],
+  ],
+};
+/** v19.9：敵人 → 方塊造型（屍潮、地圖用；Boss 沿用相近造型） */
+export const ENEMY_ART = {
+  walker: 'walker', infected: 'infected', berserker: 'berserker', mutant: 'mutant', nightStalker: 'night',
+  exploder: 'exploder', armored: 'armored', screamer: 'screamer', breaker: 'breaker', climber: 'climber',
+  tankBoss: 'tank', witchBoss: 'screamer', generalBoss: 'armored',
 };
 const cache = new Map();
 /** 殭屍圖案 SVG 字串（glow：腳下光圈顏色，通常是品級色） */
@@ -117,12 +148,16 @@ export function zombieSvg(sp, px = 72, glow = '#9e9e9e') {
 }
 
 const imgCache = new Map();
-/** 用 <img> 顯示（圖案很多小方塊，用圖片比較省效能） */
-export function zombieImg(sp, px = 72, glow = '#9e9e9e', cls = '') {
+/** 圖案的 data URL（給 <img> 或 canvas 使用） */
+export function zombieDataUrl(sp, px = 72, glow = '#9e9e9e') {
   const k = `${sp}|${px}|${glow}`;
   if (!imgCache.has(k)) {
     const svg = zombieSvg(sp, px, glow).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
     imgCache.set(k, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
   }
-  return `<img class="zb-img ${cls}" src="${imgCache.get(k)}" alt="" width="${px}" draggable="false">`;
+  return imgCache.get(k);
+}
+/** 用 <img> 顯示（圖案很多小方塊，用圖片比較省效能） */
+export function zombieImg(sp, px = 72, glow = '#9e9e9e', cls = '') {
+  return `<img class="zb-img ${cls}" src="${zombieDataUrl(sp, px, glow)}" alt="" width="${px}" draggable="false">`;
 }
