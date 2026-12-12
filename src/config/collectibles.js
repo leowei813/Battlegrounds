@@ -9,15 +9,15 @@
 export const COLLECT = {
   maxStar: 5,
   /** 每次搜完一棟找到的機率（依品級） */
-  chance: { common: 0.0015, rare: 0.0006, legendary: 0.0002 },
+  chance: { common: 0.0005, rare: 0.0002, legendary: 0.00007 }, // v19.7：×0.33
   /** 建築稀少度加權（地圖上越少越高） */
   typeMul: {
     forest: 1, residential: 1, pharmacy: 1,
     school: 1.5, factory: 1.5, gasStation: 1.5, warehouse: 1.5, recycling: 1.5, garage: 1.5, supermarket: 1.5, shop: 1.5,
-    hospital: 2.5, police: 2.5, military: 5,
+    hospital: 2.5, police: 2.5, military: 3, // v19.7：軍事基地 5 → 3
   },
   /** 區域加權 */
-  zoneMul: { safe: 1, normal: 1, alert: 1, danger: 1.5, lethal: 2, abyss: 3 },
+  zoneMul: { safe: 1, normal: 1, alert: 1, danger: 1.5, lethal: 2, abyss: 2 }, // v19.7：深淵 3 → 2
   /** 滿星後再找到的金錢（依品級） */
   dupeCoins: { common: 500, rare: 1500, legendary: 5000 },
 };
