@@ -318,7 +318,7 @@ export class MapPanel {
       <p class="muted">🔭 偵查 Lv${v.lv}：${v.lv >= 15 ? '情報完整，掠奪隊行軍較慢' : v.lv >= 11 ? '可得知圍牆與防禦火力' : v.lv >= 9 ? '可得知下次掠奪時間' : v.lv >= 7 ? '可得知確切累積物資與戰力' : v.lv >= 5 ? '可得知大約累積物資' : v.lv >= 3 ? '可得知確切等級、守軍、傷亡與累積天數' : v.lv >= 1 ? '只知道大約等級' : '只知道名稱'}（研究「偵查」取得更多情報）</p>
       <p>守軍：${garrison}</p>
       <div class="npc-box">
-        <p>⚔️ 建議戰力 <b>${v.power != null ? `${fmtPower(v.power)}` : '？？？'}</b> 以上（約需 3 位玩家集結）</p>
+        <p>⚔️ 建議戰力 <b>${v.power != null ? `${fmtPower(v.power)}` : '？？？'}</b> 以上（約需 3 位玩家集結）<small class="muted block">守軍會使用藥品；隊伍藥品欄帶藥品會更容易打贏，建議戰力不含藥品。</small></p>
         <p>📦 <b>累積物資</b>（消滅時掠奪 ${Math.round(B.lootPct * 100)}%，依集結規則分配）</p>
         ${v.accum != null ? `<div class="npc-acc"><i style="width:${accPct}%"></i></div><p class="muted">已累積 ${(Math.floor(v.accum * 10) / 10).toFixed(1)} 天／最多 ${B.accumDays} 天</p>` : '<p class="muted">累積天數：？？？（偵查 Lv3 可得知）</p>'}
         <p>${loot}</p>

@@ -110,7 +110,7 @@ export class NpcSystem {
    *  - 外出掠奪玩家的隊伍：掠奪者（扣除傷亡）＋首領，一般強度
    *  - assault（玩家攻打據點）：v18 守軍 NPC_BASE.guards 名掠奪者＋首領，總戰力 NPC_BASE.power（扣除傷亡的比例）
    */
-  garrison(n, { assault = false } = {}) {
+  garrison(n, { assault = false, raw = false } = {}) {
     const full = this.fullCount(n);
     const alive = Math.max(0, full - (n.wounded || 0));
     const cb = this.game.combat;
@@ -123,6 +123,16 @@ export class NpcSystem {
     const count = Math.round(B.guards * (full ? alive / full : 1));
     const enemies = Array.from({ length: count }, () => scaleUnitTo(cb.createEnemy('raider', n.level), (B.power * (1 - B.chiefPct)) / B.guards));
     enemies.push(scaleUnitTo(cb.createEnemy('raiderChief', n.level), B.power * B.chiefPct));
+    if (raw) return enemies;
+    // v19.6：實際強度倍率與守軍藥品（顯示的建議戰力不含這兩項）
+    const mul = B.assaultMul || 1;
+    enemies.forEach((e, i) => {
+      e.maxHp = Math.round(e.maxHp * mul);
+      e.hp = e.maxHp;
+      e.atk = Math.round(e.atk * mul);
+      const m = i === enemies.length - 1 ? B.chiefMeds : B.guardMeds;
+      if (m?.qty > 0) e.meds = { key: 'smallKit', qty: m.qty, heal: Math.round(e.maxHp * m.pct) };
+    });
     return enemies;
   }
 
@@ -138,7 +148,7 @@ export class NpcSystem {
 
   /** 顯示用的守軍戰力（與倖存者戰力同一套公式，方便比較） */
   displayPower(n) {
-    return Math.round(this.garrison(n, { assault: true }).reduce((s, e) => s + unitPower(e), 0));
+    return Math.round(this.garrison(n, { assault: true, raw: true }).reduce((s, e) => s + unitPower(e), 0));
   }
 
   aggression() {

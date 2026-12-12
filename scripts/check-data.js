@@ -6229,7 +6229,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   g146.shelter.establish(g146.state.map.pois.find((p) => g146.shelter.canEstablish(p).ok));
   await npcFill(g146);
   const n146 = g146.npcs.list[0];
-  const want = g146.npcs.garrison(n146, { assault: true }).reduce((x, e) => x + UP(e), 0);
+  const want = g146.npcs.garrison(n146, { assault: true, raw: true }).reduce((x, e) => x + UP(e), 0);
   assert(n146 && g146.npcs.displayPower(n146) === want && want > g146.npcs.power(n146), `NPC 建議戰力改用同一套公式（${Math.round(g146.npcs.power(n146))} → ${want}）`);
 }
 
@@ -8308,6 +8308,16 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const ce = gn.exploration.canExplore(inside);
   assert(!ce.ok && /封鎖範圍/.test(ce.reason) && gn.exploration.canExplore(outside).ok, `NPC 據點 ${NB18.blockM} 公尺內的建築不能採集（${ce.reason}）`);
   assert(gn.npcs.displayPower(n0) >= NB18.power * 0.98 && gn.npcs.displayPower(n0) <= NB18.power * 1.02, `NPC 據點守軍戰力約 ${NB18.power / 10000} 萬（${gn.npcs.displayPower(n0)}）`);
+  {
+    // v19.6：攻打時守軍實際強度 ×assaultMul，每人帶藥品（首領多 1 個）；顯示的建議戰力不含這兩項
+    const raw = gn.npcs.garrison(n0, { assault: true, raw: true });
+    const real = gn.npcs.garrison(n0, { assault: true });
+    assert(NB18.assaultMul === 1.1 && Math.abs(real[0].maxHp / raw[0].maxHp - NB18.assaultMul) < 0.01, 'NPC 據點守軍實際強度 ×1.1');
+    assert(real.slice(0, -1).every((e) => e.meds?.qty === NB18.guardMeds.qty) && real[real.length - 1].meds.qty === NB18.chiefMeds.qty, `NPC 據點守軍每人帶 ${NB18.guardMeds.qty} 個藥品（首領 ${NB18.chiefMeds.qty} 個）`);
+    const foe = { ...real[0], hp: 1 };
+    const r = gn.combat.simulate([], [foe], { allies: [{ id: 'dummy', name: '木樁', maxHp: 1e9, hp: 1e9, atk: 1, def: 0, atkSpeed: 0.01, crit: 0, critDmg: 1.5, dodge: 0 }], record: false, maxTime: 3, keepFoeHp: true });
+    assert(r.foes?.[0]?.hp > 1, 'NPC 據點守軍生命偏低時會用藥品');
+  }
 
   // 4. 累積資源：最多 3 天；消滅時掠奪 50%
   const t0 = n0.bornAt;
