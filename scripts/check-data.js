@@ -9340,6 +9340,10 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   old.survivors[0].level = 53;
   const mg = SM101.migrate(old);
   assert(mg.recruitPool[0].level === MAXL && mg.survivors[0].level === MAXL, 'v19.10.1：載入時超過滿級的倖存者與候選人改回滿級');
+  const s53 = { ...old.survivors[0], level: 53 };
+  const s50 = { ...old.survivors[0], level: MAXL };
+  const hp53 = g.survivors.stats(s53).hp, hp50 = g.survivors.stats(s50).hp, hpM = g.survivors.stats(mg.survivors[0]).hp;
+  assert(hp53 > hp50 && hpM === hp50 && g.survivors.hpOf({ ...mg.survivors[0], hp: hp53 }) <= hp50, `v19.10.1：改回滿級後能力與生命也回到 Lv${MAXL}（${Math.round(hp53)} → ${Math.round(hpM)}）`);
 }
 
 // v19.9：屍潮殭屍都有方塊造型（不會退回普通殭屍）
