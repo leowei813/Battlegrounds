@@ -5575,6 +5575,13 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(gr.rebirth.cost(sv) === Math.round(400 * 2.5 * 3 * 0.97), '隔天重置');
   base.facilities.rebirth.level = 6;
   assert(gr.rebirth.lockSlots() === 2 && gr.rebirth.canWash(sv, ['hp', 'atk']).ok, '重生器 Lv6 可鎖 2 種');
+  base.facilities.rebirth.level = 14;
+  assert(gr.rebirth.lockSlots() === 2, '重生器 Lv14 仍可鎖 2 種');
+  base.facilities.rebirth.level = 15;
+  const lk0 = gr.state.player.locks; gr.state.player.locks = 3;
+  assert(gr.rebirth.lockSlots() === 3 && gr.rebirth.canWash(sv, ['hp', 'atk', 'def']).ok, 'v19.11：重生器 Lv15 可鎖 3 種');
+  gr.state.player.locks = lk0;
+  base.facilities.rebirth.level = 6;
   gr.state.research.levels = { ...(gr.state.research.levels || {}), r_eugen: 5, r_gene: 10 };
   gr.research._cache = null;
   const r3 = gr.rebirth.wash(sv.id, [], () => 0);
