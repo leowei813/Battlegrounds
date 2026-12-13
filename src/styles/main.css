@@ -2234,3 +2234,18 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .rc-auto .rc-auto-cost { font-size: 12px; }
 .rc-auto .rc-auto-cost .cost { margin-left: 4px; }
 .card.cd-card.rc-hit, .cd-mini.rc-hit { outline: 2px solid #ffca28; outline-offset: 2px; box-shadow: 0 0 10px #ffca2880; }
+/* v19.12 手機版上方資訊區縮小（資源 4 欄兩排），並可收合成一行 */
+.hud-fold, .hud-mini { display: none; }
+@media (max-width: 600px) {
+  #hud { padding: 3px 8px 4px; gap: 2px; }
+  .hud-left .wallhp { font-size: 10px; }
+  .hud-left .wallhp .bar { height: 9px; }
+  .hud-res { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 3px; }
+  .hud-res .res { font-size: 11px; padding: 0 2px; gap: 2px; border-radius: 6px; line-height: 16px; }
+  .hud-res .res img, .hud-res .res > span > * { width: 14px !important; height: 14px !important; font-size: 13px; }
+  .hud-fold { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 16px; padding: 0; margin-left: 2px; border: 1px solid var(--line); border-radius: 5px; background: #0006; color: #cfd8dc; font-size: 10px; line-height: 1; cursor: pointer; }
+  #hud.folded .wallhp, #hud.folded .hud-res { display: none; }
+  #hud.folded .hud-mini { display: flex; flex: 1 0 100%; align-items: center; gap: 3px; font-size: 11px; font-variant-numeric: tabular-nums; color: #cfd8dc; cursor: pointer; }
+  #hud.folded .hud-mini img { width: 14px; height: 14px; }
+  #hud.folded .hud-mini b { margin-left: auto; width: 22px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 5px; background: #0006; font-size: 10px; }
+}

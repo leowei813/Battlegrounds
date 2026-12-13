@@ -174,6 +174,12 @@ export class UIManager {
     delegateActions(this.hud, (action) => {
       if (action === 'openSettings') this.switchTab('settings');
       if (action === 'openRates') this.showRates();
+      if (action === 'toggleHud') {
+        // v19.12：手機版上方資訊區可收合（記在這台裝置）
+        this.hudFold = !this.hudFold;
+        try { localStorage.setItem('hudFold', this.hudFold ? '1' : ''); } catch { /* 無痕模式 */ }
+        this.renderHud();
+      }
       if (action === 'openCloud') this.switchTab('settings');
       if (action === 'openCiv') this.switchTab('shelter');
       if (action === 'openSurvivors') this.switchTab('survivors');
@@ -409,6 +415,10 @@ export class UIManager {
     const hasBase = g.shelter.hasShelter();
     const wallRatio = hasBase ? g.shelter.wallHp() / g.shelter.wallMax() : 1;
     const tier = g.civilization.tier();
+    if (this.hudFold === undefined) { try { this.hudFold = localStorage.getItem('hudFold') === '1'; } catch { this.hudFold = false; } }
+    this.hud.classList.toggle('folded', !!this.hudFold);
+    const resV = (k) => formatNumber(st.resources[k] + g.survivors.carried(k));
+    const mini = `<div class="hud-mini" data-action="toggleHud" title="展開資訊">🧱${hasBase ? Math.round(wallRatio * 100) : '—'}%・${iconImg('food', 14, RESOURCES.food.icon)}${resV('food')}・${iconImg('wood', 14, RESOURCES.wood.icon)}${resV('wood')}・${iconImg('coins', 14, CURRENCIES.coins.icon)}${formatNumber(st.player.coins)}<b>▼</b></div>`;
     this.hud.innerHTML = `
       <div class="hud-left">
         <div class="clock phase-${g.time.phaseId()}" title="${phase.desc}">
@@ -423,7 +433,8 @@ export class UIManager {
         ${this.weekBadge()}
         <button class="civ-badge" data-action="openCiv" title="文明度：建築、玩家等級、裝備越高，屍潮越強">${iconImg(`civ${CIV_TIERS.findIndex((x) => x.min === tier.min)}`, 18, tier.icon, 'ic-inline')} 文明 ${g.civilization.value()}</button>
         </div>
-        <div class="wallhp" title="主要據點圍牆耐久">🧱${progressBar(wallRatio, wallRatio < 0.3 ? 'danger' : '', hasBase ? `${Math.floor(g.shelter.wallHp())}/${g.shelter.wallMax()}` : '—')}</div>
+        <div class="wallhp" title="主要據點圍牆耐久">🧱${progressBar(wallRatio, wallRatio < 0.3 ? 'danger' : '', hasBase ? `${Math.floor(g.shelter.wallHp())}/${g.shelter.wallMax()}` : '—')}<button class="hud-fold" data-action="toggleHud" title="收合資訊">▲</button></div>
+        ${mini}
       </div>
       <div class="hud-res" data-action="openRates">${res}
         <div class="res cur" title="${CURRENCIES.coins.name}"><span>${iconImg('coins', 18, CURRENCIES.coins.icon)}</span><b>${formatNumber(st.player.coins)}</b></div>
