@@ -894,7 +894,8 @@ export class SurvivorSystem {
 
   /** 生成候選倖存者（探索遭遇或招募所用），品級隨機；研究「老手」提高等級 */
   makeCandidate(level = 1, extra = []) {
-    const lv = Math.max(1, level + Math.floor(this.game.research.bonus('recruitLevelAdd')));
+    // v19.10.1：研究「老手」加的等級不超過滿級
+    const lv = Math.min(MAX_SURVIVOR_LEVEL, Math.max(1, level + Math.floor(this.game.research.bonus('recruitLevelAdd'))));
     return createSurvivor(this.randomName(extra), pick(CLASS_KEYS), lv, this.rollRarity());
   }
 

@@ -9325,6 +9325,23 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(sv10.autoRecruitPref().n === 50, 'v19.10：連續招募最多 50 次');
 }
 
+// v19.10.1：候選人等級不超過滿級（研究「老手」加等級時）
+{
+  const { Game: G101 } = await import('../src/core/Game.js');
+  const { MAX_SURVIVOR_LEVEL: MAXL } = await import('../src/config/survivors.js');
+  const { SaveManager: SM101 } = await import('../src/core/SaveManager.js');
+  const g = G101.newGame({ playerName: 'LV', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  g.state.research.levels.r_level = 4;
+  g.state.survivors.forEach((sv) => { sv.level = MAXL; });
+  const lvs = Array.from({ length: 40 }, () => g.survivors.makeCandidate(g.survivors.candidateLevel()).level);
+  assert(Math.max(...lvs) === MAXL, `v19.10.1：候選人最高 Lv${MAXL}（${Math.max(...lvs)}）`);
+  const old = JSON.parse(JSON.stringify(g.state));
+  old.recruitPool = [{ ...g.survivors.makeCandidate(10), level: 54 }];
+  old.survivors[0].level = 53;
+  const mg = SM101.migrate(old);
+  assert(mg.recruitPool[0].level === MAXL && mg.survivors[0].level === MAXL, 'v19.10.1：載入時超過滿級的倖存者與候選人改回滿級');
+}
+
 // v19.9：屍潮殭屍都有方塊造型（不會退回普通殭屍）
 {
   const zIds = [...Object.keys(EN199), ...Object.keys(BO199), ...Object.keys(SV199)].filter((k) => k !== 'raider' && !EN199[k]?.human);
