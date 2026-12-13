@@ -38,6 +38,9 @@ export const MED_NONE = 'none';
 
 /** 探索遇到的倖存者可設定的留下品級（由低到高） */
 export const KEEP_ORDER = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'];
+/** v19.10：連續招募可選的目標品級與次數上限 */
+export const AUTO_RECRUIT_ORDER = ['uncommon', 'rare', 'epic', 'legendary'];
+export const AUTO_RECRUIT_MAX = 50;
 
 export class SurvivorSystem {
   constructor(game) {
@@ -1025,6 +1028,62 @@ export class SurvivorSystem {
     this.game.state.recruitOffer = null;
     this.game.state.recruitOfferUntil = 0;
     return { ok: true, msg: '已放棄此次招募' };
+  }
+
+  // ---------- v19.10：連續招募 ----------
+
+  /** 連續招募設定 { min: 目標品級（含以上）, n: 最多次數 } */
+  autoRecruitPref() {
+    const p = this.game.state.recruitAuto || {};
+    const min = AUTO_RECRUIT_ORDER.includes(p.min) ? p.min : 'epic';
+    const n = Math.max(1, Math.min(AUTO_RECRUIT_MAX, Math.floor(Number(p.n)) || 10));
+    return { min, n };
+  }
+
+  setAutoRecruitPref({ min, n } = {}) {
+    const cur = this.autoRecruitPref();
+    this.game.state.recruitAuto = {
+      min: AUTO_RECRUIT_ORDER.includes(min) ? min : cur.min,
+      n: n == null ? cur.n : Math.max(1, Math.min(AUTO_RECRUIT_MAX, Math.floor(Number(n)) || 1)),
+    };
+    return { ok: true };
+  }
+
+  /** 連續招募最多花費（所選次數 × 每次招募費） */
+  autoRecruitCost(n = this.autoRecruitPref().n) {
+    const c = this.currentRecruitCost();
+    return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v * n]));
+  }
+
+  /** 連續廣播招募：直到候選人出現目標品級（含以上）或到達次數；沒出現的直接放棄（不退費），材料不足時停止 */
+  recruitAuto() {
+    const st = this.game.state;
+    const { min, n } = this.autoRecruitPref();
+    this.expireCandidates();
+    if (st.recruitOffer?.length) return { ok: false, reason: '目前已有候選人，先雇用或放棄後再連續招募' };
+    const rank = (r) => KEEP_ORDER.indexOf(r);
+    const spent = {};
+    let tries = 0;
+    let best = null;
+    let hit = false;
+    while (tries < n) {
+      const cost = this.currentRecruitCost();
+      if (!canAfford(st, cost)) break;
+      const r = this.recruitRoll();
+      if (!r.ok) break;
+      tries += 1;
+      Object.entries(cost).forEach(([k, v]) => { spent[k] = (spent[k] || 0) + v; });
+      const top = r.offer.reduce((a, c) => (rank(c.rarity) > rank(a) ? c.rarity : a), 'poor');
+      if (rank(top) >= rank(min)) { hit = true; best = top; break; }
+      if (!best || rank(top) > rank(best)) best = top;
+      if (tries < n) this.abandonRecruit();
+    }
+    if (!tries) return { ok: false, reason: '資源不足' };
+    const name = (r) => RARITIES[r]?.name || r;
+    const msg = hit
+      ? `📻 連續招募 ${tries} 次，第 ${tries} 次出現${name(best)}`
+      : `📻 連續招募 ${tries} 次，沒有出現${name(min)}以上${tries < n ? '（資源不足，提前停止）' : ''}；最後一次的候選人保留`;
+    return { ok: true, msg, tries, hit, best, spent, min };
   }
 
   addSurvivor(sv) {

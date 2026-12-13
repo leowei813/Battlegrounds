@@ -2225,3 +2225,12 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .gn-dlg .ok{color:#81c784}.gn-dlg .bad{color:#ef9a9a}
 .gn-dlg .gn-warn{margin:8px 0;padding:8px;border-radius:8px;background:#ff980022;border:1px solid #ff9800;color:#ffcc80}
 .gn-dlg .gn-cost{margin:8px 0;padding:8px;border-radius:8px;background:#0004}
+
+/* v19.10：連續招募 */
+.card.rc-broadcast { flex-wrap: wrap !important; }
+.card.rc-broadcast > .rc-auto { flex: 1 1 100% !important; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; padding-top: 8px; border-top: 1px dashed #ffffff30; font-size: 13px; }
+.rc-auto select, .rc-auto input { background: #2a2a2a; color: inherit; border: 1px solid #ffffff40; border-radius: 5px; padding: 3px 5px; font-size: 13px; }
+.rc-auto input { width: 56px; }
+.rc-auto .rc-auto-cost { font-size: 12px; }
+.rc-auto .rc-auto-cost .cost { margin-left: 4px; }
+.card.cd-card.rc-hit, .cd-mini.rc-hit { outline: 2px solid #ffca28; outline-offset: 2px; box-shadow: 0 0 10px #ffca2880; }

@@ -9,6 +9,7 @@ import { escapeHtml } from '../utils/dom.js';
 import { SiegeMapLayer } from './SiegeMapLayer.js';
 import { PoiCanvasLayer } from './PoiCanvasLayer.js';
 import { poiIcon, poiIconImg } from './poiIcons.js';
+import { zombieDataUrl } from '../ui/zombieArt.js';
 import { BaseMapLayer } from './BaseMapLayer.js';
 import { NPC_BASE } from '../config/npcs.js';
 
@@ -266,7 +267,10 @@ export class MapService {
           radius: d.r, color: '#ff9100', weight: 3, dashArray: '8 6', fillColor: '#ff9100', fillOpacity: 0.12, interactive: false,
         }).addTo(this.layers.events);
       }
-      const im = d.kind === 'boss' ? poiIconImg('boss', 'beast', 76) : poiIconImg('blockade', 'zone', 56);
+      // v19.10：屍王改用各自的方塊造型
+      const im = d.kind === 'boss'
+        ? { html: `<img class="map-svg wb-vox" src="${zombieDataUrl(d.art || 'wb0', 96, '#b71c1c')}" alt="" style="height:84px;width:auto" draggable="false">`, h: 84, ay: 74 }
+        : poiIconImg('blockade', 'zone', 56);
       const html = d.kind === 'boss'
         ? `<div class="wb-pin"><span class="ic">${im.html}</span><span class="hp"><b style="width:${Math.round(d.pct * 100)}%"></b></span><i>${escapeHtml(d.label)}</i></div>`
         : `<div class="bz-pin"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i>${d.team ? `<em>${escapeHtml(d.team)}</em>` : ''}</div>`;
