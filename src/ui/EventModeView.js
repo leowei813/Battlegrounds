@@ -13,6 +13,7 @@ import { SUPPLIES } from '../config/supplies.js';
 import { cmPins } from './CommissionView.js';
 import { revPins } from './RoadEventView.js';
 import { iconImg, svIcon, badge } from './itemIcons.js';
+import { zombieImg } from './zombieArt.js';
 
 const left = (ms) => formatDuration(Math.max(0, ms));
 const zoneTag = (lat, lon) => { const z = zoneAt(lat, lon); return `<span class="zone-tag" style="--zc:${z.color}">${z.name}</span>`; };
@@ -26,7 +27,7 @@ export function eventPins(game, now = Date.now()) {
   if (b) {
     const st = game.worldBoss.status(b, now);
     out.push({
-      kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, icon: b.icon, pct: st.pct,
+      kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, icon: b.icon, pct: st.pct, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`,
       label: `${b.name}・${Math.ceil(st.pct * 100)}%・剩 ${Math.max(1, Math.ceil((b.end - now) / 3600000))} 時`,
     });
   }
@@ -107,7 +108,7 @@ function bossBody(game, b) {
     k === 'gold' ? '大量 4～5 階材料、稀有材料、設計圖（保底精良）' : k === 'silver' ? `3～5 階材料、稀有材料、${s.bp >= 1 ? '設計圖（保底精良）' : '設計圖機率'}` : `依傷害比例的材料與金錢${s.bp ? `、${Math.round(s.bp * 100)}% 機率有設計圖` : ''}`)).join('');
   const canGo = st.state === 'active' && tries > 0 && !team && game.shelter.hasShelter();
   const wbi = WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name);
-  return `<div class="wb-head">${iconImg(`wb${wbi}`, 56, b.icon)}<p>${tag}・${zoneTag(b.lat, b.lon)}・距避難所 ${wb.distanceTo(b).toLocaleString()} 公尺</p></div>
+  return `<div class="wb-head">${zombieImg(`wb${Math.max(0, wbi)}`, 72, '#b71c1c')}<p>${tag}・${zoneTag(b.lat, b.lon)}・距避難所 ${wb.distanceTo(b).toLocaleString()} 公尺</p></div>
     <div class="label">全服共同血量</div>
     <div class="bar wb"><div class="bar-fill" style="width:${Math.round(st.pct * 1000) / 10}%"></div><i class="ev-tick" style="left:70%"></i><i class="ev-tick" style="left:40%"></i><span>${fmtWan(st.left)} / ${fmtWan(st.hp)}（${Math.ceil(st.pct * 100)}%）・參與 ${st.players} 人</span></div>
     <div class="ev-ph">${phases}</div>

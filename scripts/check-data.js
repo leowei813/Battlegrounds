@@ -8573,7 +8573,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const h1 = fresh(); const h2 = fresh(); const h3 = fresh();
   assert(cm.accept(h1.id).ok && cm.accept(h2.id).ok && !cm.accept(h3.id).ok, `同時最多進行 ${C18.CM.active} 個委託`);
   const rr = cm.reroll(h3.id);
-  assert(rr.ok && !cm.get(h3.id) && !cm.reroll(cm.list().find((c) => c.state === 'open').id).ok, '每天免費換 1 次');
+  assert(rr.ok && !cm.get(h3.id) && !cm.reroll(fresh().id).ok, '每天免費換 1 次');
   // 獵殺掠奪者：統計達到就完成
   ga.state.stats.npcHunts = (ga.state.stats.npcHunts || 0) + 1;
   cm.checkHunts();
@@ -9263,6 +9263,56 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
 
 // ---- v17.3.2：整套測試的文字都沒有浮點誤差 ----
 assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益都沒有浮點誤差數字（${textSeen.length} 筆：${textSeen.slice(0, 3).join(' ／ ')}）`);
+
+// v19.10：世界 BOSS 方塊造型、委託每天上限、連續招募
+{
+  const walkerSvg = zombieSvg199('walker', 40);
+  const svgs = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => zombieSvg199(`wb${i}`, 40));
+  assert(svgs.every((x) => x !== walkerSvg) && new Set(svgs).size === 8, 'v19.10：8 隻屍王都有各自的方塊造型');
+  const { Game: G10 } = await import('../src/core/Game.js');
+  const { fillPois: fp10 } = await import('../src/map/PoiGenerator.js');
+  const Z10 = await import('../src/config/zones.js');
+  const g10 = G10.newGame({ playerName: 'R10', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  g10.state.map.pois = fp10([], 25.03, 121.56);
+  g10.shelter.establish(g10.state.map.pois.find((p) => Z10.inPlayerSafe(p.lat, p.lon) && g10.shelter.canEstablish(p).ok));
+  g10.shelter.primary().facilities.broadcast.level = 7;
+  const cm10 = g10.commissions;
+  const t0 = Date.now();
+  cm10.ensure(t0);
+  const reg = () => cm10.st.offers.filter((c) => !c.special).length;
+  assert(reg() === 4, `v19.10：廣播塔 Lv7 每天 4 個委託（${reg()}）`);
+  const c0 = cm10.list()[0]; c0.state = 'done'; cm10.claim(c0.id);
+  // 模擬重複出現的委託：無論來源，一般委託不會超過每天的數量
+  cm10.st.offers.push(cm10.make('trade', t0));
+  cm10.list().filter((c) => c.state === 'open').forEach((c) => cm10.reroll(c.id));
+  assert(reg() <= 4 && cm10.list().length === 3, `v19.10：完成 1 個後換委託，今天仍只能解 4 個（剩 ${cm10.list().length} 個）`);
+  // 隔天：保留的進行中委託算進當天數量
+  const keep = cm10.list().find((c) => c.state === 'open' && c.type !== 'collect') || cm10.list()[0];
+  keep.state = 'active'; keep.expAt = t0 + 3 * 86400000;
+  cm10.ensure(t0 + 86400000);
+  assert(reg() === 4 && cm10.st.offers.includes(keep), `v19.10：隔天保留 1 個進行中委託，新委託只補 3 個（共 ${reg()}）`);
+  // 連續招募
+  const sv10 = g10.survivors;
+  g10.state.recruitOffer = null;
+  sv10.setAutoRecruitPref({ min: 'legendary', n: 5 });
+  const one = sv10.currentRecruitCost();
+  const { amountOf: am10 } = await import('../src/systems/costUtils.js');
+  g10.grant(Object.fromEntries(Object.entries(one).map(([k, v]) => [k, v * 20])), true);
+  const before = Object.fromEntries(Object.keys(one).map((k) => [k, am10(g10.state, k)]));
+  const P10 = sv10.makeCandidates.bind(sv10);
+  let calls = 0;
+  sv10.makeCandidates = (n, lv) => { calls += 1; const l = P10(n, lv); l.forEach((c) => { c.rarity = calls === 3 ? 'legendary' : 'common'; }); return l; };
+  const r10 = sv10.recruitAuto();
+  assert(r10.ok && r10.hit && r10.tries === 3 && g10.state.recruitOffer?.some((c) => c.rarity === 'legendary'), `v19.10：連續招募到第 3 次出現傳奇就停止（${r10.tries} 次）`);
+  assert(Object.entries(one).every(([k, v]) => before[k] - am10(g10.state, k) === v * 3), 'v19.10：連續招募每次都付一次招募費');
+  assert(!sv10.recruitAuto().ok, 'v19.10：已有候選人時不能連續招募');
+  sv10.abandonRecruit(); calls = 10;
+  const r11 = sv10.recruitAuto();
+  assert(r11.ok && !r11.hit && r11.tries === 5 && g10.state.recruitOffer?.length, 'v19.10：沒出現目標品級時招滿次數，保留最後一次候選人');
+  assert(JSON.stringify(sv10.autoRecruitCost(5)) === JSON.stringify(Object.fromEntries(Object.entries(one).map(([k, v]) => [k, v * 5]))), 'v19.10：合計花費 = 次數 × 招募費');
+  sv10.setAutoRecruitPref({ n: 999 });
+  assert(sv10.autoRecruitPref().n === 50, 'v19.10：連續招募最多 50 次');
+}
 
 // v19.9：屍潮殭屍都有方塊造型（不會退回普通殭屍）
 {

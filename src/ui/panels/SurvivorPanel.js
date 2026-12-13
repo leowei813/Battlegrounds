@@ -20,7 +20,7 @@ export function traitChips(game, sv) {
   const list = game.survivors.traitsOf(sv);
   return list.length ? `<div class="trait-row">${list.map((k) => `<span class="trait ${TRAITS[k].type}" title="${escapeHtml(TRAITS[k].desc)}">${badge('tr', k, 16, TRAITS[k].icon)} ${TRAITS[k].name}</span>`).join('')}</div>` : '';
 }
-import { LOADOUT_MAX, AMMO_CAP_OPTIONS, MED_NONE, KEEP_ORDER } from '../../systems/SurvivorSystem.js';
+import { LOADOUT_MAX, AMMO_CAP_OPTIONS, MED_NONE, KEEP_ORDER, AUTO_RECRUIT_ORDER, AUTO_RECRUIT_MAX } from '../../systems/SurvivorSystem.js';
 import {
   btn, costHtml, survivorCard, geneStar, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, icoOf, affixChips, towerTag, rallyFlag,
 } from '../components.js';
@@ -86,7 +86,8 @@ export class SurvivorPanel {
     const ring = avg >= 100 ? '#f2b134' : avg >= 70 ? '#66bb6a' : avg >= 40 ? '#ffb300' : '#ef5350';
     this.cdActions = this.cdActions || {};
     this.cdActions[c.id] = actions;
-    return `${this.candidateMini(c, s, avg, ring, actions)}<div class="card recruit sv-card cd-card r-${c.rarity}" style="--rc:${r.color};--cc:${cls.color}">
+    const hit = this.hitCls(c);
+    return `${this.candidateMini(c, s, avg, ring, actions)}<div class="card recruit sv-card cd-card r-${c.rarity}${hit}" style="--rc:${r.color};--cc:${cls.color}">
       <div class="cd-head"><span class="sv-icon">${svIcon(g, c, 38, '')}</span>
         <div class="sv-title"><b>${escapeHtml(c.name)}</b><small>${rarityTag(c.rarity)} ${cls.name} Lv${c.level}・成長 ×${g.survivors.growthMul(c)}</small>${traitChips(g, c)}</div>
         <div class="cd-avg" title="平均素質"><span class="cd-ring" style="--p:${avg};--ring:${ring}"><span>${avg}%</span></span><small>平均素質</small></div></div>
@@ -100,6 +101,12 @@ export class SurvivorPanel {
    * 手機版的候選人小卡（v12.2）：一列兩張，約為完整卡片的 1/4；點卡片打開完整資訊。
    * 網頁版不顯示（CSS 控制）。
    */
+  /** v19.10：連續招募命中目標品級的候選人加金框 */
+  hitCls(c) {
+    const g = this.game;
+    return this.autoHit && (g.state.recruitOffer || []).some((x) => x.id === c.id) && KEEP_ORDER.indexOf(c.rarity) >= KEEP_ORDER.indexOf(this.autoHit) ? ' rc-hit' : '';
+  }
+
   candidateMini(c, s, avg, ring, actions) {
     const g = this.game;
     const cls = CLASSES[c.classId];
@@ -109,7 +116,7 @@ export class SurvivorPanel {
     const lv = (q) => (q >= 100 ? 'max' : q >= 70 ? 'hi' : q >= 40 ? 'mid' : 'lo');
     const order = ['hp', 'crit', 'atk', 'dodge', 'def', 'atkSpeed'].filter((k) => QUALITY_KEYS.includes(k));
     const rows = order.map((k) => { const q = g.survivors.qualityOf(c, k); return `<span class="cm-s"><i>${icon[k]}</i><b>${val[k]}</b><em class="${lv(q)}">${q}%</em></span>`; }).join('');
-    return `<div class="cd-mini" style="--rc:${r.color}" data-action="cdOpen" data-id="${c.id}">
+    return `<div class="cd-mini${this.hitCls(c)}" style="--rc:${r.color}" data-action="cdOpen" data-id="${c.id}">
       <div class="cm-h"><span class="cm-ic">${svIcon(g, c, 24, '')}</span><span class="cm-n"><b>${escapeHtml(c.name)}</b><small><span class="cm-tg">${r.name}</span> ${cls.name} Lv${c.level}</small></span><span class="cm-ring" style="--ring:${ring}">${avg}%</span></div>
       <div class="cm-g">${rows}</div>
       <div class="cm-sk">✨ 技能 ${g.survivors.skillSlots(c)}/${cls.skills.length}</div>
@@ -169,6 +176,7 @@ export class SurvivorPanel {
       <div class="card row-between rc-broadcast">
         <div><b>📻 廣播招募</b><small class="muted block">招募後，停留一小時，雇傭需另外付費</small><div class="costs">${costHtml(st, cost)}</div></div>
         ${btn('招募', 'recruit', {}, { cls: 'btn-primary' })}
+        ${this.autoRecruitHtml()}
       </div>`}
       <h4>🙋 等待加入（探索中遇到，停留 1 小時）</h4>
       ${this.keepMinHtml()}
@@ -176,6 +184,15 @@ export class SurvivorPanel {
       <h4>🏕️ 附近的倖存者 <small class="muted">每小時更新（${formatDuration(Math.max(0, st.recruitBoard.refreshAt - Date.now()))}後）</small></h4>
       <div class="grid cd-list">${board || '<p class="muted">目前沒有人。</p>'}</div>
       <details class="civ-more" data-keep="cap" ${this.keepOpen?.cap ? 'open' : ''}><summary>人數上限與食物說明</summary><p class="muted">人數上限 = 基本 ${cap.base} + 領袖等級 ÷ 3（${cap.leader}），最多 ${cap.max} 人，且不能超過🛏️宿舍可住人數（${cap.dormLv ? `Lv${cap.dormLv}：${cap.dorm} 人` : `尚未建造：最多 ${cap.dorm} 人`}）。生命只會在據點內休息時回復，速度取決於🏥醫療站等級。每人每小時吃 ${FOOD_PER_SURVIVOR_HOUR} 食物（離線時 ${FOOD_PER_SURVIVOR_HOUR_OFFLINE}），等級越高吃得越多（每高 1 級 +${Math.round(FOOD_LEVEL_STEP * 100)}%），目前食物淨收入 ${net.food >= 0 ? '+' : ''}${net.food.toFixed(1)}/時。</p></details>`;
+  }
+
+  /** v19.10：連續招募列（直到出現目標品級或到達次數） */
+  autoRecruitHtml() {
+    const sv = this.game.survivors;
+    const { min, n } = sv.autoRecruitPref();
+    const opts = AUTO_RECRUIT_ORDER.map((r, i) => `<option value="${r}" ${r === min ? 'selected' : ''}>${i === AUTO_RECRUIT_ORDER.length - 1 ? `只要${RARITIES[r].name}` : `${RARITIES[r].name}以上`}</option>`).join('');
+    return `<div class="rc-auto">🔁 連續招募：直到出現<select class="rc-auto-min" aria-label="連續招募目標品級">${opts}</select>，最多<input class="rc-auto-n" type="number" min="1" max="${AUTO_RECRUIT_MAX}" step="1" value="${n}" aria-label="連續招募次數">次
+      ${btn('開始連續招募', 'recruitAuto', {}, { cls: 'btn-primary btn-sm' })}<span class="rc-auto-cost">合計 ${costHtml(this.game.state, sv.autoRecruitCost(n))}</span></div>`;
   }
 
   /** 探索遇到的倖存者：只讓選定品級（含以上）留下，其他自動婉拒 */
@@ -448,7 +465,11 @@ export class SurvivorPanel {
     }
     if (action === 'accept') this.ui.result(g.survivors.acceptCandidate(data.id));
     if (action === 'reject') this.ui.result(g.survivors.rejectCandidate(data.id));
-    if (action === 'recruit') this.ui.result(g.survivors.recruitRoll());
+    if (action === 'recruit') { this.autoHit = null; this.ui.result(g.survivors.recruitRoll()); }
+    if (action === 'recruitAuto') {
+      const r = this.ui.result(g.survivors.recruitAuto());
+      this.autoHit = r.ok && r.hit ? r.min : null;
+    }
     if (action === 'pick') this.ui.result(g.survivors.pickRecruit(data.id));
     if (action === 'hire') this.ui.result(g.survivors.hireFromBoard(data.id));
     if (action === 'abandon' && confirm('放棄此次招募？已支付的費用不會退還。')) this.ui.result(g.survivors.abandonRecruit());
@@ -556,6 +577,11 @@ export class SurvivorPanel {
       }
       if (e.target.classList?.contains('lo-med')) {
         this.ui.result(this.game.survivors.setSupply(this.selId, 'med', e.target.value));
+        this.game.changed();
+        this.ui.refresh(true);
+      }
+      if (e.target.classList?.contains('rc-auto-min') || e.target.classList?.contains('rc-auto-n')) {
+        this.game.survivors.setAutoRecruitPref(e.target.classList.contains('rc-auto-min') ? { min: e.target.value } : { n: e.target.value });
         this.game.changed();
         this.ui.refresh(true);
       }

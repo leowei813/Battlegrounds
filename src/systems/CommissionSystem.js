@@ -180,9 +180,12 @@ export class CommissionSystem {
     st.day = day;
     st.rerolls = 0;
     st.offers = st.offers.filter((c) => c.state === 'active' || c.state === 'done');
-    CM_FACTION_KEYS.forEach((fac) => st.offers.push(this.make(fac, now)));
-    // v18.4：廣播塔 Lv3 每天多 1 個委託（隨機聚落）
-    for (let i = CM_FACTION_KEYS.length; i < this.dailyCount(); i += 1) st.offers.push(this.make(pick(CM_FACTION_KEYS), now));
+    // v19.10：前一天保留下來（進行中、未領取）的一般委託算進今天的數量
+    const need = this.dailyCount() - st.offers.filter((c) => !c.special).length;
+    // 3 個聚落各 1 個；v18.4：廣播塔每天多的委託（隨機聚落）
+    const facs = [...CM_FACTION_KEYS];
+    while (facs.length < this.dailyCount()) facs.push(pick(CM_FACTION_KEYS));
+    facs.slice(0, Math.max(0, need)).forEach((fac) => st.offers.push(this.make(fac, now)));
     // 聲望 5 級：每週 1 個特別委託
     const w = weekIndex(now);
     CM_FACTION_KEYS.forEach((fac) => {
@@ -222,6 +225,18 @@ export class CommissionSystem {
 
   list() {
     return this.st.offers.filter((c) => c.state !== 'expired' && c.state !== 'claimed');
+  }
+
+  /** v19.10：一般委託（含已領取、已過期）每天最多 dailyCount 個，多出來的未接受委託移除 */
+  trimExtra() {
+    const st = this.st;
+    let extra = st.offers.filter((c) => !c.special).length - this.dailyCount();
+    if (extra <= 0) return false;
+    for (let i = st.offers.length - 1; i >= 0 && extra > 0; i -= 1) {
+      const c = st.offers[i];
+      if (!c.special && c.state === 'open') { st.offers.splice(i, 1); extra -= 1; }
+    }
+    return true;
   }
 
   activeCount() {
@@ -267,6 +282,7 @@ export class CommissionSystem {
     const n = this.make(c.fac, now, { avoid: c.type });
     this.st.offers = this.st.offers.map((x) => (x.id === id ? n : x));
     this.st.rerolls += 1;
+    this.trimExtra();
     this.game.bus?.emit?.('cm:changed');
     return { ok: true, msg: `🔄 換成新的委託：${CM_TYPES[n.type].name}` };
   }
