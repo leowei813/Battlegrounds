@@ -769,6 +769,13 @@ export class SaveManager {
       // v19.7：基因改造（改造次數從 0 開始）
       (data.survivors || []).forEach((sv) => { if (sv && typeof sv === 'object') sv.gene = Math.max(0, Math.min(5, Math.floor(Number(sv.gene) || 0))); });
     }
+    if (v < 56) {
+      // v19.11：待招募倖存者改為從 Lv1 起步（加上研究「老手」），尚未招募的候選人一併調整
+      const lv = 1 + Math.max(0, Math.min(4, Math.floor(Number(data.research?.levels?.r_level) || 0)));
+      [data.recruitOffer, data.recruitPool, data.recruitBoard?.list].forEach((list) => (Array.isArray(list) ? list : []).forEach((sv) => {
+        if (sv && typeof sv === 'object' && sv.level > lv) { sv.level = lv; sv.xp = 0; }
+      }));
+    }
     if (v < 54) clampResearchLevels(data); // v19.7：車庫擴建、精工、老手等級上限降低，多升的等級退還材料
     data.version = SAVE_VERSION;
     return data;

@@ -548,8 +548,7 @@ export class MapEventSystem {
     // 求救訊號：救出的倖存者加入（人數已滿改給物資）
     if (m.recruit && m.ok && e) {
       if (g.state.survivors.length < g.survivors.housing()) {
-        const lv = (AIRDROP_ZONE[e.zone] || AIRDROP_ZONE.danger).guard.lv - 5;
-        const sv = seeded(`mevsv:${e.id}`, () => g.survivors.makeCandidate(Math.max(1, lv)));
+        const sv = seeded(`mevsv:${e.id}`, () => g.survivors.makeCandidate(g.survivors.candidateLevel())); // v19.11：從 Lv1 起步
         sv.rarity = RARITY_MIN(sv.rarity, MAP_EVENT_REWARD.sosRarity[e.zone] || 'uncommon');
         sv.status = 'idle';
         g.survivors.addSurvivor(sv);

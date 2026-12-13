@@ -924,9 +924,9 @@ export class SurvivorSystem {
     st.settings.legendSeen = [...new Set([...(st.settings.legendSeen || []), ...ids])].slice(-40);
   }
 
+  /** v19.11：有了基因改造，所有待招募倖存者都從 Lv1 起步（研究「老手」在 makeCandidate 另外加等級） */
   candidateLevel() {
-    const avgLv = Math.max(1, Math.round(this.list.reduce((s, v) => s + v.level, 0) / Math.max(1, this.list.length)) - 1);
-    return randInt(Math.max(1, avgLv - 2), avgLv + 1);
+    return 1;
   }
 
   // ---------- 每小時固定出現的倖存者 ----------
