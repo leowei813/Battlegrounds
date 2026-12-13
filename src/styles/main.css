@@ -2249,3 +2249,28 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
   #hud.folded .hud-mini img { width: 14px; height: 14px; }
   #hud.folded .hud-mini b { margin-left: auto; width: 22px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 5px; background: #0006; font-size: 10px; }
 }
+/* v19.13 手機版地圖左上動態區精簡（方案 A）：地下感染區收合一行、屍潮一行、隊伍改小膠囊橫排 */
+.feed-teams { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; }
+.siege-chip .sm, .feed-chip .feed-txt .sm, .dg-hud .dg-sm { display: none; }
+@media (max-width: 899px) {
+  .siege-chip .lg, .feed-chip.team .feed-txt .lg { display: none; }
+  .siege-chip .sm, .feed-chip.team .feed-txt .sm, .dg-hud.fold .dg-sm { display: inline; }
+  .map-topleft .siege-chip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .map-topleft > .siege-banner { width: auto; max-width: 100%; }
+  .map-topleft > .dg-hud.fold { width: auto; max-width: 100%; }
+  .map-topleft > .dg-hud.fold .sum { display: none; }
+  .map-topleft > .dg-hud.fold .t .fl { margin-left: 6px; font-weight: 600; }
+  .feed-teams { flex-direction: row; flex-wrap: wrap; }
+  .map-topleft > .map-feed { max-width: 100%; }
+  .map-topleft .feed-chip.team .feed-txt { padding: 1px 6px 1px 4px; font-variant-numeric: tabular-nums; }
+  .map-topleft .feed-chip.team .feed-loc { flex-basis: 20px; border-right: 0; background: none; }
+}
+/* v19.13 手機版地圖左下：移除建築資訊、附近玩家精簡 */
+.world-chip .sm { display: none; }
+@media (max-width: 700px) {
+  .map-info { display: none; }
+  .world-chip { bottom: 22px; padding: 3px 9px; font-size: 11.5px; }
+  .world-chip .lg { display: none; }
+  .world-chip .sm { display: inline; }
+  .mev-list { bottom: 52px; }
+}

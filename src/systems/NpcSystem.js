@@ -233,8 +233,12 @@ export class NpcSystem {
   nameFor(k, dc, now = Date.now()) {
     const used = new Set();
     for (let i = 0; i < NPC_BASE.max; i += 1) if (i !== k) { const s = this.slotNpc(i, now); if (s) used.add(s.name); }
-    let idx = seeded(`npcname:${k}:${dc}`, () => Math.floor(Math.random() * NPC_NAMES.length));
-    for (let t = 0; t < NPC_NAMES.length && used.has(NPC_NAMES[idx]); t += 1) idx = (idx + 37) % NPC_NAMES.length;
+    // v19.13：每個名額只從自己那一組名稱挑（名稱序號除以名額數的餘數 = 名額），同時建立的據點也不會撞名
+    const M = NPC_BASE.max;
+    const per = Math.floor(NPC_NAMES.length / M);
+    let j = seeded(`npcname:${k}:${dc}`, () => Math.floor(Math.random() * per));
+    let idx = j * M + k;
+    for (let t = 0; t < per && used.has(NPC_NAMES[idx]); t += 1) { j = (j + 37) % per; idx = j * M + k; }
     return NPC_NAMES[idx];
   }
 
