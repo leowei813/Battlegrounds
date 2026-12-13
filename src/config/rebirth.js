@@ -15,7 +15,7 @@ export const REBIRTH = {
   facDiscount: 0.03,
   maxDiscount: 0.7, // v10.15：0.7 → 0.5；v19.7：回到 0.7，重生器與基因調理都升滿時每級都有效
   /** 可鎖住的素質數：重生器 Lv1 可鎖 1 種、Lv6 起可鎖 2 種 */
-  lockSlots: (lv) => (lv >= 6 ? 2 : lv >= 1 ? 1 : 0),
+  lockSlots: (lv) => (lv >= 15 ? 3 : lv >= 6 ? 2 : lv >= 1 ? 1 : 0), // v19.11：Lv15 可鎖 3 種
   /** 建造需要研究中心等級 */
   labReq: 4,
 };

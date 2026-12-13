@@ -36,7 +36,7 @@ export function petsTabHtml(ui) {
   const list = P.list;
   const filter = ui.petFilter || 'all';
   const shown = list.filter((p) => (filter === 'combat' ? PET_SPECIES[p.species].type === 'combat' : filter === 'explore' ? PET_SPECIES[p.species].type === 'explore' : filter === 'idle' ? !p.owner : true));
-  const head = `<h3 class="sh-title">🐾 寵物屋 <small class="muted">${lv > 0 ? `Lv${lv}・可養 ${P.cap()} 隻（${list.length}/${P.cap()}）・每隻每小時吃 🥫${PET.foodPerHour}` : '尚未建造'}</small></h3>
+  const head = `<h3 class="sh-title">🐾 寵物屋 <small class="muted">${lv > 0 ? `Lv${lv}・可養 ${P.cap()} 隻（${list.length}/${P.cap()}${P.listedCount() ? `・交易所 ${P.listedCount()}` : ''}）・每隻每小時吃 🥫${PET.foodPerHour}` : '尚未建造'}</small></h3>
     <p class="muted pet-intro">寵物跟著主人出門：戰鬥型提高戰力，探索型提高物資、探索速度與運載量。跟著主人探索、戰鬥會升級（最高 Lv${PET.maxLevel}，食物見底時不會成長）。探索時有機會遇到流浪動物，可以付食物收養。</p>`;
   const noHouse = lv < 1 ? `<p class="neg">需要先在「🏗️ 設施」建造🐾寵物屋，才能收養寵物。</p>` : '';
   // v19.2：探索遇到的流浪動物留下的最低品級

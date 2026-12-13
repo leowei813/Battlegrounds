@@ -894,7 +894,8 @@ export class SurvivorSystem {
 
   /** 生成候選倖存者（探索遭遇或招募所用），品級隨機；研究「老手」提高等級 */
   makeCandidate(level = 1, extra = []) {
-    const lv = Math.max(1, level + Math.floor(this.game.research.bonus('recruitLevelAdd')));
+    // v19.10.1：研究「老手」加的等級不超過滿級
+    const lv = Math.min(MAX_SURVIVOR_LEVEL, Math.max(1, level + Math.floor(this.game.research.bonus('recruitLevelAdd'))));
     return createSurvivor(this.randomName(extra), pick(CLASS_KEYS), lv, this.rollRarity());
   }
 
@@ -923,9 +924,9 @@ export class SurvivorSystem {
     st.settings.legendSeen = [...new Set([...(st.settings.legendSeen || []), ...ids])].slice(-40);
   }
 
+  /** v19.11：有了基因改造，所有待招募倖存者都從 Lv1 起步（研究「老手」在 makeCandidate 另外加等級） */
   candidateLevel() {
-    const avgLv = Math.max(1, Math.round(this.list.reduce((s, v) => s + v.level, 0) / Math.max(1, this.list.length)) - 1);
-    return randInt(Math.max(1, avgLv - 2), avgLv + 1);
+    return 1;
   }
 
   // ---------- 每小時固定出現的倖存者 ----------

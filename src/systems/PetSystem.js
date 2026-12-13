@@ -51,8 +51,14 @@ export class PetSystem {
     return PET.cap(this.houseLevel());
   }
 
+  /** v19.10.1：掛在交易所還沒賣出的寵物（下架或到期會退回寵物屋，所以也佔名額） */
+  listedCount() {
+    const mine = this.game.state.market?.mine || {};
+    return Object.values(mine).filter((m) => m?.pet && m.side === 'sell' && !m.closed).length;
+  }
+
   room() {
-    return Math.max(0, this.cap() - this.list.length);
+    return Math.max(0, this.cap() - this.list.length - this.listedCount());
   }
 
   // ---------- 能力 ----------
@@ -214,7 +220,7 @@ export class PetSystem {
     const s = this.strays(now).find((x) => x.id === id);
     if (!s) return { ok: false, reason: '這隻流浪動物已經離開了' };
     if (this.houseLevel() < 1) return { ok: false, reason: '需要先建造🐾寵物屋' };
-    if (this.room() < 1) return { ok: false, reason: `寵物屋已滿（${this.list.length}/${this.cap()}），升級寵物屋或先放生一隻` };
+    if (this.room() < 1) return { ok: false, reason: `寵物屋已滿（${this.list.length}/${this.cap()}${this.listedCount() ? `，另有 ${this.listedCount()} 隻掛在交易所` : ''}），升級寵物屋或先放生一隻` };
     const fee = this.fee(s);
     if ((g.state.resources.food || 0) < fee) return { ok: false, reason: `食物不足（收養要 🥫${fee.toLocaleString()}）` };
     g.state.resources.food -= fee;

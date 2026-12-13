@@ -4627,9 +4627,8 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   ge.shelter.establish(ge.state.map.pois.find((p) => ge.shelter.canEstablish(p).ok));
   ge.survivors.leader().level = 5;
   const src = (await import('node:fs')).readFileSync(new URL('../src/systems/ExplorationSystem.js', import.meta.url), 'utf8');
-  assert(src.includes('this.game.survivors.candidateLevel() + lvBonus'), '探索遇到的倖存者等級改用隊伍平均等級');
-  const maxLv = Math.max(...Array.from({ length: 300 }, () => ge.survivors.candidateLevel())) + 3;
-  assert(maxLv <= 5 + 3, `隊伍 Lv5 時，探索遇到的倖存者最多約 Lv${maxLv}（不會出現 Lv40）`);
+  assert(src.includes('makeCandidate(this.game.survivors.candidateLevel())'), '探索遇到的倖存者和招募一樣從 Lv1 起步');
+  assert(ge.survivors.candidateLevel() === 1, 'v19.11：待招募倖存者從 Lv1 起步');
 }
 
 // ---- 95. 移除黑市專屬保留區：舊存檔全額退還「黑市商人的厚愛」研究材料 ----
@@ -5576,6 +5575,13 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(gr.rebirth.cost(sv) === Math.round(400 * 2.5 * 3 * 0.97), '隔天重置');
   base.facilities.rebirth.level = 6;
   assert(gr.rebirth.lockSlots() === 2 && gr.rebirth.canWash(sv, ['hp', 'atk']).ok, '重生器 Lv6 可鎖 2 種');
+  base.facilities.rebirth.level = 14;
+  assert(gr.rebirth.lockSlots() === 2, '重生器 Lv14 仍可鎖 2 種');
+  base.facilities.rebirth.level = 15;
+  const lk0 = gr.state.player.locks; gr.state.player.locks = 3;
+  assert(gr.rebirth.lockSlots() === 3 && gr.rebirth.canWash(sv, ['hp', 'atk', 'def']).ok, 'v19.11：重生器 Lv15 可鎖 3 種');
+  gr.state.player.locks = lk0;
+  base.facilities.rebirth.level = 6;
   gr.state.research.levels = { ...(gr.state.research.levels || {}), r_eugen: 5, r_gene: 10 };
   gr.research._cache = null;
   const r3 = gr.rebirth.wash(sv.id, [], () => 0);
@@ -8939,6 +8945,17 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   ga.pets.st.list.push({ id: 'w3', species: 'bear', rarity: 'common', name: '饅頭', level: 1, xp: 0, owner: null });
   const p3 = await ga.market.post({ side: 'sell', petId: 'w3', price: 10 });
   assert(p3.ok && (await ga.market.cancel(p3.id)).ok && ga.pets.get('w3'), '寵物刊登下架後回到寵物屋');
+  // v19.10.1：掛在交易所的寵物佔寵物屋名額，下架後不會超過上限
+  {
+    const cap = ga.pets.cap();
+    ga.pets.st.list = ga.pets.st.list.filter((x) => x.id === 'w3');
+    for (let i = ga.pets.list.length; i < cap; i += 1) ga.pets.st.list.push({ id: `f${i}`, species: 'cat', rarity: 'common', name: `貓${i}`, level: 1, xp: 0, owner: null });
+    const p4 = await ga.market.post({ side: 'sell', petId: 'w3', price: 10 });
+    assert(p4.ok && ga.pets.listedCount() === 1 && ga.pets.room() === 0, `v19.10.1：掛在交易所的寵物佔名額（空位 ${ga.pets.room()}）`);
+    ga.pets.st.strays = [{ id: 'sx', species: 'dog', rarity: 'common', name: '小黑', at: Date.now(), leaveAt: Date.now() + 3600000 }];
+    assert(!ga.pets.adopt('sx').ok, 'v19.10.1：寵物屋加上交易所已滿，不能再收養');
+    assert((await ga.market.cancel(p4.id)).ok && ga.pets.list.length === cap && ga.pets.listedCount() === 0, 'v19.10.1：下架後寵物數量不超過上限');
+  }
   // 存檔遷移
   const { SaveManager: SMp } = await import('../src/core/SaveManager.js');
   const old = JSON.parse(JSON.stringify(gp.state));
@@ -9312,6 +9329,41 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(JSON.stringify(sv10.autoRecruitCost(5)) === JSON.stringify(Object.fromEntries(Object.entries(one).map(([k, v]) => [k, v * 5]))), 'v19.10：合計花費 = 次數 × 招募費');
   sv10.setAutoRecruitPref({ n: 999 });
   assert(sv10.autoRecruitPref().n === 50, 'v19.10：連續招募最多 50 次');
+}
+
+// v19.10.1：候選人等級不超過滿級（研究「老手」加等級時）
+{
+  const { Game: G101 } = await import('../src/core/Game.js');
+  const { MAX_SURVIVOR_LEVEL: MAXL } = await import('../src/config/survivors.js');
+  const { SaveManager: SM101 } = await import('../src/core/SaveManager.js');
+  const g = G101.newGame({ playerName: 'LV', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  g.state.research.levels.r_level = 4; g.research._cache = null;
+  g.state.survivors.forEach((sv) => { sv.level = MAXL; });
+  assert(g.survivors.makeCandidate(MAXL).level === MAXL, `v19.10.1：候選人最高 Lv${MAXL}`);
+  // v19.11：隊伍滿級也不影響，候選人一律 Lv1＋研究「老手」
+  const lvs = Array.from({ length: 40 }, () => g.survivors.makeCandidate(g.survivors.candidateLevel()).level);
+  assert(lvs.every((l) => l === 5), `v19.11：老手 Lv4 時候選人都是 Lv5（${[...new Set(lvs)]}）`);
+  g.state.research.levels.r_level = 0; g.research._cache = null;
+  assert(g.survivors.makeCandidate(g.survivors.candidateLevel()).level === 1, 'v19.11：沒有老手時候選人是 Lv1');
+  g.state.research.levels.r_level = 4; g.research._cache = null;
+  const o55 = JSON.parse(JSON.stringify(g.state));
+  o55.version = 55;
+  o55.research.levels.r_level = 2;
+  o55.recruitPool = [{ ...g.survivors.makeCandidate(1), level: 38, xp: 120 }, { ...g.survivors.makeCandidate(1), level: 2 }];
+  o55.recruitOffer = [{ ...g.survivors.makeCandidate(1), level: 45 }];
+  const m55 = SM101.migrate(o55);
+  assert(m55.recruitPool[0].level === 3 && m55.recruitPool[0].xp === 0 && m55.recruitPool[1].level === 2 && m55.recruitOffer[0].level === 3,
+    'v19.11：舊存檔尚未招募的候選人等級改為 Lv1＋老手');
+  assert(m55.survivors[0].level === MAXL, 'v19.11：已招募的倖存者等級不受影響');
+  const old = JSON.parse(JSON.stringify(g.state));
+  old.recruitPool = [{ ...g.survivors.makeCandidate(10), level: 54 }];
+  old.survivors[0].level = 53;
+  const mg = SM101.migrate(old);
+  assert(mg.recruitPool[0].level === MAXL && mg.survivors[0].level === MAXL, 'v19.10.1：載入時超過滿級的倖存者與候選人改回滿級');
+  const s53 = { ...old.survivors[0], level: 53 };
+  const s50 = { ...old.survivors[0], level: MAXL };
+  const hp53 = g.survivors.stats(s53).hp, hp50 = g.survivors.stats(s50).hp, hpM = g.survivors.stats(mg.survivors[0]).hp;
+  assert(hp53 > hp50 && hpM === hp50 && g.survivors.hpOf({ ...mg.survivors[0], hp: hp53 }) <= hp50, `v19.10.1：改回滿級後能力與生命也回到 Lv${MAXL}（${Math.round(hp53)} → ${Math.round(hpM)}）`);
 }
 
 // v19.9：屍潮殭屍都有方塊造型（不會退回普通殭屍）
