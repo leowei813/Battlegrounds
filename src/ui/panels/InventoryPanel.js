@@ -256,8 +256,6 @@ export class InventoryPanel {
     const cards = groups.map(([c, l]) => `<h4 class="vh-cat">${VEHICLE_CATS[c].icon} ${VEHICLE_CATS[c].name} <small class="muted">${l.length} 台</small></h4><div class="grid">${l.map(card).join('')}</div>`).join('');
     const traitNote = `<div class="vh-legend muted">${Object.values(VEHICLE_TRAITS).map((t) => `<span class="vh-lg"><span class="vh-trait">${t.icon}${t.name}</span> ${t.desc}</span>`).join('')}</div>`;
     return `
-      <p class="muted">🔧 維修：載具耐久會因行駛與遇襲下降，耐久歸零就不能出車。按「維修」會一次修到滿，需要的材料列在每台載具下方（缺少的會標紅），材料足夠時按鈕才會亮起；出勤中的載具不能維修。研究「維修技術」可降低維修費用。</p>
-      <p class="muted">探索時可帶載具：所有隊員都有座位時全隊以載具速度移動；運載量讓隊伍帶回更多物資（每人徒步 ${g.vehicles.personCarry()}，背包可再增加）。每台至少一人駕駛，除滑板車與腳踏車外都會耗油，行駛與遇襲會磨損耐久。更多載具主要在探索修車廠時找到（需要維修），或到「製作」頁製作。</p>
       ${traitNote}${cards || '<p class="muted">車庫是空的。</p>'}`;
   }
 
@@ -477,9 +475,8 @@ export class InventoryPanel {
         <span class="inv-ic">${gearIcon(it, 30, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span><span class="inv-nm">${escapeHtml(it.name)}</span>${it.locked ? '<i class="inv-lock">🔒</i>' : ''}<b class="inv-qty">Lv${it.level}</b></button>`;
     }).join('');
     const empty = this.filter === 'all' ? Math.max(0, cap - all.length) : 0;
-    const carried = g.state.inventory.items.filter((i) => i.loc && i.loc !== 'store' && !eq.equippedBy(i.id)).length;
     return `
-      <p>🗄️ 物品倉庫空間 <b class="${used >= cap ? 'neg' : ''}">${used} / ${cap}</b> 格 <small class="muted">（裝備每件 1 格；零件、布料、藥品、彈藥同種類每 ${STACK_MAX} 個 1 格；物品倉庫每升一級 +13 格，研究「物品倉儲」每級 +7 格。穿戴中與隊員背包裡的裝備不在這裡，請到倖存者頁查看${carried ? `，目前有 ${carried} 件在隊員背包` : ''}）</small></p>
+      <p>🗄️ 物品倉庫空間 <b class="${used >= cap ? 'neg' : ''}">${used} / ${cap}</b> 格</p>
       <div class="row-between"><div class="chips">${filters}</div>${this.qdToolHtml()}</div>
       <div class="inv-grid">${cellHtml}${'<div class="inv-cell empty"></div>'.repeat(empty)}</div>
       ${shown.length ? '' : '<p class="muted">這個分類沒有物品。</p>'}
