@@ -426,7 +426,8 @@ export class MapPanel {
     const n = w.others.length;
     const trips = w.others.reduce((s, p) => s + p.trips.filter((t) => t.endAt > Date.now()).length, 0);
     const reqs = Object.keys(this.game.territory.rel.requestsIn).length;
-    return `<button class="world-chip" data-action="worldSettings">👥 附近玩家 ${n}・隊伍 ${trips}${reqs ? `・🤝 ${reqs} 個友好請求` : ''}</button>`;
+    // v19.13：手機版精簡成「👥4・🚶2」
+    return `<button class="world-chip" data-action="worldSettings" title="附近玩家 ${n}・隊伍 ${trips}"><span class="lg">👥 附近玩家 ${n}・隊伍 ${trips}${reqs ? `・🤝 ${reqs} 個友好請求` : ''}</span><span class="sm">👥${n}・🚶${trips}${reqs ? `・🤝${reqs}` : ''}</span></button>`;
   }
 
   /** 其他玩家資訊 */
@@ -621,8 +622,10 @@ export class MapPanel {
     g.rally.invites(now).forEach((d) => {
       rows.push(`<button class="feed-chip rally" data-action="feedRally" data-id="${d.id}">${rallyFlag(16)} 好友「${escapeHtml(d.ownerName)}」集結「${escapeHtml(d.target.name)}」・${(d.teams || []).length}/${d.maxTeams} 隊・${formatDuration(d.departAt - now)}後出發・點擊參加</button>`);
     });
-    // 探索佇列：類型、距離、剩餘時間
+    // 探索佇列：類型、距離、剩餘時間（v19.13：手機版改成小膠囊橫排，只顯示圖示與剩餘時間）
     const sh = g.shelter.primary();
+    const teams = [];
+    const shortDur = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}時${m % 60 ? `${m % 60}分` : ''}` : `${m}分`; };
     g.state.expeditions.filter((ex) => ex.kind !== 'rally').forEach((ex) => {
       // 隊伍標籤：狀態圖示＋隊員＋總剩餘時間（含佇列與回程）＋佇列數
       const it = g.exploration.itinerary(ex, now);
@@ -634,8 +637,9 @@ export class MapPanel {
       const queued = ex.kind === 'explore' && (it.phase !== 'returning' || it.queueOnHold) ? `・佇列 ${(ex.queue || []).length}` : '';
       // 左側圖示：快速定位隊伍；文字：打開隊伍詳細
       const adWait = ex.kind === 'drop' && ex.dropWait && !ex.dropDone && it.phase !== 'returning' && !ex.recalled;
-      rows.push(`<div class="feed-chip team split"><button class="feed-loc" data-action="feedLocate" data-id="${ex.id}" title="地圖移到隊伍位置">${adWait ? '⏳' : icon}</button><button class="feed-txt" data-action="feedTeam" data-id="${ex.id}">${escapeHtml(who || '隊伍')}・${adWait ? '⏳ 等待空投降落・' : ''}${time}${queued}</button></div>`);
+      teams.push(`<div class="feed-chip team split"><button class="feed-loc" data-action="feedLocate" data-id="${ex.id}" title="地圖移到隊伍位置">${adWait ? '⏳' : icon}</button><button class="feed-txt" data-action="feedTeam" data-id="${ex.id}" title="${escapeHtml(who || '隊伍')}"><span class="lg">${escapeHtml(who || '隊伍')}・${adWait ? '⏳ 等待空投降落・' : ''}${time}${queued}</span><span class="sm">${shortDur(it.totalMs)}</span></button></div>`);
     });
+    if (teams.length) rows.push(`<div class="feed-teams">${teams.join('')}</div>`);
     return rows.length ? `<div class="map-feed">${rows.join('')}</div>` : '';
   }
 
@@ -653,18 +657,20 @@ export class MapPanel {
     return `<div class="siege-banner">${rows.map(({ b, n, ratio, st }) => {
       const wall = `🧱${Math.round(ratio * 100)}%`;
       const help = g.shelter.isPrimary(b) && helpers.length ? `・🛡️協防 ${helpers.length}` : '';
+      const helpS = help ? `・🛡️${helpers.length}` : '';
       let cls = ratio < 0.3 ? 'danger' : '';
       // 白天（沒有屍潮）：只是提醒圍牆受損
       let text = `🧱 圍牆受損・${Math.round(ratio * 100)}%・需修繕${n ? `・🧟${n}` : ''}`;
+      let short = `${wall}・需修繕${n ? `・🧟${n}` : ''}`; // v19.13：手機版一行的精簡文字
       if (!st) cls = 'wall';
-      if (st?.state === 'wait') { cls = 'wait'; text = `🌙 屍潮將至・第 1 波 <b>${formatDuration(st.nextIn * 1000)}</b>後來襲・今晚共 <b>${st.maxWaves}</b> 波`; }
-      if (st?.state === 'attack') text = `🧟 第 <b>${st.wave}/${st.maxWaves}</b> 波・剩 <b>${st.leftWaves}</b> 波・🧟${n}・${wall}`;
-      if (st?.state === 'lull') { cls = ratio < 0.3 ? 'danger' : 'lull'; text = `第 <b>${st.wave}/${st.maxWaves}</b> 波已擊退・剩 <b>${st.leftWaves}</b> 波・下一波 <b>${formatDuration(st.nextIn * 1000)}</b>後・${wall}`; }
-      if (st?.state === 'done') { cls = 'done'; text = `✅ 今夜屍潮已結束・${wall}・${dawn}`; }
-      if (st?.state === 'broke') { cls = 'broke'; text = `💥 今夜屍潮已結束${st.wave ? `（第 ${st.wave} 波被突破）` : '（防線被突破）'}・${dawn}`; }
+      if (st?.state === 'wait') { cls = 'wait'; text = `🌙 屍潮將至・第 1 波 <b>${formatDuration(st.nextIn * 1000)}</b>後來襲・今晚共 <b>${st.maxWaves}</b> 波`; short = `🌙 第 1 波 <b>${formatDuration(st.nextIn * 1000)}</b>後・共 ${st.maxWaves} 波`; }
+      if (st?.state === 'attack') { text = `🧟 第 <b>${st.wave}/${st.maxWaves}</b> 波・剩 <b>${st.leftWaves}</b> 波・🧟${n}・${wall}`; short = `🧟 <b>${st.wave}/${st.maxWaves}</b> 波・剩 ${st.leftWaves}・🧟${n}・${wall}`; }
+      if (st?.state === 'lull') { cls = ratio < 0.3 ? 'danger' : 'lull'; text = `第 <b>${st.wave}/${st.maxWaves}</b> 波已擊退・剩 <b>${st.leftWaves}</b> 波・下一波 <b>${formatDuration(st.nextIn * 1000)}</b>後・${wall}`; short = `🧟 <b>${st.wave}/${st.maxWaves}</b> 波・剩 ${st.leftWaves}・下一波 <b>${formatDuration(st.nextIn * 1000)}</b>・${wall}`; }
+      if (st?.state === 'done') { cls = 'done'; text = `✅ 今夜屍潮已結束・${wall}・${dawn}`; short = `✅ 屍潮結束・${wall}`; }
+      if (st?.state === 'broke') { cls = 'broke'; text = `💥 今夜屍潮已結束${st.wave ? `（第 ${st.wave} 波被突破）` : '（防線被突破）'}・${dawn}`; short = `💥 防線被突破${st.wave ? `（第 ${st.wave} 波）` : ''}`; }
       return `
       <button class="siege-chip ${cls}" data-action="flyTo" data-id="${b.id}">
-        ${st ? '屍潮來襲・' : ''}${text}${help}
+        <span class="lg">${st ? '屍潮來襲・' : ''}${text}${help}</span><span class="sm">${short}${helpS}</span>
       </button>`;
     }).join('')}</div>`;
   }
