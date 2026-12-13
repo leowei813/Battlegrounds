@@ -416,6 +416,16 @@ export class ShelterPanel {
         this.ui.refresh(true);
         return;
       }
+      // v19.10：殭屍詳細資料的下拉選單（訓練能力、時數、陪練、血清、吞噬）記住選擇，面板每秒重畫時不會被重設
+      if (this.ui.tab === 'shelter' && e.target.tagName === 'SELECT' && e.target.closest?.('.zp-detail')) {
+        const cls = [...e.target.classList].find((c) => /^zp-(tr|se|fu)/.test(c));
+        if (cls) {
+          const id = this.game.zpen?.st?.sel || null;
+          if (this.ui.zpFormId !== id) { this.ui.zpForm = {}; this.ui.zpFormId = id; }
+          this.ui.zpForm[cls] = e.target.value;
+          return;
+        }
+      }
       // v19.5：殭屍的捕捉留存品級
       if (this.ui.tab === 'shelter' && e.target.classList?.contains('zp-keep-min')) {
         this.ui.result(this.game.zpen.setKeepMin(e.target.value));
