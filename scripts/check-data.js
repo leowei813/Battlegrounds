@@ -8293,7 +8293,10 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   ga.exploration.update(na.exp.endAt + 1, { silent: true });
   void realStatus;
   // v19.2：沒打掉的巢穴一直存在：同時只有 1 個、超過 45 分鐘附近殭屍群增加、每 2 小時重新計算出擊次數
-  const ns2 = (() => { for (let k = 0; k < 80; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  // 避開之前（不會一直存在的舊制）巢穴在 500 公尺內的情況，否則附近殭屍群本來就會增加（依日期隨機，偶爾會碰到）
+  const { haversine: hv } = await import('../src/utils/math.js');
+  const nearOld = (e) => { for (let k = e.slot - 6; k < e.slot; k += 1) { if (ga.mapEvents.slotEvents(k).some((x) => x.type === 'nest' && hv(x.lat, x.lon, e.lat, e.lon) <= NS.burst.radiusM + 50)) return true; } return false; };
+  const ns2 = (() => { for (let k = 0; k < 200; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e && !nearOld(e)) return e; } return null; })();
   MES.persistFrom = ns2.slot * ME.slotMs;
   const later = (() => { for (let k = 1; k < 40; k += 1) { const e = ga.mapEvents.slotEvents(ns2.slot + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
   const t2 = later.start + 60000;
