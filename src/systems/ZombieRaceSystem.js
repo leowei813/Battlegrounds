@@ -238,8 +238,55 @@ export class ZombieRaceSystem {
       if (now < t.end) return;
       // 名單還沒同步：最多等 2 天
       if (!this.synced(day) && now < t.end + 2 * DAY) return;
+      // v19.13.1：已成功報名（或有下注）卻在名單裡找不到：多半是剛開遊戲、還沒從伺服器讀到名單，先等同步（最多 2 天）
+      if (this.rosterMissing(day) && now < t.end + 2 * DAY) {
+        if (this.game.shared && now - (this.refetchAt || 0) > 60000) { this.refetchAt = now; this.game.shared.fullAt = 0; }
+        return;
+      }
       this.settleDay(day, now);
     });
+    this.recover(now);
+  }
+
+  /** 報名已送到伺服器（或押了注），但目前讀到的名單裡沒有 */
+  rosterMissing(day) {
+    const st = this.st;
+    const sig = st.sig?.day === day && !st.sig.del ? st.sig : null;
+    if (sig?.ok && this.myGroup(day) < 0) return true;
+    const groups = this.groups(day);
+    return this.bets(day).some((b) => !groups[b.g]?.list.some((e) => e.key === b.key));
+  }
+
+  /**
+   * v19.13.1：補發之前誤判「報名沒有成功送到伺服器」的比賽（最近 10 天、伺服器上還找得到自己的報名）。
+   * 只補參賽名次獎勵；當時的下注已全額退回，不再重算。
+   */
+  recover(now = Date.now()) {
+    const g = this.game;
+    const st = this.st;
+    const reps = g.state.reports || [];
+    if (!reps.some((r) => r?.poiName?.startsWith?.('🧟 殭屍競賽') && (r.events || []).some((x) => String(x).includes('報名沒有成功送到伺服器')))) return;
+    st.fixed = Array.isArray(st.fixed) ? st.fixed : [];
+    const today = twDay(now);
+    for (let day = today - 10; day <= today; day += 1) {
+      if (st.fixed.includes(day) || !st.done.includes(day) || now < ZombieRaceSystem.times(day).end) continue;
+      const title = `🧟 殭屍競賽・第 ${ZombieRaceSystem.edition(day)} 屆`;
+      const bad = reps.find((r) => r?.poiName === title && (r.events || []).some((x) => String(x).includes('報名沒有成功送到伺服器')));
+      if (!bad || reps.some((r) => r?.poiName === `${title}（補發）`)) continue;
+      const mg = this.myGroup(day);
+      if (mg < 0) continue; // 伺服器名單還沒讀到：下次再試
+      st.fixed = [...st.fixed, day].slice(-20);
+      const events = ['🔧 之前誤判報名沒有送到伺服器，補發這屆的參賽結果'];
+      const out = this.mineResult(day, mg, events, true);
+      const got = g.grant(out.gained, true);
+      const report = {
+        id: uid('rp'), poiName: `${title}（補發）`, poiType: 'residential', at: now,
+        events, resources: got, items: [], blueprints: [], kills: 0, xp: 0, success: true, members: [], zr: out.zr,
+      };
+      g.state.reports = trimReports([report, ...(g.state.reports || [])]);
+      g.bus.emit('expedition:done', [report]);
+      g.log(`🧟 殭屍競賽第 ${ZombieRaceSystem.edition(day)} 屆補發${out.gained.coins ? `：💰${out.gained.coins.toLocaleString()}` : ''}`, 'success');
+    }
   }
 
   settleDay(day, now = Date.now()) {
@@ -262,41 +309,9 @@ export class ZombieRaceSystem {
     if (sig) {
       if (mg < 0) events.push('⚠️ 報名沒有成功送到伺服器，這屆沒有參賽');
       else {
-        const grp = groups[mg];
-        const res = this.result(day, mg);
-        const i = grp.list.findIndex((e) => e.key === `p:${this.me()}`);
-        const e = grp.list[i];
-        const rank = res.order.indexOf(i) + 1;
-        const rw = zRaceReward(rank);
-        events.push(`🏁 ${trk.icon}${trk.name}賽道・第 ${mg + 1} 組：${e.name} 跑出第 ${rank} 名`);
-        gained = { coins: rw.coins, ...(rw.parts ? { parts: rw.parts } : {}) };
-        const tis = rw.tissue ? pen?.tissue(rw.tissue) || 0 : 0;
-        if (tis) events.push(`🧠 變異組織 ×${tis}`);
-        const z = pen?.get(e.zid);
-        if (z) {
-          z.races = (z.races || 0) + 1;
-          if (rank === 1) z.wins = (z.wins || 0) + 1;
-          if (rank <= 3) z.podium = (z.podium || 0) + 1;
-          if (res.dead.includes(i)) {
-            pen.remove(z.id);
-            pen.st.cores[z.r] = (pen.st.cores[z.r] || 0) + 1;
-            events.push(`💀 ${e.name} 帶傷出賽，在比賽中倒下死亡，留下${zRarityName(z.r)}殭屍核心`);
-            g.log(`💀 ${pen.name(z)} 帶傷出賽死亡，留下殭屍核心`, 'warn');
-          } else {
-            pen.gainXp(z, rw.xp);
-            events.push(`⭐ ${e.name} 經驗 +${rw.xp}`);
-            const restD = z.sp === 'armored' ? ZRACE.armoredRestDays : ZRACE.restDays;
-            z.rest = ZombieRaceSystem.times(day + restD).start;
-            events.push(`💤 休息 ${restD} 天後才能再報名`);
-            if (res.hurt.includes(i)) {
-              const [a, b] = ZRACE.injureDays;
-              const d = a + Math.floor(rngOf(`zrinj:${day}:${z.id}`)() * (b - a + 1));
-              z.inj = Math.max(z.inj || 0, t0(day) + d * DAY);
-              events.push(`🩸 比賽中被咬傷，需要休息 ${d} 天（可用止痛藥 ×3 治療）`);
-            }
-          }
-        }
-        zr = this.replayData(day, mg);
+        const out = this.mineResult(day, mg, events);
+        gained = out.gained;
+        zr = out.zr;
       }
     }
     // 下注
@@ -328,6 +343,50 @@ export class ZombieRaceSystem {
     g.log(`🧟 殭屍競賽第 ${ed} 屆結算${gained.coins ? `：💰${gained.coins.toLocaleString()}` : ''}`, 'success');
     g.toast?.(`🧟 殭屍競賽第 ${ed} 屆結算${gained.coins ? `：獲得 💰${gained.coins.toLocaleString()}` : ''}`, 'success');
     return report;
+  }
+
+  /** 自己的殭屍這屆的名次獎勵（經驗、休息、受傷、死亡）；回傳 { gained, zr } */
+  mineResult(day, mg, events, recover = false) {
+    const g = this.game;
+    const pen = g.zpen;
+    const trk = ZTRACKS[this.track(day)];
+    const groups = this.groups(day);
+    const grp = groups[mg];
+    const res = this.result(day, mg);
+    const i = grp.list.findIndex((e) => e.key === `p:${this.me()}`);
+    const e = grp.list[i];
+    const rank = res.order.indexOf(i) + 1;
+    const rw = zRaceReward(rank);
+    events.push(`🏁 ${trk.icon}${trk.name}賽道・第 ${mg + 1} 組：${e.name} 跑出第 ${rank} 名`);
+    const gained = { coins: rw.coins, ...(rw.parts ? { parts: rw.parts } : {}) };
+    const tis = rw.tissue ? pen?.tissue(rw.tissue) || 0 : 0;
+    if (tis) events.push(`🧠 變異組織 ×${tis}`);
+    const z = pen?.get(e.zid);
+    if (z) {
+      z.races = (z.races || 0) + 1;
+      if (rank === 1) z.wins = (z.wins || 0) + 1;
+      if (rank <= 3) z.podium = (z.podium || 0) + 1;
+      if (res.dead.includes(i) && !recover) {
+        pen.remove(z.id);
+        pen.st.cores[z.r] = (pen.st.cores[z.r] || 0) + 1;
+        events.push(`💀 ${e.name} 帶傷出賽，在比賽中倒下死亡，留下${zRarityName(z.r)}殭屍核心`);
+        g.log(`💀 ${pen.name(z)} 帶傷出賽死亡，留下殭屍核心`, 'warn');
+      } else {
+        pen.gainXp(z, rw.xp);
+        events.push(`⭐ ${e.name} 經驗 +${rw.xp}`);
+        if (recover) return { gained, zr: this.replayData(day, mg) }; // 補發：不再補休息與受傷（已經過了）
+        const restD = z.sp === 'armored' ? ZRACE.armoredRestDays : ZRACE.restDays;
+        z.rest = ZombieRaceSystem.times(day + restD).start;
+        events.push(`💤 休息 ${restD} 天後才能再報名`);
+        if (res.hurt.includes(i)) {
+          const [a, b] = ZRACE.injureDays;
+          const d = a + Math.floor(rngOf(`zrinj:${day}:${z.id}`)() * (b - a + 1));
+          z.inj = Math.max(z.inj || 0, t0(day) + d * DAY);
+          events.push(`🩸 比賽中被咬傷，需要休息 ${d} 天（可用止痛藥 ×3 治療）`);
+        }
+      }
+    }
+    return { gained, zr: this.replayData(day, mg) };
   }
 
   /** 重播資料（放進報告，不依賴共用物件） */
