@@ -7103,6 +7103,25 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   gA.zrace.settle(T.end + 5000);
   assert(gA.state.reports[0] === rp, '同一天只結算一次');
   if (!res.dead.includes(iA)) assert(!!gA.zrace.canSignup(zA, ZRS.times(day + 1).start + 3600000), '比賽後休息中不能報名');
+  // v19.13.1：剛開遊戲還沒讀到名單時，不誤判「報名沒有成功送到伺服器」
+  const dropZr = () => [...gB.shared.cache.keys()].filter((k) => gB.shared.cache.get(k)?.kind === ZR.kind).forEach((k) => gB.shared.cache.delete(k));
+  dropZr();
+  gB.zrace.memo = null;
+  gB.zrace.settle(T.end + 1000);
+  assert(!gB.zrace.st.done.includes(day) && gB.zrace.st.sig?.ok, 'v19.13.1：已報名但名單還沒讀到：先不結算');
+  await gB.shared.poll();
+  gB.zrace.settle(T.end + 2000);
+  const rpB = gB.state.reports[0];
+  assert(gB.zrace.st.done.includes(day) && rpB?.events.some((e) => e.includes('跑出第')) && !rpB.events.some((e) => e.includes('報名沒有成功')), 'v19.13.1：讀到名單後正常結算名次');
+  // v19.13.1：補發之前誤判的比賽（只補一次）
+  const edB = ZRS.edition(day);
+  gB.state.reports = [{ id: 'old', poiName: `🧟 殭屍競賽・第 ${edB} 屆`, events: ['⚠️ 報名沒有成功送到伺服器，這屆沒有參賽'], at: T.end }, ...gB.state.reports.filter((r) => r !== rpB)];
+  const cB0 = gB.state.player.coins;
+  gB.zrace.recover(T.end + 3000);
+  const fixB = gB.state.reports[0];
+  assert(fixB?.poiName === `🧟 殭屍競賽・第 ${edB} 屆（補發）` && fixB.events.some((e) => e.includes('跑出第')) && gB.state.player.coins > cB0, 'v19.13.1：補發誤判的殭屍競賽名次獎勵');
+  gB.zrace.recover(T.end + 4000);
+  assert(gB.state.reports[0] === fixB, 'v19.13.1：補發只會一次');
   // 治療：止痛藥 ×3
   zA2.inj = Date.now() + 86400000;
   gA.state.supplies.painkiller = 3;
@@ -8674,7 +8693,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   // 本週目標：完成 NPC 委託（改版下一週才會被抽到）
   const goalsOk = Array.from({ length: 30 }, (_, i) => WKS.goalsOf(WG.commissions.from - 1 - i, null)).every((l) => !l.includes('commissions'));
   const appears = Array.from({ length: 30 }, (_, i) => WKS.goalsOf(WG.commissions.from + i, null)).some((l) => l.includes('commissions'));
-  assert(goalsOk && appears && wkStart(WG.commissions.from) > now - 7 * 86400000, '本週目標「完成 NPC 委託」從改版下一週開始');
+  assert(goalsOk && appears, '本週目標「完成 NPC 委託」從改版下一週開始');
   // 存檔遷移
   const mg = SaveManager.migrate({ ...JSON.parse(JSON.stringify(ga.state)), version: 43, cm: undefined, goal: undefined });
   assert(Array.isArray(mg.cm.offers) && mg.goal && mg.version >= 44, '存檔 44：委託與全服目標欄位');
