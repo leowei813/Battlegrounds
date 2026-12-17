@@ -9438,6 +9438,30 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   dpsBak.forEach(([x]) => { delete x.defenseDps; });
 }
 
+// v19.16：第 3 名也會追擊第 1 名（從 chaseFrom 那天的比賽起；之前的結果完全不變）
+{
+  const SIM16 = await import('../src/systems/zombieRaceSim.js');
+  const ZP16 = await import('../src/config/zombiePen.js');
+  const list = Array.from({ length: 16 }, (_, i) => SIM16.makeNpc('c16', i, 20, 2));
+  const old1 = SIM16.simulate(list, 'straight', 'zr:x:0');
+  const old2 = SIM16.simulate(list, 'straight', 'zr:x:0', { chase: false });
+  assert(JSON.stringify(old1.dist) === JSON.stringify(old2.dist) && JSON.stringify(old1.ev) === JSON.stringify(old2.ev), '殭屍競賽：之前的比賽結果不受追擊規則影響');
+  let lead = 0, mid = 0, segs = 0;
+  for (let r = 0; r < 400; r += 1) {
+    const L = Array.from({ length: 16 }, (_, i) => SIM16.makeNpc(`c${r}`, i, 20, 2));
+    const res = SIM16.simulate(L, 'straight', `s${r}`, { chase: true });
+    for (let sg = 1; sg < res.segs; sg += 1) {
+      const ord = [...Array(16).keys()].sort((a2, b2) => res.dist[b2][sg - 1] - res.dist[a2][sg - 1]);
+      const duelHit = (i) => res.ev.some((e) => e[0] === sg && e[1] === i && (e[2] === 'bitten' || e[2] === 'shoved'));
+      if (duelHit(ord[0])) lead += 1;
+      if (duelHit(ord[7])) mid += 1;
+      segs += 1;
+    }
+  }
+  assert(lead / segs > 0.055 && lead / segs > (mid / segs) * 0.7, `殭屍競賽：領先者也常被追擊（第 1 名 ${(lead / segs * 100).toFixed(1)}%、第 8 名 ${(mid / segs * 100).toFixed(1)}%）`);
+  assert(ZP16.ZRACE.chaseFrom === '2026-12-18', '追擊規則從 2026-12-18 的比賽開始');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);

@@ -172,14 +172,14 @@ export class ZombieRaceSystem {
   odds(day, g) {
     const grp = this.groups(day)[g];
     if (!grp) return [];
-    if (!this.memo.odds[g]) this.memo.odds[g] = oddsOf(grp.list, this.track(day), `zr:${day}:${g}`);
+    if (!this.memo.odds[g]) this.memo.odds[g] = oddsOf(grp.list, this.track(day), `zr:${day}:${g}`, undefined, { chase: day >= ZRACE.chaseFrom });
     return this.memo.odds[g];
   }
 
   result(day, g) {
     const grp = this.groups(day)[g];
     if (!grp) return null;
-    if (!this.memo.res[g]) this.memo.res[g] = simulate(grp.list, this.track(day), `zr:${day}:${g}`);
+    if (!this.memo.res[g]) this.memo.res[g] = simulate(grp.list, this.track(day), `zr:${day}:${g}`, { chase: day >= ZRACE.chaseFrom });
     return this.memo.res[g];
   }
 

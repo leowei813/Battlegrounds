@@ -93,7 +93,7 @@ export function groupsOf(day, players) {
  * 模擬一場比賽。
  * 回傳 { order:[index…], dist:[[每段累計距離]…], ev:[[段, index, 事件]…], hurt:[index…], dead:[index…] }
  */
-export function simulate(list, trackKey, seed, { light = false } = {}) {
+export function simulate(list, trackKey, seed, { light = false, chase = false } = {}) {
   const T = ZTRACKS[trackKey] || ZTRACKS.straight;
   const rnd = rngOf(seed);
   const segs = T.segs || ZRACE.segs;
@@ -142,10 +142,7 @@ export function simulate(list, trackKey, seed, { light = false } = {}) {
     }
     // 相鄰衝突（依目前位置排序）
     const ord = [...Array(n).keys()].sort((a, b) => pos[b] - pos[a]);
-    for (let j = 0; j + 1 < n; j += 1) {
-      if (rnd() >= ZRACE.duelP * (T.duelMul || 1)) continue;
-      const a = ord[j];
-      const b = ord[j + 1];
+    const duel = (a, b) => {
       const fa = st[a].fer ** ZRACE.ferPow;
       const pa = fa / Math.max(1, fa + st[b].fer ** ZRACE.ferPow);
       const [w, l] = rnd() < pa ? [a, b] : [b, a];
@@ -159,7 +156,13 @@ export function simulate(list, trackKey, seed, { light = false } = {}) {
         if (!immune && rnd() < ZRACE.injureP) hurt.add(l);
         if (!light) ev.push([seg, l, 'bitten', w]);
       }
+    };
+    for (let j = 0; j + 1 < n; j += 1) {
+      if (rnd() >= ZRACE.duelP * (T.duelMul || 1)) continue;
+      duel(ord[j], ord[j + 1]);
     }
+    // v19.15.1：第 3 名也會追擊第 1 名（領先者不再只面對一隻）
+    if (chase && n >= 3 && rnd() < ZRACE.duelP * (T.duelMul || 1)) duel(ord[0], ord[2]);
     for (let i = 0; i < n; i += 1) {
       pos[i] += add[i] * mul[i];
       dist[i].push(Math.round(pos[i] * 10) / 10);
@@ -173,11 +176,11 @@ export function simulate(list, trackKey, seed, { light = false } = {}) {
 }
 
 /** 依模擬算出每隻的奪冠、前三機率與賠率 */
-export function oddsOf(list, trackKey, seed, sims = ZRACE.oddsSims) {
+export function oddsOf(list, trackKey, seed, sims = ZRACE.oddsSims, opts = {}) {
   const win = new Array(list.length).fill(0);
   const top = new Array(list.length).fill(0);
   for (let i = 0; i < sims; i += 1) {
-    const r = simulate(list, trackKey, `${seed}:odds:${i}`, { light: true });
+    const r = simulate(list, trackKey, `${seed}:odds:${i}`, { ...opts, light: true });
     win[r.order[0]] += 1;
     r.order.slice(0, 3).forEach((x) => { top[x] += 1; });
   }
