@@ -3,11 +3,28 @@ import { ITEM_MODELS } from '../config/equipment.js';
 import { SUPPLIES, AMMO_RECOVER, recoverKeyOf, rollRecover } from '../config/supplies.js';
 import { ALL_ENEMIES, ELITE_MUL, defReduce, HOME_DEFENSE_DOWN } from '../config/enemies.js';
 import { chance, randFloat, pick, uid } from '../utils/math.js';
-import { xpToNext } from '../config/survivors.js';
+import { xpToNext, MAX_SURVIVOR_LEVEL } from '../config/survivors.js';
 import { WorldEventSystem } from './WorldEventSystem.js';
 
 const STEP = 0.1; // 秒
 const MAX_TIME = 90;
+/**
+ * v19.16：等級壓制。相差 from 級以上，每多 1 級：低等命中 −missPer、被高等暴擊 +critPer（各有上限）。
+ * 倖存者對殭屍：Lv50 以內照實際等級；殭屍超過倖存者上限（Lv50）的部分不算（滿級倖存者打 Lv75 算同級）。
+ */
+export const LEVEL_GAP = { from: 3, missPer: 0.04, missMax: 0.4, critPer: 0.03, critMax: 0.3, cap: MAX_SURVIVOR_LEVEL };
+/** b 比 a 高幾級；任一方沒有等級時為 0 */
+export const levelGap = (a, b) => {
+  if (!a.level || !b.level) return 0;
+  if (a.sv === b.sv) return b.level - a.level;
+  const eff = (u) => (u.sv ? u.level : Math.min(u.level, LEVEL_GAP.cap));
+  return eff(b) - eff(a);
+};
+const gapStep = (d, per, max) => (d >= LEVEL_GAP.from ? Math.min(max, (Math.floor(d) - LEVEL_GAP.from + 1) * per) : 0);
+/** 攻擊者等級較低：額外未命中機率 */
+export const gapMiss = (atk, tgt) => gapStep(levelGap(atk, tgt), LEVEL_GAP.missPer, LEVEL_GAP.missMax);
+/** 攻擊者等級較高：額外暴擊率 */
+export const gapCrit = (atk, tgt) => gapStep(-levelGap(atk, tgt), LEVEL_GAP.critPer, LEVEL_GAP.critMax);
 
 /**
  * 自動戰鬥系統（純邏輯、可測試）。
@@ -133,7 +150,7 @@ export class CombatSystem {
     const s = this.game.survivors.stats(sv, mode);
     const lo = this.game.survivors.loadout(sv);
     return {
-      id: sv.id, name: sv.name, side: 'team', classId: sv.classId, weapon: mode,
+      id: sv.id, name: sv.name, side: 'team', classId: sv.classId, weapon: mode, level: sv.level, sv: true,
       // 以目前生命出戰（受過傷的隊員不會回滿血）
       maxHp: s.hp, hp: this.game.survivors.hpOf(sv), atk: s.atk * this.weaponFuelMul(sv, mode), def: s.def, crit: s.crit, critDmg: s.critDmg,
       // 藥品欄：生命低於 35% 時自動使用
@@ -220,13 +237,13 @@ export class CombatSystem {
       const target = atkUnit.side === 'enemy'
         ? pick(targets)
         : targets.reduce((a, b) => (a.hp < b.hp ? a : b)); // 隊伍集火殘血
-      if (chance(target.dodge)) {
+      if (chance(Math.min(0.9, target.dodge + gapMiss(atkUnit, target)))) {
         push(t, `${atkUnit.name} 的攻擊被 ${target.name} 閃避`, 'miss');
         return;
       }
       let atk = atkUnit.atk;
       if (atkUnit.skills.rage && atkUnit.hp / atkUnit.maxHp < 0.3) atk *= 1 + atkUnit.skills.rage;
-      const crit = (atkUnit.firstHit && atkUnit.skills.firstStrikeCrit) || chance(atkUnit.crit);
+      const crit = (atkUnit.firstHit && atkUnit.skills.firstStrikeCrit) || chance(atkUnit.crit + gapCrit(atkUnit, target));
       atkUnit.firstHit = false;
       const raw = atk * randFloat(0.9, 1.1) * (crit ? atkUnit.critDmg : 1);
       const dmg = Math.max(1, Math.round(raw * defReduce(target.def)));

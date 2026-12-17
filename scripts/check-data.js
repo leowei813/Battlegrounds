@@ -9462,6 +9462,19 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(ZP16.ZRACE.chaseFrom === '2026-12-18', '追擊規則從 2026-12-18 的比賽開始');
 }
 
+// v19.16：等級壓制（相差 3 級起：低等命中下降、高等暴擊提高；殭屍超過 Lv50 的部分不算）
+{
+  const C16 = await import('../src/systems/CombatSystem.js');
+  const sv = (lv) => ({ level: lv, sv: true });
+  const zb = (lv) => ({ level: lv });
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  assert(C16.gapMiss(sv(20), zb(22)) === 0 && near(C16.gapMiss(sv(20), zb(23)), 0.04) && near(C16.gapMiss(sv(20), zb(25)), 0.12), '等級壓制：差 3 級命中 −4%、差 5 級 −12%');
+  assert(near(C16.gapMiss(sv(1), zb(50)), 0.4) && near(C16.gapCrit(zb(50), sv(1)), 0.3), '等級壓制：命中最多 −40%、暴擊最多 +30%');
+  assert(near(C16.gapCrit(sv(30), zb(25)), 0.09) && C16.gapCrit(sv(30), zb(28)) === 0, '等級壓制：高 5 級暴擊 +9%、高 2 級沒有加成');
+  assert(C16.gapMiss(sv(50), zb(75)) === 0 && C16.gapCrit(zb(75), sv(50)) === 0 && near(C16.gapMiss(sv(45), zb(75)), 0.12), '等級壓制：殭屍超過 Lv50 的部分不算（滿級打 Lv75 算同級）');
+  assert(near(C16.gapMiss(sv(20), sv(25)), 0.12) && C16.gapMiss({ level: 0 }, zb(60)) === 0, '等級壓制：倖存者之間照實際等級；沒有等級的單位不受影響');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);
