@@ -87,7 +87,37 @@ export class MapService {
       if (team) bus.emit('ui:openTeam', team);
       return !!team;
     };
+    this.watchDpr();
   }
+
+  /**
+   * v19.14.1：Chrome 縮放比例或螢幕解析度改變時重畫底圖與建築
+   * （原本已畫好的圖磚只被拉伸：圖案變模糊、拼接處露出白線）。只在比例真的改變時觸發一次。
+   */
+  watchDpr() {
+    if (typeof window === 'undefined') return;
+    this.dpr = window.devicePixelRatio || 1;
+    const check = () => {
+      const now = window.devicePixelRatio || 1;
+      if (now === this.dpr || !this.map) return;
+      this.dpr = now;
+      this.map.invalidateSize();
+      this.baseLayer?.redraw();
+      this.poiLayer?.redraw();
+      this.siegeLayer?.reset();
+      listen();
+    };
+    // Chrome 縮放一定會觸發視窗大小改變；換到解析度不同的螢幕則靠解析度媒體查詢
+    let mq = null;
+    const listen = () => {
+      mq?.removeEventListener?.('change', check);
+      mq = window.matchMedia?.(`(resolution: ${this.dpr}dppx)`) || null;
+      mq?.addEventListener?.('change', check);
+    };
+    window.addEventListener('resize', check);
+    listen();
+  }
+
 
   /** 地圖可見時才逐幀繪製屍潮 */
   setLive(on) {
