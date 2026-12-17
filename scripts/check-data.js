@@ -9398,23 +9398,28 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(!bad.length, `方塊造型對應都存在（錯誤：${bad.join('、') || '無'}）`);
 }
 
-// v19.14：NPC 殭屍訓練程度不再被等級限制（每項 0～訓練上限）
+// v19.14：殭屍訓練上限隨等級提高（Lv1 +5 → Lv30 +15），NPC 也照同樣的上限
 {
-  const SIM14 = await import('../src/systems/zombieRaceSim.js');
   const ZP14 = await import('../src/config/zombiePen.js');
-  // 訓練量 = 實際能力 − 同條件未訓練能力（Lv3 時舊規則最多只有 +1）
-  const trs = Array.from({ length: 200 }, (_, i) => SIM14.makeNpc('t14', i, 3, 2)).flatMap((e) => {
-    const base = { sp: e.sp, r: e.r, lv: e.lv, apt: {}, tr: {} };
-    return Object.keys(e.s).map((k) => e.s[k] - Math.min(...['S', 'A', 'B', 'C', 'D'].map((a) => SIM14.statOf({ ...base, apt: { [k]: a } }, k))));
+  const SIM14 = await import('../src/systems/zombieRaceSim.js');
+  assert(ZP14.zTrainCap(1) === 5 && ZP14.zTrainCap(ZP14.ZPEN.maxLevel) === ZP14.ZPEN.trainMax && ZP14.zTrainCap(15) > 5 && ZP14.zTrainCap(15) < 15,
+    `殭屍訓練上限 Lv1 +${ZP14.zTrainCap(1)}、Lv15 +${ZP14.zTrainCap(15)}、Lv30 +${ZP14.zTrainCap(30)}`);
+  const diff = (lv) => Array.from({ length: 400 }, (_, i) => SIM14.makeNpc("t14", i, lv, 2)).filter((e) => e.lv === lv && e.sp !== 'mutant').flatMap((e) => {
+    const base = { sp: e.sp, r: e.r, lv: e.lv, tr: {} };
+    return Object.keys(e.s).map((k) => e.s[k] - Math.max(...['S', 'A', 'B', 'C', 'D'].map((a) => SIM14.statOf({ ...base, apt: { [k]: a } }, k))));
   });
-  const big = trs.filter((v) => v >= 10).length;
-  assert(big > trs.length / 10 && Math.max(...trs) <= ZP14.ZPEN.trainMax + 30, `NPC 殭屍低等級也會有完整訓練（${big}/${trs.length} 項 ≥ +10）`);
+  // Lv1 時能力不受素質影響：差值就是訓練量
+  const lo = diff(1);
+  assert(lo.length > 20 && Math.max(...lo) === 5 && Math.min(...lo) >= 0, `NPC 殭屍 Lv1 訓練最多 +5（${Math.min(...lo)}～${Math.max(...lo)}）`);
 }
 
 // v19.14：夜間自動防禦（離線防守）整段時間都算、研究每級提升效率、另給零件材料
 {
   const before = g.state.research.levels.d_offline;
   g.state.research.levels.d_offline = 1; g.research._cache = null;
+  // 共用的測試遊戲防禦火力會隨前面的測試變動（可能為 0）：固定火力量測
+  const dpsBak = g.state.bases.map((b) => [g.siege.of(b.id)]);
+  dpsBak.forEach(([x]) => { x.defenseDps = () => 30; });
   const s0 = g.siege.of();
   const k1 = s0.estimateOfflineKills(8 * 3600), k24 = s0.estimateOfflineKills(24 * 3600);
   g.state.research.levels.d_offline = 15; g.research._cache = null;
@@ -9423,6 +9428,7 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(k24 > k1 * 2.5 && k15 > k1 * 1.5 && r.kills > 0 && Object.values(r.supplies || {}).reduce((a, b) => a + b, 0) > 0,
     `夜間自動防禦：8h ${k1} → 24h ${k24}、研究 15 級 ${k15}，並獲得零件材料`);
   g.state.research.levels.d_offline = before; g.research._cache = null;
+  dpsBak.forEach(([x]) => { delete x.defenseDps; });
 }
 
 if (failures) {

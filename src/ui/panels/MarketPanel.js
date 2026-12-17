@@ -1,7 +1,7 @@
 import { exchangeBody, exchangeAction, exchangeForm } from '../ExchangeDialog.js';
 import { casinoBody, casinoAction } from '../CasinoView.js';
 import { raceBody, raceAction } from '../ZombieRaceView.js';
-import { blackMarketBody, blackMarketAction, exchangePreview, exchangeReady } from '../BlackMarketView.js';
+import { blackMarketBody, blackMarketAction, exchangePreview, exchangeReady, sellInfo } from '../BlackMarketView.js';
 
 /**
  * 市場分頁（導覽列「🏪 市場」）：交易所（玩家之間的刊登）、黑市、地下賭場（v19.4）。
@@ -81,6 +81,21 @@ export class MarketPanel {
     const save = (e) => {
       if (this.ui.tab !== 'market') return;
       if (e.target.closest?.('.demand-form') || e.target.classList?.contains('d-gear-price')) this.exForm = exchangeForm(el, this.exForm || {});
+      // v19.14：黑市出售數量：只更新該行的賣出金額（不重畫）
+      if (e.target.dataset?.role === 'bmQ') {
+        const { kind, key } = e.target.dataset;
+        const { max, price } = sellInfo(this.game, kind, key);
+        const n = Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0)));
+        (this.ui.bmQty = this.ui.bmQty || {})[key] = n;
+        const b = e.target.parentElement?.querySelector('.bm-sbtn');
+        if (b) { const p = price(n); b.textContent = `💰${p.toLocaleString()}`; b.disabled = p <= 0; }
+      }
+      // v19.14：黑市出售搜尋：直接隱藏不符合的項目
+      if (e.target.dataset?.role === 'bmSearch') {
+        const q = e.target.value.trim();
+        this.ui.bmSearch = q;
+        el.querySelectorAll('.bm-srow').forEach((r) => { r.hidden = !!q && !(r.dataset.nm || '').includes(q); });
+      }
       // 黑市交換：數量輸入時只更新試算（不重畫，避免打斷輸入）
       if (e.target.dataset?.role === 'bmExQty' && this.ui.bmEx) {
         // 想換到幾個（可以輸入超過材料的數量：會標紅並停用交換按鈕）

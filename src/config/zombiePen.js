@@ -50,7 +50,12 @@ export const ZPEN = {
   coreXp: { common: 1000, uncommon: 2000, rare: 3500, epic: 5500, legendary: 8000 },
   /** 捕捉機率（每搜完一個地點，需要捕捉籠） */
   capture: { safe: 0.03, normal: 0.04, alert: 0.05, danger: 0.06, lethal: 0.07, abyss: 0.08 },
+  /** v19.14：訓練上限隨等級提高（Lv1 +5 → 滿級 +trainMax） */
+  trainMin: 5,
 };
+
+/** v19.14：這個等級每項能力的訓練上限 */
+export const zTrainCap = (lv) => Math.round(ZPEN.trainMin + (ZPEN.trainMax - ZPEN.trainMin) * (Math.max(1, Math.min(ZPEN.maxLevel, lv || 1)) - 1) / (ZPEN.maxLevel - 1));
 
 export const ZSTATS = {
   spd: { name: '速度', icon: '💨' },

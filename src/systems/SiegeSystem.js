@@ -17,7 +17,7 @@ import { FACILITIES, cellarShelter } from '../config/facilities.js';
 import { TIME_PHASES } from '../config/timePhases.js';
 
 /** v19.14：離線防守（夜間自動防禦） */
-export const OFFLINE_DEFENSE = { baseEff: 0.5, maxKills: 20000, killsPerSupply: 25 };
+export const OFFLINE_DEFENSE = { baseEff: 0.5, maxKills: 20000, killsPerSupply: 75 };
 import {
   chance, pick, randFloat, weightedPick, clamp,
 } from '../utils/math.js';

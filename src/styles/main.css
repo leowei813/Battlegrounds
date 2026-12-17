@@ -2274,3 +2274,19 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
   .world-chip .sm { display: inline; }
   .mev-list { bottom: 52px; }
 }
+
+/* v19.14：黑市精簡出售 */
+.bm-sbar { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+.bm-search { width: 150px; flex: none; padding: 4px 10px; border-radius: 14px; }
+.bm-scats { flex: 1; flex-wrap: nowrap; overflow-x: auto; margin: 0; }
+.bm-sh { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 2px; font-size: 13px; }
+.bm-slist { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; }
+@media (max-width: 1100px) { .bm-slist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bm-srow { display: flex; align-items: center; gap: 8px; padding: 4px 2px; border-bottom: 1px solid var(--line); min-width: 0; }
+.bm-srow[hidden] { display: none; }
+.bm-snm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.bm-snm small { color: var(--muted); margin-left: 4px; font-size: 11px; }
+.bm-q { width: 84px; flex: none; text-align: right; padding: 3px 6px; }
+.bm-sbtn { min-width: 74px; flex: none; }
+@media (max-width: 899px) { .bm-slist { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .bm-sbar { flex-wrap: wrap; } .bm-search { width: 100%; } .bm-scats { width: 100%; flex: none; } .bm-q { width: 82px; font-size: 13px; } .bm-sbtn { min-width: 66px; } }

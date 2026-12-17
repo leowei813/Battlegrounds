@@ -6,7 +6,7 @@ import { zombieImg } from './zombieArt.js';
 import { clock } from './ZombieRaceView.js';
 import { ZombieRaceSystem } from '../systems/ZombieRaceSystem.js';
 import {
-  ZPEN, ZRACE, ZSTATS, ZSTAT_KEYS, ZSPECIES, ZITEMS, ZAPT_KEYS, ZRARITY_KEYS, zXpToNext, zRarityName, zRarityColor,
+  ZPEN, ZRACE, ZSTATS, ZSTAT_KEYS, ZSPECIES, ZITEMS, ZAPT_KEYS, ZRARITY_KEYS, zXpToNext, zRarityName, zRarityColor, zTrainCap,
 } from '../config/zombiePen.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RESOURCES } from '../config/constants.js';
@@ -82,6 +82,9 @@ function detail(ui, P, z, now) {
   // v19.10：記住這隻殭屍的下拉選單選擇（面板每秒重畫）
   const f = ui.zpFormId === z.id ? (ui.zpForm || {}) : {};
   const sel = (cls, v) => (f[cls] === String(v) ? ' selected' : '');
+  // v19.14：訓練選單：已到這個等級上限的能力標示「已滿」且不能選
+  const tcap = zTrainCap(z.lv);
+  const trainOpts = () => `<select class="zp-tr-stat">${ZSTAT_KEYS.map((k) => { const full = (z.tr?.[k] || 0) >= tcap; return `<option value="${k}"${full ? ' disabled' : sel('zp-tr-stat', k)}>${ZSTATS[k].name}${full ? '（已滿）' : ''}</option>`; }).join('')}</select>`;
   const statOpts = (cls) => `<select class="${cls}">${ZSTAT_KEYS.map((k) => `<option value="${k}"${sel(cls, k)}>${ZSTATS[k].name}</option>`).join('')}</select>`;
   const cores = Object.entries(P.st.cores).filter(([, n]) => n > 0);
   const fuseOpts = [
@@ -95,13 +98,13 @@ function detail(ui, P, z, now) {
       <small class="block">${zRarityName(z.r)}・${sp.name}・${sp.trait.icon} ${sp.trait.name}：${sp.trait.desc}</small>
       ${maxed ? '' : `<div class="zp-xp">${progressBar(xpPct, '', `經驗 ${z.xp || 0}/${zXpToNext(z.lv)}`)}</div>`}</div></div>
     <div class="zp-stats">${stats}</div>
-    <small class="muted block">字母＝素質（成長速度）・長條＝目前能力／上限（含訓練 +${ZPEN.trainMax}）・訓練 ${ZSTAT_KEYS.map((k) => `${ZSTATS[k].name}+${z.tr?.[k] || 0}`).join(' ')}</small>
+    <small class="muted block">字母＝素質（成長速度）・長條＝目前能力／上限（含訓練 +${ZPEN.trainMax}）・訓練 ${ZSTAT_KEYS.map((k) => `${ZSTATS[k].name}+${z.tr?.[k] || 0}`).join(' ')}（上限 +${tcap}）</small>
     <p class="zp-line">🧪 腐化度 ${Math.round(P.decay(z, now) * 100)}%（約 ${Math.ceil(P.daysLeft(z, now))} 天後自然死亡）・💉 血清 ${z.serum || 0}/${sMax}・🧬 繼承 ${z.inh || 0}/${ZPEN.inheritMax}・🧴 防腐劑 ${z.anti || 0}/${ZPEN.antiMax}<br>${statusTag(P, z, now)}</p>
     ${raceBox(ui, P, z, now)}
     <h4>🍖 餵食 <small class="muted">今天還能吃 🍖${mLeft}・🧠${tLeft}</small></h4>
     <div class="btn-row">${btn(`🍖×1（+${ZPEN.meatXp}）`, 'zpFeed', { id: z.id, k: 'meat', n: 1 }, { cls: 'btn-xs', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn('🍖×10', 'zpFeed', { id: z.id, k: 'meat', n: 10 }, { cls: 'btn-xs', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn(`🍖吃滿 ${Math.min(mLeft, meat)}`, 'zpFeed', { id: z.id, k: 'meat', n: mLeft }, { cls: 'btn-xs btn-primary', disabled: !!lock || maxed || !mLeft || meat < 1 })}${btn(`🧠×1（+${ZPEN.tissueXp}）`, 'zpFeed', { id: z.id, k: 'tissue', n: 1 }, { cls: 'btn-xs', disabled: !!lock || maxed || !tLeft || P.item('tissue') < 1 })}</div>
     <h4>🏋️ 訓練 <small class="muted">每小時 🍖${ZPEN.trainMeatPerHour}・能力 +${ZPEN.trainPtPerHour}・經驗 +${ZPEN.trainXpPerHour}；陪練效果 ×${ZPEN.spar.mainMul}</small></h4>
-    <div class="zp-form">${statOpts('zp-tr-stat')}<select class="zp-tr-h">${ZPEN.trainHours.map((h) => `<option value="${h}"${sel('zp-tr-h', h)}>${h} 小時</option>`).join('')}</select>
+    <div class="zp-form">${trainOpts()}<select class="zp-tr-h">${ZPEN.trainHours.map((h) => `<option value="${h}"${sel('zp-tr-h', h)}>${h} 小時</option>`).join('')}</select>
       <select class="zp-tr-p"><option value="">不陪練</option>${idleOthers.filter((o) => !P.canTrain(o, now)).map((o) => `<option value="${o.id}"${sel('zp-tr-p', o.id)}>🤝 ${escapeHtml(o.name)} 陪練</option>`).join('')}</select>
       ${btn('開始訓練', 'zpTrain', { id: z.id }, { cls: 'btn-xs btn-primary', disabled: !!busy })}</div>
     <h4>💉 突變血清 <small class="muted">指定一項素質提升一級（最高 S）・擁有 ${P.item('serum')}</small></h4>
