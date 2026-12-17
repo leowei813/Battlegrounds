@@ -15,45 +15,175 @@ export const clock = (ms) => {
   const t = Math.max(0, Math.ceil(ms / 1000));
   return [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60].map((v) => String(v).padStart(2, '0')).join(':');
 };
-const EV_ICON = { fall: '🤕', stuck: '🪨', bitten: '🦷', shoved: '💥', climb: '🧗' };
-const EV_TEXT = { fall: '摔倒', stuck: '被障礙卡住', bitten: '被咬', shoved: '被撞倒', climb: '抄近路超前' };
+/** v19.15：實況播報（a＝事件主角、w＝攻擊者） */
+const CAST = {
+  fall: (a) => `🤕 ${a}腳一滑，摔了個四腳朝天！`,
+  stuck: (a) => `🪨 ${a}撞上障礙物卡住了！`,
+  bitten: (a, w) => `🦷 ${w}撲向${a}，一口咬下去！`,
+  shoved: (a, w) => `💥 ${w}猛力一撞，把${a}撞飛！`,
+  climb: (a) => `🧗 ${a}翻牆抄近路，一口氣超前！`,
+};
+const HIT = new Set(['bitten', 'shoved']);
+/** 動作長度（秒）與停頓（佔動作的比例）；特效圖案 */
+const ACT = {
+  fall: { sec: 1.4, stall: 1, fx: '💫' }, stuck: { sec: 1.1, stall: 1, fx: '' }, bitten: { sec: 0.9, stall: 0.6, fx: '🩸' },
+  shoved: { sec: 1.1, stall: 0.9, fx: '💥' }, climb: { sec: 0.9, stall: 0, fx: '' },
+};
+const LUNGE = 0.6; // 攻擊者撲過去再回來（秒）
 
-/** 某個時間點（0～1）每隻的位置（%）與這一段的事件 */
-function frame(data, p) {
+/**
+ * v19.15：把模擬事件排成時間軸（同一段的事件平均分散在段內），每個時間點的畫面都能直接算出來
+ * （面板每秒重畫時動畫可以從中間接續，不會重播或中斷）
+ */
+function timeline(data) {
+  if (data._tl) return data._tl;
   const segs = data.dist[0]?.length || 1;
-  const t = Math.max(0, Math.min(1, p)) * segs;
-  const s = Math.min(segs - 1, Math.floor(t));
-  const f = t - s;
-  const max = Math.max(1, ...data.dist.map((d) => d[d.length - 1]));
-  const pos = data.dist.map((d) => {
-    const a = s > 0 ? d[s - 1] : 0;
-    const v = p >= 1 ? d[d.length - 1] : a + (d[s] - a) * f;
-    return (v / max) * 86;
-  });
-  const ev = p >= 1 ? [] : (data.ev || []).filter((e) => e[0] === s);
-  return { pos, ev, seg: s, segs };
+  const segSec = ZRACE.replayMs / 1000 / segs;
+  const bySeg = Array.from({ length: segs }, () => []);
+  (data.ev || []).forEach((e) => { if (bySeg[e[0]]) bySeg[e[0]].push(e); });
+  const list = [];
+  bySeg.forEach((arr, seg) => arr.forEach((e, k) => {
+    const off = 0.12 + (0.7 * (k + 0.5)) / arr.length;
+    const a = ACT[e[2]] || ACT.stuck;
+    list.push({ seg, i: e[1], type: e[2], w: e[3], off, at: (seg + off) / segs, sec: a.sec, hold: Math.min(0.3, (a.sec * a.stall) / segSec) });
+  }));
+  // 每隻每段第一個動作決定位置的停頓（或抄近路的加速）
+  const mod = new Map();
+  list.forEach((x) => { const k = `${x.seg}:${x.i}`; if (!mod.has(k)) mod.set(k, x); });
+  data._tl = { segs, segSec, list, mod, max: Math.max(1, ...data.dist.map((d) => d[d.length - 1])) };
+  return data._tl;
 }
+
+/** 段內進度 f（0～1）→ 位置比例：停頓時原地不動，抄近路時後半段加速；起點與終點不變（結果不變） */
+function ease(f, x) {
+  if (!x) return f;
+  const o = x.off;
+  if (x.type === 'climb') {
+    const a = 0.5;
+    return f < o ? f * a : o * a + ((f - o) * (1 - o * a)) / (1 - o);
+  }
+  const h = Math.min(x.hold, 0.95 - o);
+  const k = 1 / (1 - h);
+  return f < o ? f * k : f < o + h ? o * k : o * k + (f - o - h) * k;
+}
+
+/** 某個時間點（0～1）每隻的位置（%）、動作與播報 */
+function frame(data, p) {
+  const T = timeline(data);
+  const pc = Math.max(0, Math.min(1, p));
+  const t = pc * T.segs;
+  const s = Math.min(T.segs - 1, Math.floor(t));
+  const f = t - s;
+  const pos = data.dist.map((d, i) => {
+    if (p >= 1) return (d[d.length - 1] / T.max) * 86;
+    const a = s > 0 ? d[s - 1] : 0;
+    return ((a + (d[s] - a) * ease(f, T.mod.get(`${s}:${i}`))) / T.max) * 86;
+  });
+  const sec = (x) => (pc - x.at) * T.segs * T.segSec; // 事件開始後經過幾秒
+  const act = new Map(); // 主角的動作
+  const lunge = new Map(); // 攻擊者撲向誰
+  let cast = null;
+  if (p < 1) {
+    T.list.forEach((x) => {
+      const e = sec(x);
+      if (e < 0) return;
+      cast = x;
+      if (e < x.sec) act.set(x.i, { type: x.type, el: e, x });
+      if (x.w !== undefined && HIT.has(x.type) && e < LUNGE) lunge.set(x.w, { to: x.i, u: e / LUNGE });
+    });
+  }
+  return { pos, act, lunge, cast, castSec: cast ? sec(cast) : (p < 1 ? pc * T.segs * T.segSec : 0), seg: s, segs: T.segs, f };
+}
+
+/** 播報文字與樣式 */
+function castOf(data, fr, p) {
+  const nm = (i) => escapeHtml(data.list[i]?.[0] || '');
+  if (p >= 1) return { k: 'win', cls: 'win', html: `🏆 ${nm(data.order[0])} 衝線奪冠！` };
+  if (fr.cast && fr.castSec < 6) {
+    const x = fr.cast;
+    return { k: `${x.seg}:${x.i}:${x.type}:${x.off}`, cls: HIT.has(x.type) ? 'hit' : 'in', html: CAST[x.type](nm(x.i), x.w !== undefined ? nm(x.w) : '') };
+  }
+  if (fr.seg === fr.segs - 1) return { k: 'last', cls: 'in', html: '🔥 最後衝刺！' };
+  if (fr.seg === 0) return { k: 'go', cls: 'in', html: '⏱️ 起跑！' };
+  return { k: `seg${fr.seg}`, cls: 'in', html: `🏃 第 ${fr.seg + 1}/${fr.segs} 段，比賽激烈進行中！` };
+}
+
+const CONFETTI = ['#ffca28', '#ef5350', '#66bb6a', '#42a5f5', '#ab47bc'];
 
 function lanesHtml(data, p) {
   const fr = frame(data, p);
   const rank = new Map(data.order.map((i, r) => [i, r + 1]));
-  const evBy = new Map();
-  fr.ev.forEach((e) => evBy.set(e[1], e[2]));
+  const done = p >= 1;
   const lanes = data.list.map((e, i) => {
     const [name, sp, r, , npc, mine] = e;
     const c = zRarityColor(r);
-    const done = p >= 1;
     const dead = done && (data.dead || []).includes(i);
-    return `<div class="zr-lane ${mine ? 'mine' : ''}"><span class="zr-no">${i + 1}</span>
-      <span class="zr-run" data-zl="${i}" style="left:${fr.pos[i].toFixed(2)}%">${zombieImg(sp, 34, c)}<i class="zr-ev">${evBy.has(i) ? EV_ICON[evBy.get(i)] : ''}</i></span>
+    return `<div class="zr-lane ${mine ? 'mine' : ''}"><span class="zr-no">${i + 1}</span><i class="zr-prop" data-zp="${i}"></i>
+      <span class="zr-run${done ? '' : ' walk'}" data-zl="${i}" style="left:${fr.pos[i].toFixed(2)}%"><span class="zr-body">${zombieImg(sp, 34, c)}</span><i class="zr-ev"></i></span>
       <span class="zr-nm">${done ? `<b>${dead ? '💀' : `#${rank.get(i)}`}</b> ` : ''}${escapeHtml(name)}${npc ? ' <small>NPC</small>' : ''}</span></div>`;
   }).join('');
-  const ticker = fr.ev.slice(0, 4).map((e) => `${EV_ICON[e[2]]} ${escapeHtml(data.list[e[1]][0])}${EV_TEXT[e[2]]}${e[3] !== undefined && data.list[e[3]] ? `（${escapeHtml(data.list[e[3]][0])}）` : ''}`).join('・');
-  return `<div class="zr-track">${lanes}<div class="zr-goal"></div></div>
-    <small class="muted block zr-tick">${p >= 1 ? '🏁 比賽結束' : `第 ${fr.seg + 1}/${fr.segs} 段${ticker ? `：${ticker}` : ''}`}</small>`;
+  // 衝線後 4 秒內灑彩帶（依經過時間接續，不會每秒重播）
+  const after = (p - 1) * ZRACE.replayMs / 1000;
+  const conf = done && after < 4 ? Array.from({ length: 36 }, (_, k) => `<i class="zr-conf" style="left:${(k * 37) % 100}%;background:${CONFETTI[k % 5]};animation-delay:${((k % 7) * 0.09 - after).toFixed(2)}s"></i>`).join('') : '';
+  const cs = castOf(data, fr, p);
+  const castDelay = done ? -after : -(fr.castSec || 0);
+  return `<div class="zr-cast" data-k="${escapeHtml(cs.k)}"><span class="zr-ct ${cs.cls}" style="animation-delay:${Math.min(0, castDelay).toFixed(2)}s">${cs.html}</span></div>
+    <div class="zr-track">${lanes}<div class="zr-goal"></div>${conf}</div>`;
 }
 
-/** 動畫：直接更新跑者位置（面板每秒重畫一次，中間用 rAF 補間） */
+/** 套用某個時間點的畫面（位置、動作、撲咬、播報）；只在狀態改變時換 class，動畫用負延遲從中間接續 */
+function applyFrame(data, p) {
+  const fr = frame(data, p);
+  const els = document.querySelectorAll('.zr-run[data-zl]');
+  if (!els.length) return false;
+  const laneH = els[0].parentElement?.offsetHeight || 38;
+  els.forEach((el) => {
+    const i = Number(el.dataset.zl);
+    let left = fr.pos[i];
+    let ty = 0;
+    const lg = fr.lunge.get(i);
+    if (lg) {
+      const k = Math.sin(Math.PI * Math.min(1, lg.u));
+      left += (fr.pos[lg.to] - fr.pos[i] - 2) * k;
+      ty = (lg.to - i) * laneH * k;
+    }
+    el.style.left = `${left.toFixed(2)}%`;
+    el.style.transform = ty ? `translateY(${ty.toFixed(1)}px)` : '';
+    el.classList.toggle('lunge', !!lg);
+    const a = fr.act.get(i);
+    const pose = p >= 1 ? '' : a ? a.type : 'walk';
+    const key = a ? `${pose}:${a.x.seg}:${a.x.off}` : pose;
+    if (el.dataset.pose !== key) {
+      el.dataset.pose = key;
+      el.className = `zr-run${pose ? ` ${pose}` : ''}${(fr.seg === 0 || fr.seg === fr.segs - 1) && pose === 'walk' ? ' speed' : ''}`;
+      const body = el.querySelector('.zr-body');
+      const ev = el.querySelector('.zr-ev');
+      const d = a ? `${(-a.el).toFixed(2)}s` : '';
+      if (body) body.style.animationDelay = d;
+      if (ev) { ev.textContent = a ? ACT[a.type].fx : ''; ev.style.animationDelay = d; }
+      const prop = el.parentElement?.querySelector('.zr-prop');
+      if (prop) {
+        prop.className = `zr-prop${a && (a.type === 'stuck' || a.type === 'climb') ? ` ${a.type}` : ''}`;
+        prop.style.left = a ? `calc(${fr.pos[i].toFixed(2)}% + 50px)` : '';
+        prop.style.animationDelay = d;
+      }
+    }
+  });
+  // 領先者頭上戴皇冠
+  const lead = fr.pos.reduce((b, v, i) => (v > fr.pos[b] ? i : b), 0);
+  els.forEach((el) => el.classList.toggle('lead', Number(el.dataset.zl) === lead && p < 1));
+  const cast = document.querySelector('.zr-cast');
+  if (cast) {
+    const cs = castOf(data, fr, p);
+    if (cast.dataset.k !== cs.k) {
+      cast.dataset.k = cs.k;
+      cast.innerHTML = `<span class="zr-ct ${cs.cls}">${cs.html}</span>${cs.cls !== 'in' ? '<i class="zr-flash"></i>' : ''}`;
+    }
+  }
+  return true;
+}
+
+/** 動畫：每一幀套用畫面（面板每秒重畫一次，重畫後立刻接續） */
 function runLoop(ui, data, start) {
   if (ui.zrLoop?.data === data && ui.zrLoop.start === start) return;
   const loop = { data, start };
@@ -61,10 +191,7 @@ function runLoop(ui, data, start) {
   const step = () => {
     if (ui.zrLoop !== loop) return;
     const p = (Date.now() - start) / ZRACE.replayMs;
-    const els = document.querySelectorAll('.zr-run[data-zl]');
-    if (!els.length && p > 0.02) { ui.zrLoop = null; return; }
-    const fr = frame(data, p);
-    els.forEach((el) => { el.style.left = `${fr.pos[Number(el.dataset.zl)].toFixed(2)}%`; });
+    if (!applyFrame(data, p) && p > 0.02) { ui.zrLoop = null; return; }
     if (p < 1) requestAnimationFrame(step);
     else { ui.zrLoop = null; ui.refresh(true); }
   };
