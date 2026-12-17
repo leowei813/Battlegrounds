@@ -9398,6 +9398,19 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(!bad.length, `方塊造型對應都存在（錯誤：${bad.join('、') || '無'}）`);
 }
 
+// v19.14：NPC 殭屍訓練程度不再被等級限制（每項 0～訓練上限）
+{
+  const SIM14 = await import('../src/systems/zombieRaceSim.js');
+  const ZP14 = await import('../src/config/zombiePen.js');
+  // 訓練量 = 實際能力 − 同條件未訓練能力（Lv3 時舊規則最多只有 +1）
+  const trs = Array.from({ length: 200 }, (_, i) => SIM14.makeNpc('t14', i, 3, 2)).flatMap((e) => {
+    const base = { sp: e.sp, r: e.r, lv: e.lv, apt: {}, tr: {} };
+    return Object.keys(e.s).map((k) => e.s[k] - Math.min(...['S', 'A', 'B', 'C', 'D'].map((a) => SIM14.statOf({ ...base, apt: { [k]: a } }, k))));
+  });
+  const big = trs.filter((v) => v >= 10).length;
+  assert(big > trs.length / 10 && Math.max(...trs) <= ZP14.ZPEN.trainMax + 30, `NPC 殭屍低等級也會有完整訓練（${big}/${trs.length} 項 ≥ +10）`);
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);
