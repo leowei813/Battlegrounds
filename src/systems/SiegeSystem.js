@@ -14,7 +14,10 @@ import {
 import { ITEM_MODELS } from '../config/equipment.js';
 import { xpToNext } from '../config/survivors.js';
 import { FACILITIES, cellarShelter } from '../config/facilities.js';
-import { TIME_PHASES, SIEGE_HOURS_FRACTION } from '../config/timePhases.js';
+import { TIME_PHASES } from '../config/timePhases.js';
+
+/** v19.14：離線防守（夜間自動防禦） */
+export const OFFLINE_DEFENSE = { baseEff: 0.5, maxKills: 20000, killsPerSupply: 25 };
 import {
   chance, pick, randFloat, weightedPick, clamp,
 } from '../utils/math.js';
@@ -1103,10 +1106,13 @@ export class BaseSiege {
 
   /** 離線時估算此據點的擊殺數（只計算屍潮時段 22:00～06:00，以夜晚的屍潮頻率估算） */
   estimateOfflineKills(seconds) {
-    const spawns = (seconds * SIEGE_HOURS_FRACTION) / this.spawnInterval(TIME_PHASES.night);
+    // v19.14：離線整段時間（最多 24 小時）都算，效率 = 基礎 50% ＋ 研究每級 3%
+    const O = OFFLINE_DEFENSE;
+    const eff = Math.min(1, O.baseEff + this.game.research.bonus('offlineDefPct'));
+    const spawns = seconds / this.spawnInterval(TIME_PHASES.night);
     const avgHp = this.game.combat.createEnemy('infected', this.zombieLevel()).maxHp;
-    const capacity = (this.defenseDps() * seconds * SIEGE_HOURS_FRACTION * 0.25) / avgHp;
-    return Math.floor(clamp(Math.min(spawns, capacity), 0, 5000));
+    const capacity = (this.defenseDps() * seconds * eff) / avgHp;
+    return Math.floor(clamp(Math.min(spawns, capacity), 0, O.maxKills));
   }
 }
 
@@ -1156,15 +1162,23 @@ export class SiegeSystem {
   simulateOffline(ms) {
     if (!this.game.research.hasUnlock('offlineDefense')) return null;
     const seconds = ms / 1000;
-    const kills = Math.floor(this.game.state.bases.reduce((s, b) => s + this.of(b.id).estimateOfflineKills(seconds), 0)
-      * (1 + this.game.research.bonus('offlineDefPct')));
+    const per = this.game.state.bases.map((b) => ({ s: this.of(b.id), k: this.of(b.id).estimateOfflineKills(seconds) }));
+    const kills = per.reduce((t, x) => t + x.k, 0);
     if (!kills) return { kills: 0, coins: 0 };
     const coins = Math.round(kills * 2 * COIN_GAIN_MUL); // 與戰鬥金錢一樣套用調降
     const parts = Math.floor(kills / 60);
     this.game.state.stats.kills += kills;
     this.game.state.stats.siegeKills += kills;
     this.game.zpen?.meatFromSiege(kills); // v19.4
-    this.game.grant({ coins, parts });
-    return { kills, coins, parts };
+    // v19.14：離線擊殺也給零件材料（依各據點的零件品階）
+    const items = {};
+    per.forEach(({ s, k }) => {
+      const { min, max } = s.partTiers();
+      Object.entries(s.rollSupplies(suppliesOf('part', max, min), Math.floor(k / OFFLINE_DEFENSE.killsPerSupply)))
+        .forEach(([key, v]) => { items[key] = (items[key] || 0) + v; });
+    });
+    const got = this.game.grant({ coins, parts, ...items }, true);
+    const supplies = Object.fromEntries(Object.keys(items).map((k) => [k, got?.[k] ?? items[k]]).filter(([, v]) => v > 0));
+    return { kills, coins, parts, supplies };
   }
 }

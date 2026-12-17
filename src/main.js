@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import './styles/main.css';
 import { Game } from './core/Game.js';
 import { RESEARCH, effectText } from './config/research.js';
+import { SUPPLIES } from './config/supplies.js';
 import { BootScene } from './scenes/BootScene.js';
 import { ShelterScene } from './scenes/ShelterScene.js';
 import { UIManager } from './ui/UIManager.js';
@@ -68,7 +69,7 @@ function showOfflineReport(ui, report) {
       ${report.expeditions ? `<p>🧭 完成探索 ${report.expeditions} 次（詳見「探索」頁報告）</p>` : ''}
       ${report.starving ? '<p class="warn">🍽️ 食物已耗盡，人員正在挨餓並持續扣血！請盡快補充食物。</p>' : ''}
       ${report.deaths > 0 ? `<p class="warn">⚰️ 離線期間有 ${report.deaths} 名隊員因長期飢餓死亡。</p>` : ''}
-      ${report.defense ? `<p>🛡️ 離線防守擊殺 ${report.defense.kills} 隻殭屍，獲得 💰${report.defense.coins}</p>` : '<p class="muted">研究「夜行者」可解鎖離線防守收益。</p>'}
+      ${report.defense ? `<p>🛡️ 離線防守擊殺 ${report.defense.kills.toLocaleString()} 隻殭屍，獲得 💰${report.defense.coins.toLocaleString()}${Object.entries(report.defense.supplies || {}).map(([k, v]) => `、${SUPPLIES[k]?.icon || ''}${SUPPLIES[k]?.name || k}×${v}`).join('')}</p>` : '<p class="muted">研究「夜間自動防禦」可解鎖離線防守收益。</p>'}
       ${offlineDoneHtml(report)}
       <div class="btn-row end">${report.labIdle ? '<button class="btn btn-ghost" data-action="gotoResearch">🔬 前往研究</button>' : ''}<button class="btn btn-primary" data-action="close">太好了！</button></div>`;
   const m = ui.modal.open({

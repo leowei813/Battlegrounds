@@ -9411,6 +9411,20 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(big > trs.length / 10 && Math.max(...trs) <= ZP14.ZPEN.trainMax + 30, `NPC 殭屍低等級也會有完整訓練（${big}/${trs.length} 項 ≥ +10）`);
 }
 
+// v19.14：夜間自動防禦（離線防守）整段時間都算、研究每級提升效率、另給零件材料
+{
+  const before = g.state.research.levels.d_offline;
+  g.state.research.levels.d_offline = 1; g.research._cache = null;
+  const s0 = g.siege.of();
+  const k1 = s0.estimateOfflineKills(8 * 3600), k24 = s0.estimateOfflineKills(24 * 3600);
+  g.state.research.levels.d_offline = 15; g.research._cache = null;
+  const k15 = s0.estimateOfflineKills(8 * 3600);
+  const r = g.siege.simulateOffline(24 * 3600000);
+  assert(k24 > k1 * 2.5 && k15 > k1 * 1.5 && r.kills > 0 && Object.values(r.supplies || {}).reduce((a, b) => a + b, 0) > 0,
+    `夜間自動防禦：8h ${k1} → 24h ${k24}、研究 15 級 ${k15}，並獲得零件材料`);
+  g.state.research.levels.d_offline = before; g.research._cache = null;
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);
