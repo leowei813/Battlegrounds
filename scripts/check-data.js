@@ -6848,10 +6848,12 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const P = gz.zpen;
   assert(gz.state.resources.meat === 0, '新遊戲腐肉 0');
   // 腐肉：打倒殭屍每隻 0.5（掠奪者不算）、屍潮每隻 0.1
-  P.meatFromKills([{ enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'raider' }, {}]);
-  assert(gz.state.resources.meat === 1, '打倒 2 隻殭屍得到 🍖1（掠奪者不掉腐肉）');
-  P.meatFromSiege(10);
-  assert(gz.state.resources.meat === 2, '屍潮守城擊殺 10 隻得到 🍖1');
+  P.meatFromKills([{ enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'raider' }, {}]);
+  assert(gz.state.resources.meat === 1, '打倒 4 隻殭屍得到 🍖1（掠奪者不掉腐肉）');
+  P.meatFromSiege(20);
+  assert(gz.state.resources.meat === 2, '屍潮守城擊殺 20 隻得到 🍖1');
+  P.meatFromSiege(50, true);
+  assert(gz.state.resources.meat === 3, '離線防守擊殺 50 隻得到 🍖1');
   // 沒有圈養欄或捕捉籠就不會抓到
   const poi = gz.state.map.pois.find((x) => x.type === 'military') || gz.state.map.pois[0];
   assert(!P.rollCapture(poi, 'danger', null, () => true), '沒有圈養欄不會抓殭屍');

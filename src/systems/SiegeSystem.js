@@ -1169,7 +1169,7 @@ export class SiegeSystem {
     const parts = Math.floor(kills / 60);
     this.game.state.stats.kills += kills;
     this.game.state.stats.siegeKills += kills;
-    this.game.zpen?.meatFromSiege(kills); // v19.4
+    this.game.zpen?.meatFromSiege(kills, true); // v19.14：離線另計
     // v19.14：離線擊殺也給零件材料（依各據點的零件品階）
     const items = {};
     per.forEach(({ s, k }) => {

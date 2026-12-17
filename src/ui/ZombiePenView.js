@@ -151,7 +151,7 @@ function workshop(ui, P) {
     tissue: help('tissue', `<b>🧠 變異組織</b>：高級飼料，每個 +${ZPEN.tissueXp} 經驗（腐肉的 ${ZPEN.tissueXp / ZPEN.meatXp} 倍），每隻每天最多吃 ${ZPEN.tissueDaily} 個；也是製作突變血清的材料。打倒 Boss、變異巢穴與世界 BOSS 結算、危險區以上的空投會取得。`),
     anti: help('anti', `<b>🧴 防腐劑</b>：每劑讓殭屍的壽命延長 ${ZPEN.antiDays} 天（每隻最多 ${ZPEN.antiMax} 劑）。殭屍約 30～45 天腐化滿會自然死亡並留下殭屍核心，適合用在想長期培養的主力。`),
     serum: help('serum', `<b>💉 突變血清</b>：指定一項能力，素質提升一級（D→C→B→A→S，最高 S，一定成功）。每隻一輩子最多 ${ZPEN.serumMax} 劑，傳奇 ${ZPEN.serumMax + 1} 劑。`),
-    meat: help('meat', `<b>🍖 腐肉</b>：一般飼料，每塊 +${ZPEN.meatXp} 經驗，每隻每天最多吃 ${ZPEN.feedDaily} 塊；訓練也會用到。打倒殭屍每隻 ${ZPEN.meatPerKill}、屍潮守城每隻 ${ZPEN.meatPerSiegeKill}，也可以用食物加工。`),
+    meat: help('meat', `<b>🍖 腐肉</b>：一般飼料，每塊 +${ZPEN.meatXp} 經驗，每隻每天最多吃 ${ZPEN.feedDaily} 塊；訓練也會用到。打倒殭屍每隻 ${ZPEN.meatPerKill}、屍潮守城每隻 ${ZPEN.meatPerSiegeKill}、離線防守每隻 ${ZPEN.meatPerOfflineKill}，也可以用食物加工。`),
   };
   const itH = (k) => `<span>${it(k)}${H[k]}</span>`;
   return `<section class="sh-card zp-shop"><h4>🛠️ 圈養欄工坊</h4>
@@ -160,7 +160,7 @@ function workshop(ui, P) {
     <div class="zp-row"><span>🪤 捕捉籠：${costText(ZPEN.cageCost)}</span><span>${btn('製作', 'zpCraft', { k: 'cage', n: 1 }, { cls: 'btn-xs', disabled: !P.canCraft('cage') })}${btn(`黑市買 💰${cage.toLocaleString()}（今天剩 ${left}/${ZPEN.cageBuyDaily}）`, 'zpBuyCage', { n: 1 }, { cls: 'btn-xs', disabled: (g.state.player.coins || 0) < cage || left < 1 })}</span></div>
     <div class="zp-row"><span>🧴 防腐劑：${costText(ZPEN.antiCost)}</span><span>${btn('製作', 'zpCraft', { k: 'anti', n: 1 }, { cls: 'btn-xs', disabled: !P.canCraft('anti') })}</span></div>
     <div class="zp-row"><span>💉 突變血清：${costText(ZPEN.serumCost)}</span><span>${btn('製作', 'zpCraft', { k: 'serum', n: 1 }, { cls: 'btn-xs', disabled: !P.canCraft('serum') })}</span></div>
-    <small class="muted block">🍖 腐肉：打倒殭屍每隻 ${ZPEN.meatPerKill}、屍潮守城每隻 ${ZPEN.meatPerSiegeKill}。🧠 變異組織：打倒 Boss、變異巢穴與世界 BOSS 結算、危險區以上的空投。</small>
+    <small class="muted block">🍖 腐肉：打倒殭屍每隻 ${ZPEN.meatPerKill}、屍潮守城每隻 ${ZPEN.meatPerSiegeKill}、離線防守每隻 ${ZPEN.meatPerOfflineKill}。🧠 變異組織：打倒 Boss、變異巢穴與世界 BOSS 結算、危險區以上的空投。</small>
   </section>`;
 }
 

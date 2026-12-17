@@ -14,8 +14,10 @@ export const ZPEN = {
   pendingMs: 3600 * 1000,
   pendingMax: 5,
   /** 腐肉：打倒殭屍每隻、屍潮守城每隻 */
-  meatPerKill: 0.5,
-  meatPerSiegeKill: 0.1,
+  meatPerKill: 0.25,
+  meatPerSiegeKill: 0.05,
+  /** v19.14：離線防守（夜間自動防禦）每隻擊殺 */
+  meatPerOfflineKill: 0.02,
   /** 餵食：每塊腐肉的經驗、每隻每天上限；變異組織 */
   meatXp: 20,
   feedDaily: 30,

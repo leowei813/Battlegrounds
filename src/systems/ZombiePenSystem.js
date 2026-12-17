@@ -563,8 +563,8 @@ export class ZombiePenSystem {
     return this.addMeat(n * ZPEN.meatPerKill);
   }
 
-  meatFromSiege(n) {
-    return this.addMeat(n * ZPEN.meatPerSiegeKill);
+  meatFromSiege(n, offline = false) {
+    return this.addMeat(n * (offline ? ZPEN.meatPerOfflineKill : ZPEN.meatPerSiegeKill));
   }
 
   tissue(n, why = '') {
