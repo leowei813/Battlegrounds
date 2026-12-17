@@ -1,5 +1,5 @@
 import {
-  ZRACE, ZTRACKS, ZTRACK_KEYS, ZSTAT_KEYS, ZSPECIES, ZSPECIES_KEYS, ZRARITY, ZRARITY_KEYS, ZAPT, ZAPT_ODDS, ZNAMES, ZPEN,
+  ZRACE, ZTRACKS, ZTRACK_KEYS, ZSTAT_KEYS, ZSPECIES, ZSPECIES_KEYS, ZRARITY, ZRARITY_KEYS, ZAPT, ZAPT_ODDS, ZNAMES, ZPEN, zTrainCap,
 } from '../config/zombiePen.js';
 import { seedOf } from '../multiplayer/worldGrid.js';
 
@@ -48,7 +48,7 @@ export function makeNpc(seed, i, avgLv, avgR) {
   const ri = Math.max(0, Math.min(ZRARITY_KEYS.length - 1, Math.round(avgR + (rnd() < 0.3 ? -1 : rnd() < 0.3 ? 1 : 0))));
   const lv = Math.max(1, Math.min(ZPEN.maxLevel, Math.round(avgLv + (rnd() * 6 - 3))));
   const apt = Object.fromEntries(ZSTAT_KEYS.map((k) => [k, pickW(ZAPT_ODDS, rnd)]));
-  const z = { sp, r: ZRARITY_KEYS[ri], lv, apt, tr: Object.fromEntries(ZSTAT_KEYS.map((k) => [k, Math.floor(rnd() * Math.min(ZPEN.trainMax, lv / 2))])) };
+  const z = { sp, r: ZRARITY_KEYS[ri], lv, apt, tr: Object.fromEntries(ZSTAT_KEYS.map((k) => [k, Math.floor(rnd() * (zTrainCap(lv) + 1))])) };
   if (sp === 'mutant') {
     const keys = [...ZSTAT_KEYS].sort(() => rnd() - 0.5);
     z.bias = { [keys[0]]: 1.15, [keys[1]]: 1.15, [keys[2]]: 0.85, [keys[3]]: 0.9 };

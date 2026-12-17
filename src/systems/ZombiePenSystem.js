@@ -1,6 +1,6 @@
 import {
   ZPEN, ZSTAT_KEYS, ZSTATS, ZAPT, ZAPT_KEYS, ZAPT_ODDS, ZRARITY, ZRARITY_KEYS, ZRARITY_ODDS, ZSPECIES, ZSPECIES_KEYS,
-  ZNAMES, ZITEMS, TISSUE, ZRACE, zXpToNext, zRarityName,
+  ZNAMES, ZITEMS, TISSUE, ZRACE, zXpToNext, zRarityName, zTrainCap,
 } from '../config/zombiePen.js';
 import { RAIDERS } from '../config/enemies.js';
 import { canAfford, missing, payCost } from './costUtils.js';
@@ -426,7 +426,8 @@ export class ZombiePenSystem {
     if (why) return { ok: false, reason: why };
     if (!ZSTATS[stat]) return { ok: false, reason: '請選擇要訓練的能力' };
     const h = ZPEN.trainHours.includes(+hours) ? +hours : 1;
-    if ((z.tr?.[stat] || 0) >= ZPEN.trainMax) return { ok: false, reason: `${ZSTATS[stat].name}的訓練已經到上限（+${ZPEN.trainMax}）` };
+    const cap = zTrainCap(z.lv);
+    if ((z.tr?.[stat] || 0) >= cap) return { ok: false, reason: `${ZSTATS[stat].name}的訓練已經到 Lv${z.lv} 的上限（+${cap}）${cap < ZPEN.trainMax ? '，升級後可以再訓練' : ''}` };
     let partner = null;
     if (partnerId) {
       partner = this.get(partnerId);
@@ -448,7 +449,8 @@ export class ZombiePenSystem {
     const mul = partner ? ZPEN.spar.mainMul : 1;
     const pt = ZPEN.trainPtPerHour * t.hours * mul;
     z.tr = z.tr || {};
-    z.tr[t.stat] = Math.min(ZPEN.trainMax, Math.round(((z.tr[t.stat] || 0) + pt) * 10) / 10);
+    const cur = z.tr[t.stat] || 0;
+    z.tr[t.stat] = Math.max(cur, Math.min(zTrainCap(z.lv), Math.round((cur + pt) * 10) / 10));
     const xp = ZPEN.trainXpPerHour * t.hours * mul;
     this.gainXp(z, xp);
     if (partner) this.gainXp(partner, ZPEN.trainXpPerHour * t.hours * ZPEN.spar.partnerXp);
@@ -561,8 +563,8 @@ export class ZombiePenSystem {
     return this.addMeat(n * ZPEN.meatPerKill);
   }
 
-  meatFromSiege(n) {
-    return this.addMeat(n * ZPEN.meatPerSiegeKill);
+  meatFromSiege(n, offline = false) {
+    return this.addMeat(n * (offline ? ZPEN.meatPerOfflineKill : ZPEN.meatPerSiegeKill));
   }
 
   tissue(n, why = '') {

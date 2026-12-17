@@ -6848,10 +6848,12 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const P = gz.zpen;
   assert(gz.state.resources.meat === 0, '新遊戲腐肉 0');
   // 腐肉：打倒殭屍每隻 0.5（掠奪者不算）、屍潮每隻 0.1
-  P.meatFromKills([{ enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'raider' }, {}]);
-  assert(gz.state.resources.meat === 1, '打倒 2 隻殭屍得到 🍖1（掠奪者不掉腐肉）');
-  P.meatFromSiege(10);
-  assert(gz.state.resources.meat === 2, '屍潮守城擊殺 10 隻得到 🍖1');
+  P.meatFromKills([{ enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'walker' }, { enemyId: 'raider' }, {}]);
+  assert(gz.state.resources.meat === 1, '打倒 4 隻殭屍得到 🍖1（掠奪者不掉腐肉）');
+  P.meatFromSiege(20);
+  assert(gz.state.resources.meat === 2, '屍潮守城擊殺 20 隻得到 🍖1');
+  P.meatFromSiege(50, true);
+  assert(gz.state.resources.meat === 3, '離線防守擊殺 50 隻得到 🍖1');
   // 沒有圈養欄或捕捉籠就不會抓到
   const poi = gz.state.map.pois.find((x) => x.type === 'military') || gz.state.map.pois[0];
   assert(!P.rollCapture(poi, 'danger', null, () => true), '沒有圈養欄不會抓殭屍');
@@ -9396,6 +9398,39 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   const walkerSvg = zombieSvg199('walker', 40);
   const bad = Object.entries(ENEMY_ART199).filter(([, sp]) => sp !== 'walker' && zombieSvg199(sp, 40) === walkerSvg).map(([k]) => k);
   assert(!bad.length, `方塊造型對應都存在（錯誤：${bad.join('、') || '無'}）`);
+}
+
+// v19.14：殭屍訓練上限隨等級提高（Lv1 +5 → Lv30 +15），NPC 也照同樣的上限
+{
+  const ZP14 = await import('../src/config/zombiePen.js');
+  const SIM14 = await import('../src/systems/zombieRaceSim.js');
+  assert(ZP14.zTrainCap(1) === 5 && ZP14.zTrainCap(ZP14.ZPEN.maxLevel) === ZP14.ZPEN.trainMax && ZP14.zTrainCap(15) > 5 && ZP14.zTrainCap(15) < 15,
+    `殭屍訓練上限 Lv1 +${ZP14.zTrainCap(1)}、Lv15 +${ZP14.zTrainCap(15)}、Lv30 +${ZP14.zTrainCap(30)}`);
+  const diff = (lv) => Array.from({ length: 400 }, (_, i) => SIM14.makeNpc("t14", i, lv, 2)).filter((e) => e.lv === lv && e.sp !== 'mutant').flatMap((e) => {
+    const base = { sp: e.sp, r: e.r, lv: e.lv, tr: {} };
+    return Object.keys(e.s).map((k) => e.s[k] - Math.max(...['S', 'A', 'B', 'C', 'D'].map((a) => SIM14.statOf({ ...base, apt: { [k]: a } }, k))));
+  });
+  // Lv1 時能力不受素質影響：差值就是訓練量
+  const lo = diff(1);
+  assert(lo.length > 20 && Math.max(...lo) === 5 && Math.min(...lo) >= 0, `NPC 殭屍 Lv1 訓練最多 +5（${Math.min(...lo)}～${Math.max(...lo)}）`);
+}
+
+// v19.14：夜間自動防禦（離線防守）整段時間都算、研究每級提升效率、另給零件材料
+{
+  const before = g.state.research.levels.d_offline;
+  g.state.research.levels.d_offline = 1; g.research._cache = null;
+  // 共用的測試遊戲防禦火力會隨前面的測試變動（可能為 0）：固定火力量測
+  const dpsBak = g.state.bases.map((b) => [g.siege.of(b.id)]);
+  dpsBak.forEach(([x]) => { x.defenseDps = () => 30; });
+  const s0 = g.siege.of();
+  const k1 = s0.estimateOfflineKills(8 * 3600), k24 = s0.estimateOfflineKills(24 * 3600);
+  g.state.research.levels.d_offline = 15; g.research._cache = null;
+  const k15 = s0.estimateOfflineKills(8 * 3600);
+  const r = g.siege.simulateOffline(24 * 3600000);
+  assert(k24 > k1 * 2.5 && k15 > k1 * 1.5 && r.kills > 0 && Object.values(r.supplies || {}).reduce((a, b) => a + b, 0) > 0,
+    `夜間自動防禦：8h ${k1} → 24h ${k24}、研究 15 級 ${k15}，並獲得零件材料`);
+  g.state.research.levels.d_offline = before; g.research._cache = null;
+  dpsBak.forEach(([x]) => { delete x.defenseDps; });
 }
 
 if (failures) {
