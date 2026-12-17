@@ -2567,9 +2567,14 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const r0 = ga.state.reports.length;
   let fights = [];
   // 伏擊機率上限 95%：沒遇到就重走一次（避免偶發失敗）
+  // 測試期間路上可能新生成較強的屍群：每次檢查前都把屍群固定為弱小、隊長補滿血（避免先被別的屍群打倒）
+  const weaken = () => {
+    ga.state.map.zombieGroups.forEach((z) => { z.count = 3; z.level = 1; z.elite = false; z.boss = false; z.minions = 0; z.moon = false; });
+    ga.survivors.setHp(lead, ga.survivors.maxHp(lead));
+  };
   for (let pass = 0; pass < 20 && !fights.length; pass += 1) {
     st.exp.encountered = [];
-    for (let s2 = t0; s2 < st.exp.endAt && !fights.length; s2 += 1000) fights = ga.exploration.checkAmbush(s2);
+    for (let s2 = t0; s2 < st.exp.endAt && !fights.length; s2 += 1000) { weaken(); fights = ga.exploration.checkAmbush(s2); }
   }
   H2.ambushChance = keep;
   const rep = ga.state.reports[0];
