@@ -7199,6 +7199,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(!C.starUp(it).ok, '卡片不足不能升星');
   C.cards.weapon = 35;
   assert(C.starUp(it).ok && C.starUp(it).ok && it.star === 2 && C.cards.weapon === 5 && it.locked, '升星消耗對應部位的卡片（10＋20 張），升星後自動上鎖');
+  assert(it.power === gc.equipment.itemPower(it) && it.power > 0, '升星後裝備戰力跟著更新');
   const s2 = gc.equipment.itemStats(it);
   assert(Object.keys(s0).every((k) => Math.abs(s2[k] - s0[k] * 1.04) < 1e-9), '★2 裝備全能力 +4%');
   // 升星：載具（速度、運載、最大耐久 +2%/星，通用卡）

@@ -183,7 +183,10 @@ export class CasinoSystem {
     this.cards[info.key] -= info.need;
     target.star = info.cur + 1;
     // 升過星的裝備自動上鎖，避免被拆解或賣掉
-    if (!isVehicle) target.locked = true;
+    if (!isVehicle) {
+      target.locked = true;
+      target.power = this.game.equipment.itemPower(target);
+    }
     if (isVehicle) {
       // 最大耐久提高時，目前耐久一起補上增加的部分
       const vs = this.game.vehicles;
