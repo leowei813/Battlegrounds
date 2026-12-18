@@ -1,3 +1,4 @@
+import { starMul } from '../config/casino.js';
 import { fmtQty } from '../utils/math.js';
 import {
   RARITIES, RARITY_ORDER, ITEM_TYPES, AFFIXES, RARITY_PREFIX, SLOT_KEYS, SLOTS, rarityIndex,
@@ -212,6 +213,11 @@ export class EquipmentSystem {
       const stat = AFFIXES[id].stat;
       out[stat] = (out[stat] || 0) + value;
     });
+    // v19.16：升星每顆星全能力 +2%
+    if (item.star > 0) {
+      const m = starMul(item.star);
+      Object.keys(out).forEach((k) => { if (typeof out[k] === 'number') out[k] *= m; });
+    }
     return out;
   }
 

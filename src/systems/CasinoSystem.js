@@ -1,5 +1,5 @@
-import { CASINO, SLOT_SYMBOLS, SLOT_KEYS, SLOT_RING, gearTier, slotWeights } from '../config/casino.js';
-import { RARITIES } from '../config/equipment.js';
+import { CASINO, SLOT_SYMBOLS, SLOT_KEYS, SLOT_RING, slotWeights, toTokens, UPGRADE_CARDS, CARD_KEYS, STAR_UP, starCost } from '../config/casino.js';
+import { ITEM_TYPES } from '../config/equipment.js';
 import { randInt } from '../utils/math.js';
 
 /** 依權重抽一個（可指定亂數來源，方便測試） */
@@ -15,16 +15,19 @@ function pickW(table, rnd) {
 }
 import { twDay } from './CommissionSystem.js';
 
+/** 兌換幣顯示：最多 3 位小數 */
+export const fmtTok = (n) => (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
+
 /**
  * v19.4：地下賭場「廢墟小瑪莉」。
  * 開始時立刻扣款並算出結果（燈停在哪一格、好運燈多送的燈、贏得的金錢、裝備箱）；
- * 贏得的金錢先放在「待領」，可以收下或比大小加倍（離開或下一局開始時自動收下）。
- * 存檔 state.casino = { day, wagered, gearN, bets, pending, last, log }
+ * 贏得的獎金先放在「待領」，可以收下或比大小加倍（離開或下一局開始時自動收下）。
+ * v19.16：獎金改為兌換幣（state.player.tokens）；升級卡格送升級卡（state.cards）；兌換所換卡、裝備／載具升星。
+ * 存檔 state.casino = { day, wagered, bets, pending（兌換幣）, last, log }
  */
 export class CasinoSystem {
   constructor(game) {
     this.game = game;
-    this.weights = slotWeights();
   }
 
   get st() {
@@ -32,7 +35,7 @@ export class CasinoSystem {
     if (!s.casino || typeof s.casino !== 'object') s.casino = {};
     const c = s.casino;
     const day = twDay(Date.now());
-    if (c.day !== day) Object.assign(c, { day, wagered: 0, gearN: 0 });
+    if (c.day !== day) Object.assign(c, { day, wagered: 0 });
     c.bets = c.bets || {};
     c.log = c.log || [];
     c.pending = c.pending || 0;
@@ -69,9 +72,9 @@ export class CasinoSystem {
   }
 
   /** 依權重抽一格（可限制只抽圖案格） */
-  rollCell(rnd = Math.random, fruitOnly = false) {
+  rollCell(rnd = Math.random, fruitOnly = false, total = this.betTotal()) {
     const table = {};
-    this.weights.forEach((w, i) => { if (!fruitOnly || SLOT_SYMBOLS[SLOT_RING[i]]) table[i] = w; });
+    slotWeights(total).forEach((w, i) => { if (!fruitOnly || SLOT_SYMBOLS[SLOT_RING[i]]) table[i] = w; });
     return Number(pickW(table, rnd));
   }
 
@@ -95,58 +98,108 @@ export class CasinoSystem {
     const total = this.betTotal(bets);
     g.state.player.coins -= total;
     st.wagered += total;
-    const idx = this.rollCell(rnd);
+    const idx = this.rollCell(rnd, false, total);
     const kind = SLOT_RING[idx];
     const pay = (i) => { const k = SLOT_RING[i]; return (Number(bets[k]) || 0) * (SLOT_SYMBOLS[k]?.mul || 0); };
-    let win = 0;
+    let coinsWon = 0;
     const extra = [];
-    let gear = null;
-    let overCoins = 0;
-    if (SLOT_SYMBOLS[kind]) win = pay(idx);
+    let card = null;
+    if (SLOT_SYMBOLS[kind]) coinsWon = pay(idx);
     else if (kind === 'lucky') {
       const n = randInt(CASINO.luckyExtra[0], CASINO.luckyExtra[1]);
       for (let j = 0; j < n; j += 1) {
-        const e = this.rollCell(rnd, true);
+        const e = this.rollCell(rnd, true, total);
         extra.push(e);
-        win += pay(e);
+        coinsWon += pay(e);
       }
-    } else if (kind === 'gear') {
-      if (st.gearN >= CASINO.gearDaily) overCoins = total * CASINO.gearOverMul;
-      else {
-        st.gearN += 1;
-        gear = this.giveGear(total, rnd);
-      }
-      win += overCoins;
+    } else if (kind === 'card') {
+      card = CARD_KEYS[Math.floor(rnd() * CARD_KEYS.length) % CARD_KEYS.length];
+      this.addCards(card, 1);
     }
+    const win = toTokens(coinsWon);
     st.pending = win;
-    const res = { ok: true, idx, kind, extra, win, gear, overCoins, total, at: Date.now() };
-    st.last = { idx, extra, win, kind, gear: gear ? { name: gear.name, rarity: gear.rarity, level: gear.level, broke: gear.broke } : null, overCoins, total };
+    const res = { ok: true, idx, kind, extra, win, coinsWon, card, total, at: Date.now() };
+    st.last = { idx, extra, win, coinsWon, kind, card, total };
     this.addLog(res);
     g.state.stats.casinoSpins = (g.state.stats.casinoSpins || 0) + 1;
     return res;
   }
 
-  /** 裝備箱：品級依押注總額，等級依隊員平均；倉庫滿了改拆成材料 */
-  giveGear(total, rnd = Math.random) {
-    const g = this.game;
-    const eq = g.equipment;
-    const rarity = pickW(gearTier(total).odds, rnd);
-    const list = g.state.survivors;
-    const lv = Math.max(1, Math.round(list.reduce((a, s) => a + (s.level || 1), 0) / Math.max(1, list.length)));
-    const item = eq.generate({ level: lv, rarity });
-    if (eq.storeUsed() < eq.storeCap()) {
-      eq.addItem(item, '🎰 小瑪莉裝備箱');
-      return item;
-    }
-    const got = g.grant(eq.dismantleValue(item));
-    return { ...item, broke: got };
+  /** 兌換幣（v19.16） */
+  get tokens() {
+    return Number(this.game.state.player.tokens) || 0;
   }
 
-  /** 收下待領的金錢 */
+  addTokens(n) {
+    const p = this.game.state.player;
+    p.tokens = Math.round(((Number(p.tokens) || 0) + (Number(n) || 0)) * 1000) / 1000;
+  }
+
+  get cards() {
+    const s = this.game.state;
+    if (!s.cards || typeof s.cards !== 'object') s.cards = {};
+    return s.cards;
+  }
+
+  addCards(key, n) {
+    if (!UPGRADE_CARDS[key]) return;
+    this.cards[key] = (Number(this.cards[key]) || 0) + n;
+  }
+
+  /** 兌換所：用兌換幣換升級卡 */
+  buyCard(key, n = 1) {
+    if (!UPGRADE_CARDS[key]) return { ok: false, reason: '沒有這種升級卡' };
+    const qty = Math.max(1, Math.floor(Number(n) || 1));
+    const cost = STAR_UP.cardPrice * qty;
+    if (this.tokens < cost) return { ok: false, reason: `兌換幣不足（需要 🎟️${cost.toLocaleString()}）` };
+    this.addTokens(-cost);
+    this.addCards(key, qty);
+    this.game.log(`🎟️ 兌換了 ${UPGRADE_CARDS[key].name}升級卡 ×${qty}`, 'loot');
+    return { ok: true, msg: `換到 ${UPGRADE_CARDS[key].icon} ${UPGRADE_CARDS[key].name}升級卡 ×${qty}` };
+  }
+
+  /** 裝備用哪種卡（依部位） */
+  cardOfItem(item) {
+    const slot = ITEM_TYPES[item?.type]?.slot;
+    return UPGRADE_CARDS[slot] ? slot : null;
+  }
+
+  /** 升星資訊：用哪種卡、要幾張、有幾張 */
+  starInfo(target, isVehicle = false) {
+    const key = isVehicle ? 'vehicle' : this.cardOfItem(target);
+    const cur = Number(target?.star) || 0;
+    const need = starCost(cur);
+    const have = key ? Number(this.cards[key]) || 0 : 0;
+    return { key, cur, need, have, max: cur >= STAR_UP.max, ok: !!key && cur < STAR_UP.max && have >= need };
+  }
+
+  /** 升星（裝備或載具） */
+  starUp(target, isVehicle = false) {
+    if (!target) return { ok: false, reason: '找不到' };
+    const info = this.starInfo(target, isVehicle);
+    if (!info.key) return { ok: false, reason: '這個不能升星' };
+    if (info.max) return { ok: false, reason: `已經是最高 ★${STAR_UP.max}` };
+    if (!info.ok) return { ok: false, reason: `${UPGRADE_CARDS[info.key].name}升級卡不足（${info.have}/${info.need}）` };
+    this.cards[info.key] -= info.need;
+    target.star = info.cur + 1;
+    // 升過星的裝備自動上鎖，避免被拆解或賣掉
+    if (!isVehicle) target.locked = true;
+    if (isVehicle) {
+      // 最大耐久提高時，目前耐久一起補上增加的部分
+      const vs = this.game.vehicles;
+      const before = Math.round(vs.def(target).durability * (1 + STAR_UP.pct * info.cur));
+      target.durability = Math.max(0, target.durability + (vs.maxDurability(target) - before));
+    }
+    const name = isVehicle ? this.game.vehicles.def(target).name : target.name;
+    this.game.log(`⭐ ${name} 升到 ★${target.star}`, 'loot');
+    return { ok: true, msg: `⭐ ${name} 升到 ★${target.star}（全能力 +${Math.round(STAR_UP.pct * target.star * 100)}%）` };
+  }
+
+  /** 收下待領的兌換幣 */
   collect() {
     const st = this.st;
     const n = st.pending || 0;
-    if (n > 0) this.game.state.player.coins += n;
+    if (n > 0) this.addTokens(n);
     st.pending = 0;
     return { ok: true, n };
   }
@@ -160,21 +213,20 @@ export class CasinoSystem {
     const big = win ? pick === 'big' : pick !== 'big';
     const die = big ? randInt(4, 6) : randInt(1, 3);
     const before = st.pending;
-    st.pending = win ? before * 2 : 0;
-    st.log = [`🎲 比大小（${pick === 'big' ? '大' : '小'}）擲出 ${die}：${win ? `勝 → 💰${st.pending.toLocaleString()}` : `輸，失去 💰${before.toLocaleString()}`}`, ...st.log].slice(0, CASINO.logMax);
+    st.pending = win ? Math.round(before * 2000) / 1000 : 0;
+    st.log = [`🎲 比大小（${pick === 'big' ? '大' : '小'}）擲出 ${die}：${win ? `勝 → 🎟️${fmtTok(st.pending)}` : `輸，失去 🎟️${fmtTok(before)}`}`, ...st.log].slice(0, CASINO.logMax);
     return { ok: true, win, die, pending: st.pending };
   }
 
   addLog(r) {
     const st = this.st;
     const sym = (i) => { const k = SLOT_RING[i]; return `${SLOT_SYMBOLS[k].icon} ${SLOT_SYMBOLS[k].name}`; };
+    const got = (w) => (w ? `+🎟️${fmtTok(w)}` : '沒押中');
     let line;
     if (r.kind === 'zombie') line = `💀 殭屍 → −💰${r.total.toLocaleString()}`;
-    else if (r.kind === 'lucky') line = `🍀 好運燈：${r.extra.map(sym).join('、')} → ${r.win ? `+💰${r.win.toLocaleString()}` : '沒押中'}`;
-    else if (r.kind === 'gear') {
-      line = r.gear ? `⚔️ 裝備箱 → ${RARITIES[r.gear.rarity].name}「${r.gear.name}」Lv${r.gear.level}${r.gear.broke ? '（倉庫滿了，拆成材料）' : ''}`
-        : `⚔️ 裝備箱（今天已拿滿）→ +💰${r.overCoins.toLocaleString()}`;
-    } else line = `${sym(r.idx)} → ${r.win ? `+💰${r.win.toLocaleString()}` : '沒押中'}`;
+    else if (r.kind === 'lucky') line = `🍀 好運燈：${r.extra.map(sym).join('、')} → ${got(r.win)}`;
+    else if (r.kind === 'card') line = `🃏 升級卡 → ${UPGRADE_CARDS[r.card].icon} ${UPGRADE_CARDS[r.card].name}升級卡 ×1`;
+    else line = `${sym(r.idx)} → ${got(r.win)}`;
     st.log = [line, ...st.log].slice(0, CASINO.logMax);
   }
 }

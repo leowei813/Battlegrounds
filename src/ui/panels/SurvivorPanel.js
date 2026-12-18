@@ -1,3 +1,5 @@
+import { openStarUp } from '../StarUpView.js';
+import { starTag, starStats } from '../cardArt.js';
 import { EquipmentSystem } from '../../systems/EquipmentSystem.js';
 import { PET_SPECIES, petRarityColor } from '../../config/pets.js';
 import { openPetPicker } from '../PetView.js';
@@ -520,6 +522,7 @@ export class SurvivorPanel {
     if (action === 'pickFromStore') this.pickFromStore(id);
     if (action === 'job') this.ui.result(g.survivors.setJob(id, data.job));
     if (action === 'heal') this.ui.result(g.survivors.heal(id, data.key || null));
+    if (action === 'starUpItem') { openStarUp(this.ui, 'item', data.id); return; }
     if (action === 'unequip') this.ui.result(g.equipment.unequip(id, data.slot));
     if (action === 'quickEquip') {
       const r = g.equipment.quickEquip(id);
@@ -726,12 +729,12 @@ export class SurvivorPanel {
       return `<div class="gear-cell has-ic ${item ? '' : 'empty'} ${aw ? 'noammo' : ''}" style="--rc:${r?.color || '#666'}">
         <span class="gear-ic">${item ? gearIcon(item, 44, SLOTS[slot].icon) : iconImg(SLOT_ICON[slot], 44, SLOTS[slot].icon)}</span>
         <small class="muted">${iconImg(SLOT_ICON[slot], 14, SLOTS[slot].icon, 'ic-inline')} ${SLOTS[slot].name}</small>
-        <b>${item ? escapeHtml(item.name) : '— 空 —'}${aw ? ` <span class="ammo-badge">⚠️ ${aw.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}</b>
+        <b>${item ? escapeHtml(item.name) + starTag(item.star) : '— 空 —'}${aw ? ` <span class="ammo-badge">⚠️ ${aw.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}</b>
         ${aw ? `<small class="neg">需要${escapeHtml(aw.name)}：${aw.level === 'low' ? '不夠一場戰鬥使用' : '沒有彈藥時戰鬥只能用近戰武器'}</small>` : ''}
         <small class="muted">${item ? `${r.name}・<b class="gear-lv">Lv${item.level}</b>・戰力 ${item.power}` : n ? `有 ${n} 件可裝備` : '沒有可裝備的物品'}</small>
-        ${item ? `<div class="gear-stats">${statLine(item.stats)}</div>${item.affixes?.length ? `<div class="gear-affixes">${affixChips(item)}</div>` : ''}` : ''}
+        ${item ? `<div class="gear-stats">${statLine(starStats(item))}</div>${item.affixes?.length ? `<div class="gear-affixes">${affixChips(item)}</div>` : ''}` : ''}
         ${slot === 'weapon' && item ? this.ammoRow(sv) : ''}
-        ${away ? '' : `<span class="gear-acts">${btn(item ? '更換' : '裝備', 'pickItem', { slot }, { cls: 'btn-xs', disabled: !n })}${item ? btn('卸下', 'unequip', { slot }, { cls: 'btn-xs btn-ghost' }) : ''}</span>`}
+        ${away ? '' : `<span class="gear-acts">${btn(item ? '更換' : '裝備', 'pickItem', { slot }, { cls: 'btn-xs', disabled: !n })}${item ? btn('卸下', 'unequip', { slot }, { cls: 'btn-xs btn-ghost' }) + btn('⭐', 'starUpItem', { id: item.id }, { cls: 'btn-xs', title: '升星' }) : ''}</span>`}
       </div>`;
     }).join('')}</div>${away ? '<small class="muted block">已派出，回到避難所後才能更換裝備。</small>' : ''}`;
   }
