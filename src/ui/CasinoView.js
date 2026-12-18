@@ -53,6 +53,8 @@ export function casinoBody(ui) {
   const ring = SLOT_RING.map((k, i) => `<div class="cs-c ${k === 'zombie' ? 'z' : k === 'lucky' ? 'lk' : k === 'gear' ? 'gr' : ''} ${lit.has(i) ? 'on' : ''}" data-i="${i}" style="grid-row:${POS[i][0]};grid-column:${POS[i][1]}">${cellHtml(k)}</div>`).join('');
   const chip = ui.csChip || CASINO.chips[0];
   const busy = anim && !anim.done;
+  // v19.16：轉動中先顯示開轉前的待領、紀錄與裝備次數，停下後才揭曉
+  const view = busy && anim.snap ? anim.snap : st;
   const bets = SLOT_KEYS.map((k) => {
     const s = SLOT_SYMBOLS[k];
     const n = Number(st.bets[k]) || 0;
@@ -74,21 +76,21 @@ export function casinoBody(ui) {
       ${!busy && !can.ok && total ? `<small class="neg">${can.reason}</small>` : ''}
     </div>
     <div class="cs-side">
-      <div class="cs-card"><h4>💰 你的金錢 ${fmt(g.state.player.coins)}</h4>本局押注 💰${fmt(total)}・待領 💰${fmt(st.pending)}
+      <div class="cs-card"><h4>💰 你的金錢 ${fmt(g.state.player.coins)}</h4>本局押注 💰${fmt(total)}・待領 💰${fmt(view.pending)}
         <div class="cs-lbl" style="margin-top:6px">小瑪莉今日下注額度（每天 00:00 重置）</div><div class="cs-bar"><i style="width:${pct}%"></i></div></div>
       <div class="cs-card"><h4>📋 倍數表</h4><table class="cs-pay">${pay}</table>
-        <small class="muted block">⚔️ 裝備箱：有押注就送 1 件裝備（今天 ${st.gearN}/${CASINO.gearDaily} 件），品級依這局押注總額：<br>${tiers}<br>💀 殭屍：這局全輸・🍀 好運燈：再送 1～3 盞燈</small></div>
-      <div class="cs-card"><h4>🕘 最近紀錄</h4><div class="cs-log">${(st.log || []).map((l) => `<div>${escapeHtml(l)}</div>`).join('') || '<small class="muted">還沒玩過</small>'}</div></div>
+        <small class="muted block">⚔️ 裝備箱：有押注就送 1 件裝備（今天 ${view.gearN}/${CASINO.gearDaily} 件），品級依這局押注總額：<br>${tiers}<br>💀 殭屍：這局全輸・🍀 好運燈：再送 1～3 盞燈</small></div>
+      <div class="cs-card"><h4>🕘 最近紀錄</h4><div class="cs-log">${(view.log || []).map((l) => `<div>${escapeHtml(l)}</div>`).join('') || '<small class="muted">還沒玩過</small>'}</div></div>
     </div>
   </div>`;
 }
 
 /** 跑燈動畫：先繞兩圈再減速停到結果；好運燈再逐一亮起多送的燈 */
-function animate(ui, res) {
+function animate(ui, res, snap) {
   const from = ui.csAnim?.cur ?? (ui.game.casino.st.last?.idx || 0);
   const n = SLOT_RING.length;
   const steps = 2 * n + ((res.idx - from + n) % n || n);
-  const a = { cur: from, done: false, extraShown: [] };
+  const a = { cur: from, done: false, extraShown: [], snap };
   ui.csAnim = a;
   const paint = () => {
     document.querySelectorAll('.cs-c').forEach((el) => {
@@ -136,10 +138,12 @@ export function casinoAction(ui, action, data) {
     case 'csClear': if (!busy) cs.clearBets(); return true;
     case 'csSpin': {
       if (busy) return true;
+      const st0 = cs.st;
+      const snap = { pending: 0, gearN: st0.gearN, log: [...(st0.log || [])] };
       const r = cs.spin();
       if (!r.ok) { ui.result(r); return true; }
       ui.game.changed?.();
-      animate(ui, r);
+      animate(ui, r, snap);
       return true;
     }
     case 'csCollect': {
