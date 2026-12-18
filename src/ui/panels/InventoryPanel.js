@@ -1,3 +1,5 @@
+import { openStarUp } from '../StarUpView.js';
+import { starTag } from '../cardArt.js';
 import { dgCraftHtml } from '../DungeonView.js';
 import {
   SLOTS, ITEM_TYPES, RARITIES, RARITY_ORDER, ITEM_MODELS, benchFor, rarityIndex,
@@ -242,15 +244,15 @@ export class InventoryPanel {
       const ratio = v.durability / max;
       const cost = vs.repairCostOf(v);
       return `<div class="card vehicle-card ${vs.isBroken(v) ? 'broken' : ''}">
-        <div class="row-between"><b>${vehicleIcon(v, 28, def.icon, 'ic-inline')} ${def.name}</b>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}<span class="grow"></span><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
-        <small class="muted block">🪑 ${def.seats} 座・🏎️ 速度 ×${def.speed}・📦 運載 ${def.cargo}・⛽ ${def.fuelPerKm ? `${def.fuelPerKm}/公里` : '不耗油'}</small>
+        <div class="row-between"><b>${vehicleIcon(v, 28, def.icon, 'ic-inline')} ${def.name}${starTag(v.star)}</b>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}<span class="grow"></span><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
+        <small class="muted block">🪑 ${def.seats} 座・🏎️ 速度 ×${vs.speedOf(v)}・📦 運載 ${vs.cargoOf(v)}・⛽ ${def.fuelPerKm ? `${def.fuelPerKm}/公里` : '不耗油'}</small>
         ${progressBar(ratio, ratio < 0.3 ? 'danger' : '', `耐久 ${v.durability}/${max}`)}
         <div class="row-between">${Object.keys(cost).length ? `<div class="costs">${costHtml(g.state, cost)}</div>` : '<span></span>'}
           <span>${btn('🔧 維修', 'repair', { id: v.id }, {
     cls: 'btn-xs btn-primary',
     disabled: !Object.keys(cost).length || v.status !== 'idle' || !affordable(g.state, cost),
     title: !Object.keys(cost).length ? '耐久已滿' : v.status === 'reserved' ? '已指定給臨時小隊，無法維修' : v.status !== 'idle' ? '出勤中不能維修' : !affordable(g.state, cost) ? '材料不足' : '',
-  })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-xs btn-ghost', disabled: v.status !== 'idle' })}</span></div>
+  })}${btn('⭐ 升星', 'starUpVeh', { id: v.id }, { cls: 'btn-xs' })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-xs btn-ghost', disabled: v.status !== 'idle' })}</span></div>
       </div>`;
     };
     const cards = groups.map(([c, l]) => `<h4 class="vh-cat">${VEHICLE_CATS[c].icon} ${VEHICLE_CATS[c].name} <small class="muted">${l.length} 台</small></h4><div class="grid">${l.map(card).join('')}</div>`).join('');
@@ -445,6 +447,7 @@ export class InventoryPanel {
     const actions = [
       btn('裝備', 'equipTo', { id: it.id }, { cls: 'btn-xs btn-primary' }),
       btn('交給隊員', 'toBag', { id: it.id }, { cls: 'btn-xs' }),
+      btn('⭐ 升星', 'starUpItem', { id: it.id }, { cls: 'btn-xs' }),
       btn(it.locked ? '🔓 解鎖' : '🔒 上鎖', 'lock', { id: it.id }, { cls: 'btn-xs btn-ghost' }),
       btn('拆解', 'dismantle', { id: it.id }, { cls: 'btn-xs btn-ghost', disabled: it.locked }),
       btn('🗑️ 丟棄', 'dropItem', { id: it.id }, { cls: 'btn-xs btn-danger', disabled: it.locked }),
@@ -583,6 +586,8 @@ export class InventoryPanel {
       case 'sort': this.sort = data.s; break;
       case 'rfilter': this.rarityFilter = data.r; break;
       case 'lock': g.equipment.toggleLock(data.id); break;
+      case 'starUpItem': openStarUp(this.ui, 'item', data.id); break;
+      case 'starUpVeh': openStarUp(this.ui, 'vehicle', data.id); break;
       case 'dismantle': this.ui.result(g.equipment.dismantle(data.id)); break;
       case 'craft': this.showCraftResult(g.equipment.craft(data.type)); break;
       case 'craftAmmo': this.ui.result(g.equipment.craftAmmo(data.key, g.equipment.ammoBatch(data.key))); break;

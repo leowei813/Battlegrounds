@@ -1,3 +1,5 @@
+import { toTokens } from '../config/casino.js';
+import { fmtTok } from '../systems/CasinoSystem.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
 import { btn } from './components.js';
@@ -247,7 +249,7 @@ function betHtml(ui, R, day, gi, phase) {
     form = `<p class="muted">${e ? `選擇：<b>${escapeHtml(e.name)}</b>（第 ${i + 1} 道）` : '點名單中的殭屍選擇下注對象'}</p>
       <div class="chips">${[['win', '🥇 奪冠'], ['top3', '🥉 前三名']].map(([k, l]) => `<button class="chip ${type === k ? 'active' : ''}" data-action="zrType" data-t="${k}">${l}</button>`).join('')}</div>
       <div class="chips">${ZRACE.chips.map((c) => `<button class="chip ${amt === c ? 'active' : ''}" data-action="zrAmt" data-a="${c}">💰${fmt(c)}</button>`).join('')}</div>
-      ${e ? `<p>押中可拿回 <b>💰${fmt(Math.floor(amt * od))}</b>（×${od}）</p>` : ''}
+      ${e ? `<p>押中可得 <b>🎟️${fmtTok(toTokens(Math.floor(amt * od)))}</b> 兌換幣（💰${fmt(Math.floor(amt * od))} ×${od}，每 💰1,000 = 🎟️1）</p>` : ''}
       ${btn(`下注 💰${fmt(amt)}`, 'zrBet', {}, { cls: 'btn-primary', disabled: !e || g.state.player.coins < amt })}`;
   } else if (phase === 'signup') form = '<p class="muted">17:00 截止報名後公布分組與賠率，開放下注到 20:50。</p>';
   else form = '<p class="muted">下注已經截止。</p>';

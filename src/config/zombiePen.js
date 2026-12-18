@@ -182,6 +182,8 @@ export const ZRACE = {
   /** 與旁邊殭屍衝突（每對相鄰每段）：機率、輸家摔倒機率、被咬受傷機率 */
   duelP: 0.08,
   duelFallP: 0.5,
+  /** v19.15.1：從這一天的比賽起，第 3 名也會追擊第 1 名（之前的比賽結果不變） */
+  chaseFrom: '2026-12-18',
   biteMul: 0.8,
   berserkMul: 0.6,
   injureP: 0.3,

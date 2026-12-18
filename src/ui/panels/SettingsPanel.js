@@ -150,6 +150,7 @@ export class SettingsPanel {
       <h3>顯示</h3>
       <label class="toggle"><input type="checkbox" data-setting="showDamage" ${st.settings.showDamage ? 'checked' : ''}> 顯示傷害數字</label>
       <label class="toggle"><input type="checkbox" data-setting="fx" ${st.settings.fx ? 'checked' : ''}> ✨ 畫面特效</label>
+      <label class="toggle"><input type="checkbox" data-setting="autoMoveStar" ${st.settings.autoMoveStar ? 'checked' : ''}> ⭐ 快速換裝時自動轉移星級（花費金錢）</label>
       <small class="muted block setting-note">閃爍、呼吸光、按鈕發光、路線流動。預設關閉（全部靜態、較省電）；打開後恢復全部特效，較耗電。</small>
       <div class="map-fps-row">🗺️ 地圖更新頻率 <span class="chips">${MAP_FPS_OPTIONS.map((f) => `<button class="chip ${(st.settings.mapFps || MAP_FPS_DEFAULT) === f ? 'active' : ''}" data-action="mapFps" data-fps="${f}">每秒 ${f} 次${f === MAP_FPS_DEFAULT ? '（省電）' : f === 60 ? '（流暢）' : ''}</button>`).join('')}</span></div>
       <small class="muted block setting-note">地圖上隊伍移動、屍潮圖層的重畫次數。有屍潮或射擊特效時一律每秒 60 次。</small>

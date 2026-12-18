@@ -1,3 +1,4 @@
+import { starMul } from '../config/casino.js';
 import {
   VEHICLES, PERSON_CARRY, GARAGE_SIZE, WEAR_PER_KM, AMBUSH_WEAR, repairCost, VEHICLE_FIND_BY_POI, VEHICLE_TRAITS,
 } from '../config/vehicles.js';
@@ -32,8 +33,17 @@ export class VehicleSystem {
     return VEHICLES[v.type];
   }
 
+  /** v19.16：升星後最大耐久、速度、運載量提高 */
   maxDurability(v) {
-    return this.def(v).durability;
+    return Math.round(this.def(v).durability * starMul(v.star));
+  }
+
+  speedOf(v) {
+    return +(this.def(v).speed * starMul(v.star)).toFixed(2);
+  }
+
+  cargoOf(v) {
+    return Math.round(this.def(v).cargo * starMul(v.star));
   }
 
   isBroken(v) {
@@ -160,8 +170,8 @@ export class VehicleSystem {
       seats,
       seated,
       // 所有隊員都有座位才能以載具速度移動（取最慢的一台），否則全隊步行
-      speed: seated ? +(Math.min(...defs.map((d) => d.speed)) * (1 + (rb.vehicleSpeedPct || 0))).toFixed(2) : 1,
-      cargo: Math.round(people + defs.reduce((s, d) => s + d.cargo, 0) * (1 + (rb.vehicleCargoPct || 0))),
+      speed: seated ? +(Math.min(...vehicles.map((v) => this.speedOf(v))) * (1 + (rb.vehicleSpeedPct || 0))).toFixed(2) : 1,
+      cargo: Math.round(people + vehicles.reduce((s, v) => s + this.cargoOf(v), 0) * (1 + (rb.vehicleCargoPct || 0))),
       // 耗油：每公里耗油 × 倍率 × 往返距離，加上每台有引擎的載具每趟的發動成本
       fuel: Math.ceil((defs.reduce((s, d) => s + d.fuelPerKm, 0) * VEHICLE_FUEL.perKmMul * (distanceM / 1000) * 2
         + defs.filter((d) => d.fuelPerKm > 0).length * VEHICLE_FUEL.perTrip) * Math.max(0.3, 1 - (rb.vehicleFuelReduce || 0))),
@@ -240,7 +250,7 @@ export class VehicleSystem {
     const able = this.game.state.survivors.filter((s) => !s.severe);
     const people = able.length;
     const usable = this.list.filter((v) => !this.isBroken(v))
-      .sort((a, b) => this.def(b).cargo - this.def(a).cargo)
+      .sort((a, b) => this.cargoOf(b) - this.cargoOf(a))
       .slice(0, people);
     return { people, vehicles: usable, cargo: this.tripStats(able, usable).cargo };
   }

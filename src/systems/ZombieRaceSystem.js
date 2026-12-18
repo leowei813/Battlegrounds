@@ -1,3 +1,5 @@
+import { toTokens } from '../config/casino.js';
+import { fmtTok } from './CasinoSystem.js';
 import { ZRACE, ZTRACKS, ZSTAT_KEYS, ZSPECIES, ZRARITY, zRaceReward, zRarityName } from '../config/zombiePen.js';
 import { groupsOf, simulate, oddsOf, trackOf, rngOf, ratingOf } from './zombieRaceSim.js';
 import { trimReports } from './reportList.js';
@@ -172,14 +174,14 @@ export class ZombieRaceSystem {
   odds(day, g) {
     const grp = this.groups(day)[g];
     if (!grp) return [];
-    if (!this.memo.odds[g]) this.memo.odds[g] = oddsOf(grp.list, this.track(day), `zr:${day}:${g}`);
+    if (!this.memo.odds[g]) this.memo.odds[g] = oddsOf(grp.list, this.track(day), `zr:${day}:${g}`, undefined, { chase: day >= ZRACE.chaseFrom });
     return this.memo.odds[g];
   }
 
   result(day, g) {
     const grp = this.groups(day)[g];
     if (!grp) return null;
-    if (!this.memo.res[g]) this.memo.res[g] = simulate(grp.list, this.track(day), `zr:${day}:${g}`);
+    if (!this.memo.res[g]) this.memo.res[g] = simulate(grp.list, this.track(day), `zr:${day}:${g}`, { chase: day >= ZRACE.chaseFrom });
     return this.memo.res[g];
   }
 
@@ -301,6 +303,7 @@ export class ZombieRaceSystem {
     const events = [];
     let gained = {};
     let coins = 0;
+    let tokens = 0;
     let zr = null;
     const ed = ZombieRaceSystem.edition(day);
     const trk = ZTRACKS[this.track(day)];
@@ -326,12 +329,14 @@ export class ZombieRaceSystem {
       }
       const rank = res.order.indexOf(i) + 1;
       const hit = b.type === 'win' ? rank === 1 : rank <= 3;
-      const pay = hit ? Math.floor(b.amt * b.odds) : 0;
-      coins += pay;
-      events.push(`🎫 押「${b.name}」${b.type === 'win' ? '奪冠' : '前三名'} 💰${b.amt.toLocaleString()}（×${b.odds}）→ 第 ${rank} 名，${hit ? `贏得 💰${pay.toLocaleString()}` : '沒押中'}`);
+      // v19.16：下注中獎改拿兌換幣（每 💰1,000 = 🎟️1）
+      const pay = hit ? toTokens(Math.floor(b.amt * b.odds)) : 0;
+      tokens += pay;
+      events.push(`🎫 押「${b.name}」${b.type === 'win' ? '奪冠' : '前三名'} 💰${b.amt.toLocaleString()}（×${b.odds}）→ 第 ${rank} 名，${hit ? `贏得 🎟️${fmtTok(pay)}` : '沒押中'}`);
       if (!zr && b.g >= 0) zr = this.replayData(day, b.g);
     });
     if (coins) gained.coins = (gained.coins || 0) + coins;
+    if (tokens) g.casino.addTokens(tokens);
     if (!events.length) return null;
     const got = g.grant(gained, true);
     const report = {

@@ -776,6 +776,15 @@ export class SaveManager {
         if (sv && typeof sv === 'object' && sv.level > lv) { sv.level = lv; sv.xp = 0; }
       }));
     }
+    if (v < 57 && data.casino && typeof data.casino === 'object') {
+      // v19.16：小瑪莉改拿兌換幣：舊的待領金錢先收下，今天有玩過的下注額度重置一次
+      const c = data.casino;
+      if (Number(c.pending) > 0 && data.player) data.player.coins = (Number(data.player.coins) || 0) + Number(c.pending);
+      c.pending = 0;
+      if (Number(c.wagered) > 0) c.wagered = 0;
+      delete c.gearN;
+      if (c.last && c.last.kind === 'gear') c.last = null;
+    }
     if (v < 54) clampResearchLevels(data); // v19.7：車庫擴建、精工、老手等級上限降低，多升的等級退還材料
     data.version = SAVE_VERSION;
     return data;
