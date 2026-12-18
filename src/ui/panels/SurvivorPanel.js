@@ -1,4 +1,4 @@
-import { openStarUp } from '../StarUpView.js';
+import { openStarUp, smartQuickEquip } from '../StarUpView.js';
 import { starTag, starStats } from '../cardArt.js';
 import { EquipmentSystem } from '../../systems/EquipmentSystem.js';
 import { PET_SPECIES, petRarityColor } from '../../config/pets.js';
@@ -524,11 +524,7 @@ export class SurvivorPanel {
     if (action === 'heal') this.ui.result(g.survivors.heal(id, data.key || null));
     if (action === 'starUpItem') { openStarUp(this.ui, 'item', data.id); return; }
     if (action === 'unequip') this.ui.result(g.equipment.unequip(id, data.slot));
-    if (action === 'quickEquip') {
-      const r = g.equipment.quickEquip(id);
-      if (r.ok && r.warn) this.ui.toastEl.show(r.msg, 'warn', 6000);
-      else this.ui.result(r);
-    }
+    if (action === 'quickEquip') { smartQuickEquip(this.ui, id); return; }
     if (action === 'quickUnequip') this.ui.result(g.equipment.unequipAll(id));
     if (action === 'healAll') {
       this.ui.result(g.survivors.healAll());
@@ -539,10 +535,7 @@ export class SurvivorPanel {
     if (action === 'miniQuickEquip' || action === 'miniQuickUnequip') {
       const sid = data.id;
       if (action === 'miniQuickEquip') {
-        const r = g.equipment.quickEquip(sid);
-        const name = g.survivors.get(sid)?.name || '';
-        if (r.ok && r.warn) this.ui.toastEl.show(`${name}：${r.msg}`, 'warn', 6000);
-        else this.ui.result(r.ok ? { ...r, msg: `${name}：${r.msg}` } : r);
+        smartQuickEquip(this.ui, sid, `${g.survivors.get(sid)?.name || ''}：`);
       } else this.ui.result(g.equipment.unequipAll(sid));
       this.ui.refresh(true);
       return;
@@ -733,6 +726,7 @@ export class SurvivorPanel {
         ${aw ? `<small class="neg">需要${escapeHtml(aw.name)}：${aw.level === 'low' ? '不夠一場戰鬥使用' : '沒有彈藥時戰鬥只能用近戰武器'}</small>` : ''}
         <small class="muted">${item ? `${r.name}・<b class="gear-lv">Lv${item.level}</b>・戰力 ${item.power}` : n ? `有 ${n} 件可裝備` : '沒有可裝備的物品'}</small>
         ${item ? `<div class="gear-stats">${statLine(starStats(item))}</div>${item.affixes?.length ? `<div class="gear-affixes">${affixChips(item)}</div>` : ''}` : ''}
+        ${item && !away && g.casino.betterBase(item) ? `<small class="su-hint" data-action="starUpItem" data-id="${item.id}">💡 倉庫有基底更好的「${escapeHtml(g.casino.betterBase(item).name)}」，可轉移星級</small>` : ''}
         ${slot === 'weapon' && item ? this.ammoRow(sv) : ''}
         ${away ? '' : `<span class="gear-acts">${btn(item ? '更換' : '裝備', 'pickItem', { slot }, { cls: 'btn-xs', disabled: !n })}${item ? btn('卸下', 'unequip', { slot }, { cls: 'btn-xs btn-ghost' }) + btn('⭐', 'starUpItem', { id: item.id }, { cls: 'btn-xs', title: '升星' }) : ''}</span>`}
       </div>`;

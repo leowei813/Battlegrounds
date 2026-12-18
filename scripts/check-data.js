@@ -7209,6 +7209,33 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   C.cards.vehicle = 10;
   assert(C.starUp(v, true).ok && v.star === 1 && gc.vehicles.maxDurability(v) === Math.round(320 * 1.02) && v.durability === d0 + (gc.vehicles.maxDurability(v) - 320)
     && gc.vehicles.speedOf(v) === +(3 * 1.02).toFixed(2) && gc.vehicles.cargoOf(v) === Math.round(400 * 1.02), '載具升星：速度、運載量、最大耐久 +2%');
+  // 星級轉移：同部位、星數較少，每顆星 💰1 萬，星數互換
+  const it2 = gc.equipment.generate({ level: 40, rarity: 'legendary', type: 'rifle' });
+  gc.equipment.addItem(it2, '測試');
+  const it3 = gc.equipment.generate({ level: 20, rarity: 'rare', type: 'helmet' });
+  gc.equipment.addItem(it3, '測試');
+  assert(C.moveTargets(it).includes(it2) && !C.moveTargets(it).includes(it3) && C.moveCost(it) === 20000, '星級轉移：只能轉給同部位、星數較少的裝備，每顆星 💰1 萬');
+  gc.state.player.coins = 19999;
+  assert(!C.moveStars(it.id, it2.id).ok, '金錢不足不能轉移');
+  gc.state.player.coins = 50000;
+  it2.star = 1;
+  assert(C.moveStars(it.id, it2.id).ok && it2.star === 2 && it.star === 1 && it2.locked && gc.state.player.coins === 30000 && it2.power === gc.equipment.itemPower(it2), '轉移後兩件星數互換，收到星級的自動上鎖、戰力更新');
+  assert(!C.moveStars(it.id, it2.id).ok, '不能轉給星數較多的裝備');
+  // 快速換裝的轉移建議：身上 ★3 的低階武器，倉庫有基底更好的同部位武器
+  const sv0 = gc.state.survivors[0];
+  sv0.level = 40;
+  const lo = gc.equipment.generate({ level: 5, rarity: 'common', type: 'pistol' });
+  gc.equipment.addItem(lo, '測試');
+  lo.star = 3; lo.power = gc.equipment.itemPower(lo);
+  gc.state.inventory.items.filter((i) => i.slot === 'weapon' && i !== lo).forEach((i) => { i.star = 0; });
+  gc.equipment.equip(sv0.id, lo.id);
+  const plan = C.quickMovePlan(sv0.id);
+  assert(plan.length === 1 && plan[0].from === lo.id && plan[0].star === 3 && plan[0].cost === 30000 && plan[0].gain > 0, '快速換裝：建議把星級轉到基底更好的同部位裝備');
+  gc.state.player.coins = 1e6;
+  const mv = C.applyMovePlan(plan);
+  gc.equipment.quickEquip(sv0.id);
+  const nowW = gc.equipment.getItem(sv0.equipment.weapon);
+  assert(mv.n === 1 && nowW.id === plan[0].to && nowW.star === 3 && !lo.star, '轉移並換裝：換上基底更好的裝備，星級跟著過去');
   // 存檔遷移：舊的待領金錢收下、今天下注額度重置
   const old = JSON.parse(JSON.stringify(gc.state));
   old.version = 56;

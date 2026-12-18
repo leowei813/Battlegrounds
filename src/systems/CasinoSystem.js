@@ -198,6 +198,100 @@ export class CasinoSystem {
     return { ok: true, msg: `⭐ ${name} 升到 ★${target.star}（全能力 +${Math.round(STAR_UP.pct * target.star * 100)}%）` };
   }
 
+  /** 裝備不含星級的戰力（比較基底用） */
+  basePower(item) {
+    return this.game.equipment.itemPower({ ...item, star: 0 });
+  }
+
+  /** 星級轉移：可以轉給哪些裝備（同部位、星數較少） */
+  moveTargets(item) {
+    const n = Number(item?.star) || 0;
+    if (!n) return [];
+    return this.game.state.inventory.items.filter((i) => i.id !== item.id && i.slot === item.slot && (Number(i.star) || 0) < n);
+  }
+
+  moveCost(item) {
+    return STAR_UP.movePerStar * (Number(item?.star) || 0);
+  }
+
+  /** 星級轉移：星數交換（只能轉給星數較少的），每顆星 💰1 萬 */
+  moveStars(fromId, toId) {
+    const eq = this.game.equipment;
+    const a = eq.getItem(fromId);
+    const b = eq.getItem(toId);
+    if (!a || !b) return { ok: false, reason: '找不到裝備' };
+    if (!(a.star > 0)) return { ok: false, reason: '這件裝備沒有星級' };
+    if (!this.moveTargets(a).includes(b)) return { ok: false, reason: '只能轉給同部位、星數較少的裝備' };
+    const cost = this.moveCost(a);
+    const p = this.game.state.player;
+    if (p.coins < cost) return { ok: false, reason: `金錢不足（需要 💰${cost.toLocaleString()}）` };
+    p.coins -= cost;
+    const sa = a.star;
+    a.star = Number(b.star) || 0;
+    b.star = sa;
+    b.locked = true;
+    a.power = eq.itemPower(a);
+    b.power = eq.itemPower(b);
+    this.game.log(`⭐ 把「${a.name}」的 ★${sa} 轉移到「${b.name}」（💰${cost.toLocaleString()}）`, 'info');
+    return { ok: true, msg: `⭐ ★${sa} 已轉移到「${b.name}」` };
+  }
+
+  /** 身上有星的裝備，倉庫裡同部位有基底更好的裝備（快速換裝提示用） */
+  betterBase(item) {
+    if (!(item?.star > 0)) return null;
+    const base = this.basePower(item);
+    return this.moveTargets(item).filter((i) => !this.game.equipment.equippedBy(i.id)).sort((x, y) => this.basePower(y) - this.basePower(x)).find((i) => this.basePower(i) > base) || null;
+  }
+
+  /**
+   * 快速換裝的星級轉移建議：身上有星的裝備，倉庫裡同部位裝備若拿到這些星級後
+   * 比「不轉移的最佳選擇」更強，就建議轉移（依隊員實際戰力比較）。
+   */
+  quickMovePlan(svId) {
+    const g = this.game;
+    const eq = g.equipment;
+    const sv = g.survivors.get(svId);
+    if (!sv || sv.status !== 'idle') return [];
+    const homeIds = new Set(g.state.survivors.filter((s) => g.survivors.atShelter(s)).map((s) => s.id));
+    const modeOf = (slot) => (slot === 'weapon' ? 'ranged' : slot === 'melee' ? 'melee' : 'auto');
+    const powerWith = (slot, id) => {
+      const prev = sv.equipment[slot];
+      sv.equipment[slot] = id;
+      const p = g.survivors.stats(sv, modeOf(slot)).power;
+      sv.equipment[slot] = prev;
+      return p;
+    };
+    const plan = [];
+    Object.keys(sv.equipment).forEach((slot) => {
+      const cur = eq.getItem(sv.equipment[slot]);
+      if (!(cur?.star > 0)) return;
+      const pool = eq.items.filter((i) => i.slot === slot && !eq.equippedBy(i.id)
+        && ((i.loc || 'store') === 'store' || homeIds.has(i.loc)) && eq.canWear(sv, i));
+      const now = g.survivors.stats(sv, modeOf(slot)).power;
+      const plain = Math.max(now, ...pool.map((i) => powerWith(slot, i.id)));
+      let best = null;
+      let bestPow = plain;
+      pool.filter((i) => (Number(i.star) || 0) < cur.star).forEach((i) => {
+        const a = cur.star;
+        const b = Number(i.star) || 0;
+        cur.star = b; i.star = a;
+        const p = powerWith(slot, i.id);
+        cur.star = a; i.star = b;
+        if (p > bestPow) { best = i; bestPow = p; }
+      });
+      if (best) plan.push({ slot, from: cur.id, to: best.id, star: cur.star, gain: bestPow - now, cost: this.moveCost(cur) });
+    });
+    return plan;
+  }
+
+  /** 依建議轉移星級（金錢不夠的略過），回傳轉了幾件 */
+  applyMovePlan(plan) {
+    let n = 0;
+    let cost = 0;
+    plan.forEach((m) => { const r = this.moveStars(m.from, m.to); if (r.ok) { n += 1; cost += m.cost; } });
+    return { n, cost };
+  }
+
   /** 收下待領的兌換幣 */
   collect() {
     const st = this.st;

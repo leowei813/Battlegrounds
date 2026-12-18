@@ -2427,3 +2427,8 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .su-tbl td:last-child { text-align: right; }
 .su-need { margin-top: 8px; }
 .su-go { width: 100%; margin: 8px 0 6px; }
+.su-h { margin: 14px 0 6px; color: #ffca28; }
+.su-mv { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #ffffff11; font-size: 13px; }
+.su-hint { display: block; margin-top: 4px; padding: 3px 6px; border-radius: 6px; background: #ffca2822; border: 1px solid #ffca2866; color: #ffe082; cursor: pointer; font-size: 11.5px; }
+.su-total { margin: 8px 0 4px; font-weight: 700; }
+.su-auto { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 6px 0 10px; }

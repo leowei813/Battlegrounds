@@ -77,7 +77,7 @@ export const UPGRADE_CARDS = {
 };
 export const CARD_KEYS = Object.keys(UPGRADE_CARDS);
 /** 升星：每顆星全能力 +2%；升到第 n 顆星要 10×n 張卡 */
-export const STAR_UP = { max: 5, pct: 0.02, cardPrice: 100 };
+export const STAR_UP = { max: 5, pct: 0.02, cardPrice: 100, movePerStar: 10000 };
 export const starCost = (cur) => (cur >= STAR_UP.max ? Infinity : 10 * (cur + 1));
 /** 星星顏色（與基因改造相同） */
 export const GENE_STAR_COLORS = ['', '#66bb6a', '#42a5f5', '#ab47bc', '#ffa726', '#ff5252'];
