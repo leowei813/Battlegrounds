@@ -547,6 +547,25 @@ export class DungeonSystem {
     };
   }
 
+  /** v19.16.1：結算當下的團隊數據快照（戰報表格用） */
+  static snapOf(run) {
+    return {
+      end: run.endFloor,
+      res: run.result,
+      mvp: { ...run.mvp },
+      stat: run.stat.map((s) => ({
+        dealt: s.dealt, taken: s.taken, healed: s.healed, obs: s.obs, downs: s.downs, xp: s.xp,
+      })),
+      drop: run.rewards.map((rw) => ({ bp: rw.bps.length, core: Object.values(rw.cores).reduce((a, b) => a + b, 0) })),
+    };
+  }
+
+  /** 重算出來的團是否和結算當下相同（規則更新後可能不同） */
+  static sameRun(run, snap) {
+    if (!run || !snap) return !!run;
+    return run.endFloor === snap.end && run.result === snap.res && run.stat.every((s, i) => s.dealt === snap.stat[i]?.dealt && s.xp === snap.stat[i]?.xp);
+  }
+
   /** 自己所在的團與位置 */
   myRun(rec) {
     const res = this.results(rec.dg, rec.day);
@@ -741,6 +760,7 @@ export class DungeonSystem {
     this.pushReport({
       kind: 'dungeon', dg: rec.dg, day: rec.day, status: run.result, svName: rec.svName, at: now, group: run.group, me: i,
       xpGot: Math.round(rw.xp * xpMul), coins: rw.coins, mats: rw.mats, cores: rw.cores, bps: rw.bps.map((b) => b.model),
+      snap: DungeonSystem.snapOf(run), // v19.16.1：結算當下的戰報（之後規則更新重算也不會變）
     });
     const clear = run.result === 'clear';
     // v17.6：本週目標「地下城打贏首領」：通過的首領層（第 5、10、15、20 層）
