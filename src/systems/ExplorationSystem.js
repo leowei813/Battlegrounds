@@ -205,7 +205,7 @@ export class ExplorationSystem {
   // v19.3：戰報一定列出找到的蒐集品（撤退時檢核點的事件可能被省略）
   collectLines(report) {
     if ((report.events || []).some((e) => String(e).includes('✨ 蒐集品'))) return;
-    (report.collect || []).forEach((col) => report.events.push(col.coins ? `✨ 蒐集品「${col.name}」（已滿星，換成 💰${col.coins.toLocaleString()}）` : `✨ 蒐集品「${col.name}」★${col.star}`));
+    (report.collect || []).forEach((col) => report.events.push(col.coins ? `✨ 蒐集品「${col.name}」（已滿星，換成 💰${col.coins.toLocaleString()}）` : `✨ 蒐集品「${col.name}」★${col.star}（已收進收藏冊）`));
   }
 
   plan(poi, members, durationMin, at = Date.now(), vehicles = [], {
@@ -1746,7 +1746,7 @@ export class ExplorationSystem {
       const col = this.game.collect?.roll(poi.type, zone?.id);
       if (col) {
         cp.collect = [...(cp.collect || []), col];
-        extra.push(col.coins ? `✨ 蒐集品「${col.name}」（已滿星，換成 💰${col.coins.toLocaleString()}）` : `✨ 蒐集品「${col.name}」★${col.star}`);
+        extra.push(col.coins ? `✨ 蒐集品「${col.name}」（已滿星，換成 💰${col.coins.toLocaleString()}）` : `✨ 蒐集品「${col.name}」★${col.star}（已收進收藏冊）`);
       }
     }
     // 有找到東西才顯示
