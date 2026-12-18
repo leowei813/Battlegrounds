@@ -2,6 +2,13 @@ import { CASINO, SLOT_SYMBOLS, SLOT_KEYS, SLOT_RING, GEAR_TIERS } from '../confi
 import { RARITIES } from '../config/equipment.js';
 import { btn } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
+import { sfx, csMuted, csSetMuted } from './casinoSfx.js';
+
+/** v19.16：結果特效時間、骰子轉動時間 */
+const FX_MS = 2600;
+const DICE_MS = 1100;
+const DIE = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+const isBig = (win, total) => win >= Math.max(1000, total * 10);
 
 /** 外圈 24 格在 7×7 方格上的位置（左上開始順時針） */
 const POS = (() => {
@@ -21,13 +28,23 @@ const cellHtml = (k) => {
   return `${SLOT_SYMBOLS[k].icon}<small>×${SLOT_SYMBOLS[k].mul}</small>`;
 };
 
-/** 中間螢幕：轉動中／結果／待領 */
-function screenHtml(g, anim) {
+/** 中間螢幕：轉動中／結果／待領（v19.16：結果特效、骰子） */
+function screenHtml(ui, anim) {
+  const g = ui.game;
   const cs = g.casino;
   const st = cs.st;
-  if (anim && !anim.done) return '<div class="cs-lbl">轉動中…</div><div class="cs-lcd">💰 ······</div>';
+  if (anim && !anim.done) return '<div class="cs-lbl cs-blink">轉動中…</div><div class="cs-lcd" data-spin="1">💰 <b>······</b></div>';
+  const dice = ui.csDice;
+  const dt = dice ? Date.now() - dice.t0 : Infinity;
+  if (dt < DICE_MS) {
+    return `<div class="cs-lbl">🎲 比大小・你押「${dice.pick === 'big' ? '大' : '小'}」</div><div class="cs-die rolling" data-roll-die="1">${DIE[0]}</div><div class="cs-lcd">💰 <b>${String(dice.before).padStart(6, '0')}</b></div>`;
+  }
   const last = st.last;
-  if (!last) return `<div class="cs-lbl">押注後按「開始」</div><div class="cs-lcd">💰 ${String(st.pending || 0).padStart(6, '0')}</div>`;
+  if (!last) return `<div class="cs-lbl">押注後按「開始」</div><div class="cs-lcd">💰 <b>${String(st.pending || 0).padStart(6, '0')}</b></div>`;
+  const fx = ui.csFx;
+  const ft = fx ? Date.now() - fx.t0 : Infinity;
+  const fxOn = ft < FX_MS;
+  const delay = `style="--d:-${Math.max(0, Math.round(ft))}ms"`;
   const k = last.kind;
   let head;
   if (k === 'zombie') head = '💀 殭屍！這局全輸';
@@ -37,10 +54,22 @@ function screenHtml(g, anim) {
       ? `⚔️ 裝備箱！<b style="color:${RARITIES[last.gear.rarity].color}">${RARITIES[last.gear.rarity].name}「${escapeHtml(last.gear.name)}」Lv${last.gear.level}</b>${last.gear.broke ? '<small class="block">倉庫滿了，已拆成材料</small>' : '<small class="block">已放進倉庫</small>'}`
       : `⚔️ 裝備箱（今天已拿滿 ${CASINO.gearDaily} 件）→ 改給 💰${fmt(last.overCoins)}`;
   } else head = `${SLOT_SYMBOLS[k].icon} ${SLOT_SYMBOLS[k].name} ×${SLOT_SYMBOLS[k].mul}${last.win ? '' : '・沒押中'}`;
+  let fxHtml = '';
+  if (fxOn && fx.mode === 'spin') {
+    if (last.win > 0) {
+      const n = fx.big ? 26 : 12;
+      fxHtml += `<div class="cs-rain" ${delay}>${Array.from({ length: n }, (_, i) => `<i style="left:${(i * 37) % 96}%;animation-delay:calc(var(--d) + ${(i * 97) % 700}ms)">🪙</i>`).join('')}</div>`;
+      fxHtml += fx.big ? `<div class="cs-jack" ${delay}>🎉 大獎！🎉</div>` : `<div class="cs-wintxt" ${delay}>WIN!</div>`;
+    } else if (k === 'zombie') fxHtml += `<div class="cs-zflash" ${delay}>💀</div>`;
+  }
+  let diceHtml = '';
+  if (dice && dt < DICE_MS + FX_MS) diceHtml = `<div class="cs-die ${dice.win ? 'won' : 'lost'}" ${delay}>${DIE[dice.die - 1]}</div>`;
   const pend = st.pending > 0;
-  return `<div class="cs-lbl">${head}</div><div class="cs-lcd">💰 ${String(st.pending || 0).padStart(6, '0')}</div>
+  const roll = fxOn && fx.mode === 'spin' && last.win > 0 ? ` data-roll="${last.win}" data-t0="${fx.t0}"` : '';
+  const cls = fxOn && fx.mode === 'spin' ? (last.win > 0 ? 'win' : k === 'zombie' ? 'zomb' : 'lose') : '';
+  return `${fxHtml}<div class="cs-scr ${cls}" ${delay}><div class="cs-lbl">${head}</div>${diceHtml}<div class="cs-lcd ${pend ? 'has' : ''}">💰 <b${roll}>${String(st.pending || 0).padStart(6, '0')}</b></div>
     ${pend ? `<div class="btn-row cs-dbl">${btn('收下', 'csCollect', {}, { cls: 'btn-sm btn-primary' })}${btn('🎲 押大', 'csDouble', { p: 'big' }, { cls: 'btn-sm cs-dbl-b' })}${btn('🎲 押小', 'csDouble', { p: 'small' }, { cls: 'btn-sm cs-dbl-b' })}</div>
-      <small class="cs-lbl">比大小：猜對加倍、猜錯歸零（勝率 ${Math.round(CASINO.doubleP * 100)}%）</small>` : ''}`;
+      <small class="cs-lbl">比大小：猜對加倍、猜錯歸零（勝率 ${Math.round(CASINO.doubleP * 100)}%）</small>` : ''}</div>`;
 }
 
 /** 地下賭場分頁 */
@@ -50,7 +79,11 @@ export function casinoBody(ui) {
   const st = cs.st;
   const anim = ui.csAnim;
   const lit = new Set(anim ? [anim.cur, ...anim.extraShown] : (st.last ? [st.last.idx, ...(st.last.extra || [])] : []));
-  const ring = SLOT_RING.map((k, i) => `<div class="cs-c ${k === 'zombie' ? 'z' : k === 'lucky' ? 'lk' : k === 'gear' ? 'gr' : ''} ${lit.has(i) ? 'on' : ''}" data-i="${i}" style="grid-row:${POS[i][0]};grid-column:${POS[i][1]}">${cellHtml(k)}</div>`).join('');
+  const fx = ui.csFx;
+  const fxOn = fx && fx.mode === 'spin' && Date.now() - fx.t0 < FX_MS && !(anim && !anim.done);
+  const winCells = fxOn && st.last?.win > 0 ? lit : new Set();
+  const pop = ui.csPop && Date.now() - ui.csPop.t < 700 ? ui.csPop : null;
+  const ring = SLOT_RING.map((k, i) => `<div class="cs-c ${k === 'zombie' ? 'z' : k === 'lucky' ? 'lk' : k === 'gear' ? 'gr' : ''} ${lit.has(i) ? 'on' : ''} ${winCells.has(i) ? 'won' : ''}" data-i="${i}" style="grid-row:${POS[i][0]};grid-column:${POS[i][1]}">${cellHtml(k)}</div>`).join('');
   const chip = ui.csChip || CASINO.chips[0];
   const busy = anim && !anim.done;
   // v19.16：轉動中先顯示開轉前的待領、紀錄與裝備次數，停下後才揭曉
@@ -58,7 +91,8 @@ export function casinoBody(ui) {
   const bets = SLOT_KEYS.map((k) => {
     const s = SLOT_SYMBOLS[k];
     const n = Number(st.bets[k]) || 0;
-    return `<button class="cs-bet ${n ? 'has' : ''}" data-action="csBet" data-k="${k}" ${busy ? 'disabled' : ''}><span class="i">${s.icon}</span><b>${n}</b><span class="x">${s.name} ×${s.mul}</span></button>`;
+    const hit = fxOn && st.last?.win > 0 && n && [st.last.idx, ...(st.last.extra || [])].some((i) => SLOT_RING[i] === k);
+    return `<button class="cs-bet ${n ? 'has' : ''} ${hit ? 'hit' : ''}" data-action="csBet" data-k="${k}" ${busy ? 'disabled' : ''}><span class="i">${s.icon}</span><b>${n}</b><span class="x">${s.name} ×${s.mul}</span>${pop && pop.k === k ? `<span class="cs-plus" style="--d:-${Date.now() - pop.t}ms">+${pop.n}</span>` : ''}</button>`;
   }).join('');
   const total = cs.betTotal();
   const can = cs.canSpin();
@@ -68,8 +102,9 @@ export function casinoBody(ui) {
   const tiers = GEAR_TIERS.map((t) => `押 ${t.min ? `💰${t.min} 以上` : '💰50 以下'}：${Object.keys(t.odds).map((r) => RARITIES[r].name).join('～')}`).join('<br>');
   return `<p class="muted cs-intro">🎰 <b>廢墟小瑪莉</b>：選籌碼後點圖案押注，按「開始」燈會繞圈跑，停在你押的圖案就依倍數贏錢。每種圖案最多押 💰${CASINO.betMax}・今天已下注 💰${fmt(st.wagered)} / ${fmt(CASINO.dailyMax)}</p>
   <div class="cs-layout">
-    <div class="cs-machine">
-      <div class="cs-ring">${ring}<div class="cs-center">${screenHtml(g, anim)}</div></div>
+    <div class="cs-machine ${busy ? 'spin' : ''} ${fxOn && fx.big && st.last?.win > 0 ? 'jack' : ''}"><i class="cs-bulbs"></i>
+      <div class="cs-marq"><span>🎰 廢墟小瑪莉 🎰</span><button class="cs-mute" data-action="csMute" title="音效">${csMuted() ? '🔇' : '🔊'}</button></div>
+      <div class="cs-ring">${ring}<div class="cs-center">${screenHtml(ui, anim)}</div></div>
       <div class="chips cs-chips"><small class="muted">籌碼</small>${chips}</div>
       <div class="cs-bets">${bets}</div>
       <div class="cs-ctrl">${btn(`全部押 +${chip}`, 'csAll', {}, { cls: 'btn-sm', disabled: busy })}${btn('清除', 'csClear', {}, { cls: 'btn-sm btn-ghost', disabled: busy || !total })}${btn(`▶ 開始${total ? `（💰${fmt(total)}）` : ''}`, 'csSpin', {}, { cls: 'btn-danger cs-go', disabled: busy || !can.ok, title: can.ok ? '' : can.reason })}</div>
@@ -85,46 +120,83 @@ export function casinoBody(ui) {
   </div>`;
 }
 
-/** 跑燈動畫：先繞兩圈再減速停到結果；好運燈再逐一亮起多送的燈 */
+/** 跑燈動畫：先繞兩圈再減速停到結果；好運燈再逐一亮起多送的燈（v19.16：拖尾、音效、結果特效） */
 function animate(ui, res, snap) {
   const from = ui.csAnim?.cur ?? (ui.game.casino.st.last?.idx || 0);
   const n = SLOT_RING.length;
   const steps = 2 * n + ((res.idx - from + n) % n || n);
-  const a = { cur: from, done: false, extraShown: [], snap };
+  const a = { cur: from, done: false, extraShown: [], snap, trail: [] };
   ui.csAnim = a;
+  ui.csFx = null;
   const paint = () => {
     document.querySelectorAll('.cs-c').forEach((el) => {
       const i = Number(el.dataset.i);
       el.classList.toggle('on', i === a.cur || a.extraShown.includes(i));
+      el.classList.toggle('t1', a.trail[0] === i && i !== a.cur);
+      el.classList.toggle('t2', a.trail[1] === i && i !== a.cur);
     });
+    const lcd = document.querySelector('.cs-lcd[data-spin] b');
+    if (lcd) lcd.textContent = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
   };
   let k = 0;
   const tick = () => {
     if (ui.csAnim !== a) return;
     k += 1;
+    a.trail = [a.cur, a.trail[0]];
     a.cur = (from + k) % n;
+    const left = steps - k;
     paint();
+    sfx.tick(left <= 14);
     if (k < steps) {
-      const left = steps - k;
-      setTimeout(tick, left > 14 ? 35 : 35 + (14 - left) * 22);
+      setTimeout(tick, left > 14 ? 40 : 40 + (14 - left) * 26);
       return;
     }
+    a.trail = [];
+    paint();
+    sfx.stop();
     const ex = [...(res.extra || [])];
     const next = () => {
       if (ui.csAnim !== a) return;
       if (ex.length) {
         a.extraShown.push(ex.shift());
         paint();
-        setTimeout(next, 450);
+        sfx.chime();
+        setTimeout(next, 480);
         return;
       }
       a.done = true;
+      const big = isBig(res.win, res.total);
+      ui.csFx = { mode: 'spin', t0: Date.now(), big };
+      if (res.win > 0) sfx.win(big);
+      else if (res.kind === 'zombie') sfx.zombie();
+      else sfx.lose();
       ui.refresh(true);
+      fxLoop(ui);
     };
-    setTimeout(next, 300);
+    setTimeout(next, 350);
   };
-  setTimeout(tick, 35);
+  setTimeout(tick, 40);
   ui.refresh(true);
+}
+
+/** 結果特效期間：金額從 0 跳到中獎金額、骰子轉動；畫面重畫後也接得上 */
+function fxLoop(ui) {
+  const step = () => {
+    const now = Date.now();
+    document.querySelectorAll('.cs-lcd b[data-roll]').forEach((el) => {
+      const f = Math.min(1, (now - Number(el.dataset.t0)) / 1200);
+      el.textContent = String(Math.round(Number(el.dataset.roll) * (1 - (1 - f) ** 3))).padStart(6, '0');
+    });
+    const die = document.querySelector('[data-roll-die]');
+    if (die && ui.csDice) {
+      const f = Math.floor((now - ui.csDice.t0) / 70);
+      if (die.dataset.f !== String(f)) { die.dataset.f = String(f); die.textContent = DIE[(f * 5 + 3) % 6]; sfx.dice(); }
+    }
+    const fxT = ui.csFx ? now - ui.csFx.t0 : Infinity;
+    const dT = ui.csDice ? now - ui.csDice.t0 : Infinity;
+    if (fxT < 1300 || dT < DICE_MS) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /** 處理賭場按鈕；回傳 true 表示已處理 */
@@ -133,7 +205,8 @@ export function casinoAction(ui, action, data) {
   const busy = ui.csAnim && !ui.csAnim.done;
   switch (action) {
     case 'csChip': ui.csChip = Number(data.c) || CASINO.chips[0]; return true;
-    case 'csBet': if (!busy) { const r = cs.addBet(data.k, ui.csChip || CASINO.chips[0]); if (!r.ok) ui.result(r); } return true;
+    case 'csBet': if (!busy) { const c = ui.csChip || CASINO.chips[0]; const r = cs.addBet(data.k, c); if (!r.ok) ui.result(r); else { ui.csPop = { k: data.k, n: c, t: Date.now() }; sfx.bet(); } } return true;
+    case 'csMute': csSetMuted(!csMuted()); return true;
     case 'csAll': if (!busy) cs.addAll(ui.csChip || CASINO.chips[0]); return true;
     case 'csClear': if (!busy) cs.clearBets(); return true;
     case 'csSpin': {
@@ -153,10 +226,19 @@ export function casinoAction(ui, action, data) {
       return true;
     }
     case 'csDouble': {
-      if (busy) return true;
+      if (busy || (ui.csDice && Date.now() - ui.csDice.t0 < DICE_MS)) return true;
+      const before = cs.st.pending;
       const r = cs.double(data.p);
-      if (!r.ok) ui.result(r);
-      else ui.toastEl?.show?.(r.win ? `🎲 擲出 ${r.die}，猜對了！獎金加倍為 💰${fmt(r.pending)}` : `🎲 擲出 ${r.die}，猜錯了…獎金歸零`, r.win ? 'success' : 'danger');
+      if (!r.ok) { ui.result(r); return true; }
+      // v19.16：骰子先轉一下再揭曉
+      ui.csFx = null;
+      ui.csDice = { t0: Date.now(), die: r.die, win: r.win, pick: data.p, before };
+      fxLoop(ui);
+      setTimeout(() => {
+        ui.toastEl?.show?.(r.win ? `🎲 擲出 ${r.die}，猜對了！獎金加倍為 💰${fmt(r.pending)}` : `🎲 擲出 ${r.die}，猜錯了…獎金歸零`, r.win ? 'success' : 'danger');
+        if (r.win) sfx.win(false); else sfx.lose();
+        ui.refresh(true);
+      }, DICE_MS);
       ui.game.changed?.();
       return true;
     }
