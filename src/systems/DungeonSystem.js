@@ -751,6 +751,8 @@ export class DungeonSystem {
         sv.severe = true;
         g.survivors.setHp(sv, 0);
       } else g.survivors.setHp(sv, Math.max(1, Math.round(g.survivors.maxHp(sv) * fin.hp)));
+      // v19.16.1：離線很久才結算時，補上副本結束到現在的休息回復
+      if (!recovering && sv.status === 'idle' && run.endAt) g.survivors.restHeal(sv, now - run.endAt);
     }
     g.state.player.coins += rw.coins;
     g.equipment.addSupplies?.(rw.mats);

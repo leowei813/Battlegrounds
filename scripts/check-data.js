@@ -5893,6 +5893,26 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     assert(!DS.sameRun(rr, fake), '規則更新導致重算不同時能偵測到');
     assert(rp.snap.drop.every((d, i) => d.bp === rr.rewards[i].bps.length), '快照的掉落與實際發放相同');
   }
+  {
+    // v19.16.1：離線很久才結算地下城時，補上結束後的休息回復（重傷也會依時間脫離）
+    const G = ps[0].g;
+    const sv = ps[0].sv;
+    const st0 = G.state.starving;
+    G.state.starving = false;
+    const sev0 = sv.severe;
+    const hp0 = sv.hp;
+    const hr = G.survivors.healRate;
+    G.survivors.healRate = () => 0.002; // 測試用：固定有醫療站的回復速度
+    sv.severe = true;
+    G.survivors.setHp(sv, 0);
+    G.survivors.restHeal(sv, 60 * 60000);
+    const hp1 = G.survivors.hpOf(sv);
+    assert(hp1 > 0, '地下城延後結算會補算休息回復');
+    G.survivors.restHeal(sv, 7 * 24 * 3600000);
+    assert(!sv.severe && G.survivors.hpOf(sv) === G.survivors.maxHp(sv), '補算時間夠長會脫離重傷並回滿');
+    sv.severe = sev0; sv.hp = hp0; G.state.starving = st0;
+    G.survivors.healRate = hr;
+  }
   const coins1 = ps.map((p) => p.g.state.player.coins);
   for (const p of ps) p.g.dungeon.update(T.end + 5000);
   assert(ps.every((p, i) => p.g.state.player.coins === coins1[i]), '不會重複結算');
