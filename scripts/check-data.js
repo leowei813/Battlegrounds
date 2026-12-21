@@ -5483,7 +5483,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     const p0 = gg.survivors.stats(sv);
     // 已報名地下感染區：改造時自動取消
     let cancelled = 0;
-    gg.dungeon.signedDungeon = () => (cancelled ? null : 'subway');
+    gg.dungeon.pendingDungeon = () => (cancelled ? null : 'subway');
     gg.dungeon.cancel = async () => { cancelled += 1; return { ok: true }; };
     const t0 = Date.now();
     const r = await gg.survivors.startGene(sv.id, t0);
@@ -5883,6 +5883,43 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(!ps[3].g.state.reports.some((r) => r.kind === 'dungeon' && r.status === 'out') && ps[3].g.state.player.coins > coins0[3] && ps[3].g.state.log.some((l) => /補發副本結果/.test(l.msg)), '誤判的副本在該團打完時補發獎勵與正式報告');
   assert(ps.every((p) => p.g.dungeon.record('lab', T.start).settled && p.g.state.reports[0]?.kind === 'dungeon'), '結束時每位參加者各自結算並收到副本報告');
   assert(ps.every((p, i) => p.g.state.player.coins > coins0[i] && !p.sv.dungeon && (p.sv.status === 'idle' || p.g.state.expeditions.some((e) => e.memberIds.includes(p.sv.id)))), '結算後拿到金錢、倖存者回家');
+  {
+    // v19.16.1：戰報保存結算當下的快照；重算結果不同時不顯示逐層紀錄
+    const rp = ps[0].g.state.reports.find((r) => r.kind === 'dungeon' && r.snap);
+    const DS = ps[0].g.dungeon.constructor;
+    const rr = ps[0].g.dungeon.reportRun(rp);
+    assert(rp && rp.snap.stat.length === rr.members.length && DS.sameRun(rr, rp.snap), '副本戰報保存結算快照且與重算一致');
+    const fake = { ...rp.snap, end: rp.snap.end + 1 };
+    assert(!DS.sameRun(rr, fake), '規則更新導致重算不同時能偵測到');
+    assert(rp.snap.drop.every((d, i) => d.bp === rr.rewards[i].bps.length), '快照的掉落與實際發放相同');
+  }
+  {
+    // v19.16.1：離線很久才結算地下城時，補上結束後的休息回復（重傷也會依時間脫離）
+    const G = ps[0].g;
+    const sv = ps[0].sv;
+    const st0 = G.state.starving;
+    G.state.starving = false;
+    const sev0 = sv.severe;
+    const hp0 = sv.hp;
+    const hr = G.survivors.healRate;
+    G.survivors.healRate = () => 0.002; // 測試用：固定有醫療站的回復速度
+    sv.severe = true;
+    G.survivors.setHp(sv, 0);
+    G.survivors.restHeal(sv, 60 * 60000);
+    const hp1 = G.survivors.hpOf(sv);
+    assert(hp1 > 0, '地下城延後結算會補算休息回復');
+    G.survivors.restHeal(sv, 7 * 24 * 3600000);
+    assert(!sv.severe && G.survivors.hpOf(sv) === G.survivors.maxHp(sv), '補算時間夠長會脫離重傷並回滿');
+    sv.severe = sev0; sv.hp = hp0; G.state.starving = st0;
+    G.survivors.healRate = hr;
+  }
+  {
+    // v19.16.1：當天地下城已結算，基因改造不會再去取消報名
+    const G = ps[0].g;
+    const rec = G.dungeon.record('lab', T.start);
+    assert(rec.settled && G.dungeon.signedDungeon(ps[0].sv.id, T.end + 1000) === 'lab', '結算後仍算今天報名過（不能再報其他副本）');
+    assert(G.dungeon.pendingDungeon(ps[0].sv.id, T.end + 1000) === null, '已結算的副本不需要取消，基因改造不會被擋');
+  }
   const coins1 = ps.map((p) => p.g.state.player.coins);
   for (const p of ps) p.g.dungeon.update(T.end + 5000);
   assert(ps.every((p, i) => p.g.state.player.coins === coins1[i]), '不會重複結算');

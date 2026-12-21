@@ -405,7 +405,7 @@ export class SurvivorSystem {
     const sv = this.get(id);
     const ck = this.canGene(sv, now);
     if (!ck.ok) return ck;
-    const dg = g.dungeon?.signedDungeon(sv.id, now);
+    const dg = g.dungeon?.pendingDungeon(sv.id, now);
     if (dg) {
       const r = await g.dungeon.cancel(dg, now);
       if (!r.ok) return { ok: false, reason: `無法取消地下感染區報名：${r.reason}` };
@@ -538,6 +538,20 @@ export class SurvivorSystem {
     const medic = this.medicRate(this.caringMedic(sv));
     if (sv.status === 'exploring') return medic;
     return this.clinicRate() + medic;
+  }
+
+  /** v19.16.1：補算一段在避難所休息的回復（離線回來才結算地下城時，補上結束後到現在的時間） */
+  restHeal(sv, ms) {
+    if (!sv || !(ms > 0) || this.isStarving()) return;
+    const max = this.maxHp(sv);
+    const base = this.healRate(sv);
+    const rate = sv.severe ? base * VITALS.severeClinicMul * (1 + this.game.research.bonus('severeRegenPct')) : base;
+    const hp = Math.min(max, this.hpOf(sv) + max * rate * this.regenMul() * (ms / 60000));
+    if (sv.severe && hp >= max * VITALS.severeRecoverRatio) {
+      sv.severe = false;
+      this.game.log(`💚 ${sv.name} 已脫離重傷`, 'info');
+    }
+    this.setHp(sv, hp);
   }
 
   /** 醫療站的休息回復速度（每分鐘最大生命比例） */

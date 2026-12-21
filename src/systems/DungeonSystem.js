@@ -121,6 +121,13 @@ export class DungeonSystem {
     return rec ? rec.dg : null;
   }
 
+  /** v19.16.1：今天報名、還沒結算的副本（基因改造時要取消的那一筆；已打完結算的不算） */
+  pendingDungeon(svId, now = Date.now()) {
+    const day = DungeonSystem.dayKey(now);
+    const rec = Object.values(this.state.sign).find((r) => r.svId === svId && r.day === day && !r.cancelled && !r.settled && !r.excluded);
+    return rec ? rec.dg : null;
+  }
+
   /** 倖存者是否已被副本鎖定（17:50 起到結算前不能外出） */
   isLocked(sv, now = Date.now()) {
     if (!sv) return false;
@@ -547,6 +554,25 @@ export class DungeonSystem {
     };
   }
 
+  /** v19.16.1：結算當下的團隊數據快照（戰報表格用） */
+  static snapOf(run) {
+    return {
+      end: run.endFloor,
+      res: run.result,
+      mvp: { ...run.mvp },
+      stat: run.stat.map((s) => ({
+        dealt: s.dealt, taken: s.taken, healed: s.healed, obs: s.obs, downs: s.downs, xp: s.xp,
+      })),
+      drop: run.rewards.map((rw) => ({ bp: rw.bps.length, core: Object.values(rw.cores).reduce((a, b) => a + b, 0) })),
+    };
+  }
+
+  /** 重算出來的團是否和結算當下相同（規則更新後可能不同） */
+  static sameRun(run, snap) {
+    if (!run || !snap) return !!run;
+    return run.endFloor === snap.end && run.result === snap.res && run.stat.every((s, i) => s.dealt === snap.stat[i]?.dealt && s.xp === snap.stat[i]?.xp);
+  }
+
   /** 自己所在的團與位置 */
   myRun(rec) {
     const res = this.results(rec.dg, rec.day);
@@ -732,6 +758,8 @@ export class DungeonSystem {
         sv.severe = true;
         g.survivors.setHp(sv, 0);
       } else g.survivors.setHp(sv, Math.max(1, Math.round(g.survivors.maxHp(sv) * fin.hp)));
+      // v19.16.1：離線很久才結算時，補上副本結束到現在的休息回復
+      if (!recovering && sv.status === 'idle' && run.endAt) g.survivors.restHeal(sv, now - run.endAt);
     }
     g.state.player.coins += rw.coins;
     g.equipment.addSupplies?.(rw.mats);
@@ -741,6 +769,7 @@ export class DungeonSystem {
     this.pushReport({
       kind: 'dungeon', dg: rec.dg, day: rec.day, status: run.result, svName: rec.svName, at: now, group: run.group, me: i,
       xpGot: Math.round(rw.xp * xpMul), coins: rw.coins, mats: rw.mats, cores: rw.cores, bps: rw.bps.map((b) => b.model),
+      snap: DungeonSystem.snapOf(run), // v19.16.1：結算當下的戰報（之後規則更新重算也不會變）
     });
     const clear = run.result === 'clear';
     // v17.6：本週目標「地下城打贏首領」：通過的首領層（第 5、10、15、20 層）

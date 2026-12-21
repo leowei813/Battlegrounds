@@ -425,6 +425,12 @@ export function dungeonReportHtml(g, r, open, fresh, NEW, hhmm) {
       <div class="gains">${badge}</div><small class="muted">${escapeHtml(r.why || '')}。倖存者已回到避難所，沒有扣除任何東西；00:00 換日後可以重新報名。</small></div>`;
   }
   const run = open ? g.dungeon.reportRun(r) : null;
+  // v19.16.1：表格與 MVP 一律以結算當下的快照為準；重算結果不同時不顯示逐層紀錄
+  const snap = r.snap || null;
+  const myRw = run?.rewards?.[r.me];
+  const legacySame = !!myRw && myRw.bps.length === (r.bps || []).length
+    && JSON.stringify(myRw.cores) === JSON.stringify(r.cores || {});
+  const same = run ? (snap ? DungeonSystem.sameRun(run, snap) : legacySame) : false;
   const core = Object.entries(r.cores || {}).map(([k, n]) => `<span class="c core">${coreIcon(k)} ${DG_CORES[k]?.name} ×${n}</span>`).join('');
   const bps = (r.bps || []).map((m) => `<span class="c bp">📜 副本圖紙「${escapeHtml(DG_GEAR[m]?.name || m)}」</span>`).join('');
   const mats = Object.entries(r.mats || {}).sort((a, b) => (SUPPLIES[b[0]]?.tier || 0) - (SUPPLIES[a[0]]?.tier || 0)).slice(0, open ? 99 : 6)
@@ -437,16 +443,20 @@ export function dungeonReportHtml(g, r, open, fresh, NEW, hhmm) {
       const k = run.ids.indexOf(id);
       return k >= 0 ? `${escapeHtml(run.members[k].n)}・${escapeHtml(run.members[k].sn)}` : '—';
     };
-    const mvpBox = (label, k, unit) => `<div>${label}<b>${run.mvp[k] ? name(run.mvp[k]) : '—'}</b>${run.mvp[k] ? `${fmt(run.stat[run.ids.indexOf(run.mvp[k])][k])}${unit}` : ''}</div>`;
+    const S = snap ? snap.stat : run.stat;
+    const MVP = snap ? snap.mvp : run.mvp;
+    const mvpBox = (label, k, unit) => `<div>${label}<b>${MVP[k] ? name(MVP[k]) : '—'}</b>${MVP[k] ? `${fmt(S[run.ids.indexOf(MVP[k])]?.[k] || 0)}${unit}` : ''}</div>`;
     const mvp = `<div class="dg-mvp">${mvpBox('⚔️ 輸出 MVP', 'dealt', '')}${mvpBox('🛡️ 承傷 MVP', 'taken', '')}${mvpBox('💚 治療 MVP', 'healed', '')}${mvpBox('🧰 障礙 MVP', 'obs', ' 次')}</div>`;
     const rows = run.members.map((m, i) => {
-      const st = run.stat[i];
+      const st = S[i] || run.stat[i];
       const rw = run.rewards[i];
-      return `<tr class="${i === r.me ? 'me' : ''}"><td>${escapeHtml(m.n)}・${clsIcon(m.c)} ${escapeHtml(m.sn)}</td><td>${fmt(st.dealt)}</td><td>${fmt(st.taken)}</td><td>${st.healed ? fmt(st.healed) : '—'}</td><td>${st.obs}</td><td class="hide-m">${st.downs ? `${st.downs} 次` : '0'}</td><td>+${fmt(st.xp)}</td><td class="hide-m">${rw.bps.length ? '📜' : ''}${Object.values(rw.cores).reduce((a, b) => a + b, 0) ? `🧬${Object.values(rw.cores).reduce((a, b) => a + b, 0)}` : ''}</td></tr>`;
+      const dp = snap?.drop?.[i] || { bp: rw.bps.length, core: Object.values(rw.cores).reduce((a, b) => a + b, 0) };
+      return `<tr class="${i === r.me ? 'me' : ''}"><td>${escapeHtml(m.n)}・${clsIcon(m.c)} ${escapeHtml(m.sn)}</td><td>${fmt(st.dealt)}</td><td>${fmt(st.taken)}</td><td>${st.healed ? fmt(st.healed) : '—'}</td><td>${st.obs}</td><td class="hide-m">${st.downs ? `${st.downs} 次` : '0'}</td><td>+${fmt(st.xp)}</td><td class="hide-m">${dp.bp ? '📜' : ''}${dp.core ? `🧬${dp.core}` : ''}</td></tr>`;
     }).join('');
     const tbl = `<table class="dg-tbl"><tr><th>玩家・倖存者</th><th>輸出</th><th>承傷</th><th>治療</th><th>障礙</th><th class="hide-m">重傷</th><th>經驗</th><th class="hide-m">掉落</th></tr>${rows}</table>`;
     const fin = run.final[r.me];
-    detail = `${mvp}${tbl}<h4>逐層紀錄</h4>${floorsHtml(g, r.dg, run, run.endFloor, r.me)}
+    const floors = same ? floorsHtml(g, r.dg, run, run.endFloor, r.me) : '<p class="muted">戰鬥規則已更新，這場的逐層紀錄無法重現。</p>';
+    detail = `${snap || same ? `${mvp}${tbl}` : ''}<h4>逐層紀錄</h4>${floors}
       <small class="muted block">🏁 最終結算：副本中重傷不扣經驗；${fin?.sev ? '結束時仍是重傷，回家後依一般重傷規則休養。' : '倖存者已回到避難所。'}${r.status === 'fail' ? `第 ${run.endFloor} 層${run.reason === 'infection' ? '感染值滿 100 全隊撤退' : run.reason === 'timeout' ? '時間內沒能擊敗敵人' : '全隊倒下'}；已通過層數的獎勵全部保留。` : ''}</small>`;
   } else if (open) detail = '<p class="muted">副本資料已清除，無法顯示逐層紀錄。</p>';
   return `<div class="card report dg-rep ${glow} ${r.status === 'fail' ? 'fail' : ''} ${fresh ? 'unread' : ''}">
