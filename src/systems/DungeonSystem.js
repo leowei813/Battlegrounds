@@ -121,6 +121,13 @@ export class DungeonSystem {
     return rec ? rec.dg : null;
   }
 
+  /** v19.16.1：今天報名、還沒結算的副本（基因改造時要取消的那一筆；已打完結算的不算） */
+  pendingDungeon(svId, now = Date.now()) {
+    const day = DungeonSystem.dayKey(now);
+    const rec = Object.values(this.state.sign).find((r) => r.svId === svId && r.day === day && !r.cancelled && !r.settled && !r.excluded);
+    return rec ? rec.dg : null;
+  }
+
   /** 倖存者是否已被副本鎖定（17:50 起到結算前不能外出） */
   isLocked(sv, now = Date.now()) {
     if (!sv) return false;

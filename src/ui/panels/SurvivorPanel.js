@@ -846,7 +846,7 @@ export class SurvivorPanel {
     const max = GENE.maxStars;
     const s0 = g.survivors.stats(sv);
     const after = g.survivors.stats({ ...sv, level: 1, xp: 0, gene: to, geneSkillLv: Math.max(sv.geneSkillLv || 0, sv.level) });
-    const dg = g.dungeon?.signedDungeon(sv.id);
+    const dg = g.dungeon?.pendingDungeon(sv.id);
     const c = GENE.cost;
     const row = (k, v, cls = '') => `<div class="gn-row"><span>${k}</span><span class="${cls}">${v}</span></div>`;
     const star = (k) => `<i class="gene-st" style="color:${GENE_COLORS[k]}">★</i>`;

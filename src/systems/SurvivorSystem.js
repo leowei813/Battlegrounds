@@ -405,7 +405,7 @@ export class SurvivorSystem {
     const sv = this.get(id);
     const ck = this.canGene(sv, now);
     if (!ck.ok) return ck;
-    const dg = g.dungeon?.signedDungeon(sv.id, now);
+    const dg = g.dungeon?.pendingDungeon(sv.id, now);
     if (dg) {
       const r = await g.dungeon.cancel(dg, now);
       if (!r.ok) return { ok: false, reason: `無法取消地下感染區報名：${r.reason}` };

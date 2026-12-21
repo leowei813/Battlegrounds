@@ -5483,7 +5483,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     const p0 = gg.survivors.stats(sv);
     // 已報名地下感染區：改造時自動取消
     let cancelled = 0;
-    gg.dungeon.signedDungeon = () => (cancelled ? null : 'subway');
+    gg.dungeon.pendingDungeon = () => (cancelled ? null : 'subway');
     gg.dungeon.cancel = async () => { cancelled += 1; return { ok: true }; };
     const t0 = Date.now();
     const r = await gg.survivors.startGene(sv.id, t0);
@@ -5912,6 +5912,13 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     assert(!sv.severe && G.survivors.hpOf(sv) === G.survivors.maxHp(sv), '補算時間夠長會脫離重傷並回滿');
     sv.severe = sev0; sv.hp = hp0; G.state.starving = st0;
     G.survivors.healRate = hr;
+  }
+  {
+    // v19.16.1：當天地下城已結算，基因改造不會再去取消報名
+    const G = ps[0].g;
+    const rec = G.dungeon.record('lab', T.start);
+    assert(rec.settled && G.dungeon.signedDungeon(ps[0].sv.id, T.end + 1000) === 'lab', '結算後仍算今天報名過（不能再報其他副本）');
+    assert(G.dungeon.pendingDungeon(ps[0].sv.id, T.end + 1000) === null, '已結算的副本不需要取消，基因改造不會被擋');
   }
   const coins1 = ps.map((p) => p.g.state.player.coins);
   for (const p of ps) p.g.dungeon.update(T.end + 5000);
