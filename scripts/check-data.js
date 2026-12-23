@@ -8330,6 +8330,17 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const rc = wk.openChest();
   gw.equipment.addItem = realAdd;
   assert(rc.ok && got.some((it) => RO.indexOf(it.rarity) >= RO.indexOf(WR.chest.floor)) && !wk.openChest().ok, '每週物資箱保底 1 件精良以上裝備，每週只能開一次');
+  // 難度提高：從指定的週一 00:00（台灣時間）開始，當週維持原本數量
+  {
+    const { WEEK_HARDER_FROM: HF } = await import('../src/config/weekly.js');
+    const t0 = Date.UTC(2026, 11, 27, 16, 0);
+    assert(WSt(HF) === t0, '本週目標難度從 2026/12/28（一）00:00 開始提高');
+    const gh = Game.newGame({ playerName: 'HARD', classId: 'warrior', lat: 25.03, lon: 121.56 }).weekly;
+    gh.ensure(t0 - 1);
+    const b0 = WGK.every((id) => gh.progress(id).max === (WG[id].before ?? WG[id].value));
+    gh.ensure(t0);
+    assert(b0 && WGK.every((id) => gh.progress(id).max === WG[id].value) && gh.progress('siegeKills').max === 30000 && gh.goalName('explore').includes('800'), '生效前沿用原本數量，生效後改用新數量');
+  }
   // 任務頁「全部領取」：主線、每日、本週、成就一次領完（不含物資箱）；倉庫已滿時保留有裝備的獎勵
   {
     const ga = Game.newGame({ playerName: 'ALL', classId: 'warrior', lat: 25.03, lon: 121.56 });

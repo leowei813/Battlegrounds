@@ -1,5 +1,5 @@
 import {
-  WEEK_GOALS, WEEK_GOAL_KEYS, WEEK_GOAL_COUNT, WEEK_REWARD,
+  WEEK_GOALS, WEEK_GOAL_KEYS, WEEK_GOAL_COUNT, WEEK_REWARD, WEEK_HARDER_FROM,
 } from '../config/weekly.js';
 import { RARITY_ORDER, ITEM_TYPES } from '../config/equipment.js';
 import { WeekTheme, weekIndex } from './weekTheme.js';
@@ -60,10 +60,17 @@ export class WeeklySystem {
     return true;
   }
 
+  /** 目標數量（依存檔所在的週次；難度調整從指定的週一開始） */
+  need(id) {
+    const g = WEEK_GOALS[id];
+    const week = this.st.week ?? weekIndex(Date.now());
+    return week < WEEK_HARDER_FROM ? g.before ?? g.value : g.value;
+  }
+
   /** 目標名稱（含數量），例如「屍潮擊殺 25,000 隻」 */
   goalName(id) {
     const g = WEEK_GOALS[id];
-    return g ? `${g.name} ${g.value.toLocaleString()} ${g.unit}` : '';
+    return g ? `${g.name} ${this.need(id).toLocaleString()} ${g.unit}` : '';
   }
 
   /** 目標進度 { cur, max } */
@@ -73,7 +80,7 @@ export class WeeklySystem {
     const b = this.st.baseline || {};
     const d = (k) => (Number(s[k]) || 0) - (Number(b[k]) || 0);
     const cur = Math.max(0, d(g.stat) - (g.minus ? d(g.minus) : 0));
-    return { cur, max: g.value };
+    return { cur, max: this.need(id) };
   }
 
   isDone(id) {
