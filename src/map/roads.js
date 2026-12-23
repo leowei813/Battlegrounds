@@ -242,7 +242,7 @@ export function roadRoute(from, to, opts = {}) {
   const speedOf = (e) => {
     let k = 1;
     if (opts.vehicle && e.main) k *= ROADS.mainSpeed;
-    if (opts.vehicle && damaged.has(e.id)) k *= ROAD_EVENT.damageSpeed;
+    if (damaged.has(e.id)) k *= opts.vehicle ? ROAD_EVENT.damageSpeed : ROAD_EVENT.damageWalk;
     return k;
   };
   // v19.2：地圖範圍外的路段成本加重（盡量不走），最後的路線再收進地圖範圍內
@@ -365,6 +365,11 @@ export function edgeLine(id) {
   const a = net.nodes.get(e.a);
   const b = net.nodes.get(e.b);
   return [fromM(a.x, a.y), fromM(b.x, b.y)];
+}
+
+/** 路段在畫面上是否往右上（左下）斜：圖示預設畫往右下斜，這種路段要左右翻轉 */
+export function lineRises(line) {
+  return !!line && (line[1].lon - line[0].lon) * (line[1].lat - line[0].lat) > 0;
 }
 
 export function worldNodes(pad = 60) {

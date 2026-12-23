@@ -598,6 +598,47 @@ export class EquipmentSystem {
     return { ok: true, changed, msg: `⚡ 快速換裝：${parts.join('；')}`, warn: !!ammo.missing };
   }
 
+  /** 全員換裝的順序：在家待命的人，戰力高的先挑 */
+  equipOrder() {
+    const g = this.game;
+    return g.state.survivors.filter((s) => s.status === 'idle')
+      .map((s) => ({ s, p: g.survivors.stats(s).power })).sort((a, b) => b.p - a.p).map((x) => x.s);
+  }
+
+  /**
+   * 全員換裝：依序替在家待命的每個人快速換裝。
+   * @param {{id:string, plan:object[]}[]} moves 要先轉移的星級（沒有就只換裝）
+   */
+  quickEquipAll(moves = []) {
+    const cs = this.game.casino;
+    const order = this.equipOrder();
+    if (!order.length) return { ok: false, reason: '沒有在家的倖存者可以換裝' };
+    const by = new Map(moves.map((m) => [m.id, m.plan]));
+    const people = new Set();
+    let n = 0;
+    let moved = 0;
+    let cost = 0;
+    const noAmmo = new Set();
+    const run = (sv) => {
+      const r = this.quickEquip(sv.id);
+      if (r.changed?.length) { people.add(sv.id); n += r.changed.length; }
+      if (r.warn) noAmmo.add(sv.id); else noAmmo.delete(sv.id);
+    };
+    // 要轉移星級的人先換，避免目標裝備先被別人穿走
+    order.filter((sv) => by.has(sv.id)).forEach((sv) => {
+      const r = cs.applyMovePlan(by.get(sv.id).filter((m) => !this.equippedBy(m.to)));
+      moved += r.n;
+      cost += r.cost;
+      run(sv);
+    });
+    order.filter((sv) => !by.has(sv.id)).forEach(run);
+    const msg = n ? `⚡ 全員換裝：${people.size} 人換上 ${n} 件裝備` : '大家都已經是戰力最高的裝備';
+    return {
+      ok: true, n, people: people.size, moved, cost, noAmmo: noAmmo.size, warn: noAmmo.size > 0,
+      msg: `${msg}${moved ? `（已轉移 ${moved} 件星級，💰${cost.toLocaleString()}）` : ''}${noAmmo.size ? `；⚠️ ${noAmmo.size} 人的武器缺彈藥` : ''}`,
+    };
+  }
+
   /**
    * 彈藥跟著遠程武器：自動補給設成武器用的彈藥；彈藥欄裡別種彈藥放回倉庫、改裝對應彈藥。
    * @returns {{notes:string[], missing?:boolean}}

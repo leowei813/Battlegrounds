@@ -11,6 +11,7 @@ import { PoiCanvasLayer } from './PoiCanvasLayer.js';
 import { poiIcon, poiIconImg } from './poiIcons.js';
 import { zombieDataUrl } from '../ui/zombieArt.js';
 import { BaseMapLayer } from './BaseMapLayer.js';
+import { lineRises } from './roads.js';
 import { NPC_BASE } from '../config/npcs.js';
 
 /**
@@ -281,7 +282,7 @@ export class MapService {
         }
         const im = poiIconImg('rev', d.type, 50);
         L.marker([d.lat, d.lon], {
-          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin rev-pin" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin rev-pin${lineRises(d.line) ? ' flip' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 884,
         }).on('click', () => bus.emit('ui:openRev', { id: d.id })).addTo(this.layers.events);
         return;

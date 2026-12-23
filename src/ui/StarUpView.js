@@ -127,3 +127,36 @@ export function smartQuickEquip(ui, svId, label = '') {
     },
   });
 }
+
+/** 全員換裝：在家的人一次換好；有星級可以轉移時先詢問（已設定自動轉移就直接執行） */
+export function quickEquipAll(ui) {
+  const g = ui.game;
+  const done = (moves) => {
+    const r = g.equipment.quickEquipAll(moves);
+    if (r.ok && r.warn) ui.toastEl.show(r.msg, 'warn', 6000);
+    else ui.result(r);
+    g.changed?.();
+    ui.refresh(true);
+  };
+  const moves = g.casino.allMovePlan();
+  if (!moves.length) { done(); return; }
+  const settings = g.state.settings || (g.state.settings = {});
+  if (settings.autoMoveStar) { done(moves); return; }
+  const n = moves.reduce((a, x) => a + x.plan.length, 0);
+  const total = moves.reduce((a, x) => a + x.plan.reduce((t, m) => t + m.cost, 0), 0);
+  const short = g.state.player.coins < total;
+  ui.modal.open({
+    title: '⚡ 全員換裝',
+    body: `<p>有 <b>${moves.length}</b> 人可以把 <b>${n}</b> 件裝備的星級轉移到基底更好的裝備，換上後會更強。</p>
+      <p class="su-total">合計 💰${total.toLocaleString()}${short ? ' <span class="neg">（金錢不足，會略過付不起的）</span>' : ''}</p>
+      <label class="su-auto"><input type="checkbox" id="su-auto"> 以後自動轉移，不再詢問（可在設定關閉）</label>
+      <div class="btn-row">${btn(`⭐ 轉移並換裝（💰${total.toLocaleString()}）`, 'qeMove', {}, { cls: 'btn-primary' })}${btn('只換裝', 'qePlain', {}, { cls: 'btn-ghost' })}</div>`,
+    onAction: (action, data, m, el) => {
+      if (action !== 'qeMove' && action !== 'qePlain') return;
+      if (action === 'qeMove' && (el?.ownerDocument || document).getElementById('su-auto')?.checked) settings.autoMoveStar = true;
+      m.close?.();
+      ui.modal.close?.();
+      done(action === 'qeMove' ? moves : []);
+    },
+  });
+}
