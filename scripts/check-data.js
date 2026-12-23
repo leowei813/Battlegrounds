@@ -9690,6 +9690,19 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const { facHpAt } = await import('../src/ui/PosDefView.js');
   const bk = hpR.smashed[0]; const [bw, bf] = hpR.broke[bk];
   assert(facHpAt(hpR, bk, bw, bf) === 0 && facHpAt(hpR, hpK[0], 0, 0) === 1 && facHpAt({}, 'x', 0, 0) === null, '陣地防線：重播血條與損壞時間一致，舊戰報不顯示');
+  // v19.21：派遣記住最近 6 支隊伍
+  {
+    const { rememberTeam, recentTeams, RECENT_TEAMS } = await import('../src/ui/TeamPicker.js');
+    const T = (...ids) => ({ ids, vids: [], routeMode: 'road' });
+    const rs = { lastTeam: T('a', 'b', 'c') };
+    assert(recentTeams(rs)[0].ids.length === 3, '最近隊伍：沿用舊存檔的上次隊伍');
+    rememberTeam(rs, T('d', 'e'));
+    assert(!rs.lastTeam && rs.lastTeams.length === 2 && rs.lastTeams[0].ids[0] === 'd', '最近隊伍：派出第二隊後，前一隊仍保留');
+    rememberTeam(rs, T('a', 'b', 'x'));
+    assert(rs.lastTeams.length === 2 && rs.lastTeams[0].ids.includes('x'), '最近隊伍：一半以上成員相同時更新原本那隊');
+    for (let i = 0; i < 9; i += 1) rememberTeam(rs, T(`p${i}`));
+    assert(rs.lastTeams.length === RECENT_TEAMS && rs.lastTeams[0].ids[0] === 'p8' && recentTeams({}).length === 0, '最近隊伍：最多記住 6 隊，新的在前');
+  }
   const st0 = { 0: 0 };
   assert(PSIM.ratingOf({ a: { lv: 2 }, b: { lv: 1, dmg: 1 } }) === 1.6 + 0.5 && st0[0] === 0, '陣地防線：受損設施評分減半');
   // 圖像
