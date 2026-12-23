@@ -64,7 +64,7 @@ const style = styles.map(([, v]) => v).join(' / ');
 /** 重新設計用的殭屍設定（只描述角色，不參考現有圖片） */
 const CONCEPTS = {
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
-  infected: 'an undead zombie that was recently a survivor, clearly dead: grey-green rotting skin with dark veins, sunken glowing red eyes, open mouth with exposed teeth, torn bloody hoodie, bandaged bitten arm hanging limp, hunched staggering pose with arms reaching forward',
+  infected: 'a zombie wearing a torn grey hoodie with the hood down and ripped jeans, rotting grey-green face and hands with dark veins, glowing red eyes, snarling open mouth showing teeth, dirty bandage wrapped around one forearm, staggering forward with both arms reaching out',
   tank: 'a huge hulking brute zombie, massive swollen muscles, tiny head, torn construction worker overalls, heavy stomping stance',
   berserker: 'a frenzied berserker zombie, wild hair, glowing yellow eyes, blood-red tank top, lunging forward with clawed hands',
   climber: 'a lanky long-limbed climber zombie, thin stretched body, crouched on all fours ready to leap, torn teal shirt',
