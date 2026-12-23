@@ -78,6 +78,17 @@ function routeHtml(game, trip, ids, vids, route) {
     ${rawHordes ? `<label class="rt-avoid"><input type="checkbox" data-role="avoidHorde" ${route.avoidHorde ? 'checked' : ''}> 避開危險路口${route.avoidHorde && extra ? `（多 ${kmOf(extra)}）` : ''}</label>` : ''}` : ''}`;
 }
 
+/** 記住最近派出的隊伍數 */
+export const RECENT_TEAMS = 6;
+/** 最近派出的隊伍（新的在前）；沿用舊存檔的單一「上次隊伍」 */
+export const recentTeams = (st) => st.lastTeams || (st.lastTeam?.ids?.length ? [st.lastTeam] : []);
+/** 記住這次派出的隊伍：和舊隊伍有一半以上成員相同時視為同一隊，直接更新 */
+export function rememberTeam(st, team) {
+  const same = (t) => t.ids.filter((id) => team.ids.includes(id)).length * 2 >= Math.max(t.ids.length, team.ids.length);
+  st.lastTeams = [team, ...recentTeams(st).filter((t) => !same(t))].slice(0, RECENT_TEAMS);
+  delete st.lastTeam;
+}
+
 /** 固定在底部的出發列摘要：人數、載具、戰力與時間 */
 function footHtml(game, trip, ids, vids, avoidHostile, power, squad, route = {}) {
   if (!ids.length) return '<span class="muted">選擇隊員後顯示時間</span>';
@@ -174,10 +185,20 @@ export function openTeamPicker(ui, opts) {
         <span class="pk-side">⚔️ <b>${sp}</b>${d == null ? '' : `<br><b class="sq-dist" title="${(e.queue || []).length ? '從佇列最後一站' : '從目前地點'}到這裡的距離">📍 ${fmtDist(d)}</b>`}</span>
       </button>`;
     }).join('');
-    const last = game.state.lastTeam;
-    const quick = `<div class="tp-qk">${last?.ids?.length ? '<button class="tp-q hi" data-action="lastTeam">↺ 上次隊伍</button>' : ''}<button class="tp-q" data-action="bestTeam">💪 最強 ${maxPick} 人</button><button class="tp-q" data-action="clearTeam" ${selected.size ? '' : 'disabled'}>清除</button></div>`;
+    // 最近隊伍：全員在家的排前面，點一下就帶入
+    const teams = recentTeams(game.state).map((t, i) => {
+      const mem = t.ids.map((id) => game.survivors.get(id)).filter(Boolean);
+      return { t, i, mem, free: mem.filter((sv) => game.survivors.isAvailable(sv)).length };
+    }).filter((x) => x.mem.length).sort((a, b) => (b.free === b.mem.length) - (a.free === a.mem.length) || (b.free > 0) - (a.free > 0) || a.i - b.i);
+    const recent = teams.length && !squadId ? `<div class="tp-rt">${teams.map(({ t, i, mem, free }) => {
+      const on = selected.size > 0 && selected.size === mem.length && mem.every((sv) => selected.has(sv.id));
+      const st = free === mem.length ? '<small class="ok">✓ 全員在家</small>' : free ? `<small class="part">${mem.length - free} 人不在</small>` : '<small>外出中</small>';
+      return `<button class="tp-rc ${on ? 'on' : ''}" data-action="lastTeam" data-i="${i}" ${free ? '' : 'disabled'} title="${mem.map((sv) => escapeHtml(sv.name)).join('、')}"><b>${escapeHtml(mem[0].name)}${mem.length > 1 ? `<i>+${mem.length - 1}</i>` : ''}${opts.vehicles && t.vids?.length ? ' 🚙' : ''}</b>${st}</button>`;
+    }).join('')}</div>` : '';
+    const quick = `<div class="tp-qk"><button class="tp-q" data-action="bestTeam">💪 最強 ${maxPick} 人</button><button class="tp-q" data-action="clearTeam" ${selected.size ? '' : 'disabled'}>清除</button></div>`;
     return `${opts.intro}
       <div class="tp-head"><span>👥 隊員 <b>${selected.size} / ${maxPick}</b>・戰力 <b>${power.toLocaleString()}</b></span>${squadId ? '' : quick}</div>
+      ${recent}
       <div class="tp-list">${rows || '<p class="muted">沒有可派出的倖存者</p>'}${offRows}</div>
       ${offList.length ? `<button class="tp-more" data-action="offToggle">🚫 無法派遣 ${offList.length} 人 ${showOff ? '▾' : '▸'}</button>` : ''}
       ${squads.length ? `<button class="tp-fold" data-action="squadsToggle"><span>🧭 加入臨時小隊 <small>（${squads.length} 支${squadId ? '・已選擇' : ''}）</small></span><span>${showSquads || squadId ? '▾' : '▸'}</span></button>${showSquads || squadId ? `<div class="pick-list">${squadRows}</div>` : ''}` : ''}
@@ -219,7 +240,7 @@ export function openTeamPicker(ui, opts) {
       } else if (action === 'lastTeam') {
         // 上次隊伍：連載具與路線一起帶入；已經不能派的人、不能用的載具略過
         if (squadId) return;
-        const lt = game.state.lastTeam || {};
+        const lt = recentTeams(game.state)[+data.i || 0] || {};
         selected.clear(); cars.clear();
         const skip = [];
         (lt.ids || []).forEach((id) => { const sv = game.survivors.get(id); if (sv && game.survivors.isAvailable(sv) && selected.size < maxPick) selected.add(id); else if (sv) skip.push(sv.name); });
@@ -240,7 +261,7 @@ export function openTeamPicker(ui, opts) {
         const sqNow = sq0 ? game.exploration.squadNow(squadId, sq0.memberIds) : null;
         if (squadId && !sqNow) { ui.result({ ok: false, reason: '這支小隊已經回到避難所，請重新選擇' }); return; }
         const res = opts.onConfirm(squadId ? [] : [...selected], duration, auto, [...cars], { avoidHostile, squadId: sqNow ? sqNow.id : null, ...(opts.routeOption ? route : {}) });
-        if (res?.ok !== false && !squadId && selected.size) game.state.lastTeam = { ids: [...selected], vids: [...cars], routeMode: route.routeMode };
+        if (res?.ok !== false && !squadId && selected.size) rememberTeam(game.state, { ids: [...selected], vids: [...cars], routeMode: route.routeMode });
         if (res?.ok !== false) m.close();
         return;
       }

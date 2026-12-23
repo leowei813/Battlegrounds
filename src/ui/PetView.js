@@ -1,32 +1,59 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn, helpQ } from './components.js';
-import { PET, PET_SPECIES, petRarityColor } from '../config/pets.js';
+import { btn, helpQ, progressBar } from './components.js';
+import { PET, PET_SPECIES, petRarityColor, petRarityName, petXpToNext } from '../config/pets.js';
 import { RARITIES } from '../config/equipment.js';
 import { PET_KEEP_ORDER } from '../systems/PetSystem.js';
 import { petCard, petStatText, petSkillHtml } from './petCards.js';
 import { svIcon, petIcon } from './itemIcons.js';
 
 /** v18.6：避難所「🐾 寵物」分頁與寵物相關視窗的操作 */
-export const PET_ACTIONS = ['petFilter', 'petAdopt', 'petDismiss', 'petAssign', 'petRecall', 'petRelease', 'petSell', 'petStray', 'petPick'];
+export const PET_ACTIONS = ['petSel', 'petFilter', 'petAdopt', 'petDismiss', 'petAssign', 'petRecall', 'petRelease', 'petSell', 'petStray', 'petPick'];
 
-const ownerText = (g, p) => {
-  const sv = p.owner ? g.survivors.get(p.owner) : null;
-  return sv ? `🐾 跟隨：${escapeHtml(sv.name)}（${g.survivors.className(sv)} Lv${sv.level}）` : '<span class="muted">🏠 在寵物屋（未指派）</span>';
-};
-
-/** 待收養的流浪動物卡片 */
-function strayCard(g, s, now) {
-  const fee = g.pets.fee(s);
-  const left = Math.max(0, PET.strayMs - (now - (s.at || 0)));
-  return petCard(g, { ...s, level: 1, xp: 0 }, {
-    owner: `<span class="muted">${s.where ? `在「${escapeHtml(s.where)}」遇到・` : ''}${formatDuration(left)}後離開</span>`,
-    actions: btn(`🐾 收養（🥫${fee.toLocaleString()}）`, 'petAdopt', { id: s.id }, { cls: 'btn-xs btn-primary', disabled: g.pets.room() < 1 || (g.state.resources.food || 0) < fee })
-      + btn('放走', 'petDismiss', { id: s.id }, { cls: 'btn-xs btn-ghost' }),
-  });
+/** 小卡片：等級（或待收養）、圖案、名字、主人（或剩餘時間） */
+function petMini(g, p, sel, stray, now) {
+  const sp = PET_SPECIES[p.species];
+  const o = p.owner ? g.survivors.get(p.owner) : null;
+  const sub = stray ? `剩 ${formatDuration(Math.max(0, PET.strayMs - (now - (p.at || 0))))}` : o ? `${svIcon(g, o, 14)}<span>${escapeHtml(o.name)}</span>` : '未指派';
+  return `<button class="cg-card ${sel ? 'sel' : ''} ${stray ? 'new' : ''}" style="--rc:${petRarityColor(p.rarity)}" data-action="petSel" data-id="${p.id}" title="${escapeHtml(g.pets.name(p))}">
+    ${stray ? '<span class="cg-tr new">待收養</span>' : `<span class="cg-tl">Lv${p.level || 1}</span>`}${petIcon(p, 44, sp.icon)}<b>${escapeHtml(p.name)}</b><small>${sub}</small></button>`;
 }
 
-/** 避難所的寵物分頁 */
+/** 選取的寵物（或待收養的流浪動物）：能力、技能與操作按鈕 */
+function petDetail(g, p, stray, now) {
+  const sp = PET_SPECIES[p.species];
+  const pet = stray ? { ...p, level: 1, xp: 0 } : p;
+  const lv = pet.level || 1;
+  const max = lv >= PET.maxLevel;
+  const need = petXpToNext(lv);
+  let sub;
+  let actions;
+  let why = '';
+  if (stray) {
+    const fee = g.pets.fee(p);
+    why = g.pets.houseLevel() < 1 ? '需要先建造寵物屋' : g.pets.room() < 1 ? '寵物屋已滿' : (g.state.resources.food || 0) < fee ? '食物不足' : '';
+    sub = `${p.where ? `在「${escapeHtml(p.where)}」遇到・` : ''}${formatDuration(Math.max(0, PET.strayMs - (now - (p.at || 0))))}後離開`;
+    actions = btn(`🐾 收養（🥫${fee.toLocaleString()}）`, 'petAdopt', { id: p.id }, { cls: 'btn-sm btn-primary', disabled: !!why, title: why }) + btn('放走', 'petDismiss', { id: p.id }, { cls: 'btn-sm btn-ghost' });
+  } else {
+    const o = p.owner ? g.survivors.get(p.owner) : null;
+    sub = `Lv${lv}/${PET.maxLevel}・${o ? `跟隨 ${escapeHtml(o.name)}` : '未指派'}`;
+    actions = p.owner
+      ? btn('更換主人', 'petAssign', { id: p.id }, { cls: 'btn-sm btn-primary' }) + btn('收回', 'petRecall', { id: p.id }, { cls: 'btn-sm' })
+      : btn('指派主人', 'petAssign', { id: p.id }, { cls: 'btn-sm btn-primary' })
+        + ((g.market?.level() || 0) >= 1 ? btn('📤 交易所', 'petSell', {}, { cls: 'btn-sm', title: '刊登交易所' }) : '')
+        + btn('放生', 'petRelease', { id: p.id }, { cls: 'btn-sm btn-ghost' });
+  }
+  return `<aside class="cg-detail" style="--rc:${petRarityColor(p.rarity)}">
+    <div class="cg-top">${petIcon(p, 54, sp.icon)}<div class="grow"><b>${petRarityName(p.rarity)} ${sp.name}「${escapeHtml(p.name)}」</b><small>${sub}</small></div></div>
+    ${stray ? '' : progressBar(max ? 1 : (p.xp || 0) / need, 'xp', max ? '已滿級' : `經驗 ${p.xp || 0}/${need}`)}
+    <div class="pet-st">${petStatText(g, pet)}</div>
+    ${petSkillHtml(g, pet)}
+    ${why ? `<small class="neg">${why}</small>` : ''}
+    <div class="cg-btns">${actions}</div>
+  </aside>`;
+}
+
+/** 避難所的寵物分頁：小卡片列表（待收養排最前）＋一張詳細卡 */
 export function petsTabHtml(ui) {
   const g = ui.game;
   const P = g.pets;
@@ -35,27 +62,23 @@ export function petsTabHtml(ui) {
   const strays = P.strays(now);
   const list = P.list;
   const filter = ui.petFilter || 'all';
-  const shown = list.filter((p) => (filter === 'combat' ? PET_SPECIES[p.species].type === 'combat' : filter === 'explore' ? PET_SPECIES[p.species].type === 'explore' : filter === 'idle' ? !p.owner : true));
-  const head = `<h3 class="sh-title">🐾 寵物屋 <small class="muted">${lv > 0 ? `Lv${lv}・可養 ${P.cap()} 隻（${list.length}/${P.cap()}${P.listedCount() ? `・交易所 ${P.listedCount()}` : ''}）・每隻每小時吃 🥫${PET.foodPerHour}` : '尚未建造'}</small>${helpQ(`寵物跟著主人出門：戰鬥型提高戰力，探索型提高物資、探索速度與運載量。跟著主人探索、戰鬥會升級（最高 Lv${PET.maxLevel}，食物見底時不會成長）。探索時有機會遇到流浪動物，可以付食物收養。`, 'pet-intro')}</h3>`;
-  const noHouse = lv < 1 ? `<p class="neg">需要先在「🏗️ 設施」建造🐾寵物屋，才能收養寵物。</p>` : '';
+  const shown = list.filter((p) => (filter === 'idle' ? !p.owner : filter === 'all' ? true : PET_SPECIES[p.species].type === filter));
+  const help = `<div>寵物跟著主人出門：戰鬥型提高戰力，探索型提高物資、探索速度與運載量。跟著主人探索、戰鬥會升級（最高 Lv${PET.maxLevel}，食物見底時不會成長）。</div><div>每隻每小時吃 🥫${PET.foodPerHour}。</div><div>探索時有機會遇到流浪動物，會在這裡等 ${Math.round(PET.strayMs / 3600000)} 小時，付食物就能收養，沒有收養會自己離開。</div>`;
   // v19.2：探索遇到的流浪動物留下的最低品級
   const cur = P.keepMin();
   const keepOpts = PET_KEEP_ORDER.map((r, i) => `<option value="${r}" ${r === cur ? 'selected' : ''}>${i === 0 ? '全部留下' : i === PET_KEEP_ORDER.length - 1 ? `只留${RARITIES[r].name}` : `${RARITIES[r].name}以上`}</option>`).join('');
-  const keepRow = lv > 0 ? `<div class="keep-row">⚙️ 探索遇到留存品級<select class="keep-min pet-keep-min" aria-label="探索遇到的流浪動物留下品級">${keepOpts}</select>${helpQ('低於這個品級的流浪動物自動放走。', 'pet-keep')}</div>` : '';
-  const strayHtml = strays.length ? `<h4>🐾 待收養（${strays.length}）${helpQ(`遇到的流浪動物會在這裡等 ${Math.round(PET.strayMs / 3600000)} 小時，沒有收養就會自己離開。`, 'pet-stray')}</h4>${keepRow}<div class="pet-grid">${strays.map((s) => strayCard(g, s, now)).join('')}</div>` : '';
-  const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['combat', '⚔️ 戰鬥型'], ['explore', '🧭 探索型'], ['idle', `未指派 ${list.filter((p) => !p.owner).length}`]]
-    .map(([k, l]) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="petFilter" data-f="${k}">${l}</button>`).join('')}</div>`;
-  const mkOk = (g.market?.level() || 0) >= 1;
-  const cards = shown.map((p) => petCard(g, p, {
-    xp: true,
-    owner: ownerText(g, p),
-    actions: p.owner
-      ? btn('更換主人', 'petAssign', { id: p.id }, { cls: 'btn-xs' }) + btn('收回', 'petRecall', { id: p.id }, { cls: 'btn-xs btn-ghost' })
-      : btn('指派主人', 'petAssign', { id: p.id }, { cls: 'btn-xs btn-primary' })
-        + (mkOk ? btn('📤 刊登交易所', 'petSell', {}, { cls: 'btn-xs btn-ghost' }) : '')
-        + btn('放生', 'petRelease', { id: p.id }, { cls: 'btn-xs btn-ghost' }),
-  })).join('');
-  return `${head}${noHouse}${strayHtml || (keepRow ? `<h4>🐾 待收養</h4>${keepRow}<p class="muted">目前沒有待收養的流浪動物。</p>` : '')}<h4>🐾 我的寵物</h4>${chips}<div class="pet-grid">${cards || '<p class="muted">還沒有寵物。</p>'}</div>`;
+  const keep = lv > 0 ? `<span class="cg-r">留存<select class="keep-min pet-keep-min" aria-label="探索遇到的流浪動物留下品級">${keepOpts}</select>${helpQ('探索遇到的流浪動物，低於這個品級的自動放走。', 'pet-keep')}</span>` : '';
+  const listed = P.listedCount();
+  const head = `<div class="cg-head">🐾 寵物屋${lv > 0 ? ` Lv${lv}・${list.length}/${P.cap()}` : ''}${helpQ(`${help}${listed ? `<div>另有 ${listed} 隻掛在交易所，也佔名額。</div>` : ''}`, 'pet-intro')}${keep}</div>`;
+  const noHouse = lv < 1 ? '<p class="neg">需要先在「設施」建造寵物屋，才能收養寵物。</p>' : '';
+  const chips = list.length ? `<div class="chips">${[['all', `全部 ${list.length}`], ['combat', '⚔️ 戰鬥'], ['explore', '🧭 探索'], ['idle', `未指派 ${list.filter((p) => !p.owner).length}`]]
+    .map(([k, l]) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="petFilter" data-f="${k}">${l}</button>`).join('')}</div>` : '';
+  const all = [...strays, ...shown];
+  const sel = all.find((p) => p.id === ui.petSel) || shown[0] || strays[0];
+  const body = sel
+    ? `<div class="cg-lay"><div class="cg-list">${all.map((p) => petMini(g, p, p === sel, strays.includes(p), now)).join('')}</div>${petDetail(g, sel, strays.includes(sel), now)}</div>`
+    : `<p class="muted">${list.length ? '沒有符合的寵物。' : '還沒有寵物。'}</p>`;
+  return `<div class="cg">${head}${noHouse}${chips}${body}</div>`;
 }
 
 /** 選擇主人的視窗：在避難所、沒有外出的倖存者 */
@@ -129,8 +152,13 @@ export function openStray(ui, id) {
 export function petAction(ui, action, data) {
   const g = ui.game;
   if (!PET_ACTIONS.includes(action)) return false;
-  if (action === 'petFilter') ui.petFilter = data.f;
-  else if (action === 'petAdopt') ui.result(g.pets.adopt(data.id));
+  if (action === 'petSel') ui.petSel = data.id;
+  else if (action === 'petFilter') ui.petFilter = data.f;
+  else if (action === 'petAdopt') {
+    const r = g.pets.adopt(data.id);
+    ui.result(r);
+    if (r.ok) ui.petSel = r.pet.id;
+  }
   else if (action === 'petDismiss') ui.result(g.pets.dismiss(data.id));
   else if (action === 'petAssign') openAssign(ui, data.id);
   else if (action === 'petRecall') ui.result(g.pets.assign(data.id, null));

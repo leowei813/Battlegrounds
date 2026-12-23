@@ -320,7 +320,7 @@ export class MapPanel {
       <p>守軍：${garrison}</p>
       <div class="npc-box">
         <p>⚔️ 建議戰力 <b>${v.power != null ? `${fmtPower(v.power)}` : '？？？'}</b> 以上（約需 3 位玩家集結）${helpQ('守軍會使用藥品；隊伍藥品欄帶藥品會更容易打贏，建議戰力不含藥品。')}</p>
-        <p>📦 <b>累積物資</b>（消滅時掠奪 ${Math.round(B.lootPct * 100)}%，依集結規則分配）</p>
+        <p>📦 <b>累積物資</b>（消滅時可全部掠奪，依集結規則分配）</p>
         ${v.accum != null ? `<div class="npc-acc"><i style="width:${accPct}%"></i></div><p class="muted">已累積 ${(Math.floor(v.accum * 10) / 10).toFixed(1)} 天／最多 ${B.accumDays} 天</p>` : '<p class="muted">累積天數：？？？（偵查 Lv3 可得知）</p>'}
         <p>${loot}</p>
         <p class="muted">🚫 封鎖範圍：方圓 ${B.blockM} 公尺內的 ${g.npcs.blockedCount(n)} 個建築不能採集</p>
@@ -356,7 +356,7 @@ export class MapPanel {
         const sh = g.shelter.primary();
         openTeamPicker(this.ui, {
           title: `⚔️ 攻打：${n.name}`,
-          intro: `<p class="muted">守軍 ${g.npcs.intelView(n).level}${g.npcs.intel() >= 7 ? `・建議戰力 ${g.npcs.displayPower(n)} 以上` : ''}。</p>${helpRow(`約需 3 位玩家集結才能消滅，消滅時掠奪累積物資的 ${Math.round(NPC_BASE.lootPct * 100)}%。`)}`,
+          intro: `<p class="muted">守軍 ${g.npcs.intelView(n).level}${g.npcs.intel() >= 7 ? `・建議戰力 ${g.npcs.displayPower(n)} 以上` : ''}。</p>${helpRow(`約需 3 位玩家集結才能消滅，消滅時掠奪全部累積物資。`)}`,
           vehicles: true,
           distanceM: sh ? haversine(sh.lat, sh.lon, n.lat, n.lon) : 0,
           trip: { poi: g.npcs.asPoi(n.id), searchMin: 2, searchLabel: '攻打' },

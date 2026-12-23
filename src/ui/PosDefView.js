@@ -1,6 +1,6 @@
 import {
   PDEF, PDEF_FACS, PDEF_FAC_KEYS, PDEF_FAC_UP, PDEF_BRANCH, PDEF_COMBOS, PDEF_WALL, PDEF_BASE, PDEF_BASE_KEYS, PDEF_RADAR,
-  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM,
+  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM, facHpMax,
 } from '../config/posDefense.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RESOURCES } from '../config/constants.js';
@@ -28,6 +28,24 @@ function img(key, make) {
   return IMG.get(key);
 }
 const facImg = (t, lv) => { const k = `f${t}${Math.min(3, lv)}`; if (!IMG.has(k)) { const r = facIcon(t, Math.min(3, lv)); const im = new Image(); im.src = r.src; im.ar = r.h / r.w; IMG.set(k, im); } return IMG.get(k); };
+/** 每張設施圖的底座：[中心 x, 中心 y, 底座寬]（佔圖片寬、高、寬的比例），第 4 個是底座佔格子的比例 */
+const FAC_BASE = {
+  mg1: [0.45, 0.71, 0.84], mg2: [0.5, 0.68, 0.98], mg3: [0.44, 0.72, 0.86],
+  fire1: [0.43, 0.76, 0.8], fire2: [0.55, 0.87, 0.73, 0.78], fire3: [0.32, 0.81, 0.6, 0.72],
+  light1: [0.54, 0.89, 0.87, 0.5], light2: [0.35, 0.87, 0.7, 0.55], light3: [0.47, 0.9, 0.56, 0.5],
+  spike1: [0.5, 0.6, 0.98], spike2: [0.5, 0.6, 0.98], spike3: [0.5, 0.56, 0.98],
+  mine1: [0.5, 0.55, 0.98], mine2: [0.5, 0.56, 0.98], mine3: [0.5, 0.5, 0.98],
+  fence1: [0.5, 0.71, 0.98], fence2: [0.47, 0.68, 0.9], fence3: [0.48, 0.7, 0.97],
+};
+/** 重播到目前時間點，設施剩下的耐久比例（0～1）；舊戰報沒有紀錄時回傳 null */
+export function facHpAt(rep, key, w, f) {
+  const h = rep?.facHp?.[key];
+  if (!h || h[w] == null) return null;
+  const b = rep.broke?.[key];
+  if (b && (w > b[0] || (w === b[0] && f >= b[1]))) return 0;
+  const to = h[w + 1] ?? h[w];
+  return Math.max(0, h[w] + (to - h[w]) * Math.min(1, b && w === b[0] ? f / Math.max(0.01, b[1]) : f)) / 100;
+}
 /** 殭屍手繪圖（畫布，載入中為 null）；draw 以腳底為基準、等比縮放、面向左 */
 const zImg = (sp) => zombieArtCanvas(sp, '#e53935');
 function drawZ(ctx, sp, a, q, hh) {
@@ -143,6 +161,17 @@ function header(ui, v) {
 const BG_PTS = [[[-15, 19], [262, 392]], [[15, 19], [548, 612]], [[-15, -48], [640, 236]]];
 /** 畫布解析度：螢幕倍率 × 2，放大到 200% 仍清楚（上限 4 倍） */
 const CV_R = Math.min(4, (typeof window !== 'undefined' && window.devicePixelRatio || 1) * 2);
+/** 建造區的列距在畫面上比欄距窄一半，格子會變成扁長條：只在畫面上把建造區拉開，讓格子成正方形（不影響戰鬥計算） */
+const ROW_K = 1.975;
+/** 格子半邊長（一格寬 4）：四周留 1/4 格的間距 */
+const CELL_H = 1.5;
+function viewY(y) {
+  if (y >= 19 || y <= Y0) return y;
+  if (y > 16) return 17.95 + (y - 16) * 0.35;
+  if (y >= -8) return 14 + (y - 14) * ROW_K;
+  const top = 14 - 22 * ROW_K;
+  return Y0 + ((y - Y0) / (-8 - Y0)) * (top - Y0);
+}
 function artScene(px) {
   const base = fieldScene(px);
   const k = px / PD_BG.w;
@@ -159,7 +188,7 @@ function artScene(px) {
   const bx = Math.hypot(...[0, 1].map((i) => base.proj(1, 0)[i] - base.proj(0, 0)[i]));
   const bz = Math.abs(base.proj(0, 0, 1)[1] - base.proj(0, 0, 0)[1]);
   const zk = (bz / bx) * Math.hypot(a, b) * k;
-  return { src: PD_BG.src, w: px, h: Math.round(px * PD_BG.h / PD_BG.w), proj: (x, y, z = 0) => [k * (a * x + c * y + e), k * (b * x + d * y + f) - z * zk] };
+  return { src: PD_BG.src, w: px, h: Math.round(px * PD_BG.h / PD_BG.w), proj: (x, y0, z = 0) => { const y = viewY(y0); return [k * (a * x + c * y + e), k * (b * x + d * y + f) - z * zk]; } };
 }
 const bgHtml = (sc) => `<div class="pd-bg" style="width:${sc.w}px;height:${sc.h}px"><img src="${PD_BG.src}" style="width:${sc.w}px;height:${sc.h}px" alt="" draggable="false"></div>`;
 
@@ -176,9 +205,9 @@ function mountBoard(ui, v) {
   v.board = { sc, VW, VH, vp, cv, ctx: cv.getContext('2d'), zm: left.querySelector('.pd-zm'), mini: left.querySelector('.pd-mini i'), miniBox: left.querySelector('.pd-mini'), zlv: left.querySelector('.pd-zlv'), pop: left.querySelector('.pd-pop'), banners: left.querySelector('.pd-banners'), cache: null };
   v.board.ctx.scale(CV_R, CV_R);
   // 建造時預設放大到可建造的區域；觀戰時看整片戰場
-  if (v.tab === 'live') { v.z = 1; v.tx = 0; v.ty = 0; } else if (!v.zoomed) {
+  if (v.tab === 'live') { v.z = 1.45; const [lx, ly] = sc.proj(0, 2); v.tx = VW / 2 - lx * v.z; v.ty = VH * 0.5 - ly * v.z; } else if (!v.zoomed) {
     const [gx, gy] = sc.proj(0, 6, 0);
-    v.z = 1.6; v.tx = VW / 2 - gx * v.z; v.ty = VH * 0.55 - gy * v.z;
+    v.z = v.mobile ? 2 : 1.6; v.tx = VW / 2 - gx * v.z; v.ty = VH * 0.55 - gy * v.z;
   }
   applyZoom(v);
   bindGestures(ui, v);
@@ -389,14 +418,14 @@ function draw(ui, v, t) {
   ctx.lineWidth = 1;
   COLS.forEach((x, c) => ROWS.forEach((y, r) => {
     const key = `${c},${r}`;
-    if (key === v.sel) { ctx.save(); ctx.lineWidth = 2.2; ctx.shadowColor = '#ffab00'; ctx.shadowBlur = 8 + 5 * Math.sin(t / 250); ctx.lineDashOffset = -t / 60; diamond(x, y, 1.9, '#ffb300', '#ffca2840', [4, 3]); ctx.restore(); return; }
+    if (key === v.sel) { ctx.save(); ctx.lineWidth = 2.2; ctx.shadowColor = '#ffab00'; ctx.shadowBlur = 8 + 5 * Math.sin(t / 250); ctx.lineDashOffset = -t / 60; diamond(x, y, CELL_H + 0.1, '#ffb300', '#ffca2840', [4, 3]); ctx.restore(); return; }
     if (L) return;
-    if (!open.includes(r)) { diamond(x, y, 1.6, null, '#00000014'); return; }
-    if (st.slots[key]) { diamond(x, y, 1.8, null, '#00000022'); return; }
+    if (!open.includes(r)) { diamond(x, y, CELL_H, '#ffffff1c', '#0000001f'); return; }
+    if (st.slots[key]) { diamond(x, y, CELL_H, '#ffffff40', '#00000038'); return; }
     // v19.20：可建造的空格（亮綠虛線、淡綠底、中間＋，緩慢呼吸）
     const br = 0.55 + 0.25 * Math.sin(t / 600 + c * 0.7 + r);
     ctx.save(); ctx.lineWidth = 1.6; ctx.shadowColor = '#69f0ae'; ctx.shadowBlur = 6;
-    diamond(x, y, 1.75, `rgba(185,246,202,${br})`, `rgba(105,240,174,${0.1 + br * 0.12})`, [5, 3]);
+    diamond(x, y, CELL_H, `rgba(185,246,202,${br})`, `rgba(105,240,174,${0.1 + br * 0.12})`, [5, 3]);
     ctx.restore();
     const [px2, py2] = sc.proj(x, y); const pl = 3.2 * k + 1.5;
     ctx.save(); ctx.strokeStyle = `rgba(232,255,240,${0.35 + br * 0.5})`; ctx.lineWidth = 1.6 * k + 0.6; ctx.lineCap = 'round';
@@ -426,24 +455,43 @@ function draw(ui, v, t) {
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(tx2, la, lb + (mob ? 1 : 3));
   }
   const items = [];
-  const fwBase = (mob ? 30 : 42) * k * (mob ? 1.6 : 1.3);
+  const badges = [];
   const smashed = new Set(pr ? L.rep.smashed || [] : []);
+  const hpNow = (key) => (pr ? facHpAt(L.rep, key, pr.w, pr.f) : null);
+  const down = (key) => { const h = hpNow(key); return h === null ? !!pr && smashed.has(key) && pr.w >= 4 : h <= 0; };
   Object.entries(st.slots).forEach(([key, s]) => {
     const [c, r] = cellOf(key);
     const x = COLS[c]; const y = ROWS[r];
     items.push([x + y, () => {
       const im = facImg(s.t, s.lv);
       if (!im.complete || !im.naturalWidth) return;
-      const fw = fwBase * 0.62 * (s.t === 'light' ? 0.75 : 1) * (1 + (s.lv - 1) * 0.06);
+      const [cx, cy, bw0, fill = 0.88] = FAC_BASE[`${s.t}${Math.min(3, s.lv)}`] || [0.5, 0.7, 0.9];
+      // 格子左右兩角：決定底座寬度與地面傾斜角度
+      const [lx, ly] = sc.proj(x - CELL_H, y + CELL_H); const [rx, ry] = sc.proj(x + CELL_H, y - CELL_H);
+      const fw = ((rx - lx) * fill) / bw0;
       const fh = fw * (im.ar || 1);
       const [a, q] = sc.proj(x, y);
+      // 地墊：設施踩在壓實的泥土上，邊緣有陰影
+      ctx.save(); ctx.shadowColor = '#000'; ctx.shadowBlur = 7; ctx.lineWidth = 0.8;
+      diamond(x, y, CELL_H + 0.12, null, '#2b2a1fd9'); ctx.shadowBlur = 0; diamond(x, y, CELL_H + 0.12, '#6b6448aa', '#4a452f66'); ctx.restore();
       ctx.save();
-      if (s.dmg || (pr && smashed.has(key) && pr.w >= 4)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
-      ctx.drawImage(im, a - fw / 2, q - fh * 0.82, fw, fh);
+      if (s.dmg || down(key)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
+      ctx.transform(1, (ry - ly) / (rx - lx), 0, 1, a, q);
+      ctx.drawImage(im, -fw * cx, -fh * cy, fw, fh);
       ctx.restore();
-      if (s.dmg && !L) { ctx.font = `${Math.round(11 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - fh * 0.85); }
-      ctx.fillStyle = '#1E1E24ee'; ctx.beginPath(); ctx.roundRect(a + fw * 0.3, q - 5, 11, 10, 3); ctx.fill();
-      ctx.fillStyle = s.lv >= 3 ? '#ffd54f' : '#e0e0e0'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.lv, a + fw * 0.3 + 5.5, q + 2.5);
+      if ((s.dmg && !L) || down(key)) { ctx.font = `${Math.round(11 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - fh * 0.85); }
+      if (!pr) badges.push(() => {
+      const [bx0, by0] = sc.proj(x + CELL_H, y + CELL_H * 0.2); const br0 = mob ? 3.2 : 4.4;
+      ctx.fillStyle = '#1E1E24ee'; ctx.beginPath(); ctx.arc(bx0, by0, br0, 0, 7); ctx.fill();
+      ctx.fillStyle = s.lv >= 3 ? '#ffd54f' : '#e0e0e0'; ctx.font = `800 ${br0 * 1.55}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(s.lv, bx0, by0 + br0 * 0.55);
+      });
+      const hv = hpNow(key);
+      // 只在受傷時顯示血條，滿血不佔畫面
+      if (hv !== null && hv > 0 && hv < 1) badges.push(() => {
+        const bw = (rx - lx) * 0.6;
+        ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, q + 6.4, bw + 1.2, 3.2);
+        ctx.fillStyle = hv < 0.35 ? '#ef5350' : '#4fc3f7'; ctx.fillRect(a - bw / 2, q + 7, bw * hv, 2);
+      });
       if (s.fl && !L) {
         const fx = a - fw * 0.35; const fy = q - fh * 0.9;
         ctx.strokeStyle = '#eceff1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(fx, fy + 16); ctx.lineTo(fx, fy - 2); ctx.stroke();
@@ -453,7 +501,8 @@ function draw(ui, v, t) {
   });
   // 殭屍
   const zw = (mob ? 15 : 20) * k * (mob ? 1.3 : 1);
-  const shots = [];
+  const fx = [];
+  let wallNow = null;
   if (pr && L.rep.waves[pr.w]) {
     const W = L.rep.waves[pr.w];
     const cap = mob ? 120 : 250;
@@ -462,27 +511,57 @@ function draw(ui, v, t) {
     const killRate = W.n ? W.kills / W.n : 1;
     const R = (i, kk) => { const s0 = Math.sin(i * 127.1 + kk * 311.7 + pr.w * 17.3) * 43758.5453; return s0 - Math.floor(s0); };
     const mix = Object.keys(PDEF_ZT);
+    // v19.21：會攻擊的設施（照明、受損中的不算）；被打的殭屍顯示血條與攻擊特效
+    const guns = Object.entries(st.slots).filter(([key, s2]) => s2.t !== 'light' && !down(key)).map(([key, s2]) => { const [c, r] = cellOf(key); return { t: s2.t, x: COLS[c], y: ROWS[r] }; });
+    let leakN = 0; let hitN = 0;
+    for (let i = 0; i < N; i += 1) if (!(R(i, 4) < killRate)) leakN += 1;
     for (let i = 0; i < N; i += 1) {
       const sp = ZART[mix[Math.floor(R(i, 7) * (pr.w === 2 ? 3 : pr.w === 1 ? 2 : 4))]] || 'walker';
       const ph0 = R(i, 2) * 0.25;
-      const p = Math.max(0, (pr.f - ph0) / 0.72) * (0.85 + R(i, 3) * 0.3);
+      // 每隻殭屍在這一波結束前（0.92）一定走到防線或被擊倒，不會留到下一波
+      const p = Math.max(0, (pr.f - ph0) / ((0.92 - ph0) * (0.8 + R(i, 3) * 0.2)));
       if (p <= 0) continue;
       const dies = R(i, 4) < killRate;
-      const dieAt = 0.6 + R(i, 5) * 0.38;
+      const dieAt = 0.45 + R(i, 5) * 0.5;
       const col = lanes[0] + R(i, 1) * (lanes[1] - lanes[0] + 1);
       const x0 = -14 + col * 4 + Math.sin(t / 700 + i) * 0.4;
-      const yy = Y0 + Math.min(p, 1) * (YW - Y0);
-      if (dies && p > dieAt) {
-        const kk = (p - dieAt) / 0.08;
-        if (kk < 1) { const [a, q] = sc.proj(x0, Y0 + dieAt * (YW - Y0)); items.push([x0 + yy, () => { ctx.globalAlpha = 1 - kk; ctx.fillStyle = '#8d6e63'; for (let j = 0; j < 5; j += 1) { ctx.beginPath(); ctx.arc(a + Math.cos(j * 1.3) * kk * 10, q - 6 - Math.sin(j * 1.7) * kk * 10, 2.4, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }]); }
+      const pp = dies ? Math.min(p, dieAt) : Math.min(p, 1);
+      const yy = Y0 + pp * (YW - Y0);
+      if (dies && p >= dieAt) {
+        const kk = (p - dieAt) / 0.06;
+        if (kk < 1) { const [a, q] = sc.proj(x0, yy); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; ctx.fillStyle = '#b71c1c'; for (let j = 0; j < 6; j += 1) { ctx.beginPath(); ctx.arc(a + Math.cos(j * 1.3) * kk * 12, q - 6 - Math.sin(j * 1.7) * kk * 12, 2.6, 0, 7); ctx.fill(); } ctx.restore(); }]); }
         continue;
       }
-      const atWall = p >= 1;
-      const [a, q] = sc.proj(x0, Math.min(yy, YW - 0.5));
-      const bob = atWall ? Math.sin(t / 80 + i) * 2 : Math.sin(t / 120 + i) * 1.2;
-      items.push([x0 + yy, () => { drawZ(ctx, sp, a, q + bob, zw * 1.1); }]);
-      if (yy > -14 && yy < YW && (i + Math.floor(t / 140)) % 9 === 0) shots.push([x0, yy]);
+      if (!dies && p >= 1) {
+        // 衝到防線：撲上去攻擊一下就消失（同時扣防線耐久）
+        hitN += 1;
+        const kk = (p - 1) / 0.05;
+        if (kk < 1) { const [a, q] = sc.proj(x0, YW - 0.5); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; drawZ(ctx, sp, a, q - kk * 4, zw * 1.1); ctx.globalAlpha = (1 - kk) * 0.9; ctx.fillStyle = '#ff5252'; ctx.font = `900 ${Math.round(11 * k + 5)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); ctx.restore(); }]); }
+        continue;
+      }
+      // 正在被攻擊：擊倒前一小段時間顯示血條與特效
+      const hw = 0.16;
+      const hp = dies && p > dieAt - hw ? Math.max(0, (dieAt - p) / hw) : 1;
+      const [a, q] = sc.proj(x0, yy);
+      const bob = Math.sin(t / 120 + i) * 1.2;
+      items.push([x0 + yy, () => {
+        drawZ(ctx, sp, a, q + bob, zw * 1.1);
+        if (hp < 1) {
+          const bw = zw * 0.55; const by = q + bob - zw * 1.02;
+          ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, by - 0.6, bw + 1.2, 2.8);
+          ctx.fillStyle = hp < 0.35 ? '#ff5252' : '#ffb300'; ctx.fillRect(a - bw / 2, by, bw * hp, 1.6);
+        }
+      }]);
+      if (hp < 1 && guns.length) {
+        // 依射程挑攻擊的設施：貼近的陷阱、火焰優先，遠的由機槍射擊
+        const RG = { mine: 4, spike: 4, fence: 4, fire: 10, mg: 26 };
+        const inR = guns.map((gg) => [gg, Math.hypot(gg.x - x0, gg.y - yy)]).filter(([gg, d]) => d <= RG[gg.t]).sort((m, n) => RG[m[0].t] - RG[n[0].t] || m[1] - n[1]);
+        const gsel = inR.length ? inR[i % Math.min(2, inR.length)][0] : guns.find((gg) => gg.t === 'mg');
+        if (gsel && fx.length < (mob ? 10 : 16)) fx.push([gsel, x0, yy, i]);
+      }
     }
+    wallNow = W.wallBefore - (W.wallBefore - W.wall) * (leakN ? Math.min(1, hitN / leakN) : Math.min(1, pr.f));
+    v.wallNow = wallNow;
     if (pr.w === 4) {
       const B = L.rep.plan.boss;
       const bp = Math.min(1, pr.f * 1.1);
@@ -508,19 +587,23 @@ function draw(ui, v, t) {
     }
   }
   items.sort((p, q) => p[0] - q[0]).forEach(([, f]) => f());
-  // 槍線
-  if (shots.length) {
-    const mgs = Object.entries(st.slots).filter(([, s]) => s.t === 'mg' && !s.dmg).map(([key]) => { const [c, r] = cellOf(key); return [COLS[c], ROWS[r]]; });
-    if (mgs.length) {
-      ctx.save(); ctx.lineWidth = 1.3; ctx.strokeStyle = '#fff59d'; ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 5;
-      shots.forEach(([x, y]) => { const m0 = mgs.reduce((m, q) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(m[0] - x, m[1] - y) ? q : m)); const [a, q] = sc.proj(m0[0], m0[1], 2.5); const [c, d] = sc.proj(x, y, 1.5); ctx.beginPath(); ctx.moveTo(a, q); ctx.lineTo(c, d); ctx.stroke(); });
-      ctx.restore();
-    }
-  }
-  // 組合技標籤
-  if (!L && (!mob || v.z > 1.4)) cbs.forEach(([a, c2, cb]) => { const [x1, y1] = cellOf(a); const [x2, y2] = cellOf(c2); const [p, q] = sc.proj((COLS[x1] + COLS[x2]) / 2, (ROWS[y1] + ROWS[y2]) / 2, 3); const n = `${cb.icon} ${cb.name}`; ctx.font = `800 ${mob ? 8 : 10.5}px sans-serif`; const w = ctx.measureText(n).width + 10; ctx.fillStyle = '#006064ee'; ctx.strokeStyle = '#4dd0e1'; ctx.beginPath(); ctx.roundRect(p - w / 2, q - 9, w, mob ? 13 : 16, 6); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e0f7fa'; ctx.textAlign = 'center'; ctx.fillText(n, p, q + (mob ? 1 : 3)); });
+  badges.forEach((f) => f());
+  // v19.21：攻擊特效（依設施種類）：機槍黃色曳光、火焰橘色火舌、電網藍色電弧、地雷爆炸、尖刺紅色火花
+  fx.forEach(([gg, x, y, i]) => {
+    const [a, q] = sc.proj(gg.x, gg.y, 2.5); const [c, d] = sc.proj(x, y, 1.2);
+    const on = (Math.floor(t / 90) + i) % 3 !== 0;
+    ctx.save();
+    if (gg.t === 'mg') { if (on) { const u = (t / 260 + i * 0.31) % 1; const u2 = Math.min(1, u + 0.3); ctx.lineWidth = 0.9; ctx.strokeStyle = '#fff59d'; ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 3; ctx.beginPath(); ctx.moveTo(a + (c - a) * u, q + (d - q) * u); ctx.lineTo(a + (c - a) * u2, q + (d - q) * u2); ctx.stroke(); } }
+    else if (gg.t === 'fire') { const gr = ctx.createLinearGradient(a, q, c, d); gr.addColorStop(0, '#ffeb3bdd'); gr.addColorStop(1, '#ff6d0000'); ctx.strokeStyle = gr; ctx.lineWidth = 3 * k + 1.5; ctx.lineCap = 'round'; ctx.shadowColor = '#ff6d00'; ctx.shadowBlur = 5; ctx.beginPath(); ctx.moveTo(a, q); ctx.lineTo(c, d); ctx.stroke(); }
+    else if (gg.t === 'fence') { ctx.strokeStyle = '#80d8ff'; ctx.lineWidth = 1.4; ctx.shadowColor = '#00b0ff'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.moveTo(a, q); for (let j = 1; j <= 5; j += 1) { const u = j / 5; ctx.lineTo(a + (c - a) * u + (j < 5 ? Math.sin(t / 40 + j * 2 + i) * 4 : 0), q + (d - q) * u + (j < 5 ? Math.cos(t / 37 + j) * 3 : 0)); } ctx.stroke(); }
+    else if (gg.t === 'mine') { const u = (t / 500 + i * 0.37) % 1; ctx.strokeStyle = `rgba(255,171,64,${1 - u})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(c, d, (2 + u * 7) * (k * 0.6 + 0.4), 0, 7); ctx.stroke(); }
+    else { ctx.fillStyle = '#ff8a80'; for (let j = 0; j < 3; j += 1) { ctx.beginPath(); ctx.arc(c + Math.sin(t / 50 + j * 2 + i) * 5, d + 4 + Math.cos(t / 60 + j) * 2, 1.6, 0, 7); ctx.fill(); } }
+    ctx.restore();
+  });
+  // 組合技：連線中間只放小圖示（名稱與效果在點選設施後的卡片顯示，不蓋住畫面）
+  if (!L) cbs.forEach(([a, c2, cb]) => { const [x1, y1] = cellOf(a); const [x2, y2] = cellOf(c2); const [p, q] = sc.proj((COLS[x1] + COLS[x2]) / 2, (ROWS[y1] + ROWS[y2]) / 2, 0); const rr = mob ? 3 : 4; ctx.save(); ctx.fillStyle = '#006064ee'; ctx.strokeStyle = '#4dd0e1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p, q, rr, 0, 7); ctx.fill(); ctx.stroke(); ctx.font = `${rr + 1}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cb.icon, p, q + 0.5); ctx.restore(); });
   // 防線標籤
-  const wl = pr ? Math.round(waveWall(L.rep, pr)) : st.wall.hp;
+  const wl = pr ? Math.round(wallNow ?? waveWall(L.rep, pr)) : st.wall.hp;
   const wm = pr ? L.rep.wallMax : g.pdef.wallMax(st);
   const [wa, wb] = sc.proj(-11, 21, 7);
   ctx.font = `800 ${mob ? 9 : 11.5}px sans-serif`;
@@ -545,7 +628,7 @@ function banners(v, L, pr) {
   const b = v.board;
   const W = L.rep.waves[pr.w];
   const start = pr.f < 0.12 && W ? [[pr.w, 0, `☣ 第 ${pr.w + 1} 波・${W.name} ${fmt(W.n)} 隻來襲`, pr.w === 4 ? 'boss' : '']] : [];
-  const evs = [...start, ...(L.rep.events || []).filter((e) => e[0] === pr.w && pr.f >= e[1] && pr.f - e[1] < 0.18)].slice(-2);
+  const evs = [...start, ...(L.rep.events || []).filter((e) => e[3] !== 'cb' && e[3] !== 'brk' && e[0] === pr.w && pr.f >= e[1] && pr.f - e[1] < 0.18)].slice(-2);
   const html = evs.map((e, i) => `<div class="pd-ban ${e[3]} ${i ? 'b2' : ''}">${escapeHtml(e[2])}</div>`).join('');
   if (b.banners.dataset.h !== html) { b.banners.innerHTML = html; b.banners.dataset.h = html; }
 }
@@ -609,8 +692,8 @@ function facDetail(ui, v, key) {
     vote = `<div class="combo">${x.icon} 已進化：${x.name}・${x.desc}</div>`;
   }
   const repair = s.dmg ? `<div class="pd-sub bad">⚠️ 受損中：效果減半</div><div class="cost">修復：${costHtml(g, g.pdef.repairCost(key, st))}</div><div class="btns"><button class="btn r" data-action="pdRepair" data-k="${key}">🔧 修復${s.fl === 'fix' ? `（回應求援 +${PDEF.helpBonus}）` : ''}</button></div>` : '';
-  return `<div class="pd-card"><h4>${F.icon} ${branchName(s) || F.name} Lv${s.lv}${pdHelp(`f${s.t}`, `${F.name}：${F.desc}。<br>捐獻材料可以升級（最高 Lv5），Lv3 依投票進化成兩種方向之一。<br>被首領摧毀或失守時會受損，修復前效果減半。`)}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格</span></h4>
-  <div class="fd"><img src="${im}" alt=""><div class="t"><b>${escapeHtml(s.bn || '倖存者')} 建造</b><small>${rep ? `昨晚擊殺 ${fmt(kills)} 隻` : '尚未參戰'}・等級倍率 ×${PDEF_LVM[s.lv]}</small>${s.fl ? `<small class="bad">🚩 ${escapeHtml(s.fn || '')} 插旗求援：${s.fl === 'fix' ? '需要修復' : '需要升級'}</small>` : ''}</div></div>
+  return `<div class="pd-card"><h4>${F.icon} ${branchName(s) || F.name} Lv${s.lv}${pdHelp(`f${s.t}`, `${F.name}：${F.desc}。<br>捐獻材料可以升級（最高 Lv5），Lv3 依投票進化成兩種方向之一。<br>殭屍經過時會攻擊設施，耐久歸 0 當晚停用；被打壞或失守時會受損，修復前效果與耐久減半。`)}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格</span></h4>
+  <div class="fd"><img src="${im}" alt=""><div class="t"><b>${escapeHtml(s.bn || '倖存者')} 建造</b><small>${rep ? `昨晚擊殺 ${fmt(kills)} 隻` : '尚未參戰'}・等級倍率 ×${PDEF_LVM[s.lv]}・耐久 ${s.dmg ? `${fmt(Math.round(facHpMax(s.t, s.lv) / 2))} / ` : ''}${fmt(facHpMax(s.t, s.lv))}</small>${s.fl ? `<small class="bad">🚩 ${escapeHtml(s.fn || '')} 插旗求援：${s.fl === 'fix' ? '需要修復' : '需要升級'}</small>` : ''}</div></div>
   ${cb}
   ${need ? `<div class="pd-bar"><i style="width:${Math.min(100, ((s.pts || 0) / need) * 100)}%"></i><span>升級 Lv${s.lv + 1}：${fmt(s.pts || 0)} / ${fmt(need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}
   ${vote}${repair}
@@ -768,7 +851,7 @@ function liveTab(ui, v) {
     const pr = progress(L, now);
     const rep = L.rep;
     const W = rep.waves[pr.w];
-    const wl = waveWall(rep, pr);
+    const wl = v.wallNow ?? waveWall(rep, pr);
     const sums = rep.waves.slice(0, pr.w).map((w, i) => [i, 1, `✅ 第 ${i + 1} 波・${w.name}：擊殺 ${fmt(w.kills)} / ${fmt(w.n)}${w.leak ? `・${fmt(w.leak)} 隻衝到防線` : ''}`, 'win']);
     const feed = [...(rep.events || []).filter((e) => e[0] < pr.w || (e[0] === pr.w && e[1] <= pr.f)), ...sums].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(-8).reverse().map((e) => `<div class="fe ${e[3]}">${escapeHtml(e[2])}</div>`).join('') || '<div class="mu">屍潮逼近中…</div>';
     const shown = rep.waves.slice(0, pr.w).reduce((s, w) => s + w.kills, 0) + Math.round((W?.kills || 0) * Math.min(1, pr.f));

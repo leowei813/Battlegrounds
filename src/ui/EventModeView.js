@@ -105,7 +105,7 @@ function bossBody(game, b) {
   const box = mi < 0 ? '' : mi === 0 ? '金箱' : mi < R.silverTop ? '銀箱' : '銅箱';
   const card = (title, text) => `<div class="ev-card"><b>${title}</b>${text}</div>`;
   const boxes = Object.entries(R.box).map(([k, s]) => card(`${iconImg(`chest${k.charAt(0).toUpperCase()}${k.slice(1)}`, 22, s.icon, 'ic-inline')} ${s.name}・${k === 'gold' ? '第 1 名' : k === 'silver' ? `2～${R.silverTop} 名` : '其他參與者'}`,
-    k === 'gold' ? '大量 4～5 階材料、稀有材料、設計圖（保底精良）' : k === 'silver' ? `3～5 階材料、稀有材料、${s.bp >= 1 ? '設計圖（保底精良）' : '設計圖機率'}` : `依傷害比例的材料與金錢${s.bp ? `、${Math.round(s.bp * 100)}% 機率有設計圖` : ''}`)).join('');
+    k === 'gold' ? `大量 4～5 階材料、稀有材料、設計圖（保底精良）、🎟️ 兌換幣 ×${s.tokens}` : k === 'silver' ? `3～5 階材料、稀有材料、${s.bp >= 1 ? '設計圖（保底精良）' : '設計圖機率'}、🎟️ 兌換幣 ×${s.tokens}` : `依傷害比例的材料與金錢${s.bp >= 1 ? '、設計圖' : s.bp ? `、${Math.round(s.bp * 100)}% 機率有設計圖` : ''}、🎟️ 兌換幣 ×${s.tokens}`)).join('');
   const canGo = st.state === 'active' && tries > 0 && !team && game.shelter.hasShelter();
   const wbi = WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name);
   return `<div class="wb-head">${zombieImg(`wb${Math.max(0, wbi)}`, 72, '#b71c1c')}<p>${tag}・${zoneTag(b.lat, b.lon)}・距避難所 ${wb.distanceTo(b).toLocaleString()} 公尺</p></div>
@@ -123,7 +123,7 @@ function bossBody(game, b) {
     ${rows || '<p class="muted">還沒有人出擊</p>'}
     <div class="ev-sec">結算獎勵（依傷害排名）</div>
     <div class="ev-grid">${boxes}</div>
-    ${helpRow(`每次出擊結束立即獲得依傷害計算的材料與金錢；屍王被擊倒後依排名發箱。${Math.round(WORLD_BOSS.stayMs / 3600000)} 小時內沒擊倒，屍王離開，結算獎勵減半。之後每一隻的血量會依上一隻被擊倒的速度自動調整。`, '獎勵說明')}
+    ${helpRow(`每次出擊結束立即獲得依傷害計算的材料與金錢；屍王被擊倒後依排名發箱，參戰隊員各得升級所需經驗的 ${Math.round(R.xpPct * 100)}%。${Math.round(WORLD_BOSS.stayMs / 3600000)} 小時內沒擊倒，屍王離開，結算獎勵減半。之後每一隻的血量會依上一隻被擊倒的速度自動調整。`, '獎勵說明')}
     ${st.state === 'active' ? `<div class="btn-row">${btn(`⚔️ 派隊挑戰（剩 ${tries} 次）`, 'bossGo', {}, { cls: 'btn-danger', disabled: !canGo })}</div>` : ''}`;
 }
 

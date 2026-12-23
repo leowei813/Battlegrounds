@@ -1,10 +1,10 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn, metaOf, icoOf, helpQ, helpRow } from './components.js';
+import { btn, metaOf, icoOf, helpQ, helpRow, needHtml, affordable } from './components.js';
 import { DungeonSystem } from '../systems/DungeonSystem.js';
 import {
   DUNGEONS, DUNGEON_KEYS, DG_TIME, DG_FLOORS, DG_TEAM, DG_CLASS_NOTES, DG_OBSTACLES, DG_BOSSES, DG_FINAL_SKILL, DG_DROPS,
-  DG_CORES, DG_RULES, DG_GEAR, DG_SLOTS, DG_CRAFT, DG_RECIPES,
+  DG_CORES, DG_RULES, DG_GEAR, DG_SLOTS, DG_CRAFT,
 } from '../config/dungeons.js';
 import { CLASSES } from '../config/survivors.js';
 import { SUPPLIES } from '../config/supplies.js';
@@ -463,38 +463,22 @@ export function dungeonReportHtml(g, r, open, fresh, NEW, hhmm) {
     <div class="gains dg-chips">${chips}</div>${detail}</div>`;
 }
 
-/** 工作台「副本裝備」頁：製作副本裝備 */
-export function dgCraftHtml(g) {
-  const cores = g.dungeon.cores();
-  const bench = g.shelter.maxLevel('workbench');
-  const bps = g.state.inventory.blueprints.filter((b) => b.dg && DG_GEAR[b.model]);
-  const head = `<div class="kv">${Object.entries(DG_CORES).map(([k, c]) => `<span>${coreIcon(k)} ${c.name} <b>${cores[k] || 0}</b></span>`).join('')}<span>🛠️ 工作台 Lv${bench}${bench < DG_CRAFT.bench ? `（需要 ${DG_CRAFT.bench} 級）` : ' ✓'}</span></div>`;
-  if (!bps.length) return `${head}<p class="muted">還沒有副本圖紙。參加地下感染區，打倒第 5、10、15、20 層的首領有機會取得（也可以在交易市場買）。</p>`;
-  const seen = new Set();
-  const cards = bps.filter((b) => (seen.has(b.model) ? false : seen.add(b.model))).map((b) => {
-    const def = DG_GEAR[b.model];
-    const d = DUNGEONS[def.dg];
-    const coreKey = d.core;
-    const needCore = DG_CRAFT.core[def.slot];
-    const cost = DG_RECIPES[b.model];
-    const have = (k) => Math.floor(g.state.supplies?.[k] || 0);
-    const n = bps.filter((x) => x.model === b.model).length;
-    const check = g.dungeon.canCraft(b.model);
-    const lack = [];
-    if ((cores[coreKey] || 0) < needCore) lack.push(`${DG_CORES[coreKey].name} ${needCore - (cores[coreKey] || 0)}`);
-    if (g.state.player.coins < DG_CRAFT.coins[def.slot]) lack.push(`金錢 ${fmt(DG_CRAFT.coins[def.slot] - g.state.player.coins)}`);
-    Object.entries(cost).forEach(([k, v]) => { if (have(k) < v) lack.push(`${SUPPLIES[k].name} ${fmt(v - have(k))}`); });
-    const mats = Object.entries(cost).sort((a, b2) => SUPPLIES[a[0]].tier - SUPPLIES[b2[0]].tier).map(([k, v]) => `<span class="${have(k) < v ? 'lack' : ''}">${SUPPLIES[k].tier} 品・${icoOf(k)} ${SUPPLIES[k].name} ${fmt(have(k))}/${fmt(v)}</span>`).join('');
-    const set = DungeonSystem.setText(def.cls).map((t) => `<span class="i">${t}</span>`).join('<br>');
-    return `<div class="dg-item dg-glow">
-      <div class="row-between"><b class="dg-name">${escapeHtml(def.name)}</b><span class="dg-tag">副本</span><small class="muted push">${clsIcon(def.cls)} ${CLASSES[def.cls].name}專用・製作後綁定</small></div>
-      <small class="muted">📜 圖紙 ×1（擁有 ${n}）</small>
-      <div class="tier">核心材料與金錢</div>
-      <div class="need"><span class="${(cores[coreKey] || 0) < needCore ? 'lack' : ''}">${coreIcon(coreKey)} ${DG_CORES[coreKey].name} <b>${cores[coreKey] || 0}</b>/${needCore}</span><span class="${g.state.player.coins < DG_CRAFT.coins[def.slot] ? 'lack' : ''}">💰 金錢 <b>${fmt(g.state.player.coins)}</b>/${fmt(DG_CRAFT.coins[def.slot])}</span></div>
-      <div class="tier">一般材料（擁有／需要）</div><div class="need">${mats}</div>
-      <div class="set"><b>套裝「${escapeHtml(d.short)}」</b><br>${set}</div>
-      <div class="btn-row end">${lack.length ? `<small class="neg">缺：${lack.slice(0, 4).join('、')}${lack.length > 4 ? '…' : ''}</small>` : ''}${btn('製作', 'dgCraft', { id: b.model }, { cls: `btn-sm ${check.ok ? 'btn-primary' : ''}`, disabled: !check.ok, title: check.reason || '' })}</div>
-    </div>`;
-  }).join('');
-  return `${head}<div class="dg-items">${cards}</div>`;
+/** 工作台製作副本裝備的詳細資料：需求（核心、金錢、材料依階級排列）、套裝效果、還缺幾種 */
+export function dgCraftInfo(g, id) {
+  const def = DG_GEAR[id];
+  const d = DUNGEONS[def.dg];
+  const core = d.core;
+  const needCore = DG_CRAFT.core[def.slot];
+  const haveCore = g.dungeon.cores()[core] || 0;
+  const { coins, ...mats } = g.dungeon.craftCost(id);
+  const cost = { coins, ...Object.fromEntries(Object.entries(mats).sort((a, b) => SUPPLIES[a[0]].tier - SUPPLIES[b[0]].tier)) };
+  const lacks = (haveCore < needCore ? 1 : 0) + Object.entries(cost).filter(([k, v]) => !affordable(g.state, { [k]: v })).length;
+  return {
+    check: g.dungeon.canCraft(id),
+    lock: g.shelter.maxLevel('workbench') < DG_CRAFT.bench ? `需要工作台 Lv${DG_CRAFT.bench}` : '',
+    lacks,
+    sub: `${clsIcon(def.cls)} ${CLASSES[def.cls].name}專用・製作後綁定`,
+    needs: `<span class="need ${haveCore < needCore ? 'lack' : ''}">${coreIcon(core)} ${DG_CORES[core].name} <b>${haveCore}</b>/${needCore}</span>${needHtml(g.state, cost)}`,
+    set: `<div class="dg-set"><b>套裝「${escapeHtml(d.short)}」</b>${DungeonSystem.setText(def.cls).map((t) => `<div>${t}</div>`).join('')}</div>`,
+  };
 }
