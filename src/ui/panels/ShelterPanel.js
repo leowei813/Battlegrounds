@@ -242,7 +242,7 @@ export class ShelterPanel {
       </div>` : '',
       facilities: tab === 'facilities' ? facilitiesHtml(this, sh) : '',
       defense: tab === 'defense' ? defenseHtml(this, sh) : '',
-      storage: tab === 'storage' ? `<h3 class="sh-title">🗄️ 物品倉庫（${storeN} 格）</h3>${inv.renderItems()}` : '',
+      storage: tab === 'storage' ? inv.renderItems() : '',
       garage: tab === 'garage' ? inv.renderGarage() : '',
       pets: tab === 'pets' ? petsTabHtml(ui) : '',
       zpen: tab === 'zpen' ? zpenTabHtml(ui) : '',
@@ -349,15 +349,10 @@ export class ShelterPanel {
       return;
     }
     const tab = this.ui.shelterTab;
-    const root = this.ui.panelEl;
     if ((tab === 'storage' || tab === 'garage') && !SHELTER_ACTIONS.includes(action)) {
       const inv = this.ui.panels.inventory;
-      const input = root?.querySelector('#inv-drop-qty');
-      if (input) inv.dropQty = Number(input.value) || 1;
       inv.onAction(action, data);
       this.ui.refresh(true);
-      // 手機上詳細資訊在格子下方：選取後捲動到可見位置
-      if (action === 'selSupply' || action === 'selItem') root?.querySelector('.inv-detail')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }
 
@@ -383,6 +378,8 @@ export class ShelterPanel {
       list.scrollLeft = this.navScroll || 0;
       list.addEventListener('scroll', () => { this.navScroll = list.scrollLeft; }, { passive: true });
     }
+    // 倉庫的詳細卡在手機版固定在分頁列下方
+    el.style.setProperty('--sh-nav-h', `${el.querySelector('.sh-nav')?.offsetHeight || 0}px`);
     if (this.boundEl === el) return;
     this.boundEl = el;
     el.addEventListener('change', (e) => {
@@ -416,11 +413,9 @@ export class ShelterPanel {
       this.game.changed?.();
       this.ui.refresh(true);
     });
-    const save = (e) => {
-      if (e.target.id === 'inv-drop-qty') this.ui.panels.inventory.dropQty = Number(e.target.value) || 1;
-    };
-    el.addEventListener('input', save);
-    el.addEventListener('change', save);
+    el.addEventListener('input', (e) => {
+      if (e.target.id === 'inv-sell-qty') this.ui.panels.inventory.onSellInput(e.target);
+    });
   }
 
   /** 點避難所畫面上的防禦欄位：展開「防禦」分頁並選取該欄位 */
