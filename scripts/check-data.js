@@ -9660,6 +9660,17 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   let held = 0;
   for (let d = 0; d < 12; d += 1) if (PSIM.simulate({ ...inp, day: 22000 + d, streak: 0, cards: [] }).held) held += 1;
   assert(held >= 9, `陣地防線：一般陣地 0 連勝大多守得住（${held}/12）`);
+  // v19.21：設施耐久
+  const hpR = PSIM.simulate({ ...inp, day: 22003, streak: 6, cards: [] });
+  const hpK = Object.keys(inp.slots);
+  assert(PCFG.PDEF_FAC_KEYS.every((k) => PCFG.facHpMax(k, 1) > 0 && PCFG.facHpMax(k, 5) > PCFG.facHpMax(k, 4)), '陣地防線：每種設施都有耐久，等級越高越耐打');
+  assert(hpK.every((k) => hpR.facHp[k].length === hpR.waves.length + 1 && hpR.facHp[k].every((v, i, a) => v >= 0 && v <= 100 && (!i || v <= a[i - 1]))), '陣地防線：設施耐久逐波記錄且只會下降');
+  assert(hpR.smashed.length > 0 && hpR.smashed.every((k) => hpR.facHp[k].at(-1) === 0 && hpR.broke[k]) && hpK.filter((k) => !hpR.smashed.includes(k)).every((k) => hpR.facHp[k].at(-1) > 0 || !hpR.broke[k]), '陣地防線：耐久歸 0 的設施當晚停用並記為受損');
+  const hpHalf = PSIM.simulate({ ...inp, slots: { ...inp.slots, '3,5': { ...inp.slots['3,5'], dmg: 1 } } });
+  assert(hpHalf.facHp['3,5'][0] === 50, '陣地防線：受損的設施以一半耐久開戰');
+  const { facHpAt } = await import('../src/ui/PosDefView.js');
+  const bk = hpR.smashed[0]; const [bw, bf] = hpR.broke[bk];
+  assert(facHpAt(hpR, bk, bw, bf) === 0 && facHpAt(hpR, hpK[0], 0, 0) === 1 && facHpAt({}, 'x', 0, 0) === null, '陣地防線：重播血條與損壞時間一致，舊戰報不顯示');
   const st0 = { 0: 0 };
   assert(PSIM.ratingOf({ a: { lv: 2 }, b: { lv: 1, dmg: 1 } }) === 1.6 + 0.5 && st0[0] === 0, '陣地防線：受損設施評分減半');
   // 圖像

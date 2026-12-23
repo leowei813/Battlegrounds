@@ -4,7 +4,7 @@
  */
 import {
   PDEF, PDEF_FACS, PDEF_BRANCH, PDEF_LVM, PDEF_WALL, PDEF_ZT, PDEF_BOSS, PDEF_BOSS_KEYS, PDEF_WAVES,
-  PDEF_TRAITS, PDEF_HORDE, PDEF_CARDS, PDEF_CARD, triggerWave,
+  PDEF_TRAITS, PDEF_HORDE, PDEF_CARDS, PDEF_CARD, PDEF_FAC_HP, facHpMax, triggerWave,
 } from '../config/posDefense.js';
 import { rngOf } from './zombieRaceSim.js';
 
@@ -120,17 +120,26 @@ export function simulate(input) {
   // 設施
   const facs = Object.entries(input.slots || {}).map(([k, s]) => {
     const [c, r] = cellOf(k);
-    return { key: k, c, r, x: COLS[c], y: ROWS[r], t: s.t, lv: s.lv || 1, br: s.br || null, dmg: !!s.dmg, ...{ F: facStat(s) }, kills: 0, crit: 0, combo: 1, armed: true, dead: false };
+    return { key: k, c, r, x: COLS[c], y: ROWS[r], t: s.t, lv: s.lv || 1, br: s.br || null, dmg: !!s.dmg, ...{ F: facStat(s) }, kills: 0, crit: 0, combo: 1, armed: true, dead: false, hpMax: facHpMax(s.t, s.lv || 1), hp: facHpMax(s.t, s.lv || 1) * (s.dmg ? 0.5 : 1) };
   }).filter((f) => PDEF_FACS[f.t]);
   // 組合技
   const combos = { 照明暴擊: 0, 麻痺引爆: 0, 減速灼燒: 0 };
-  facs.forEach((f) => {
+  const link = () => {
+    const live = facs.filter((f) => !f.dead);
+    live.forEach((f) => { f.crit = 0; f.combo = 1; f.comboName = null; });
+    live.forEach((f) => {
     if (f.t === 'light') {
-      neighbors(facs, f, f.F.reach || 1).filter((o) => o.t === 'mg').forEach((o) => { o.crit = Math.max(o.crit, (f.F.buff || 0.25) * (PDEF_LVM[f.lv] / 1.6) * (fog ? 2 : 1) * (f.dmg ? 0.5 : 1)); o.comboName = '照明暴擊'; });
+      neighbors(live, f, f.F.reach || 1).filter((o) => o.t === 'mg').forEach((o) => { o.crit = Math.max(o.crit, (f.F.buff || 0.25) * (PDEF_LVM[f.lv] / 1.6) * (fog ? 2 : 1) * (f.dmg ? 0.5 : 1)); o.comboName = '照明暴擊'; });
     }
-    if (f.t === 'fence') neighbors(facs, f).filter((o) => o.t === 'mine').forEach((o) => { o.combo = 2; o.comboName = '麻痺引爆'; });
-    if (f.t === 'spike') neighbors(facs, f).filter((o) => o.t === 'fire').forEach((o) => { o.combo = 1.4; o.comboName = '減速灼燒'; });
-  });
+    if (f.t === 'fence') neighbors(live, f).filter((o) => o.t === 'mine').forEach((o) => { o.combo = 2; o.comboName = '麻痺引爆'; });
+    if (f.t === 'spike') neighbors(live, f).filter((o) => o.t === 'fire').forEach((o) => { o.combo = 1.4; o.comboName = '減速灼燒'; });
+    });
+  };
+  link();
+  // 設施被破壞：當晚停用，連動也跟著失效
+  const broke = {};
+  const wreck = (f, w, t, text, type) => { f.dead = true; f.hp = 0; smashed.add(f.key); broke[f.key] = [w, Math.round(t * 100) / 100]; link(); ev(w, t, text, type); };
+  const facHp = Object.fromEntries(facs.map((f) => [f.key, [Math.round((f.hp / f.hpMax) * 100)]]));
   const events = [];
   const ev = (w, t, text, type = '') => { if (events.length < 120) events.push([w, Math.round(t * 100) / 100, text, type]); };
   const waves = [];
@@ -282,17 +291,26 @@ export function simulate(input) {
         near.sort((p, q) => q.y - p.y);
         hit(near[0], F.dps * lvm * (1 + f.crit + flare) * dt);
       }
+      // 殭屍經過設施時會攻擊它
+      for (const f of facs) {
+        if (f.dead) continue;
+        let d = 0;
+        for (const z of buckets[f.c]) if (z.hp > 0 && z.stun <= 0 && Math.abs(z.y - f.y) <= 2) d += Math.min(z.wall, 40);
+        if (!d) continue;
+        f.hp -= d * PDEF_FAC_HP.atk * dt;
+        if (f.hp <= 0) wreck(f, w, frac, `🔨 第 ${f.r + 1} 排第 ${f.c + 1} 格的${PDEF_FACS[f.t].name}被打壞了`, 'brk');
+      }
       // 坦克衝撞：路線上的設施被摧毀（這晚之後受損）
       if (boss && boss.hp > 0 && boss.ty === 'tank' && boss.stun <= 0) {
         facs.forEach((f) => {
           if (!f.dead && Math.abs(f.x - boss.x) < 2 && Math.abs(f.y - boss.y) < 1) {
-            f.dead = true; smashed.add(f.key);
-            ev(w, frac, `🛡️ 坦克撞毀了第 ${f.r + 1} 排第 ${f.c + 1} 格的${PDEF_FACS[f.t].name}`, 'boss');
+            wreck(f, w, frac, `🛡️ 坦克撞毀了第 ${f.r + 1} 排第 ${f.c + 1} 格的${PDEF_FACS[f.t].name}`, 'boss');
           }
         });
       }
       if (wall <= 0) break;
     }
+    facs.forEach((f) => facHp[f.key].push(Math.max(0, Math.round((f.hp / f.hpMax) * 100))));
     const wk = kills - startKills;
     const combo = Object.fromEntries(Object.entries(combos).map(([k, v]) => [k, v - comboStart[k]]).filter(([, v]) => v > 0));
     Object.entries(combo).forEach(([k, v]) => { if (v >= 5) ev(w, 0.6, `${k === '照明暴擊' ? '🔦' : k === '麻痺引爆' ? '⚡' : '🔥'} ${k}！連鎖擊殺 ${v} 隻`, 'cb'); });
@@ -312,7 +330,7 @@ export function simulate(input) {
     return {
       day: input.day, held, total, hpMul: Math.round(hpMul * 1000) / 1000, rating: Math.round(rating * 10) / 10,
       wallMax, wallStart: Math.round(wallStart), wallEnd: Math.max(0, Math.round(wall)),
-      waves, kills, facKills, cardKills, smashed: [...smashed], events, plan: { traits: plan.traits, boss: plan.boss, lanes: plan.lanes },
+      waves, kills, facKills, cardKills, smashed: [...smashed], facHp, broke, events, plan: { traits: plan.traits, boss: plan.boss, lanes: plan.lanes },
     };
   }
 }

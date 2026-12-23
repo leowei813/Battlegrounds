@@ -1,6 +1,6 @@
 import {
   PDEF, PDEF_FACS, PDEF_FAC_KEYS, PDEF_FAC_UP, PDEF_BRANCH, PDEF_COMBOS, PDEF_WALL, PDEF_BASE, PDEF_BASE_KEYS, PDEF_RADAR,
-  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM,
+  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM, facHpMax,
 } from '../config/posDefense.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RESOURCES } from '../config/constants.js';
@@ -37,6 +37,15 @@ const FAC_BASE = {
   mine1: [0.5, 0.55, 0.98], mine2: [0.5, 0.56, 0.98], mine3: [0.5, 0.5, 0.98],
   fence1: [0.5, 0.71, 0.98], fence2: [0.47, 0.68, 0.9], fence3: [0.48, 0.7, 0.97],
 };
+/** 重播到目前時間點，設施剩下的耐久比例（0～1）；舊戰報沒有紀錄時回傳 null */
+export function facHpAt(rep, key, w, f) {
+  const h = rep?.facHp?.[key];
+  if (!h || h[w] == null) return null;
+  const b = rep.broke?.[key];
+  if (b && (w > b[0] || (w === b[0] && f >= b[1]))) return 0;
+  const to = h[w + 1] ?? h[w];
+  return Math.max(0, h[w] + (to - h[w]) * Math.min(1, b && w === b[0] ? f / Math.max(0.01, b[1]) : f)) / 100;
+}
 /** 殭屍手繪圖（畫布，載入中為 null）；draw 以腳底為基準、等比縮放、面向左 */
 const zImg = (sp) => zombieArtCanvas(sp, '#e53935');
 function drawZ(ctx, sp, a, q, hh) {
@@ -448,6 +457,8 @@ function draw(ui, v, t) {
   const items = [];
   const badges = [];
   const smashed = new Set(pr ? L.rep.smashed || [] : []);
+  const hpNow = (key) => (pr ? facHpAt(L.rep, key, pr.w, pr.f) : null);
+  const down = (key) => { const h = hpNow(key); return h === null ? !!pr && smashed.has(key) && pr.w >= 4 : h <= 0; };
   Object.entries(st.slots).forEach(([key, s]) => {
     const [c, r] = cellOf(key);
     const x = COLS[c]; const y = ROWS[r];
@@ -464,22 +475,23 @@ function draw(ui, v, t) {
       ctx.save(); ctx.shadowColor = '#000'; ctx.shadowBlur = 7; ctx.lineWidth = 0.8;
       diamond(x, y, CELL_H + 0.12, null, '#2b2a1fd9'); ctx.shadowBlur = 0; diamond(x, y, CELL_H + 0.12, '#6b6448aa', '#4a452f66'); ctx.restore();
       ctx.save();
-      if (s.dmg || (pr && smashed.has(key) && pr.w >= 4)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
+      if (s.dmg || down(key)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
       ctx.transform(1, (ry - ly) / (rx - lx), 0, 1, a, q);
       ctx.drawImage(im, -fw * cx, -fh * cy, fw, fh);
       ctx.restore();
-      if (s.dmg && !L) { ctx.font = `${Math.round(11 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - fh * 0.85); }
+      if ((s.dmg && !L) || down(key)) { ctx.font = `${Math.round(11 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - fh * 0.85); }
       if (!pr) badges.push(() => {
       const [bx0, by0] = sc.proj(x + CELL_H, y + CELL_H * 0.2); const br0 = mob ? 3.2 : 4.4;
       ctx.fillStyle = '#1E1E24ee'; ctx.beginPath(); ctx.arc(bx0, by0, br0, 0, 7); ctx.fill();
       ctx.fillStyle = s.lv >= 3 ? '#ffd54f' : '#e0e0e0'; ctx.font = `800 ${br0 * 1.55}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(s.lv, bx0, by0 + br0 * 0.55);
       });
-      const fh0 = pr ? L.rep.facHp?.[key]?.[pr.w] : null;
-      if (fh0) {
-        const hv = Math.max(0, fh0[0] + (fh0[1] - fh0[0]) * Math.min(1, pr.f)); const bw = (rx - lx) * 0.6;
+      const hv = hpNow(key);
+      // 只在受傷時顯示血條，滿血不佔畫面
+      if (hv !== null && hv > 0 && hv < 1) badges.push(() => {
+        const bw = (rx - lx) * 0.6;
         ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, q + 6.4, bw + 1.2, 3.2);
         ctx.fillStyle = hv < 0.35 ? '#ef5350' : '#4fc3f7'; ctx.fillRect(a - bw / 2, q + 7, bw * hv, 2);
-      }
+      });
       if (s.fl && !L) {
         const fx = a - fw * 0.35; const fy = q - fh * 0.9;
         ctx.strokeStyle = '#eceff1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(fx, fy + 16); ctx.lineTo(fx, fy - 2); ctx.stroke();
@@ -500,7 +512,7 @@ function draw(ui, v, t) {
     const R = (i, kk) => { const s0 = Math.sin(i * 127.1 + kk * 311.7 + pr.w * 17.3) * 43758.5453; return s0 - Math.floor(s0); };
     const mix = Object.keys(PDEF_ZT);
     // v19.21：會攻擊的設施（照明、受損中的不算）；被打的殭屍顯示血條與攻擊特效
-    const guns = Object.entries(st.slots).filter(([key, s2]) => s2.t !== 'light' && !(smashed.has(key) && pr.w >= 4)).map(([key, s2]) => { const [c, r] = cellOf(key); return { t: s2.t, x: COLS[c], y: ROWS[r] }; });
+    const guns = Object.entries(st.slots).filter(([key, s2]) => s2.t !== 'light' && !down(key)).map(([key, s2]) => { const [c, r] = cellOf(key); return { t: s2.t, x: COLS[c], y: ROWS[r] }; });
     let leakN = 0; let hitN = 0;
     for (let i = 0; i < N; i += 1) if (!(R(i, 4) < killRate)) leakN += 1;
     for (let i = 0; i < N; i += 1) {
@@ -616,7 +628,7 @@ function banners(v, L, pr) {
   const b = v.board;
   const W = L.rep.waves[pr.w];
   const start = pr.f < 0.12 && W ? [[pr.w, 0, `☣ 第 ${pr.w + 1} 波・${W.name} ${fmt(W.n)} 隻來襲`, pr.w === 4 ? 'boss' : '']] : [];
-  const evs = [...start, ...(L.rep.events || []).filter((e) => e[3] !== 'cb' && e[0] === pr.w && pr.f >= e[1] && pr.f - e[1] < 0.18)].slice(-2);
+  const evs = [...start, ...(L.rep.events || []).filter((e) => e[3] !== 'cb' && e[3] !== 'brk' && e[0] === pr.w && pr.f >= e[1] && pr.f - e[1] < 0.18)].slice(-2);
   const html = evs.map((e, i) => `<div class="pd-ban ${e[3]} ${i ? 'b2' : ''}">${escapeHtml(e[2])}</div>`).join('');
   if (b.banners.dataset.h !== html) { b.banners.innerHTML = html; b.banners.dataset.h = html; }
 }
@@ -680,8 +692,8 @@ function facDetail(ui, v, key) {
     vote = `<div class="combo">${x.icon} 已進化：${x.name}・${x.desc}</div>`;
   }
   const repair = s.dmg ? `<div class="pd-sub bad">⚠️ 受損中：效果減半</div><div class="cost">修復：${costHtml(g, g.pdef.repairCost(key, st))}</div><div class="btns"><button class="btn r" data-action="pdRepair" data-k="${key}">🔧 修復${s.fl === 'fix' ? `（回應求援 +${PDEF.helpBonus}）` : ''}</button></div>` : '';
-  return `<div class="pd-card"><h4>${F.icon} ${branchName(s) || F.name} Lv${s.lv}${pdHelp(`f${s.t}`, `${F.name}：${F.desc}。<br>捐獻材料可以升級（最高 Lv5），Lv3 依投票進化成兩種方向之一。<br>被首領摧毀或失守時會受損，修復前效果減半。`)}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格</span></h4>
-  <div class="fd"><img src="${im}" alt=""><div class="t"><b>${escapeHtml(s.bn || '倖存者')} 建造</b><small>${rep ? `昨晚擊殺 ${fmt(kills)} 隻` : '尚未參戰'}・等級倍率 ×${PDEF_LVM[s.lv]}</small>${s.fl ? `<small class="bad">🚩 ${escapeHtml(s.fn || '')} 插旗求援：${s.fl === 'fix' ? '需要修復' : '需要升級'}</small>` : ''}</div></div>
+  return `<div class="pd-card"><h4>${F.icon} ${branchName(s) || F.name} Lv${s.lv}${pdHelp(`f${s.t}`, `${F.name}：${F.desc}。<br>捐獻材料可以升級（最高 Lv5），Lv3 依投票進化成兩種方向之一。<br>殭屍經過時會攻擊設施，耐久歸 0 當晚停用；被打壞或失守時會受損，修復前效果與耐久減半。`)}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格</span></h4>
+  <div class="fd"><img src="${im}" alt=""><div class="t"><b>${escapeHtml(s.bn || '倖存者')} 建造</b><small>${rep ? `昨晚擊殺 ${fmt(kills)} 隻` : '尚未參戰'}・等級倍率 ×${PDEF_LVM[s.lv]}・耐久 ${s.dmg ? `${fmt(Math.round(facHpMax(s.t, s.lv) / 2))} / ` : ''}${fmt(facHpMax(s.t, s.lv))}</small>${s.fl ? `<small class="bad">🚩 ${escapeHtml(s.fn || '')} 插旗求援：${s.fl === 'fix' ? '需要修復' : '需要升級'}</small>` : ''}</div></div>
   ${cb}
   ${need ? `<div class="pd-bar"><i style="width:${Math.min(100, ((s.pts || 0) / need) * 100)}%"></i><span>升級 Lv${s.lv + 1}：${fmt(s.pts || 0)} / ${fmt(need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}
   ${vote}${repair}
