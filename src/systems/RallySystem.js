@@ -688,7 +688,7 @@ export class RallySystem {
         const items = Array.from({ length: (1 + Math.floor(teams.length / 2)) * NPC_REWARD_MUL }, () => g.equipment.generate({ level: n.level, boost: 0.4 }));
         const dealt = {};
         (result.team || []).forEach((x) => { const p = x.ally?.player; if (p) dealt[p] = (dealt[p] || 0) + (x.dealt || 0); });
-        // v18：掠奪累積物資與金錢的一半，依集結規則分配
+        // v18：掠奪全部累積物資與金錢，依集結規則分配
         const lt = g.npcs.lootOf(n, now);
         share(lt.coins, items, lt.mats, dealt);
         // 「就是要鎖你」：每支參戰隊伍各自抽一次
