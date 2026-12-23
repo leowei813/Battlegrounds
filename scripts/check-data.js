@@ -7985,6 +7985,38 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(many.length === RK && many[0].id === 'd0', '地下城報告也最多保留最新 20 筆');
 }
 
+// ---- v19.22：全員換裝 ----
+{
+  const gq = Game.newGame({ playerName: 'EQ', classId: 'warrior', lat: 25, lon: 121 });
+  gq.state.map.pois = fillPois([], 25, 121);
+  gq.shelter.establish(gq.state.map.pois.find((p) => gq.shelter.canEstablish(p).ok));
+  for (let i = 0; i < 3; i += 1) { const c = gq.survivors.makeCandidate(20); gq.survivors.addSurvivor(c); c.status = 'idle'; }
+  const svs = gq.state.survivors;
+  const out = svs[svs.length - 1];
+  out.status = 'exploring';
+  gq.equipment.storeCap = () => 999;
+  const mk = (level) => { const it = gq.equipment.generate({ level, type: 'helmet', rarity: 'common' }); it.loc = 'store'; gq.state.inventory.items.push(it); return it; };
+  for (let i = 0; i < 6; i += 1) mk(1);
+  const first = gq.equipment.equipOrder()[0];
+  const r = gq.equipment.quickEquipAll();
+  const worn = svs.map((s) => s.equipment.helmet).filter(Boolean);
+  assert(r.ok && r.people >= 3 && new Set(worn).size === worn.length && first.equipment.helmet, `全員換裝：在家的人都換上裝備，不會重複（${r.msg}）`);
+  assert(!out.equipment.helmet, '全員換裝：外出的人不受影響');
+  assert(gq.equipment.quickEquipAll().n === 0, '全員換裝：再按一次不會重複換');
+  // 星級轉移：清單的目標不重複，花費與清單一致
+  gq.state.player.coins = 1e9;
+  svs.filter((s) => s.status === 'idle').forEach((s) => { gq.equipment.getItem(s.equipment.helmet).star = 2; });
+  for (let i = 0; i < 2; i += 1) { const it = gq.equipment.generate({ level: 1, type: 'helmet', rarity: 'epic' }); it.loc = 'store'; gq.state.inventory.items.push(it); }
+  const mv = gq.casino.allMovePlan();
+  const tos = mv.flatMap((x) => x.plan.map((m) => m.to));
+  const want = mv.reduce((a, x) => a + x.plan.reduce((t, m) => t + m.cost, 0), 0);
+  const c0 = gq.state.player.coins;
+  const r2 = gq.equipment.quickEquipAll(mv);
+  assert(tos.length > 0 && new Set(tos).size === tos.length && r2.cost <= want && c0 - gq.state.player.coins === r2.cost, `全員換裝：星級轉移不重複、花費不超過預告（${r2.msg}）`);
+  svs.forEach((s) => { s.status = 'exploring'; });
+  assert(!gq.equipment.quickEquipAll().ok, '全員換裝：沒有人在家時提示');
+}
+
 // ---- v17.3：屍王降臨（全服共鬥世界王） ----
 {
   const { WORLD_BOSS: WB, WORLD_BOSS_ROSTER: WBR, WORLD_BOSS_REWARD: WBRW } = await import('../src/config/eventModes.js');

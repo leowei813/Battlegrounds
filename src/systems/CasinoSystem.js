@@ -296,6 +296,12 @@ export class CasinoSystem {
     return plan;
   }
 
+  /** 全員換裝的轉移清單：戰力高的人優先，同一件裝備只會轉移一次 */
+  allMovePlan() {
+    const used = new Set();
+    return this.game.equipment.equipOrder().map((sv) => ({ id: sv.id, plan: this.quickMovePlan(sv.id).filter((m) => !used.has(m.to) && used.add(m.to)) })).filter((x) => x.plan.length);
+  }
+
   /** 依建議轉移星級（金錢不夠的略過），回傳轉了幾件 */
   applyMovePlan(plan) {
     let n = 0;

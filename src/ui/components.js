@@ -204,7 +204,7 @@ export function geneStar(game, sv) {
   return n ? `<i class="gene-st${n >= GENE.maxStars ? ' max' : ''}" style="color:${GENE_COLORS[n]}" title="基因改造 ${n}/${GENE.maxStars}：全能力 +${Math.round(GENE.statPct * n * 100)}%">★</i>` : '';
 }
 
-export function survivorStatus(game, sv, now = Date.now()) {
+export function survivorStatus(game, sv, now = Date.now(), { job = true } = {}) {
   const tags = [];
   const death = game.survivors.deathCountdown(sv, now);
   if (death != null) tags.push(`<span class="tag tag-red blink">${badge('sts', 'death', 14, '⚰️')} ${formatDuration(death)} 後死亡</span>`);
@@ -212,13 +212,13 @@ export function survivorStatus(game, sv, now = Date.now()) {
   if (game.survivors.isStarving()) tags.push(`<span class="tag tag-red">${badge('sts', 'starving', 14, '🍽️')} 飢餓</span>`);
   if (sv.status === 'exploring') tags.push(`<span class="tag tag-blue">${outLabel(game, sv)}</span>`);
   else if (sv.geneJob) tags.push(`<span class="tag tag-gene">🧬 基因改造中（${sv.geneJob.to - 1}/${GENE.maxStars} → ${sv.geneJob.to}/${GENE.maxStars}）・剩 ${formatDuration(Math.max(0, sv.geneJob.endAt - now))}</span>`);
-  else if (!sv.severe) tags.push(`<span class="tag">${badge('job', JOBS[sv.job] ? sv.job : 'idle', 14, JOBS[sv.job]?.icon || '')} ${JOBS[sv.job]?.name || '閒置'}</span>`);
+  else if (job && !sv.severe) tags.push(`<span class="tag">${badge('job', JOBS[sv.job] ? sv.job : 'idle', 14, JOBS[sv.job]?.icon || '')} ${JOBS[sv.job]?.name || '閒置'}</span>`);
   // 副本：今天已報名（還沒結算）
   const dg = !sv.dungeon && game.dungeon?.signedDungeon(sv.id, now);
   if (dg && !game.dungeon.state.sign[`${dg}-${game.dungeon.constructor.dayKey(now)}`]?.settled) tags.push(`<span class="tag tag-dg" title="今天報名地下感染區，17:50 鎖定"><span class="dg-ic-inline">${DG_PIN_SVG}</span>副本${game.dungeon.isLocked(sv, now) ? '・已鎖定' : ''}</span>`);
   const tw = towerTag(game, sv);
   if (tw) tags.push(tw);
-  return `<span class="tags">${tags.join('')}</span>`;
+  return tags.length || job ? `<span class="tags">${tags.join('')}</span>` : '';
 }
 
 /** 生命條（重傷時顯示脫離重傷的門檻） */
