@@ -4,7 +4,7 @@ import {
 import { zoneAt } from '../config/zones.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, haversine } from '../utils/math.js';
-import { btn } from './components.js';
+import { btn, helpQ, helpRow } from './components.js';
 import { openTeamPicker } from './TeamPicker.js';
 import { fmtWan } from '../systems/WorldBossSystem.js';
 import { lootBrief } from '../systems/BlockadeSystem.js';
@@ -123,7 +123,7 @@ function bossBody(game, b) {
     ${rows || '<p class="muted">還沒有人出擊</p>'}
     <div class="ev-sec">結算獎勵（依傷害排名）</div>
     <div class="ev-grid">${boxes}</div>
-    <p class="muted">每次出擊結束立即獲得依傷害計算的材料與金錢；屍王被擊倒後依排名發箱。${Math.round(WORLD_BOSS.stayMs / 3600000)} 小時內沒擊倒，屍王離開，結算獎勵減半。之後每一隻的血量會依上一隻被擊倒的速度自動調整。</p>
+    ${helpRow(`每次出擊結束立即獲得依傷害計算的材料與金錢；屍王被擊倒後依排名發箱。${Math.round(WORLD_BOSS.stayMs / 3600000)} 小時內沒擊倒，屍王離開，結算獎勵減半。之後每一隻的血量會依上一隻被擊倒的速度自動調整。`, '獎勵說明')}
     ${st.state === 'active' ? `<div class="btn-row">${btn(`⚔️ 派隊挑戰（剩 ${tries} 次）`, 'bossGo', {}, { cls: 'btn-danger', disabled: !canGo })}</div>` : ''}`;
 }
 
@@ -142,7 +142,7 @@ export function openBoss(panel, id) {
       const sh = g.shelter.primary();
       openTeamPicker(ui, {
         title: `${b.icon} 挑戰${b.name}`,
-        intro: `<p class="muted">隊伍移動到${escapeHtml(b.name)}所在地，抵達後交戰 ${WORLD_BOSS.fightSec} 秒，造成的傷害計入全服排行；倒下的隊員重傷回避難所休養。建議隊伍總戰力 ${fmtWan(WORLD_BOSS.power)} 以上。</p>`,
+        intro: `<p class="muted">建議隊伍總戰力 ${fmtWan(WORLD_BOSS.power)} 以上</p>${helpRow(`隊伍移動到${escapeHtml(b.name)}所在地，抵達後交戰 ${WORLD_BOSS.fightSec} 秒，造成的傷害計入全服排行；倒下的隊員重傷回避難所休養。`)}`,
         vehicles: true,
         distanceM: sh ? haversine(sh.lat, sh.lon, b.lat, b.lon) : 0,
         trip: { poi: { id: `boss:${b.id}`, lat: b.lat, lon: b.lon, type: 'military', boss: true }, searchMin: 0 },
@@ -181,12 +181,12 @@ function bzInfoBody(game, z) {
       ${card('💀 全隊被擊潰', '這趟搜刮物全部丟失（裝備保留）')}
     </div>
     <div class="label">可能內容（越後面的輪次越好）</div>
-    <p>🔩 零件、🧵 布料（最高 ${Math.max(...Object.keys(Z.part).map(Number))} 階）、⚙️ 稀有材料、💰 金錢<br><small class="muted">第 ${BLOCKADE.bpFrom} 輪起有機率出現設計圖；收穫約為同區探索的 1.2 倍起，每多一輪再 +${Math.round(BLOCKADE.grow * 100)}%</small></p>
+    <p>🔩 零件、🧵 布料（最高 ${Math.max(...Object.keys(Z.part).map(Number))} 階）、⚙️ 稀有材料、💰 金錢${helpQ(`第 ${BLOCKADE.bpFrom} 輪起有機率出現設計圖；收穫約為同區探索的 1.2 倍起，每多一輪再 +${Math.round(BLOCKADE.grow * 100)}%`)}</p>
     <div class="label">建議隊伍總戰力</div>
-    <p><b>${fmtWan(Z.power)} 以上</b><small class="muted">（威脅值越高，遭遇的屍群越強；夜晚威脅上升較快）</small></p>
+    <p><b>${fmtWan(Z.power)} 以上</b>${helpQ('威脅值越高，遭遇的屍群越強；夜晚威脅上升較快。')}</p>
     <div class="label">自動撤離（離線時也會執行）</div>
     ${autoHtml(bz.st.auto)}
-    <p class="muted">每次封鎖區開放，每位玩家可派 1 支隊伍。下一次開放：${(() => { const n = bz.next(now); return n ? `週${wd(n.start)} ${hm(n.start)}` : '—'; })()}</p>
+    <p class="muted">${helpQ('每次封鎖區開放，每位玩家可派 1 支隊伍。')} 下一次開放：${(() => { const n = bz.next(now); return n ? `週${wd(n.start)} ${hm(n.start)}` : '—'; })()}</p>
     <div class="btn-row">${btn('🚧 派隊進入', 'bzGo', {}, { cls: 'btn-primary', disabled: !can.ok || !game.shelter.hasShelter() })}</div>
     ${can.ok ? '' : `<p class="muted">${escapeHtml(can.reason)}</p>`}`;
 }
@@ -245,7 +245,7 @@ export function openBz(panel, id) {
       const sh = g.shelter.primary();
       openTeamPicker(ui, {
         title: '🚧 進入封鎖區',
-        intro: `<p class="muted">隊伍移動到封鎖區後每 ${Math.round(BLOCKADE.roundMs / 60000)} 分鐘搜刮一輪，達到自動撤離條件或你下令撤離時離開；撤離要打贏追擊戰才能全部帶回。建議隊伍總戰力 ${fmtWan(bz.zoneDef(z).power)} 以上。</p>`,
+        intro: `<p class="muted">建議隊伍總戰力 ${fmtWan(bz.zoneDef(z).power)} 以上</p>${helpRow(`隊伍移動到封鎖區後每 ${Math.round(BLOCKADE.roundMs / 60000)} 分鐘搜刮一輪，達到自動撤離條件或你下令撤離時離開；撤離要打贏追擊戰才能全部帶回。`)}`,
         vehicles: true,
         distanceM: sh ? haversine(sh.lat, sh.lon, z.lat, z.lon) : 0,
         trip: { poi: { id: `bz:${z.id}`, lat: z.lat, lon: z.lon, type: 'military', blockade: true }, searchMin: 0 },
@@ -305,11 +305,11 @@ function mevBody(game, e, sel) {
     return `${head}
       <div class="label">巢穴耐久（全服共同）</div>
       <div class="bar nest"><div class="bar-fill" style="width:${Math.round((st.pct ?? 1) * 1000) / 10}%"></div><span>${fmtWan(st.left ?? NEST.hp)} / ${fmtWan(st.hp ?? NEST.hp)}（${Math.ceil((st.pct ?? 1) * 100)}%）・參與 ${rank.length} 人</span></div>
-      <p class="muted">${keep ? `巢穴會一直存在到被打掉為止。打掉後參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。出現超過 45 分鐘還沒打掉：附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%，打掉後恢復。${st.burst ? '<b>（目前已爆發）</b>' : ''}` : `45 分鐘內打掉：參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。`}</p>
+      ${helpRow(keep ? `巢穴會一直存在到被打掉為止。打掉後參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。出現超過 45 分鐘還沒打掉：附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%，打掉後恢復。${st.burst ? '<b>（目前已爆發）</b>' : ''}` : `45 分鐘內打掉：參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。`, '規則說明')}
       ${rows ? `<div class="ev-sec">參與排行</div>${rows}` : ''}${mi >= 8 ? `<div class="ev-row me"><span>${mi + 1}. 你</span><b>${fmtWan(rank[mi].d)}</b></div>` : ''}
       <div class="ev-sec">打掉後的獎勵（依傷害比例分配）</div>
       <div class="ev-grid">${card('🔩 3～5 階材料', '依傷害比例分配')}${card('⚙️ 稀有材料', `傷害最高的人另外 +${NEST.topParts}`)}${card('⭐ 經驗', `參戰隊員各得升級所需的 ${Math.round(NEST.xpPct * 100)}%`)}</div>
-      <p class="muted">每位玩家${keep ? '每 2 小時' : '同一個巢穴'}最多出擊 ${NEST.tries} 次，每次交戰 ${NEST.fightSec} 秒。建議隊伍總戰力 40 萬以上，一般需要 2～3 位玩家合作。</p>
+      ${helpRow(`每位玩家${keep ? '每 2 小時' : '同一個巢穴'}最多出擊 ${NEST.tries} 次，每次交戰 ${NEST.fightSec} 秒。建議隊伍總戰力 40 萬以上，一般需要 2～3 位玩家合作。`, '出擊規則')}
       ${teamLine}${go(`⚔️ 派隊攻擊（剩 ${Math.max(0, tries)} 次）`)}`;
   }
   if (e.type === 'caravan') {
@@ -362,7 +362,7 @@ export function openMev(panel, id) {
       const buy = [...sel];
       openTeamPicker(ui, {
         title: `${T.icon} ${T.name}`,
-        intro: `<p class="muted">${e.type === 'caravan' ? '隊伍抵達商隊後取貨，背著回避難所。' : e.type === 'migrate' ? '隊伍前往攔截點，和遷徙的屍群交戰。' : e.type === 'nest' ? `隊伍抵達後攻擊巢穴 ${NEST.fightSec} 秒，傷害計入全服共同耐久。` : '隊伍抵達後和守衛殭屍交戰，先到先得。'}</p>`,
+        intro: helpRow(`${e.type === 'caravan' ? '隊伍抵達商隊後取貨，背著回避難所。' : e.type === 'migrate' ? '隊伍前往攔截點，和遷徙的屍群交戰。' : e.type === 'nest' ? `隊伍抵達後攻擊巢穴 ${NEST.fightSec} 秒，傷害計入全服共同耐久。` : '隊伍抵達後和守衛殭屍交戰，先到先得。'}`),
         vehicles: true,
         distanceM: sh ? haversine(sh.lat, sh.lon, pt.lat, pt.lon) : 0,
         trip: { poi: { id: `mev:${e.id}`, lat: pt.lat, lon: pt.lon, type: 'military', mev: true }, searchMin: 0 },

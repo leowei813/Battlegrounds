@@ -3,6 +3,7 @@ import {
 } from '../../config/research.js';
 import {
   btn, needHtml, timerBar, affordable, metaOf, icoOf,
+  helpQ,
 } from '../components.js';
 import { formatDuration } from '../../utils/math.js';
 import { PARALLEL_LAB } from '../../systems/ResearchSystem.js';
@@ -217,7 +218,7 @@ export class ResearchPanel {
       ${lab < 1 ? `<div class="card warn">需要先在避難所建造「研究中心」。${btn('前往避難所', 'gotoShelter', {}, { cls: 'btn-sm' })}</div>` : ''}
       <h3 class="sh-title">${badge('rs', this.branch, 26, b.icon)} ${b.name} <small>${items.length} 項・已研究 ${lvSum}/${maxSum}</small></h3>
       <div class="chips fac-filter">${FILTERS.map(([k, l]) => `<button class="chip ${this.filter === k ? 'active' : ''}" data-action="rsFilter" data-f="${k}">${l}</button>`).join('')}</div>
-      <small class="muted desk-only">依階段排列，前置科技達到等級後解鎖下一階段。</small>
+      ${helpQ('依階段排列，前置科技達到等級後解鎖下一階段。')}
       ${groups || '<p class="muted">沒有符合的科技。</p>'}
     </div>${this.side()}</div>`;
     return `<div class="sh-layout rs-layout">${nav}<div class="sh-main">${main}</div></div>`;

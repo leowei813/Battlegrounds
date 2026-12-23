@@ -18,7 +18,7 @@ import { POI_SHARE } from '../../systems/PoiShareSystem.js';
 import { EXP_PHASES, phaseIcon, tripProgress } from '../../systems/ExplorationSystem.js';
 import {
   btn, costHtml, metaOf, icoOf, itemCard, progressBar,
-  rallyFlag,
+  rallyFlag, helpQ, helpRow,
 } from '../components.js';
 import { SUPPLIES, SUPPLY_CATS } from '../../config/supplies.js';
 import { INFECTED } from '../../systems/InfectedSystem.js';
@@ -130,7 +130,7 @@ export class MapPanel {
     const g = this.game;
     let delay = RALLY_DELAYS[1];
     const body = () => `<p>${rallyFlag(16)} 目標：<b>${escapeHtml(target.name)}</b>・距避難所 ${g.rally.distanceTo(target)} 公尺</p>
-      <p class="muted">發起後好友會收到通知，可以派隊參加（最多 ${g.rally.maxTeams()} 支隊伍，含你自己）。參加的隊伍會先走到你的避難所集合，倒數結束（或滿員）且全員到齊後一起出發；出發前可以取消。成功後金錢平分，其他物品隨機分配給參加的隊伍。</p>
+      ${helpRow(`發起後好友會收到通知，可以派隊參加（最多 ${g.rally.maxTeams()} 支隊伍，含你自己）。參加的隊伍會先走到你的避難所集合，倒數結束（或滿員）且全員到齊後一起出發；出發前可以取消。成功後金錢平分，其他物品隨機分配給參加的隊伍。`)}
       <div class="label">出發倒數</div><div class="chips">${RALLY_DELAYS.map((d) => `<button class="chip ${d === delay ? 'active' : ''}" data-action="delay" data-d="${d}">${d} 分鐘</button>`).join('')}</div>
       <div class="btn-row">${btn('選擇隊伍', 'pick', {}, { cls: 'btn-primary' })}</div>`;
     this.ui.modal.open({
@@ -225,7 +225,7 @@ export class MapPanel {
         if (action === 'join') {
           openTeamPicker(this.ui, {
             title: `🚩 參加集結：${d.target.name}`,
-            intro: `<p class="muted">先走到「${escapeHtml(d.ownerName)}」的避難所集合，再和大家一起出發攻打；打完從目標直接回家。</p>`,
+            intro: `${helpRow(`先走到「${escapeHtml(d.ownerName)}」的避難所集合，再和大家一起出發攻打；打完從目標直接回家。`)}`,
             vehicles: true,
             distanceM: g.rally.distanceTo(d.target),
             confirmLabel: '參加',
@@ -257,7 +257,7 @@ export class MapPanel {
       <p>守軍：${v.roster || unknown}</p>
       ${v.decay != null ? `<p class="muted">未清除時每小時回復 ${v.decay}% 感染</p>` : ''}
       ${v.power != null ? `<p class="muted">⚔️ 守軍總戰力約 ${v.power}（建議多人集結）</p>` : ''}
-      <p class="muted">每場戰鬥打到全員倒下或淨化 100%，淨化度會累積（所有倖存者共用）。淨化 100% 時消滅據點，消滅後（現實時間）${INFECTED.respawnDays} 天在原地重新出現；未被消滅時淨化度不會歸零，只會緩慢回復感染。</p>
+      ${helpRow(`每場戰鬥打到全員倒下或淨化 100%，淨化度會累積（所有倖存者共用）。淨化 100% 時消滅據點，消滅後（現實時間）${INFECTED.respawnDays} 天在原地重新出現；未被消滅時淨化度不會歸零，只會緩慢回復感染。`)}
       <div class="sp-hint">✨ <b>特殊物品</b>：消滅時必得 🔒「${LOCK_ITEM.name}」×${LOCK_ITEM.infectBase}，參戰 ${LOCK_ITEM.infectBonusAt} 人以上 ×${LOCK_ITEM.infectBase + 1}（集結時每支隊伍各得一份）</div>
       <div class="btn-row">${btn('☣️ 派隊淨化', 'attackInf', {}, { cls: 'btn-danger', disabled: !g.shelter.hasShelter() })}${btn(`${rallyFlag(16)} 發起集結`, 'rallyInf', {}, { cls: 'btn-primary', disabled: !rally.ok, title: rally.reason || '' })}</div>`;
   }
@@ -279,7 +279,7 @@ export class MapPanel {
         const sh = g.shelter.primary();
         openTeamPicker(this.ui, {
           title: `☣️ 淨化：${s.name}`,
-          intro: '<p class="muted">戰鬥會持續到全員倒下或淨化 100%，倒下的隊員會重傷。</p>',
+          intro: helpRow('戰鬥會持續到全員倒下或淨化 100%，倒下的隊員會重傷。'),
           vehicles: true,
           distanceM: sh ? haversine(sh.lat, sh.lon, s.lat, s.lon) : 0,
           trip: { poi: g.infected.asPoi(s.id), searchMin: 2, searchLabel: '淨化' },
@@ -318,7 +318,7 @@ export class MapPanel {
       <p class="muted">🔭 偵查 Lv${v.lv}：${v.lv >= 15 ? '情報完整，掠奪隊行軍較慢' : v.lv >= 11 ? '可得知圍牆與防禦火力' : v.lv >= 9 ? '可得知下次掠奪時間' : v.lv >= 7 ? '可得知確切累積物資與戰力' : v.lv >= 5 ? '可得知大約累積物資' : v.lv >= 3 ? '可得知確切等級、守軍、傷亡與累積天數' : v.lv >= 1 ? '只知道大約等級' : '只知道名稱'}（研究「偵查」取得更多情報）</p>
       <p>守軍：${garrison}</p>
       <div class="npc-box">
-        <p>⚔️ 建議戰力 <b>${v.power != null ? `${fmtPower(v.power)}` : '？？？'}</b> 以上（約需 3 位玩家集結）<small class="muted block">守軍會使用藥品；隊伍藥品欄帶藥品會更容易打贏，建議戰力不含藥品。</small></p>
+        <p>⚔️ 建議戰力 <b>${v.power != null ? `${fmtPower(v.power)}` : '？？？'}</b> 以上（約需 3 位玩家集結）${helpQ('守軍會使用藥品；隊伍藥品欄帶藥品會更容易打贏，建議戰力不含藥品。')}</p>
         <p>📦 <b>累積物資</b>（消滅時掠奪 ${Math.round(B.lootPct * 100)}%，依集結規則分配）</p>
         ${v.accum != null ? `<div class="npc-acc"><i style="width:${accPct}%"></i></div><p class="muted">已累積 ${(Math.floor(v.accum * 10) / 10).toFixed(1)} 天／最多 ${B.accumDays} 天</p>` : '<p class="muted">累積天數：？？？（偵查 Lv3 可得知）</p>'}
         <p>${loot}</p>
@@ -355,7 +355,7 @@ export class MapPanel {
         const sh = g.shelter.primary();
         openTeamPicker(this.ui, {
           title: `⚔️ 攻打：${n.name}`,
-          intro: `<p class="muted">守軍 ${g.npcs.intelView(n).level}${g.npcs.intel() >= 7 ? `・建議戰力 ${g.npcs.displayPower(n)} 以上` : ''}。約需 3 位玩家集結才能消滅，消滅時掠奪累積物資的 ${Math.round(NPC_BASE.lootPct * 100)}%。</p>`,
+          intro: `<p class="muted">守軍 ${g.npcs.intelView(n).level}${g.npcs.intel() >= 7 ? `・建議戰力 ${g.npcs.displayPower(n)} 以上` : ''}。</p>${helpRow(`約需 3 位玩家集結才能消滅，消滅時掠奪累積物資的 ${Math.round(NPC_BASE.lootPct * 100)}%。`)}`,
           vehicles: true,
           distanceM: sh ? haversine(sh.lat, sh.lon, n.lat, n.lon) : 0,
           trip: { poi: g.npcs.asPoi(n.id), searchMin: 2, searchLabel: '攻打' },
@@ -486,7 +486,7 @@ export class MapPanel {
       <div class="pick-list">${p.bases.map((b, i) => `<div class="pick-row"><span>${b.primary ? '⭐' : '🏴'} ${escapeHtml(b.name)}</span><small class="muted">警戒 ${b.alert}m・駐守 ${b.guards} 人</small>
         <span>${btn('📍', 'fly', { i }, { cls: 'btn-xs btn-ghost' })}${rel === 'friend' ? '' : btn('⚔️ 攻擊', 'attackBase', { i }, { cls: 'btn-xs btn-danger' })}</span></div>`).join('')}</div>
       ${trips.length ? `<div class="label">探索中</div><ul class="event-list">${trips.map((x) => `<li>${EXP_PHASES[tripProgress(x, now).phase].icon} 前往「${escapeHtml(x.target || '某處')}」・${x.members} 人・剩 ${formatDuration(x.endAt - now)}</li>`).join('')}</ul>` : ''}
-      <p class="muted">玩家之間預設中立：探索時會繞開對方的警戒範圍。攻擊後雙方變成敵對——敵對時經過對方有駐守人員的據點範圍會遭到攻擊。友好需要雙方同意，友好時不能互相攻擊。友好玩家的據點遭到屍潮攻擊時可以看到狀況；夜晚屍潮或有 NPC／玩家正前來攻打時，可以直接派隊前往協防（趕路較快，一起守城迎戰）；自己避難所的屍潮防禦範圍涵蓋到對方據點時，防禦設施也會自動協助。</p>`;
+      ${helpRow(`玩家之間預設中立：探索時會繞開對方的警戒範圍。攻擊後雙方變成敵對——敵對時經過對方有駐守人員的據點範圍會遭到攻擊。友好需要雙方同意，友好時不能互相攻擊。友好玩家的據點遭到屍潮攻擊時可以看到狀況；夜晚屍潮或有 NPC／玩家正前來攻打時，可以直接派隊前往協防（趕路較快，一起守城迎戰）；自己避難所的屍潮防禦範圍涵蓋到對方據點時，防禦設施也會自動協助。`)}`;
   }
 
   openPlayer(playerId) {
@@ -532,7 +532,7 @@ export class MapPanel {
     const b = p.bases.find((x) => x.primary) || p.bases[0];
     openTeamPicker(this.ui, {
       title: `🛡️ 協防：${p.name}・${b.name}`,
-      intro: '<p class="muted">隊伍趕往友好玩家的據點（移動速度是一般的 2 倍，自動繞開 NPC 與敵對玩家的警戒範圍），抵達後一起防守：夜晚抵禦屍潮到天亮；白天留守 1 小時，NPC 或玩家來攻打時一起守城、破牆後一起迎戰（會受傷，重傷需要治療）。可以隨時召回。屍潮只在對方開著遊戲時進行。</p>',
+      intro: helpRow('隊伍趕往友好玩家的據點（移動速度是一般的 2 倍，自動繞開 NPC 與敵對玩家的警戒範圍），抵達後一起防守：夜晚抵禦屍潮到天亮；白天留守 1 小時，NPC 或玩家來攻打時一起守城、破牆後一起迎戰（會受傷，重傷需要治療）。可以隨時召回。屍潮只在對方開著遊戲時進行。'),
       vehicles: true,
       distanceM: sh ? haversine(sh.lat, sh.lon, b.lat, b.lon) : 0,
       trip: { poi: g.assist.asPoi(`assist:${p.id}`), searchMin: 0, searchLabel: '協防' },
@@ -552,7 +552,7 @@ export class MapPanel {
     const poiId = `pvp:${p.id}#${index}`;
     openTeamPicker(this.ui, {
       title: `⚔️ 突襲：${p.name}・${b.name}`,
-      intro: `<p class="muted">對方駐守 ${b.guards} 人（約 Lv${b.guardLevel}）。勝利可搶走物資（對方損失 10% 資源），帶載具可以搬更多。攻擊後雙方敵對。</p>`,
+      intro: `<p class="muted">對方駐守 ${b.guards} 人（約 Lv${b.guardLevel}）。</p>${helpRow('勝利可搶走物資（對方損失 10% 資源），帶載具可以搬更多。攻擊後雙方敵對。')}`,
       vehicles: true,
       routeOption: true,
       distanceM: sh ? haversine(sh.lat, sh.lon, b.lat, b.lon) : 0,
@@ -591,7 +591,7 @@ export class MapPanel {
         rows.push(`<div class="muted">📦 可能出現：${list}（實際所得於探索時隨機）</div>`);
       }
     }
-    rows.push(`<small class="muted block">同一時間只有一支隊伍能探索（依抵達時間先後）；搜空後 ${formatDuration(POI_SHARE.recoverMs)}恢復</small>`);
+    rows.push(`${helpRow(`同一時間只有一支隊伍能探索（依抵達時間先後）；搜空後 ${formatDuration(POI_SHARE.recoverMs)}恢復`)}`);
     return rows.join('');
   }
 
@@ -795,7 +795,7 @@ export class MapPanel {
       <p class="muted">👥 ${names || `${ex.memberIds.length} 人`}</p>
       <div class="it-sum"><span>⏱ 總計 <b>${formatDuration(it.totalMs)}</b></span><span>🏠 預計 <b>${hm}</b> 回到避難所</span>${ex.kind === 'explore' ? `<span>🧭 佇列 <b>${qn}/${g.exploration.queueLimit()}</b></span>` : ''}</div>
       ${curRow}${stopRows}${holdRows}${homeRow}
-      ${it.stops.length || it.holdStops?.length ? '<small class="muted block">每一段（含回程）都沿道路計算；途中出現新的路障或屍群時，下一段會自動重新規劃。預估時間依隊員速度、載具與日夜計算；途中遇到戰鬥或背包裝滿提早回家時會有變動。</small>' : ''}
+      ${it.stops.length || it.holdStops?.length ? helpRow('每一段（含回程）都沿道路計算；途中出現新的路障或屍群時，下一段會自動重新規劃。預估時間依隊員速度、載具與日夜計算；途中遇到戰鬥或背包裝滿提早回家時會有變動。') : ''}
       ${this.ui.panels.explore.checkpointHtml(ex)}
       ${this.chainHtml(ex)}
       ${canRecall ? `<p class="muted">${'召回後隊伍會從目前位置走回避難所（需要移動時間），只會帶回已經到過的檢核點找到的物資。'}</p>` : ''}
@@ -854,7 +854,7 @@ export class MapPanel {
     const body = `
       <p>${t.kind === 'npc' ? '🏴‍☠️' : '👤'} <b>${escapeHtml(t.name)}</b>・${t.kind === 'npc' && g.npcs.intel() < 3 ? '人數不明' : `${t.members} 人`}・${t.kind === 'npc' ? g.npcs.intelView(g.npcs.get(t.npcId)).level : `約 Lv${t.level}`}${dist ? `・距避難所 ${dist} 公尺` : ''}</p>
       <p>${t.phase === 'searching' ? `🔍 正在搜索，約 ${formatDuration(Math.max(0, t.searchEnd - Date.now()))} 後離開` : '🚶 移動中（追不上，等對方停下搜索時才能攔截）'}</p>
-      <p class="muted">派隊攔截：前往對方正在搜索的地點，抵達時交戰；抵達前對方已經離開就會撲空。被擊敗的一方會空手走回自己的據點（返程不公開），身上背包的物資全部被搶走，每件裝備有 ${Math.round(5)}% 機率被搶走。${t.kind === 'player' ? '攻擊後雙方進入敵對。' : ''}</p>
+      ${helpRow(`派隊攔截：前往對方正在搜索的地點，抵達時交戰；抵達前對方已經離開就會撲空。被擊敗的一方會空手走回自己的據點（返程不公開），身上背包的物資全部被搶走，每件裝備有 ${Math.round(5)}% 機率被搶走。${t.kind === 'player' ? '攻擊後雙方進入敵對。' : ''}`)}
       ${rel === 'friend' ? '<p class="tag tag-green">🤝 友好玩家，無法攻擊</p>' : ''}
       <div class="btn-row">${btn('⚔️ 派隊攔截', 'intercept', {}, { cls: 'btn-danger', disabled: !check.ok, title: check.reason || '' })}</div>
       ${check.ok ? '' : `<small class="muted">${escapeHtml(check.reason)}</small>`}`;
@@ -866,7 +866,7 @@ export class MapPanel {
         m.close();
         openTeamPicker(this.ui, {
           title: `⚔️ 攔截：${t.name}`,
-          intro: `<p class="muted">${t.kind === 'npc' ? `對方 ${g.npcs.intel() >= 3 ? `${t.members} 人、` : ''}${g.npcs.intelView(g.npcs.get(t.npcId)).level}` : `對方 ${t.members} 人、約 Lv${t.level}`}。要在對方離開搜索地點前抵達，帶載具可以更快趕到。</p>`,
+          intro: `<p class="muted">${t.kind === 'npc' ? `對方 ${g.npcs.intel() >= 3 ? `${t.members} 人、` : ''}${g.npcs.intelView(g.npcs.get(t.npcId)).level}` : `對方 ${t.members} 人、約 Lv${t.level}`}。</p>${helpRow('要在對方離開搜索地點前抵達，帶載具可以更快趕到。')}`,
           vehicles: true,
           distanceM: dist,
           trip: { poi: { id: t.id, lat: t.lat, lon: t.lon, type: 'military', intercept: true }, searchMin: 0 },
@@ -905,7 +905,7 @@ export class MapPanel {
     // v15.18：避難所沒有大小之分（一律 11 格防禦）；只有建築危險度會影響屍潮
     // v18.2：搬遷不限區域，危險區域提醒屍潮較強
     const warn = zone.id === 'safe' || zone.id === 'normal' ? '' : `<small class="block neg">⚠️ ${zone.name}：夜晚屍潮數量約為安全區的 ${(zone.siegeMul / ZONES[0].siegeMul).toFixed(1)} 倍、殭屍等級 +${zone.siegeLevel}</small>`;
-    const sizeLine = `<small class="muted block">🏠 建立後一律為避難所：防禦欄位 ${BASE_SIZES.huge.slots} 格・警戒範圍 ${BASE_SIZES.huge.alert} 公尺・據點危險度 ${pt.danger} 起（隨文明度增加；越高屍潮殭屍等級與頻率越高）</small>`;
+    const sizeLine = `${helpRow(`🏠 建立後一律為避難所：防禦欄位 ${BASE_SIZES.huge.slots} 格・警戒範圍 ${BASE_SIZES.huge.alert} 公尺・據點危險度 ${pt.danger} 起（隨文明度增加；越高屍潮殭屍等級與頻率越高）`)}`;
     if (base) {
       actions.push(btn('🏠 進入據點', 'enterShelter', {}, { cls: 'btn-primary' }));
       actions.push(btn(base.kind === 'outpost' ? '🏚️ 放棄' : '🚚 搬遷', 'abandon', {}, { cls: 'btn-ghost' }));
@@ -1033,7 +1033,7 @@ export class MapPanel {
         <div>
           <b>${this.game.zombies.groupLabel(gr)}</b> ${gr.boss ? '<span class="tag tag-red">BOSS</span>' : ''}
           <div class="muted">單體：生命 ${sample.maxHp}・攻擊 ${sample.atk}・防禦 ${sample.def}</div>
-          <div class="muted">${gr.node ? `🧟 佔據路口・路線經過這裡的隊伍很可能遭遇戰鬥（出發時可勾選「避開危險路口」）・${this.game.time.phase()?.zombies ? '🌙 夜晚人數較多' : '🌙 夜晚人數會增加、可能由首領帶隊'}${gr.until ? `・${formatDuration(Math.max(0, gr.until - Date.now()))} 後移到別的路口` : ''}<br>` : ''}擊退可得經驗、金錢、材料，並有機率掉落裝備；擊退後 30 分鐘會在別的路口重新出現</div>
+          <div class="muted">${gr.node ? `🧟 佔據路口・路線經過這裡的隊伍很可能遭遇戰鬥（出發時可勾選「避開危險路口」）・${this.game.time.phase()?.zombies ? '🌙 夜晚人數較多' : '🌙 夜晚人數會增加、可能由首領帶隊'}${gr.until ? `・${formatDuration(Math.max(0, gr.until - Date.now()))} 後移到別的路口` : ''}<br>` : ''}${helpQ('擊退可得經驗、金錢、材料，並有機率掉落裝備；擊退後 30 分鐘會在別的路口重新出現。')}</div>
         </div>
       </div>
       <div class="btn-row">${btn('⚔️ 派隊攻擊', 'attack', { id: gr.id }, { cls: 'btn-danger', disabled: !this.game.shelter.hasShelter() })}</div>`;
@@ -1079,7 +1079,7 @@ export class MapPanel {
       <div class="label">守衛殭屍</div>
       <p>🧟 ${Z.guard.n} 隻（Lv${Z.guard.lv}）・<b>建議隊伍總戰力 ${fmt(Z.power)} 以上</b><br><small class="muted">打贏才能拿走空投</small></p>
       ${this.dropWaitersHtml(d, now)}
-      <p class="muted">空投降落前抵達的隊伍會<b>原地等待</b>；降落時互為好友的玩家同一陣營，不同陣營依抵達順序先交戰，勝方再打守衛，材料與金錢依人數平分（設計圖給最先抵達的玩家）。降落後才抵達的隊伍先到先得。帶著空投回程的隊伍可能被其他玩家攔截。</p>
+      ${helpRow(`空投降落前抵達的隊伍會<b>原地等待</b>；降落時互為好友的玩家同一陣營，不同陣營依抵達順序先交戰，勝方再打守衛，材料與金錢依人數平分（設計圖給最先抵達的玩家）。降落後才抵達的隊伍先到先得。帶著空投回程的隊伍可能被其他玩家攔截。`)}
       ${ok ? `<div class="btn-row">${btn('🚀 派隊搶奪', 'dropGo', { id: d.id }, { cls: 'btn-primary', disabled: !g.shelter.hasShelter() })}${btn('🚩 發起集結', 'dropRally', { id: d.id })}</div>` : ''}`;
   }
 
@@ -1146,7 +1146,7 @@ export class MapPanel {
     const sh = g.shelter.primary();
     openTeamPicker(this.ui, {
       title: '📦 搶奪空投',
-      intro: `<p class="muted">隊伍會先移動到空投落點，抵達時和守衛殭屍交戰（建議隊伍總戰力 ${g.airdrop.zoneOf(d).power.toLocaleString()} 以上），打贏就背著空投返回避難所。降落前抵達會原地等待降落，和其他等待的隊伍一起結算（好友同陣營）；空投已被拿走時直接返回。</p>`,
+      intro: `<p class="muted">建議隊伍總戰力 ${g.airdrop.zoneOf(d).power.toLocaleString()} 以上</p>${helpRow('隊伍會先移動到空投落點，抵達時和守衛殭屍交戰，打贏就背著空投返回避難所。降落前抵達會原地等待降落，和其他等待的隊伍一起結算（好友同陣營）；空投已被拿走時直接返回。')}`,
       vehicles: true,
       distanceM: sh ? haversine(sh.lat, sh.lon, d.lat, d.lon) : 0,
       trip: { poi: { id: `drop:${d.id}`, lat: d.lat, lon: d.lon, type: 'military', drop: true }, searchMin: 0 },
@@ -1178,7 +1178,7 @@ export class MapPanel {
     const label = g.zombies.groupLabel(gr);
     openTeamPicker(this.ui, {
       title: `⚔️ 攻擊 ${label}`,
-      intro: '<p class="muted">隊伍會沿道路前往屍群佔據的路口，抵達時自動交戰，再返回避難所。倒下的隊員會受傷，需要休養或使用藥品治療。</p>',
+      intro: helpRow('隊伍會沿道路前往屍群佔據的路口，抵達時自動交戰，再返回避難所。倒下的隊員會受傷，需要休養或使用藥品治療。'),
       vehicles: true,
       distanceM: sh ? haversine(sh.lat, sh.lon, gr.lat, gr.lon) : 0,
       trip: {

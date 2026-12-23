@@ -6,7 +6,7 @@ import {
 } from '../systems/MarketSystem.js';
 import { formatDuration } from '../utils/math.js';
 import { DG_CORES, DG_CORE_KEYS } from '../config/dungeons.js';
-import { btn, metaOf, icoOf, itemCard } from './components.js';
+import { btn, metaOf, icoOf, itemCard, helpQ, helpRow } from './components.js';
 import { amountOf } from '../systems/costUtils.js';
 import { TRADE_POST } from '../config/broadcast.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
@@ -75,7 +75,7 @@ function caravanHtml(g, now) {
   }).join('');
   return `<p>🚚 <b>商隊收購單</b>：鐵輪商隊用高於黑市的價格收購材料，交出就拿到金錢。每天 00:00 刷新・交易所 Lv${lv}：每天 ${cv.count()} 張・收購價為黑市回收價的 <b>×${TRADE_POST.priceMul(lv).toFixed(1)}</b>。</p>
     <div class="cv-list">${cards || '<p class="muted">今天沒有收購單。</p>'}</div>
-    <p class="muted" style="font-size:12px">收購單會優先挑你倉庫裡夠交、數量多的材料・明天 00:00 刷新（剩 ${formatDuration(Math.max(0, left))}）・升級交易所：張數與收購價都會提高</p>`;
+    <p class="muted" style="font-size:12px">明天 00:00 刷新（剩 ${formatDuration(Math.max(0, left))}）${helpQ('收購單會優先挑你倉庫裡夠交、數量多的材料。升級交易所：張數與收購價都會提高。')}</p>`;
 }
 
 /**
@@ -93,7 +93,7 @@ export function exchangeBody(ui, form = {}) {
   const tabs = `<div class="chips">${[['caravan', `🚚 商隊收購 ${cvOpen}/${g.caravan?.count() || 0}`], ['market', '🛒 市場'], ['mine', `📋 我的刊登 ${mk.mine().length}`], ['post', '➕ 刊登']]
     .map(([v, t]) => `<button class="chip ${view === v ? 'active' : ''}" data-action="exView" data-v="${v}">${t}</button>`).join('')}</div>`;
   const head = `<p>🏪 交易所 Lv${lv}：可同時刊登賣單 <b>${mk.limit()}</b> 筆、收購 <b>${mk.limit()}</b> 筆（目前 ${mk.openCount('sell')}／${mk.openCount('buy')}）。💰 你的金錢：<b>${g.state.player.coins}</b></p>
-    <p class="muted">刊登時物品（賣單）或金錢（收購）會先保管在市場上；其他玩家即時成交，對方不在線上也可以。成交的貨款或物品在你上線時自動收進倉庫。刊登 ${Math.round(mk.listingMs() / 86400000)} 天後自動下架退還（交易所等級越高越久，最多 7 天）。</p>${tabs}`;
+    ${helpRow(`刊登時物品（賣單）或金錢（收購）會先保管在市場上；其他玩家即時成交，對方不在線上也可以。成交的貨款或物品在你上線時自動收進倉庫。刊登 ${Math.round(mk.listingMs() / 86400000)} 天後自動下架退還（交易所等級越高越久，最多 7 天）。`, '交易規則')}${tabs}`;
   if (view === 'caravan') return `${head}${caravanHtml(g, now)}`;
   if (view === 'mine') {
     const rows = mk.mine().map((m) => {

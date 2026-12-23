@@ -1,7 +1,7 @@
 import { UPGRADE_CARDS, STAR_UP, starMul } from '../config/casino.js';
 import { RARITIES } from '../config/equipment.js';
 import { escapeHtml } from '../utils/dom.js';
-import { btn } from './components.js';
+import { btn, helpRow } from './components.js';
 import { starTag } from './cardArt.js';
 
 const STAT_NAMES = {
@@ -82,7 +82,7 @@ function moveHtml(g, t) {
   }).join('');
   return `<h4 class="su-h">🔁 星級轉移 <small class="muted">每顆星 💰${(cost / t.star).toLocaleString()}，共 💰${cost.toLocaleString()}</small></h4>
     ${rows || '<small class="muted block">沒有同部位、星數較少的裝備可以轉移。</small>'}
-    <small class="muted block">把這件的星級轉給同部位、星數較少的裝備（兩件星數互換），不用重新花卡片。</small>`;
+    ${helpRow('把這件的星級轉給同部位、星數較少的裝備（兩件星數互換），不用重新花卡片。', '轉移說明')}`;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { openDungeon } from './DungeonView.js';
+import { bindHelpQ } from './components.js';
 import { formatDuration } from '../utils/math.js';
 import { RESOURCES, RESOURCE_KEYS, CURRENCIES } from '../config/constants.js';
 import { bus, EVT } from '../core/EventBus.js';
@@ -119,6 +120,7 @@ export class UIManager {
       }
     });
     document.addEventListener('click', (e) => { if (!this.nav.contains(e.target)) this.toggleMore(false); });
+    bindHelpQ(document); // v19.17：說明問號
 
     // 記錄左右捲動與觸控狀態（見 refresh）
     this.panelEl.addEventListener('scroll', (e) => {

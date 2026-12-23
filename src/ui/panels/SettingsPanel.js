@@ -3,7 +3,7 @@ import { openGuide } from '../GuideDialog.js';
 import { GAME_TITLE, MAP_FPS_OPTIONS, MAP_FPS_DEFAULT } from '../../config/constants.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { formatNumber } from '../../utils/math.js';
-import { btn } from '../components.js';
+import { btn, helpQ, helpRow } from '../components.js';
 import { COPYRIGHT } from '../../config/legal.js';
 import { APP_VERSION } from '../../config/version.js';
 import { showChangelog } from '../ChangelogView.js';
@@ -63,7 +63,7 @@ export class SettingsPanel {
     return `<div class="net-use">
       <div class="row-between"><span>📶 本次連線已下載 <b>約 ${mb(NET.down)}</b></span><small class="muted">開啟 ${dur}${perH}</small></div>
       <div class="nu-list">${rows}</div>
-      <small class="muted block">玩家資料＝其他玩家的據點與隊伍；共用資料＝建築、NPC 據點、空投等；存檔＝登入時下載一次</small>
+      ${helpRow('玩家資料＝其他玩家的據點與隊伍；共用資料＝建築、NPC 據點、空投等；存檔＝登入時下載一次')}
       <small class="muted block">同步方式：${mode}・目前每 30 秒同步一次（有戰鬥時 10 秒、背景 5 分鐘）</small>
     </div>`;
   }
@@ -149,11 +149,9 @@ export class SettingsPanel {
       ${this.renderCloud()}
       <h3>顯示</h3>
       <label class="toggle"><input type="checkbox" data-setting="showDamage" ${st.settings.showDamage ? 'checked' : ''}> 顯示傷害數字</label>
-      <label class="toggle"><input type="checkbox" data-setting="fx" ${st.settings.fx ? 'checked' : ''}> ✨ 畫面特效</label>
+      <div class="toggle-row"><label class="toggle"><input type="checkbox" data-setting="fx" ${st.settings.fx ? 'checked' : ''}> ✨ 畫面特效</label>${helpQ('閃爍、呼吸光、按鈕發光、路線流動。預設關閉（全部靜態、較省電）；打開後恢復全部特效，較耗電。')}</div>
       <label class="toggle"><input type="checkbox" data-setting="autoMoveStar" ${st.settings.autoMoveStar ? 'checked' : ''}> ⭐ 快速換裝時自動轉移星級（花費金錢）</label>
-      <small class="muted block setting-note">閃爍、呼吸光、按鈕發光、路線流動。預設關閉（全部靜態、較省電）；打開後恢復全部特效，較耗電。</small>
-      <div class="map-fps-row">🗺️ 地圖更新頻率 <span class="chips">${MAP_FPS_OPTIONS.map((f) => `<button class="chip ${(st.settings.mapFps || MAP_FPS_DEFAULT) === f ? 'active' : ''}" data-action="mapFps" data-fps="${f}">每秒 ${f} 次${f === MAP_FPS_DEFAULT ? '（省電）' : f === 60 ? '（流暢）' : ''}</button>`).join('')}</span></div>
-      <small class="muted block setting-note">地圖上隊伍移動、屍潮圖層的重畫次數。有屍潮或射擊特效時一律每秒 60 次。</small>
+      <div class="map-fps-row">🗺️ 地圖更新頻率${helpQ('地圖上隊伍移動、屍潮圖層的重畫次數。有屍潮或射擊特效時一律每秒 60 次。')} <span class="chips">${MAP_FPS_OPTIONS.map((f) => `<button class="chip ${(st.settings.mapFps || MAP_FPS_DEFAULT) === f ? 'active' : ''}" data-action="mapFps" data-fps="${f}">每秒 ${f} 次${f === MAP_FPS_DEFAULT ? '（省電）' : f === 60 ? '（流暢）' : ''}</button>`).join('')}</span></div>
       <h3>統計</h3>
       <div class="stat-grid">${stats}</div>
       ${accessGateEnabled() ? `<h3>通行碼</h3><div class="btn-row">${btn('🔒 鎖定此裝置（下次需重新輸入通行碼）', 'lockDevice', {}, { cls: 'btn-ghost' })}</div>` : ''}

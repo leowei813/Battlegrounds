@@ -2,7 +2,7 @@ import { QUALITY_KEYS, QUALITY_NAMES } from '../config/survivors.js';
 import { LOCK_ITEM } from '../config/rebirth.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatNumber } from '../utils/math.js';
-import { rarityTag } from './components.js';
+import { rarityTag, helpRow } from './components.js';
 
 /** 🧬 脫胎換骨還你漂漂重生器：超渡（洗鍊素質）視窗 */
 export function openRebirthDialog(ui, svId) {
@@ -25,7 +25,7 @@ export function openRebirthDialog(ui, svId) {
     const can = rb.canWash(sv, st.locks);
     return `${head(sv)}${rows}
       <div class="rb-cost">費用：💰<b>${formatNumber(cost)}</b>${st.locks.length ? `（含鎖定 +${st.locks.length * 50}%）＋ ${LOCK_ITEM.icon}×<b>${st.locks.length}</b>` : ''}${n ? `　<small class="muted">今天第 ${n + 1} 次超渡這位（+${n * 20}%）</small>` : ''}${rb.floor() ? `　<small class="muted">素質保底 ${rb.floor()}%</small>` : ''}</div>
-      <small class="muted block">未鎖住的素質全部重新隨機（越接近 100% 越少見），結果可能更好也可能更差；超渡後可以選擇「快樂重生」或「還你原形」，費用不退。</small>
+      ${helpRow('未鎖住的素質全部重新隨機（越接近 100% 越少見），結果可能更好也可能更差；超渡後可以選擇「快樂重生」或「還你原形」，費用不退。', '超渡規則')}
       ${can.ok ? '' : `<p class="tag tag-red">${escapeHtml(can.reason)}</p>`}
       <div class="btn-row rb-btns"><button class="btn btn-ghost" data-action="close">取消</button><button class="btn rb-go" data-action="rbWash" ${can.ok ? '' : 'disabled'}>🧬 進行超渡</button></div>`;
   };
@@ -45,7 +45,7 @@ export function openRebirthDialog(ui, svId) {
     return `${head(sv)}${rows}
       <div class="rb-sum">平均素質 ${a0}% → <b class="${pc(a0, a1)}">${a1}%</b>・戰力 ${formatNumber(r.powerBefore)} → <b class="${pc(r.powerBefore, r.powerAfter)}">${formatNumber(r.powerAfter)}</b></div>
       <div class="btn-row rb-btns"><button class="btn btn-ghost" data-action="rbKeep">還你原形</button><button class="btn rb-ok" data-action="rbAccept">✅ 快樂重生</button></div>
-      <small class="muted block">選擇後會回到超渡畫面，可以直接再超渡；關閉視窗等於還你原形。</small>`;
+      ${helpRow('選擇後會回到超渡畫面，可以直接再超渡；關閉視窗等於還你原形。')}`;
   };
   const body = () => {
     const sv = g.survivors.get(svId);

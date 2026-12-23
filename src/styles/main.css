@@ -2227,12 +2227,22 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .zb-b svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zb-b b { position: absolute; left: 0; right: 0; top: 10px; text-align: center; font: 700 10px/12px sans-serif; color: #1b2e12; }
 .paw-inline.zb-b b { top: 8px; font-size: 9px; line-height: 11px; }
-/* v19.5：圈養欄工坊道具的問號說明 */
-.zp-help { display: inline-block; position: relative; margin-left: 4px; vertical-align: middle; }
-.zp-help summary { list-style: none; cursor: pointer; width: 18px; height: 18px; border-radius: 50%; background: #5d4037; color: #ffe0b2; font: 700 12px/18px sans-serif; text-align: center; }
-.zp-help summary::-webkit-details-marker { display: none; }
-.zp-help[open] summary { background: #ffca28; color: #3e2723; }
-.zp-tip { position: absolute; z-index: 30; top: 24px; left: -8px; width: min(280px, 80vw); padding: 8px 10px; border-radius: 8px; background: #2b2118; border: 1px solid #ffca2866; box-shadow: 0 4px 14px #0009; font-size: 12px; line-height: 1.55; color: #efebe9; white-space: normal; }
+/* v19.17：說明問號（全系統共用） */
+.help-q { display: inline-block; position: relative; margin-left: 4px; vertical-align: middle; font-weight: 400; }
+.help-q summary { list-style: none; cursor: pointer; width: 18px; height: 18px; border-radius: 50%; background: #5d4037; color: #ffe0b2; font: 700 12px/18px sans-serif; text-align: center; user-select: none; }
+.help-q summary::-webkit-details-marker { display: none; }
+.help-q summary:hover { background: #795548; }
+.help-q[open] summary { background: #ffca28; color: #3e2723; }
+.help-tip { position: absolute; z-index: 60; top: 24px; left: -8px; transform: translateX(var(--dx, 0px)); width: min(300px, 82vw); padding: 8px 10px; border-radius: 8px; background: #2b2118; border: 1px solid #ffca2866; box-shadow: 0 4px 14px #0009; font-size: 12.5px; font-weight: 400; line-height: 1.6; color: #efebe9; white-space: normal; text-align: left; letter-spacing: 0; text-transform: none; }
+.help-row { margin: 4px 0; }
+.toggle-row { display: flex; align-items: center; gap: 4px; }
+.toggle-row .toggle { margin: 0; }
+.help-q.lbl { margin-left: 0; }
+.help-q.lbl summary { width: auto; height: 22px; padding: 0 9px 0 3px; border-radius: 11px; display: inline-flex; align-items: center; gap: 5px; font: 600 12px/22px sans-serif; background: #ffffff10; color: #d7ccc8; border: 1px solid #ffffff22; }
+.help-q.lbl summary i { font-style: normal; width: 16px; height: 16px; border-radius: 50%; background: #5d4037; color: #ffe0b2; font: 700 11px/16px sans-serif; text-align: center; }
+.help-q.lbl[open] summary { background: #ffca2822; border-color: #ffca2888; color: #ffe082; }
+.help-q.lbl[open] summary i { background: #ffca28; color: #3e2723; }
+.help-q.lbl .help-tip { top: 28px; left: 0; }
 .gear-head .gear-pills { margin-left: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .gear-head .gear-pills .med-chip { margin-left: 0; }
 .gear-head .cage-chip { border-color: #8bc34a99; }

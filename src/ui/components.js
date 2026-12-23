@@ -285,3 +285,52 @@ export function pawBadge(n) {
   const c = (x, y) => `<circle cx="${x}" cy="${y}" r="3" fill="#ffb300" stroke="#3e2723" stroke-width="1"/>`;
   return `<svg viewBox="0 0 26 24" aria-hidden="true"><ellipse cx="13" cy="15" rx="8" ry="7" fill="#ffb300" stroke="#3e2723" stroke-width="1"/>${c(4.5, 7.5)}${c(10, 3.6)}${c(16, 3.6)}${c(21.5, 7.5)}</svg><b>${Math.min(99, n)}</b>`;
 }
+
+// ---------- v19.17：說明問號（點開才顯示說明，一次只開一個，重繪時保持展開） ----------
+const HELP = { key: null, dx: 0 };
+const helpKey = (html) => {
+  const t = String(html).replace(/<[^>]+>/g, '').replace(/[\d,.%+\-−×]+/g, '#').slice(0, 60);
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+  return `h${(h >>> 0).toString(36)}`;
+};
+/** 說明問號：html＝點開後顯示的說明；key 不給時依說明文字（忽略數字）自動產生 */
+export function helpQ(html, key = '', label = '') {
+  const k = key || helpKey(html);
+  const open = HELP.key === k;
+  const st = open && HELP.dx ? ` style="--dx:${HELP.dx}px"` : '';
+  return `<details class="help-q${label ? ' lbl' : ''}"${open ? ' open' : ''}><summary aria-label="說明" data-k="${k}">${label ? `<i>?</i>${label}` : '?'}</summary><div class="help-tip"${st}>${html}</div></details>`;
+}
+/** 沒有標題可以掛的說明段落：一顆「? 說明」小膠囊，點開才顯示 */
+export const helpRow = (html, label = '說明', key = '') => `<div class="help-row">${helpQ(html, key, label)}</div>`;
+/** 全域：記住哪個問號展開、超出畫面右側時改往左展開、點其他地方收起 */
+export function bindHelpQ(root = document) {
+  root.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.classList?.contains('help-q')) return;
+    const k = d.querySelector('summary')?.dataset.k;
+    if (d.open) {
+      HELP.key = k;
+      root.querySelectorAll('details.help-q[open]').forEach((x) => { if (x !== d) x.open = false; });
+      // 說明框超出畫面左右時往內推（重繪後沿用同樣的位移）
+      const tip = d.querySelector('.help-tip');
+      if (tip) {
+        tip.style.removeProperty('--dx');
+        const r = tip.getBoundingClientRect();
+        const W = document.documentElement.clientWidth;
+        let dx = 0;
+        if (r.right > W - 8) dx = W - 8 - r.right;
+        if (r.left + dx < 8) dx = 8 - r.left;
+        HELP.dx = Math.round(dx);
+        if (HELP.dx) tip.style.setProperty('--dx', `${HELP.dx}px`);
+      }
+    } else if (HELP.key === k) {
+      HELP.key = null;
+    }
+  }, true);
+  root.addEventListener('click', (e) => {
+    if (!HELP.key || e.target.closest?.('details.help-q')) return;
+    HELP.key = null;
+    root.querySelectorAll('details.help-q[open]').forEach((x) => { x.open = false; });
+  });
+}

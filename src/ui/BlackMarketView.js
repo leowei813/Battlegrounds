@@ -5,7 +5,7 @@ import { RESOURCES } from '../config/constants.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, formatNumber } from '../utils/math.js';
 import { LOCK_ITEM } from '../config/rebirth.js';
-import { btn, itemCard, icoOf } from './components.js';
+import { btn, itemCard, icoOf, helpQ } from './components.js';
 import { iconImg, gearIcon } from './itemIcons.js';
 
 /** 依階級與名稱排序（不依數量，賣出一部分後順序不會跳動） */
@@ -175,7 +175,7 @@ function exchangeHtml(ui) {
   // 只列出倉庫裡有的材料（沒有的不列，清單才不會太長）
   const giveList = sources.filter((k) => sup[k] > 0).map((k) => cell(k, 'bmExGive', `give ${f.give === k ? 'on' : ''}`)).join('')
     || '<p class="muted">倉庫裡沒有可以拿來換的材料。</p>';
-  return `<p class="muted bmx-rule">用倉庫裡的零件或布料，換成同類別的其他材料。黑市抽成很重：<b class="bmx-rate">同價值 ${exNum(ui.game.blackMarket.exchangeRate())} 換 1</b>，用低一階的材料換再 ×${EXCHANGE.crossMul}。只能用同階或低一階的材料交換，${'★'.repeat(EXCHANGE.maxTier + 1)} 最高階不開放。</p>
+  return `<p class="muted bmx-rule"><b class="bmx-rate">同價值 ${exNum(ui.game.blackMarket.exchangeRate())} 換 1</b>${helpQ(`用倉庫裡的零件或布料，換成同類別的其他材料。黑市抽成很重：同價值 ${exNum(ui.game.blackMarket.exchangeRate())} 換 1，用低一階的材料換再 ×${EXCHANGE.crossMul}。只能用同階或低一階的材料交換，${'★'.repeat(EXCHANGE.maxTier + 1)} 最高階不開放。`, 'bmx-rule')}</p>
     <h4>① 想換到什麼</h4>
     <div class="chips bmx-cats">${chip('bmExCat', 'part', '🔩 零件', f.cat === 'part')}${chip('bmExCat', 'fabric', '🧵 布料', f.cat === 'fabric')}
       ${[1, 2, 3, 4].map((t) => chip('bmExTier', t, `★${t}`, f.tier === t)).join('')}</div>
@@ -200,7 +200,7 @@ function specialHtml(ui) {
     <div class="bm-sp-item">
       <div class="bm-sp-ic">${LOCK_ITEM.icon}</div>
       <div class="bm-sp-mid"><b class="bm-sp-nm">${LOCK_ITEM.name}</b>
-        <small class="muted block">在「脫胎換骨還你漂漂重生器」超渡倖存者時，鎖住 1 種素質不改變（每鎖 1 種消耗 1 個）・持有 ${rb.locks()}</small>
+        <small class="muted block">持有 ${rb.locks()}${helpQ('在「脫胎換骨還你漂漂重生器」超渡倖存者時，鎖住 1 種素質不改變（每鎖 1 種消耗 1 個）。', 'bm-lock')}</small>
         <span class="bm-sp-lim">今日已買 ${rb.bmBoughtToday()} / ${LOCK_ITEM.bmDaily}</span></div>
       ${btn(`💰${formatNumber(LOCK_ITEM.bmPrice)} 購買`, 'bmSpBuy', {}, { cls: 'bm-sp-buy', disabled: !left || !afford, title: !left ? '今天已經買滿了' : !afford ? '金錢不足' : '' })}
     </div>

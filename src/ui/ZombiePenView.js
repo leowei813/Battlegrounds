@@ -1,6 +1,6 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn, progressBar } from './components.js';
+import { btn, progressBar, helpQ } from './components.js';
 import { iconImg } from './itemIcons.js';
 import { zombieImg } from './zombieArt.js';
 import { clock } from './ZombieRaceView.js';
@@ -20,7 +20,7 @@ const aptCls = (a) => `zp-apt a${a}`;
 const val = (sel) => document.querySelector(sel)?.value || '';
 
 /** v19.17：說明一律收進問號，點開才顯示（同一時間只開一個） */
-const zHelp = (ui, k, html) => `<details class="zp-help"${ui.zpHelp === k ? ' open' : ''}><summary aria-label="說明" data-k="${k}">?</summary><div class="zp-tip">${html}</div></details>`;
+const zHelp = (ui, k, html) => helpQ(html, `zp-${k}`);
 
 /** v19.4：競賽相關標籤（已報名、休息、受傷） */
 function raceTags(P, z, now) {

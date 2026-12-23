@@ -1,6 +1,6 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn, metaOf, icoOf } from './components.js';
+import { btn, metaOf, icoOf, helpQ, helpRow } from './components.js';
 import { DungeonSystem } from '../systems/DungeonSystem.js';
 import {
   DUNGEONS, DUNGEON_KEYS, DG_TIME, DG_FLOORS, DG_TEAM, DG_CLASS_NOTES, DG_OBSTACLES, DG_BOSSES, DG_FINAL_SKILL, DG_DROPS,
@@ -170,7 +170,7 @@ function rosterHtml(g, data, gp) {
     : `<div class="dg-who">${[...list].sort((a, b) => (a.at || 0) - (b.at || 0)).map(who).join('')}</div>`;
   return `<div class="dg-roster"><div class="dg-lamps">${lamps(list)}</div>
     <small class="muted">${miss.length ? `目前缺：${miss.map((c) => `${clsIcon(c)} ${CLASSES[c].name}`).join('、')}` : `五職業到齊 ✓（全隊攻擊／防禦 +${DG_RULES.all5 * 100}%）`}</small>
-    ${groups}${gp && !gp.cancelled && gp.groups.length > 1 ? '<small class="muted block">分團依目前報名順序預估，17:40 截止時才確定；鎖定時無法出擊的人會被移出。</small>' : ''}</div>`;
+    ${groups}${gp && !gp.cancelled && gp.groups.length > 1 ? helpRow('分團依目前報名順序預估，17:40 截止時才確定；鎖定時無法出擊的人會被移出。', '分團說明') : ''}</div>`;
 }
 
 /** 副本資訊視窗的參與狀況（精簡）：職業燈號＋小標籤（職業・倖存者・等級・玩家），超過 8 人時依團分排 */
@@ -213,8 +213,7 @@ function signupTab(g, dg, now) {
     <div class="kv"><span>👥 已報名 <b>${n}</b> 人${groups}</span>${rec && !rec.cancelled ? '<span class="pos">今日已報名 ✓</span>' : ''}</div>
     ${rosterHtml(g, data, gp)}
     ${g.shared.online ? '' : '<p class="neg">目前沒有連線到伺服器，只能看到自己的報名（不到 3 人無法開打）。</p>'}
-    <small class="muted">選擇一名倖存者（每個副本每天一次；同一名倖存者一天只能參加一個副本）：</small>${svs}
-    <p class="muted small">建議：隊伍裡沒有醫生時幾乎無法通關；五種職業都有時全隊攻擊／防禦 +10%。</p>`;
+    <small class="muted">選擇一名倖存者</small>${helpQ('每個副本每天一次；同一名倖存者一天只能參加一個副本。<br>建議：隊伍裡沒有醫生時幾乎無法通關；五種職業都有時全隊攻擊／防禦 +10%。')}${svs}`;
 }
 
 /** 職業說明頁 */
@@ -241,9 +240,9 @@ function rewardTab(g, dg) {
   const gear = DG_SLOTS.map((s) => `<span class="dg-name">${escapeHtml(DG_GEAR[`${dg}_${s}`].name)}</span>`).join('、');
   return `<p>每層通關：經驗、金錢、一般材料（偵察兵多一個隱藏房間；有農夫時全隊物資 +${DG_RULES.farmerLoot * 100}%）。</p>
     <table class="dg-tbl"><tr><th>首領</th><th>${coreIcon(d.core)} ${core.name}</th><th>📜 副本圖紙</th></tr>${rows}</table>
-    <small class="muted">圖紙機率已套用你的研究「圖紙蒐集」。每位參加者各自擲。</small>
+    ${helpRow('圖紙機率已套用你的研究「圖紙蒐集」。每位參加者各自擲。', '掉落說明')}
     <p>副本裝備（${clsIcon(d.cls)} ${CLASSES[d.cls].name}專用、製作後綁定）：${gear}</p>
-    <small class="muted">需要 ${DG_CRAFT.bench} 級工作台、圖紙、${core.name}、金錢與大量材料；圖紙與核心材料可以在交易市場交易。</small>`;
+    ${helpRow(`需要 ${DG_CRAFT.bench} 級工作台、圖紙、${core.name}、金錢與大量材料；圖紙與核心材料可以在交易市場交易。`, '製作條件')}`;
 }
 
 /** 今日紀錄頁：逐層紀錄（已公布的部分） */

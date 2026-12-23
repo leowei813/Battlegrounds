@@ -5,7 +5,7 @@ import { SUPPLIES } from '../config/supplies.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, haversine, fmtQty } from '../utils/math.js';
 import { GoalSystem } from '../systems/GoalSystem.js';
-import { btn, progressBar, icoOf } from './components.js';
+import { btn, progressBar, icoOf, helpQ, helpRow } from './components.js';
 import { openTeamPicker } from './TeamPicker.js';
 import { badge } from './itemIcons.js';
 
@@ -77,7 +77,7 @@ export function commissionsHtml(g, now = Date.now()) {
   return `<h3 class="cm-head">📻 NPC 委託 <small class="muted">進行中 ${cm.activeCount()}/${cm.maxActive()}・每天 00:00 刷新</small></h3>
     ${repHtml(g)}
     <div class="cm-grid">${cards || '<p class="muted">今天的委託都完成了，明天 00:00 會有新的委託。</p>'}</div>
-    <p class="muted cm-note">每天 ${cm.dailyCount()} 個委託・同時進行 ${cm.maxActive()} 個・每天可免費換 ${cm.maxRerolls()} 次（今天還能換 ${Math.max(0, cm.maxRerolls() - (cm.st.rerolls || 0))} 次）・接受後 24 小時內完成・完成委託也會為全服目標加 💠 點數</p>`;
+    <p class="muted cm-note">今天還能換 ${Math.max(0, cm.maxRerolls() - (cm.st.rerolls || 0))} 次${helpQ(`每天 ${cm.dailyCount()} 個委託・同時進行 ${cm.maxActive()} 個・每天可免費換 ${cm.maxRerolls()} 次・接受後 24 小時內完成・完成委託也會為全服目標加 💠 點數`, 'cm-rule')}</p>`;
 }
 
 /** 任務頁：全服共同目標 */
@@ -92,8 +92,7 @@ export function goalHtml(g, now = Date.now()) {
   const reward = gl.rewardReady(now)
     ? `<div class="gl-me"><span>🎁 上週貢獻 💠${last.mine}${last.rank ? `（第 ${last.rank} 名）` : ''}，可以領取貢獻獎勵</span>${btn('🎁 領取', 'goalClaim', {}, { cls: 'btn-xs btn-primary' })}</div>` : '';
   return `<h3>🌐 全服共同目標</h3>
-    <div class="gl-card"><div class="gl-top"><b>${GOAL.icon} ${GOAL.name}</b><small class="muted">本週剩 ${left(s.endAt - now)}・下週一 00:00 結算</small></div>
-    <p class="muted gl-desc">大家捐材料、完成委託累積 💠 點數。達到的階段在<b>下週全服生效</b>。</p>
+    <div class="gl-card"><div class="gl-top"><b>${GOAL.icon} ${GOAL.name}${helpQ('大家捐材料、完成委託累積 💠 點數。達到的階段在<b>下週全服生效</b>。', 'gl-desc')}</b><small class="muted">本週剩 ${left(s.endAt - now)}・下週一 00:00 結算</small></div>
     ${progressBar(s.pts / top, 'gl', `💠 ${s.pts.toLocaleString()} / ${top.toLocaleString()}（參與 ${s.players} 人）`)}
     <div class="gl-stages">${stages}</div>
     <div class="gl-me"><span>你的貢獻 💠 <b>${s.mine.toLocaleString()}</b>${s.rank ? `（第 ${s.rank} 名）` : ''}${s.mine >= GOAL.minReward ? '・已達 200 點：下週可領 🎁 貢獻獎勵' : `・達 ${GOAL.minReward} 點下週可領 🎁 貢獻獎勵`}</span>
@@ -139,7 +138,7 @@ export function openGoalRank(ui) {
   ui.modal.open({
     title: '🏆 本週貢獻排行',
     body: `${rows || '<p class="muted">本週還沒有人貢獻。</p>'}
-      <p class="muted">貢獻 ${GOAL.minReward} 點以上的玩家，下週可領「貢獻獎勵」（約 1 個每日物資箱的量）。前 ${GOAL.top} 名另外 +💰${GOAL.topCoins.toLocaleString()}。</p>`,
+      ${helpRow(`貢獻 ${GOAL.minReward} 點以上的玩家，下週可領「貢獻獎勵」（約 1 個每日物資箱的量）。前 ${GOAL.top} 名另外 +💰${GOAL.topCoins.toLocaleString()}。`, '貢獻獎勵')}`,
   });
 }
 
@@ -154,7 +153,7 @@ export function openCmGo(ui, id, onDone) {
   const sh = g.shelter.primary();
   openTeamPicker(ui, {
     title: `${T.icon} 委託：${T.name}`,
-    intro: `<p class="muted">${c.type === 'deliver' ? `出發時帶上貨物（${escapeHtml(g.commissions.text(c))}），抵達就完成；沒送達會把貨物帶回。` : `抵達後和屍群交戰，建議隊伍總戰力 ${Math.round(CM_STAR[c.star].power / 10000)} 萬以上。打輸可以在期限內再派隊。`}</p>`,
+    intro: c.type === 'deliver' ? `<p class="muted">出發時帶上貨物（${escapeHtml(g.commissions.text(c))}）</p>${helpRow('抵達就完成；沒送達會把貨物帶回。')}` : `<p class="muted">建議隊伍總戰力 ${Math.round(CM_STAR[c.star].power / 10000)} 萬以上</p>${helpRow('抵達後和屍群交戰。打輸可以在期限內再派隊。')}`,
     vehicles: true,
     distanceM: sh ? haversine(sh.lat, sh.lon, c.target.lat, c.target.lon) : 0,
     trip: { poi: { id: `cm:${c.id}`, lat: c.target.lat, lon: c.target.lon, type: 'military', cm: true }, searchMin: 0 },

@@ -1,6 +1,6 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn } from './components.js';
+import { btn, helpQ } from './components.js';
 import { PET, PET_SPECIES, petRarityColor } from '../config/pets.js';
 import { RARITIES } from '../config/equipment.js';
 import { PET_KEEP_ORDER } from '../systems/PetSystem.js';
@@ -36,14 +36,13 @@ export function petsTabHtml(ui) {
   const list = P.list;
   const filter = ui.petFilter || 'all';
   const shown = list.filter((p) => (filter === 'combat' ? PET_SPECIES[p.species].type === 'combat' : filter === 'explore' ? PET_SPECIES[p.species].type === 'explore' : filter === 'idle' ? !p.owner : true));
-  const head = `<h3 class="sh-title">🐾 寵物屋 <small class="muted">${lv > 0 ? `Lv${lv}・可養 ${P.cap()} 隻（${list.length}/${P.cap()}${P.listedCount() ? `・交易所 ${P.listedCount()}` : ''}）・每隻每小時吃 🥫${PET.foodPerHour}` : '尚未建造'}</small></h3>
-    <p class="muted pet-intro">寵物跟著主人出門：戰鬥型提高戰力，探索型提高物資、探索速度與運載量。跟著主人探索、戰鬥會升級（最高 Lv${PET.maxLevel}，食物見底時不會成長）。探索時有機會遇到流浪動物，可以付食物收養。</p>`;
+  const head = `<h3 class="sh-title">🐾 寵物屋 <small class="muted">${lv > 0 ? `Lv${lv}・可養 ${P.cap()} 隻（${list.length}/${P.cap()}${P.listedCount() ? `・交易所 ${P.listedCount()}` : ''}）・每隻每小時吃 🥫${PET.foodPerHour}` : '尚未建造'}</small>${helpQ(`寵物跟著主人出門：戰鬥型提高戰力，探索型提高物資、探索速度與運載量。跟著主人探索、戰鬥會升級（最高 Lv${PET.maxLevel}，食物見底時不會成長）。探索時有機會遇到流浪動物，可以付食物收養。`, 'pet-intro')}</h3>`;
   const noHouse = lv < 1 ? `<p class="neg">需要先在「🏗️ 設施」建造🐾寵物屋，才能收養寵物。</p>` : '';
   // v19.2：探索遇到的流浪動物留下的最低品級
   const cur = P.keepMin();
   const keepOpts = PET_KEEP_ORDER.map((r, i) => `<option value="${r}" ${r === cur ? 'selected' : ''}>${i === 0 ? '全部留下' : i === PET_KEEP_ORDER.length - 1 ? `只留${RARITIES[r].name}` : `${RARITIES[r].name}以上`}</option>`).join('');
-  const keepRow = lv > 0 ? `<div class="keep-row">⚙️ 探索遇到留存品級<select class="keep-min pet-keep-min" aria-label="探索遇到的流浪動物留下品級">${keepOpts}</select><small class="muted">其他自動放走</small></div>` : '';
-  const strayHtml = strays.length ? `<h4>🐾 待收養（${strays.length}）</h4>${keepRow}<p class="muted">遇到的流浪動物會在這裡等 ${Math.round(PET.strayMs / 3600000)} 小時，沒有收養就會自己離開。</p><div class="pet-grid">${strays.map((s) => strayCard(g, s, now)).join('')}</div>` : '';
+  const keepRow = lv > 0 ? `<div class="keep-row">⚙️ 探索遇到留存品級<select class="keep-min pet-keep-min" aria-label="探索遇到的流浪動物留下品級">${keepOpts}</select>${helpQ('低於這個品級的流浪動物自動放走。', 'pet-keep')}</div>` : '';
+  const strayHtml = strays.length ? `<h4>🐾 待收養（${strays.length}）${helpQ(`遇到的流浪動物會在這裡等 ${Math.round(PET.strayMs / 3600000)} 小時，沒有收養就會自己離開。`, 'pet-stray')}</h4>${keepRow}<div class="pet-grid">${strays.map((s) => strayCard(g, s, now)).join('')}</div>` : '';
   const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['combat', '⚔️ 戰鬥型'], ['explore', '🧭 探索型'], ['idle', `未指派 ${list.filter((p) => !p.owner).length}`]]
     .map(([k, l]) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="petFilter" data-f="${k}">${l}</button>`).join('')}</div>`;
   const mkOk = (g.market?.level() || 0) >= 1;
