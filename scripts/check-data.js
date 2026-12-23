@@ -8914,10 +8914,10 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const fakePanel = Object.create(SP.prototype);
   fakePanel.game = g;
   setBc(8);
-  const noWarn = fakePanel.intelHtml(sh, g.siege.of(sh.id));
+  const noWarn = fakePanel.waveTile(sh, g.siege.of(sh.id));
   setBc(9);
-  const warn = fakePanel.intelHtml(sh, g.siege.of(sh.id));
-  assert(!/屍潮預警/.test(noWarn) && /屍潮預警/.test(warn) && warn.includes(`${f.waves} 波`), '廣播塔 Lv9：避難所總覽顯示今晚屍潮預警');
+  const warn = fakePanel.waveTile(sh, g.siege.of(sh.id));
+  assert(!/波/.test(noWarn.value) && /^約 Lv/.test(noWarn.value) && warn.value === `${f.waves} 波` && warn.sub.includes(`${f.total} 隻`), '廣播塔 Lv9：避難所總覽顯示今晚屍潮預警');
   // 交易所：掛單期限、黑市回收價
   assert([1, 8, 15].map((lv) => BC.TRADE_POST.listDays(lv)).join() === '3,5,7', '交易所：掛單期限 3 天起，Lv8 5 天、Lv15 7 天');
   assert(lEnd({ at: 0 }) === LMS && lEnd({ at: 0, life: 99 * 86400000 }) === 7 * 86400000, '舊刊登沒有期限欄位：3 天；最長 7 天');

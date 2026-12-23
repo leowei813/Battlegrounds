@@ -268,7 +268,7 @@ h4 { margin: 14px 0 6px; font-size: 14px; color: #c5e1a5; }
 .gear-cell .gear-ic { position: absolute; left: 9px; top: 10px; width: 48px; height: 48px; border-radius: 8px; display: grid; place-items: center; background: #0006; box-shadow: inset 0 0 0 2px var(--rc); }
 .gear-cell.empty .gear-ic { opacity: 0.4; filter: grayscale(1); }
 /* v18.10：物資圖示 */
-.stk-c .ic-svg, .cost .ic-svg, .gain .ic-svg, .need .ic-svg { align-self: center; }
+.cost .ic-svg, .gain .ic-svg, .need .ic-svg { align-self: center; }
 .bm-ic .ic-svg { margin: 0 auto; }
 /* v18.11：導覽列、設施、防禦圖示 */
 .nav-icon { line-height: 0; }
@@ -423,7 +423,6 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .civ-card { margin: 8px 0; padding: 10px 12px; border-radius: var(--radius); border: 1px solid #ffb30055; background: linear-gradient(135deg, #3e2f0a55, #26291f); }
 .civ-parts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin: 4px 0; }
 .bar.civ .bar-fill { background: linear-gradient(90deg, #ff8f00, #ffd54f); }
-.danger-row { margin-top: 6px; }
 .costs.inline { display: inline-flex; }
 @media (max-width: 600px) {
   .hud-left .civ-badge { align-self: center; }
@@ -757,7 +756,6 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .panel.full { background: var(--bg); }
 .sh-layout { display: flex; min-height: 100%; background: linear-gradient(to right, var(--bg2) 231px, var(--line) 231px, var(--line) 232px, transparent 232px); }
 .sh-nav { width: 232px; flex-shrink: 0; position: sticky; top: 0; align-self: flex-start; padding: 14px 10px; display: flex; flex-direction: column; gap: 10px; }
-.sh-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .sh-base { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
 .sh-bases { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .sh-bases .chip { font-size: 12px; }
@@ -772,23 +770,11 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .sh-title { margin: 0; }
 .sh-card { padding: 14px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
 .sh-card h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
-.alert-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
-.alert-strip.on { background: #3a1716; border-color: #6d2b28; }
 .kpi-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; }
 .kpi { padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .kpi small { color: var(--muted); }
 .kpi b.big { font-size: 24px; }
 .kpi .bar { margin: 0; }
-.sh-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-.todo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--card2); }
-.todo.warn { background: #3a3014; }
-.todo.info { background: #1d2a33; }
-.civ-card2 .civ-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.civ-card2 .civ-grid div { padding: 8px; border-radius: 8px; background: var(--card2); text-align: center; display: flex; flex-direction: column; }
-.civ-card2 .civ-grid small { color: var(--muted); font-size: 12px; }
-.civ-card2 .danger-row { padding-top: 8px; border-top: 1px solid var(--line); }
-.civ-more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-.civ-more p { margin: 6px 0 0; font-size: 13px; }
 .sh-fac { display: flex; gap: 16px; align-items: flex-start; }
 .sh-fac-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .sh-fac-side { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 16px; }
@@ -821,16 +807,14 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
   .sh-nav-sep { display: none; }
   .sh-main { padding: 12px 12px 28px; gap: 10px; }
   .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .kpi.wide { grid-column: span 3; }
   .kpi { padding: 10px; }
   .kpi b { font-size: 14px; }
   .kpi b.big { font-size: 20px; }
-  .sh-cols { grid-template-columns: 1fr; }
   .sh-fac { flex-direction: column; }
   .sh-fac-side { width: auto; position: static; order: -1; }
   .sh-fac-side .queue-empty, .sh-fac-side .sh-rates { display: none; }
   .fac-grid { grid-template-columns: 1fr; gap: 8px; }
-  .todo .btn, .fac-card2 .btn, .alert-strip .btn { min-height: 44px; }
+  .fac-card2 .btn { min-height: 44px; }
 }
 
 /* 探索佇列的順序標記 */
@@ -1349,24 +1333,45 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
   50% { background: radial-gradient(ellipse at center, #ffca2860 0%, #ffca281c 55%, transparent 75%); box-shadow: inset 0 -3px 0 #ffca28; }
 }
 
-/* ---------- 避難所總覽：彈藥・藥品庫存 ---------- */
-.stk-strip { padding: 8px 12px; }
-.stk-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.stk-line + .stk-line { margin-top: 6px; }
-.stk-lab { font-weight: 800; color: #ffb300; font-size: 12.5px; min-width: 44px; }
-.stk-c { display: inline-flex; align-items: baseline; gap: 3px; background: #ffffff0d; border-radius: 12px; padding: 2px 8px; font-size: 12px; color: #cfd8dc; white-space: nowrap; }
-.stk-c b { color: #fff; font-size: 12.5px; }
-.stk-c i { font-style: normal; color: #90a4ae; font-size: 10.5px; }
-.stk-c.low b { color: #ffb74d; }
-.stk-c.zero { opacity: .5; }
-.stk-c.zero b { color: #ef5350; }
-.stk-c { order: 1; }
-.stk-go { margin-left: auto; order: 2; }
-@media (max-width: 760px) {
-  .stk-line { gap: 5px; }
-  .stk-lab { flex: 1 0 calc(100% - 90px); }
-  .stk-go { order: 0; }
-  .stk-line:not(:has(.stk-go)) .stk-lab { flex-basis: 100%; }
+/* ---------- 避難所總覽 ---------- */
+.sh-base-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.sh-base-row .btn { flex-shrink: 0; }
+.ov, .ov-card { display: flex; flex-direction: column; min-width: 0; }
+.ov { gap: 10px; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 10px; }
+.ov-card { gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.ov-card.on { background: #3a1716; border-color: #ef5350; }
+.ov-head { display: flex; align-items: center; gap: 6px; min-height: 28px; font-size: 15px; font-weight: 700; color: var(--accent); }
+.ov-head .help-q { margin-left: 0; }
+.ov-head .help-tip > div + div { margin-top: 6px; }
+.ov-r { margin-left: auto; }
+.ov-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ov-tile { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border-radius: 8px; background: var(--card2); min-width: 0; }
+.ov-tile > div { min-width: 0; }
+.ov-tile small { display: block; font-size: 12px; color: var(--muted); }
+.ov-tile b { font-size: 16px; }
+.ov-tile i { font-style: normal; font-weight: 400; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ov-tile .btn { flex-shrink: 0; }
+.ov-tile.warn { background: #4a3a10; }
+.ov-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; font-size: 13px; background: #1d2a33; }
+.ov-note.warn { background: #3a3014; }
+.ov-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.ov-row .ov-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-row .bar { flex: 1; min-width: 40px; height: 8px; margin: 0; }
+.ov-row small { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ov-row small b { color: var(--text); }
+.ov-stks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.ov-stk { display: flex; flex-direction: column; align-items: center; padding: 5px 0 3px; border-radius: 8px; background: var(--card2); font-size: 14px; line-height: 1.25; min-width: 0; }
+.ov-stk small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.ov-stk.low b { color: #ffb74d; }
+.ov-stk.zero { opacity: .65; }
+.ov-stk.zero b { color: #ef5350; }
+@media (max-width: 899px) {
+  .sh-main:has(> .ov) { padding: 6px 12px; }
+  .ov, .ov-grid { gap: 8px; }
+  .ov-card { gap: 5px; padding: 7px 11px; }
+  .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .ov .btn { min-height: 36px; }
 }
 
 /* ---------- 地圖隊伍標籤：圖示快速定位、文字打開詳細 ---------- */
@@ -1988,7 +1993,6 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .lv-row.ok { color: #c8e6c9; }
 .lv-row.ok b { color: #81c784; }
 .lv-row.next { background: #ffd54f14; border-radius: 6px; }
-.bc-intel { padding: 10px; border-radius: 10px; background: linear-gradient(135deg, #2a1b1b, #1f1a24); border: 1px solid #ef535088; font-size: 13px; margin-bottom: 10px; line-height: 1.7; }
 .cv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
 .cv-card { padding: 10px; border-radius: 10px; background: #1f1d17; border: 1px solid #ffb74d55; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .cv-card.done { opacity: .55; }
