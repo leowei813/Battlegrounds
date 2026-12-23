@@ -971,8 +971,12 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const lead = gt.survivors.leader();
   // 友好玩家的範圍不需要繞開
   gt.state.relations.players.p1 = { status: 'friend', name: '鄰居' };
-  const pf = gt.territory.route(home, target);
-  assert(crossings(pf, [zoneCircle]).length === 1, '友好玩家的警戒範圍不需要繞開');
+  // 抄捷徑（直線）不受隨機路網影響：友好範圍不繞開就會直接穿過；中立、敵對則會繞開
+  const pf = gt.territory.route(home, target, { mode: 'cut' });
+  assert(crossings(pf, [zoneCircle]).length === 1 && pf.length === 2, '友好玩家的警戒範圍不需要繞開');
+  gt.state.relations.players.p1 = { status: 'neutral', name: '鄰居' };
+  assert(crossings(gt.territory.route(home, target, { mode: 'cut' }), [zoneCircle]).length === 0, '抄捷徑時中立玩家的警戒範圍也會繞開');
+  gt.state.relations.players.p1 = { status: 'friend', name: '鄰居' };
   gt.world.others[0].trips = [{ id: 'tf', from: { lat: home.lat, lon: home.lon + 0.006 }, to: { lat: home.lat, lon: home.lon }, startAt: Date.now(), endAt: Date.now() + 600000, travelMs: 300000, searchMs: 0, members: 1 }];
   assert(!gt.threats().some((t) => t.includes('鄰居')), '友好玩家的隊伍靠近不顯示威脅');
   gt.world.others[0].trips = [];
