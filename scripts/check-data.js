@@ -2616,6 +2616,10 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   n.healAt = Date.now() - 10 * 20 * 60000;
   gq.npcs.update(Date.now());
   assert(!n.wounded && gq.npcs.garrison(n).length > g0, 'NPC 傷亡人員會隨時間補回');
+  // v19.21：攻打據點只能一次打下：守軍傷亡不影響攻打時的守軍人數
+  n.wounded = gq.npcs.fullCount(n) / 2;
+  assert(gq.npcs.garrison(n, { assault: true, raw: true }).length === (await import('../src/config/npcs.js')).NPC_BASE.guards + 1, 'NPC 據點攻打時守軍永遠滿編（不能分次打下）');
+  n.wounded = 0;
   // 夜晚：NPC 據點不再抵禦屍潮（v10.9 移除），等級不會因此下降
   setHour(gq, 22);
   n.wounded = 0;
@@ -5132,24 +5136,17 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(hs.ok, `飢餓時一樣可以治療（${hs.msg || hs.reason}）`);
 }
 
-// ---- 108. 攻打 NPC 失敗：擊倒幾名守軍就只少幾名，每 20 秒補回 1 名 ----
+// ---- 108. 攻打 NPC 失敗：守軍立即恢復（v19.21 只能一次打下） ----
 {
   const { NPC_CONFIG, NPC_ASSAULT, NPC_REWARD_MUL } = await import('../src/config/npcs.js');
   const gn = Game.newGame({ playerName: 'N108', classId: 'warrior', lat: 25, lon: 121 });
   const n = { id: 'npc108', level: 33, wounded: 0, healAt: 0 };
   const full = gn.npcs.garrison(n, { assault: true }).length;
   const t0 = Date.now();
+  // v19.21：據點只能一次打下：之前的傷亡不會削弱攻打時的守軍
   gn.npcs.assaultWound(n, 10, t0);
-  const after = gn.npcs.garrison(n, { assault: true }).length;
-  assert(full - after === 10, `擊倒 10 名守軍，下次攻打只少 10 名（${full}→${after}）`);
-  // v15.8：守軍每 20 秒補回 1 名
-  const NS = gn.npcs.constructor;
-  const healed = (ms) => { const d = { wounded: n.wounded, healAt: n.healAt }; NS.healTo(d, t0 + ms, gn.npcs.fullCount(n)); return gn.npcs.garrison({ ...n, ...d }, { assault: true }).length; };
-  assert(n.healAt - t0 === NPC_CONFIG.woundHealMs && NPC_CONFIG.woundHealMs === 20000 && healed(19999) === after && healed(20000) === after + 1 && healed(60000) === after + 3 && healed(200000) === full,
-    `守軍每 20 秒補回 1 名（${after}→${healed(20000)}→${healed(60000)}→${healed(200000)}／${full}）`);
-  const n2 = { id: 'npc108b', level: 33, wounded: 0, healAt: 0 };
-  gn.npcs.assaultWound(n2, 9, t0);
-  assert(full - gn.npcs.garrison(n2, { assault: true }).length === 9, '擊倒奇數名守軍也只少那幾名');
+  assert(gn.npcs.garrison(n, { assault: true }).length === full, `攻打失敗擊倒的守軍不會保留到下次攻打（${full}→${gn.npcs.garrison(n, { assault: true }).length}）`);
+  void NPC_CONFIG;
   void NPC_REWARD_MUL;
 }
 

@@ -120,7 +120,9 @@ export class NpcSystem {
       return enemies;
     }
     const B = NPC_BASE;
-    const count = Math.round(B.guards * (full ? alive / full : 1));
+    // v19.21：攻打據點只能一次打下：守軍永遠滿編，之前的傷亡不會削弱守備
+    const count = B.guards;
+    void alive;
     const enemies = Array.from({ length: count }, () => scaleUnitTo(cb.createEnemy('raider', n.level), (B.power * (1 - B.chiefPct)) / B.guards));
     enemies.push(scaleUnitTo(cb.createEnemy('raiderChief', n.level), B.power * B.chiefPct));
     if (raw) return enemies;
@@ -681,7 +683,7 @@ export class NpcSystem {
       const g = this.garrison(n, { assault: true });
       view.accum = n.accum || 0;
       view.garrison = g;
-      view.wounded = this.woundedGuards(n); // 攻打據點時的守軍傷亡人數
+      view.wounded = 0; // v19.21：攻打時守軍永遠滿編，不顯示傷亡
     }
     if (lv >= 5) {
       view.resources = Object.entries(n.resources).filter(([, v]) => v > 0).map(([k, v]) => [k, lv >= 7 ? `${Math.floor(v)}` : approx(v, 50)]);
@@ -1007,7 +1009,7 @@ export class NpcSystem {
       return report;
     }
     const enemies = this.garrison(n, { assault: true });
-    report.events.push(`⚔️ 攻打「${n.name}」（Lv${n.level}）：守軍 ${enemies.length} 人${n.wounded ? `（另有 ${this.woundedGuards(n)} 人傷亡中）` : ''}`);
+    report.events.push(`⚔️ 攻打「${n.name}」（Lv${n.level}）：守軍 ${enemies.length} 人`);
     // 1. 先打破 NPC 據點的圍牆：期間據點的防禦火力持續射擊，被擊倒的隊員重傷
     const df = this.defense(n);
     const attackers = members.map((m) => ({ sv: m, maxHp: Math.max(1, g.survivors.hpOf(m)), atk: g.survivors.stats(m).atk }));
@@ -1025,14 +1027,15 @@ export class NpcSystem {
     }
     // 2. 破牆後與守軍交戰
     const result = g.combat.simulate(fighters, enemies, { title: `⚔️ 攻打 NPC「${n.name}」（Lv${n.level}）` });
+    // v19.21：攻打失敗不給任何經驗（倒下仍扣經驗）
+    if (!result.victory) { result.xp = 0; result.noXp = true; }
     g.combat.applyOutcome(fighters, result, at, { attackXp: RALLY_XP });
     report.kills += result.kills.length;
     report.xp += result.xp;
     if (result.winBonus?.length) report.events.push(`🏆 勝利經驗：${result.winBonus.join('、')}`);
     if (!result.victory) {
       g.state.stats.battlesLost += 1;
-      this.assaultWound(n, result.kills.length, at);
-      report.events.push(`💀 攻打失敗，隊伍撤退！${result.kills.length ? `（擊倒對方 ${result.kills.length} 人，對方需要時間補回人手）` : ''}`);
+      report.events.push('💀 攻打失敗，隊伍撤退！據點守備立即恢復，沒有獲得經驗。');
       return report;
     }
     // 勝利：v18 掠奪累積物資與金錢的 lootPct（不受運載量限制），據點被摧毀
