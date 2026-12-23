@@ -8330,6 +8330,21 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const rc = wk.openChest();
   gw.equipment.addItem = realAdd;
   assert(rc.ok && got.some((it) => RO.indexOf(it.rarity) >= RO.indexOf(WR.chest.floor)) && !wk.openChest().ok, '每週物資箱保底 1 件精良以上裝備，每週只能開一次');
+  // 任務頁「全部領取」：主線、每日、本週、成就一次領完（不含物資箱）；倉庫已滿時保留有裝備的獎勵
+  {
+    const ga = Game.newGame({ playerName: 'ALL', classId: 'warrior', lat: 25.03, lon: 121.56 });
+    ga.quests.ensureDaily();
+    assert(!ga.quests.claimAll().ok || ga.quests.bulkCount() === 0, '沒有可領的獎勵時不會重複領取');
+    ga.state.stats.bossKills = 10;
+    ga.state.stats.kills += 1000;
+    const cap = ga.equipment.storeCap;
+    ga.equipment.storeCap = () => 0;
+    const full = ga.quests.claimAll();
+    assert(full.ok && full.kept >= 1 && !ga.state.quests.achievements.a_boss10 && ga.state.quests.achievements.a_boss1, '倉庫已滿時全部領取會保留有裝備的獎勵，其他照領');
+    ga.equipment.storeCap = cap;
+    const rest = ga.quests.claimAll();
+    assert(rest.ok && ga.state.quests.achievements.a_boss10 && ga.state.quests.achievements.a_legend && ga.quests.bulkCount() === 0, '全部領取後沒有剩下可領的獎勵（領到傳奇裝備而達成的成就也一併領取）');
+  }
   // 換週：重置
   wk.ensure(Date.now() + 7 * 86400000);
   assert(wk.st.claimed.length === 0 && !wk.st.chest && wk.progress('siegeKills').cur === 0, '換週後目標、物資箱與進度重置');
