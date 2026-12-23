@@ -8569,9 +8569,15 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(ns.every((a, i) => ns.every((b, j) => i === j || haversine(a.lat, a.lon, b.lat, b.lon) >= NB18.apartM)), `NPC 據點彼此相距至少 ${NB18.apartM} 公尺`);
   const n0 = ns[0];
   const inside = { id: 'v18in', type: 'residential', name: '封鎖內', lat: n0.lat + 0.0009, lon: n0.lon }; // 約 100 公尺
-  const outside = { id: 'v18out', type: 'residential', name: '封鎖外', lat: n0.lat + 0.004, lon: n0.lon }; // 約 445 公尺
+  // 封鎖外：離 n0 約 445 公尺，並挑一個也不在其他 NPC 據點封鎖範圍內的方向（地圖隨機，避免剛好落在別的據點旁）
+  const outs = Array.from({ length: 16 }, (_, k) => {
+    const t = (k / 16) * Math.PI * 2;
+    return { id: 'v18out', type: 'residential', name: '封鎖外', lat: n0.lat + 0.004 * Math.cos(t), lon: n0.lon + (0.004 * Math.sin(t)) / Math.cos((n0.lat * Math.PI) / 180) };
+  });
+  const outside = outs.find((o) => gn.npcs.list.every((n) => haversine(n.lat, n.lon, o.lat, o.lon) > NB18.blockM + 100)) || outs[0];
   const ce = gn.exploration.canExplore(inside);
-  assert(!ce.ok && /封鎖範圍/.test(ce.reason) && gn.exploration.canExplore(outside).ok, `NPC 據點 ${NB18.blockM} 公尺內的建築不能採集（${ce.reason}）`);
+  const co = gn.exploration.canExplore(outside);
+  assert(!ce.ok && /封鎖範圍/.test(ce.reason) && co.ok, `NPC 據點 ${NB18.blockM} 公尺內的建築不能採集（${ce.reason}${co.ok ? '' : `；封鎖外：${co.reason}`}）`);
   assert(gn.npcs.displayPower(n0) >= NB18.power * 0.98 && gn.npcs.displayPower(n0) <= NB18.power * 1.02, `NPC 據點守軍戰力約 ${NB18.power / 10000} 萬（${gn.npcs.displayPower(n0)}）`);
   {
     // v19.6：攻打時守軍實際強度 ×assaultMul，每人帶藥品（首領多 1 個）；顯示的建議戰力不含這兩項
