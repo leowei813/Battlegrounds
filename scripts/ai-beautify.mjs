@@ -45,7 +45,7 @@ const STYLE_PRESETS = {
   C: ['黑暗寫實', 'dark gritty semi-realistic concept art, detailed anatomy and torn clothing, dramatic low-key lighting, muted desaturated palette with sickly green accents, AAA horror game character sheet quality'],
   D: ['可愛Q版', 'cute chibi vector game character, big head small body, rounded shapes, clean smooth outlines, soft gradient shading, bright friendly colors, sticker style, funny rather than scary'],
   E: ['日式動畫', 'Japanese anime illustration, crisp clean lineart, two-tone cel shading with sharp shadow edges, expressive eyes, vivid colors, polished anime game character key art'],
-  F: ['日式黑白漫畫', 'Japanese manga panel art, black and white ink drawing, detailed hatching and screentone shading, dramatic speed lines, high contrast, horror manga atmosphere'],
+  F: ['日式彩色漫畫', 'full-color Japanese manga illustration, bold expressive ink lineart with subtle screentone texture, vibrant colors with cel shading, dramatic horror manga atmosphere, colored manga cover art quality'],
 };
 const styleIn = (env.AI_STYLE || '').trim();
 const styles = !styleIn ? [['default', DEFAULT_STYLE]]
