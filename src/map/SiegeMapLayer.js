@@ -6,12 +6,15 @@ import { RallySystem } from '../systems/RallySystem.js';
 import { rallyTripView } from '../multiplayer/WorldSync.js';
 import { formatDuration } from '../utils/math.js';
 import { IDLE_LOW_FPS, MAP_FPS_OPTIONS, MAP_FPS_DEFAULT } from '../config/constants.js';
-import { zombieDataUrl, ENEMY_ART } from '../ui/zombieArt.js';
+import { zombieDataUrl, zombieArtCanvas, ENEMY_ART, ZOMBIE_ART } from '../ui/zombieArt.js';
+const ZOMBIE_ART_KEYS = new Set(Object.keys(ZOMBIE_ART));
 
 /** v19.9：屍潮殭屍改畫方塊殭屍（腳下光圈：一般暗影、貼牆紅光、Boss 紫光） */
 const VOX_GLOW = { n: 'rgba(0,0,0,0.55)', w: '#ff1744', b: '#e040fb' };
 const voxImgs = new Map();
 export function siegeVoxImg(enemyId, glow) {
+  const art = zombieArtCanvas(ENEMY_ART[enemyId] || 'walker', glow === 'n' ? null : VOX_GLOW[glow]);
+  if (art || ZOMBIE_ART_KEYS.has(ENEMY_ART[enemyId] || 'walker')) return art;
   const k = `${enemyId}|${glow}`;
   if (!voxImgs.has(k)) {
     if (typeof Image === 'undefined') return null;
@@ -192,18 +195,19 @@ export const SiegeMapLayer = L.Layer.extend({
         // v19.9：放大時畫方塊殭屍（面向避難所），縮小時維持圓點
         const im = showGlyph ? siegeVoxImg(z.enemyId, z.boss ? 'b' : atWall ? 'w' : 'n') : null;
         if (im) {
-          const h = rad * 3.7, w = (h * im.naturalWidth) / im.naturalHeight;
+          const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, foot = im.foot || 0.78;
+          const h = rad * (im.foot ? 3.2 : 3.7), w = (h * iw) / ih;
           ctx.save();
           ctx.translate(x, y);
           if (z.x > 0) ctx.scale(-1, 1);
-          ctx.drawImage(im, -w / 2, -h * 0.78, w, h);
+          ctx.drawImage(im, -w / 2, -h * foot, w, h);
           ctx.restore();
           if (k > 1.1 && z.hp < z.maxHp) {
             const bw = (z.boss ? 26 : 12) * Math.min(k, 2);
             ctx.fillStyle = 'rgba(0,0,0,0.6)';
-            ctx.fillRect(x - bw / 2, y - h * 0.78 - 5, bw, 3);
+            ctx.fillRect(x - bw / 2, y - h * foot - 5, bw, 3);
             ctx.fillStyle = '#ef5350';
-            ctx.fillRect(x - bw / 2, y - h * 0.78 - 5, bw * Math.max(0, z.hp / z.maxHp), 3);
+            ctx.fillRect(x - bw / 2, y - h * foot - 5, bw * Math.max(0, z.hp / z.maxHp), 3);
           }
           return;
         }

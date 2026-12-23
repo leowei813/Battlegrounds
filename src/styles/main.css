@@ -2599,3 +2599,11 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .fi-cards { display: flex; gap: 10px; } .fi-cards .cd { width: 96px; border-radius: 12px; padding: 8px 6px; text-align: center; background: linear-gradient(165deg, #3b2f22, #1d1710); border: 2px solid #42a5f5; font-size: 11px; color: #d7ccc8; }
 .fi-cards .cd .a { font-size: 38px; height: 52px; } .fi-cards .cd b { display: block; color: #ffe082; font-size: 13px; } .fi-cards .cd.r3 { border-color: #ab47bc; } .fi-cards .cd.r1 { border-color: #90a4ae; }
 @media (max-width: 700px) { .fi-hero { height: 190px; } .fi-ct h3 { font-size: 17px; } .fi-ct p, .fi-ct ul { font-size: 13px; } .fi-icons { gap: 6px; } .fi-icons img { width: 64px; height: 64px; } .fi-cards .cd { width: 78px; } .fi-cards .cd .a { font-size: 30px; height: 42px; } }
+
+/* v19.18：手繪殭屍圖（方形框、等比縮放、腳下品級光圈） */
+.zb-art { position: relative; display: inline-block; width: var(--zw); aspect-ratio: 1 / 1; height: auto; }
+.zb-art::before { content: ""; position: absolute; left: 16%; right: 16%; bottom: 2%; height: 16%; border-radius: 50%; background: var(--zg); opacity: .45; filter: blur(1.5px); }
+.zb-art img { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: contain; object-position: 50% 100%; }
+.zp-list .zb-art { width: 68px; }
+.zp-ic .zb-art { width: 72px; }
+@media (max-width:600px){ .zp-list .zb-art { width: 58px; } }

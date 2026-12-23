@@ -7,7 +7,7 @@ import { RESOURCES } from '../config/constants.js';
 import { PosDefSystem, pointsOf } from '../systems/PosDefSystem.js';
 import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js';
 import { fieldScene, facIcon, baseIcon } from '../map/defenseArt.js';
-import { zombieDataUrl } from './zombieArt.js';
+import { zombieArtCanvas } from './zombieArt.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
@@ -28,7 +28,15 @@ function img(key, make) {
   return IMG.get(key);
 }
 const facImg = (t, lv) => { const k = `f${t}${Math.min(3, lv)}`; if (!IMG.has(k)) { const r = facIcon(t, Math.min(3, lv)); const im = new Image(); im.src = r.src; im.ar = r.h / r.w; IMG.set(k, im); } return IMG.get(k); };
-const zImg = (sp) => img(`z${sp}`, () => zombieDataUrl(sp, 48, '#e53935'));
+/** 殭屍手繪圖（畫布，載入中為 null）；draw 以腳底為基準、等比縮放、面向左 */
+const zImg = (sp) => zombieArtCanvas(sp, '#e53935');
+function drawZ(ctx, sp, a, q, hh) {
+  const im = zImg(sp); if (!im) return;
+  const w = hh * im.width / im.height;
+  ctx.save(); ctx.translate(a, 0); ctx.scale(-1, 1); ctx.translate(-a, 0);
+  ctx.drawImage(im, a - w / 2, q - hh * im.foot, w, hh);
+  ctx.restore();
+}
 
 // ---------- 地圖左上角入口 ----------
 
@@ -439,7 +447,7 @@ function draw(ui, v, t) {
       const atWall = p >= 1;
       const [a, q] = sc.proj(x0, Math.min(yy, YW - 0.5));
       const bob = atWall ? Math.sin(t / 80 + i) * 2 : Math.sin(t / 120 + i) * 1.2;
-      items.push([x0 + yy, () => { const im = zImg(sp); if (!im.complete) return; ctx.save(); ctx.translate(a, 0); ctx.scale(-1, 1); ctx.translate(-a, 0); ctx.drawImage(im, a - zw * 0.32, q - zw * 1.0 + bob, zw * 0.64, zw * 1.05); ctx.restore(); }]);
+      items.push([x0 + yy, () => { drawZ(ctx, sp, a, q + bob, zw * 1.1); }]);
       if (yy > -14 && yy < YW && (i + Math.floor(t / 140)) % 9 === 0) shots.push([x0, yy]);
     }
     if (pr.w === 4) {
@@ -450,7 +458,7 @@ function draw(ui, v, t) {
         const bx = COLS[(L.rep.plan.lanes[4] || [2])[0] + 1] || 0;
         const by = Y0 + Math.min(bp, 1) * (YW - Y0);
         const [ba, bb] = sc.proj(bx, Math.min(by, YW - 0.5));
-        items.push([bx + by, () => { const im = zImg(PDEF_BOSS[B]?.art || 'tank'); if (!im.complete) return; const w = zw * 2.2; ctx.save(); ctx.translate(ba, 0); ctx.scale(-1, 1); ctx.translate(-ba, 0); ctx.drawImage(im, ba - w * 0.36, bb - w * 0.95, w * 0.72, w); ctx.restore(); }]);
+        items.push([bx + by, () => { drawZ(ctx, PDEF_BOSS[B]?.art || 'tank', ba, bb, zw * 2.3); }]);
       }
     }
   } else if (v.tab !== 'live' || !L) {
@@ -463,7 +471,7 @@ function draw(ui, v, t) {
       const x0 = -13.5 + R(1) * 27 + Math.sin(t / 900 + i) * 0.5;
       const yy = Y0 + p * 0.3 * (YW - Y0);
       const [a, q] = sc.proj(x0, yy);
-      items.push([x0 + yy, () => { const im = zImg(sp); if (!im.complete) return; ctx.save(); ctx.globalAlpha = Math.min(1, p * 6, (1 - p) * 6); ctx.translate(a, 0); ctx.scale(-1, 1); ctx.translate(-a, 0); ctx.drawImage(im, a - zw * 0.32, q - zw * 1.0, zw * 0.64, zw * 1.05); ctx.restore(); }]);
+      items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = Math.min(1, p * 6, (1 - p) * 6); drawZ(ctx, sp, a, q, zw * 1.1); ctx.restore(); }]);
     }
   }
   items.sort((p, q) => p[0] - q[0]).forEach(([, f]) => f());
