@@ -71,6 +71,9 @@ const CONCEPTS = {
   wb5: 'a giant cartoon zombie dinosaur boss, rotting grey-green scaly skin, exposed rib bones on its side, glowing red eyes, big jaws full of teeth, small arms, stomping forward',
   wb6: 'a cartoon zombie spider queen boss, large dark purple spider body with eight long legs, a rotting grey-green zombie woman upper body with long black hair and a tiny crown, glowing red eyes, fanged mouth',
   wb7: 'a cartoon zombie eyeball boss, a big floating rotting grey-green fleshy eyeball with red veins and stitched patches, one giant glowing red eye with a slit pupil, heavy droopy eyelid, small bone spikes on top, several long dangling octopus-like arms below',
+  scene1: 'a zombie defense battlefield in daylight: lower-left corner is a fortified military base with a long concrete and sandbag defense wall running diagonally, green army tents, a helipad and a radar dish; the middle is a wide open flat dirt and grass field with a faint square tile grid for building turrets; upper-right is a cracked asphalt road leading out of a ruined overgrown city with broken buildings and abandoned cars where the horde will come from',
+  scene2: 'a zombie defense battlefield at sunset with warm orange sky light: lower-left corner is a fortified military base behind a long diagonal concrete wall with barbed wire, sandbags, watchtowers, tents and a helipad; the middle is a wide empty muddy field with a faint square tile grid; upper-right is a burning ruined city street with wrecked cars, smoke and red glow where the horde will come from',
+  scene3: 'a zombie defense battlefield at night lit by moonlight and searchlights: lower-left corner is a fortified military base behind a long diagonal concrete wall with floodlights, sandbags, watchtowers, tents and a helipad; the middle is a wide empty dark grass field with a faint glowing square tile grid; upper-right is a foggy ruined city with dark broken buildings, toxic green mist and abandoned cars where the horde will come from',
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
   infected: 'a zombie wearing a torn grey hoodie with the hood down and ripped jeans, rotting grey-green face and hands with dark veins, glowing red eyes, snarling open mouth showing teeth, dirty bandage wrapped around one forearm, staggering forward with both arms reaching out',
   tank: 'a huge hulking undead zombie brute, massive swollen grey-green rotting muscles with dark veins and stitched scars, small head sunk between shoulders, glowing red eyes, slack jaw with broken teeth, torn construction worker overalls with one strap snapped, heavy stomping stance with giant fists',
@@ -163,9 +166,12 @@ async function styleRef() {
   return refCache;
 }
 
-async function run(input, w, h, st, concept, ref = null) {
+async function run(input, w, h, st, concept, ref = null, scene = false) {
   const form = new FormData();
-  if (concept && ref) {
+  if (concept && scene) {
+    form.append('prompt', `Original game battlefield background scene: ${concept}. ${ref ? 'Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look). ' : ''}Art style: ${st}. Wide landscape isometric diorama seen from above at 45 degrees, no characters, no zombies, no people, no text, no UI, no frame.`);
+    if (ref) form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
+  } else if (concept && ref) {
     form.append('prompt', `Original game character design: ${concept}. Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look), but as a smooth rounded organic character, not made of blocks. Art style: ${st}. Single character only, full body, three-quarter view facing right, centered, plain solid light gray background, no buildings, no text, no frame.`);
     form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
   } else if (concept) {
@@ -208,7 +214,8 @@ for (const src of files) {
   const { rel, name } = src;
   let file = null;
   let buf = null;
-  let ow = round16(size * 0.8);
+  const scene = name.startsWith('concept-scene');
+  let ow = round16(scene ? size * 1.6 : size * 0.8);
   let oh = round16(size);
   try {
     if (!src.concept) {
@@ -231,7 +238,7 @@ for (const src of files) {
     const tag = multi ? `.${sk}` : '';
     try {
       console.log(`- ${rel}${multi ? `｜${styleName(sk)}` : ''}（→ ${ow}x${oh}）`);
-      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null);
+      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null, scene);
       const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
       fs.writeFileSync(path.join(out, `${name}${tag}.ai.${ext}`), img);
       rows.push(`| ${rel} | ${styleName(sk)} | ${src.concept ? '（不參考現有圖片）' : `<img src="${name}.orig.png" width="200">`} | <img src="${name}${tag}.ai.${ext}" width="200"> |`);
