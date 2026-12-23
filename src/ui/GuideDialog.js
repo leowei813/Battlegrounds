@@ -16,7 +16,7 @@ const TABS = [
       <li><b>避難所</b>第一次只能建在安全區，之後搬遷可以選任何區域。避難所所在的區域越危險，夜晚屍潮越強（安全區、一般區不變）。</li>
       <li><b>NPC 據點</b>：全地圖同時最多 ${NPC_BASE.max} 個，位置隨機、不會離玩家據點太近。守軍約 ${Math.round(NPC_BASE.power / 10000)} 萬戰力，約需 3 位玩家集結才能消滅。</li>
       <li><b>封鎖範圍</b>：NPC 據點方圓 ${NPC_BASE.blockM} 公尺內的建築不能採集，探索路線與自動探索也會避開。</li>
-      <li><b>累積物資</b>：NPC 會在據點方圓 ${NPC_BASE.gatherM} 公尺內外出採集，物資最多累積 ${NPC_BASE.accumDays} 天；消滅時掠奪 ${Math.round(NPC_BASE.lootPct * 100)}%（集結時依集結規則分配），${Math.round(NPC_BASE.respawnMs / 3600000)} 小時後在別處重新出現。</li>
+      <li><b>累積物資</b>：NPC 會在據點方圓 ${NPC_BASE.gatherM} 公尺內外出採集，物資最多累積 ${NPC_BASE.accumDays} 天；消滅時可全部掠奪（集結時依集結規則分配），${Math.round(NPC_BASE.respawnMs / 3600000)} 小時後在別處重新出現。</li>
       <li><b>偵查</b>：研究「偵查」等級越高，看得到越多 NPC 據點情報（等級、守軍、累積天數與物資、戰力、下次掠奪時間）。</li>
       <li><b>地下感染區（副本）</b>：直接從地圖左上角的「地下感染區」選單點選報名。</li>
     </ol>`,

@@ -1,13 +1,14 @@
 import { shareBtn, openShareDialog } from '../ShareDialog.js';
-import { FACILITIES, FACILITY_MAX_LEVEL, OUTPOST_FACILITIES } from '../../config/facilities.js';
-import { DEFENSES, DEFENSE_MAX_LEVEL, defenseBuildTime } from '../../config/defenses.js';
-import { PRIMARY_DANGER_COEF, MAX_OUTPOSTS, SIEGE_SCALING, CIV_TIERS } from '../../config/civilization.js';
+import { FACILITIES } from '../../config/facilities.js';
+import { DEFENSES } from '../../config/defenses.js';
+import { PRIMARY_DANGER_COEF, MAX_OUTPOSTS, SIEGE_SCALING } from '../../config/civilization.js';
+import { facilitiesHtml, defenseHtml, showDetail } from '../BuildViews.js';
 import { openAbandonDialog } from '../AbandonDialog.js';
 import { siegeDetailHtml, raidRewardHtml } from '../SiegeResult.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { battlesSectionHtml } from '../BattleLog.js';
 import {
-  btn, costHtml, needHtml, timerBar, progressBar, metaOf, icoOf, affordable, pawBadge, zombieBadge,
+  btn, progressBar, metaOf, icoOf, pawBadge, zombieBadge,
   helpQ,
 } from '../components.js';
 import { formatDuration, formatNumber, haversine } from '../../utils/math.js';
@@ -19,7 +20,7 @@ import { SUPPLIES } from '../../config/supplies.js';
 import { petsTabHtml, petAction } from '../PetView.js';
 import { collectTabHtml, collectAction } from '../CollectView.js';
 import { zpenTabHtml, zpenAction } from '../ZombiePenView.js';
-import { facIcon, defIcon, tabIcon, iconImg, svIcon, badge } from '../itemIcons.js';
+import { tabIcon, iconImg, badge } from '../itemIcons.js';
 
 /** 總覽的彈藥・藥品庫存：短名稱與偏低門檻 */
 const STOCK_SHORT = {
@@ -42,12 +43,16 @@ export function siegeCompare(f, last) {
 
 const SHELTER_TABS = ['overview', 'facilities', 'defense', 'storage', 'garage', 'pets', 'zpen', 'collect'];
 /** 避難所面板本身處理的操作（其餘在倉庫、車庫分頁時交給倉庫面板） */
-const SHELTER_ACTIONS = ['bcLevels', 'shareDefense', 'gotoMap', 'upgrade', 'slot', 'viewBase', 'abandon', 'cancelBuild', 'toggleAlert', 'facFilter', 'gotoTab', 'defBuild', 'defDemolish', 'defGarrison'];
+const SHELTER_ACTIONS = ['bcLevels', 'shareDefense', 'gotoMap', 'upgrade', 'slot', 'viewBase', 'abandon', 'cancelBuild', 'toggleAlert', 'fdrSel', 'gotoTab', 'defBuild', 'defDemolish', 'defGarrison'];
 
 export class ShelterPanel {
   constructor(ui) {
     this.ui = ui;
     this.game = ui.game;
+    // 設施、防禦分頁目前選取的項目
+    this.selFac = 'wall';
+    this.selSlot = 0;
+    this.selBuild = 'barricade';
   }
 
   /** 總覽：防守卡（警戒、屍潮、圍牆、火力、文明度）；計算方式與細項收在問號 */
@@ -205,38 +210,6 @@ export class ShelterPanel {
     const tabs = st.bases.map((b) => {
       return `<button class="chip ${b.id === sh.id ? 'active' : ''}" data-action="viewBase" data-id="${b.id}">${g.shelter.isPrimary(b) ? '⭐' : '🏴'} ${escapeHtml(b.name)}</button>`;
     }).join('');
-    const queue = sh.buildQueue.map((q, i) => {
-      const name = q.kind === 'facility' ? FACILITIES[q.id].name : `${DEFENSES[q.id].name}（槽位 ${q.slot + 1}）`;
-      const done = Math.min(1, Math.max(0, (now - (q.startAt || now)) / Math.max(1, q.endAt - (q.startAt || now))));
-      return `<div class="queue-item"><div class="row-between"><span>🔨 ${name} → Lv${q.targetLevel}</span>${btn(`取消（退 ${Math.round(90 * (1 - done))}%）`, 'cancelBuild', { i }, { cls: 'btn-xs btn-ghost' })}</div>${timerBar(q.startAt || now, q.endAt, now)}</div>`;
-    }).join('');
-
-    const outpost = g.shelter.isOutpost(sh);
-    const facFilter = this.facFilter || 'all';
-    const facilities = Object.entries(FACILITIES).filter(([id]) => !outpost || OUTPOST_FACILITIES.includes(id)).map(([id, def]) => {
-      const lv = sh.facilities[id].level;
-      const busy = g.shelter.isFacilityBusy(sh, id);
-      const max = lv >= FACILITY_MAX_LEVEL;
-      const check = g.shelter.canUpgradeFacility(sh, id);
-      if (facFilter === 'ready' && !check.ok) return '';
-      if (facFilter === 'built' && lv === 0) return '';
-      if (facFilter === 'unbuilt' && lv > 0) return '';
-      const label = busy ? '施工中' : !check.ok && !max ? (check.reason?.includes('不足') ? '材料不足' : '無法升級') : lv === 0 ? '建造' : '升級';
-      return `
-      <div class="fac-card2 ${lv === 0 ? 'unbuilt' : ''}">
-        <div class="fac2-head"><span class="fac-icon">${facIcon(id, 30, def.icon)}</span><b>${def.name}</b><span class="muted">Lv ${lv}</span></div>
-        <div class="fac2-effect">${lv > 0 ? def.effectText(lv) : '尚未建造'}${max ? '' : `<small class="muted block">下一級：${id === 'broadcast' ? this.bcNextText(lv) : def.effectText(lv + 1)}</small>`}${id === 'broadcast' ? btn('📋 各級效果', 'bcLevels', {}, { cls: 'btn-xs fac2-more' }) : ''}</div>
-        ${id === 'cellar' && lv > 0 ? this.cellarNowHtml() : ''}
-        ${max ? '<div class="tag">已達最高等級</div>' : `<div class="fac2-cost">
-          <small class="muted">${busy ? '施工中（材料已扣除）' : `${lv === 0 ? '建造' : `升級到 Lv ${lv + 1}`}需要（擁有/需要）`}</small>
-          ${busy ? '' : `<div class="needs">${needHtml(st, g.shelter.facilityCost(sh, id))}</div>`}
-          <div class="row-between">${busy ? '<span></span>' : `<small class="muted">${check.ok ? '' : escapeHtml(check.reason || '')}</small>`}
-          ${btn(label, 'upgrade', { id }, { cls: `btn-sm ${check.ok ? 'btn-primary' : label === '材料不足' ? 'btn-lack' : ''}`, disabled: !check.ok, title: check.reason || '' })}</div>
-        </div>`}
-      </div>`;
-    }).join('');
-
-
     const siege = g.siege.of(sh.id);
     const z = g.shelter.sizeInfo(sh);
     const tab = SHELTER_TABS.includes(ui.shelterTab) ? ui.shelterTab : 'overview';
@@ -261,27 +234,14 @@ export class ShelterPanel {
       </div>
     </nav>`;
 
-    const queueBox = `<section class="sh-card"><h3>施工佇列 ${sh.buildQueue.length}/${BUILD_QUEUE_SIZE}</h3>${queue || ''}${Array.from({ length: Math.max(0, BUILD_QUEUE_SIZE - sh.buildQueue.length) }, () => '<div class="queue-empty">空位：點設施的「升級」加入</div>').join('')}</section>`;
-    const rates = g.resources.rates().net;
-    const ratesBox = `<section class="sh-card sh-rates"><h3>每小時產出</h3>${Object.entries(rates).filter(([, v]) => Math.round(v) !== 0).map(([k, v]) => `<div class="row-between"><span>${icoOf(k)} ${metaOf(k).name}</span><span class="${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : ''}${Math.round(v)}</span></div>`).join('') || '<p class="muted">沒有產出</p>'}</section>`;
-
     const sections = {
       overview: tab === 'overview' ? `<div class="ov">
         ${g.shelter.hasShelter() ? '' : `<div class="card warn">🏚️ 目前沒有避難所，無法生產與探索。${btn('🗺️ 到地圖選擇新的避難所', 'gotoMap', {}, { cls: 'btn-sm btn-primary' })}</div>`}
         ${this.defenseCard(sh, siege)}
         <div class="ov-grid">${this.buildCard(sh, now)}${this.upcomingCard(sh, now)}${this.stockCard()}</div>
       </div>` : '',
-      facilities: `<div class="sh-fac">
-        <div class="sh-fac-main">
-          <div class="chips fac-filter">${[['all', '全部'], ['ready', '可升級'], ['built', '已建造'], ['unbuilt', '未建造']].map(([k, l]) => `<button class="chip ${facFilter === k ? 'active' : ''}" data-action="facFilter" data-f="${k}">${l}</button>`).join('')}</div>
-          <div class="fac-grid">${facilities || '<p class="muted">沒有符合的設施。</p>'}</div>
-        </div>
-        <aside class="sh-fac-side">${queueBox}${ratesBox}</aside>
-      </div>`,
-      defense: `<p class="muted">${z.name}據點・防禦欄位 ${z.slots}・共可建造 ${z.total} 棟建築 ${helpQ('空地按「建造」選擇要蓋的防禦建築，已建造的可直接升級、拆除或派人駐守。')}</p>
-        <div class="kpi-grid def-kpis"><div class="kpi"><small>防禦 DPS</small><b class="big">${siege.defenseDps()}</b></div><div class="kpi"><small>欄位</small><b>${sh.defenses.filter((d) => d.type).length}/${sh.defenses.length}</b></div><div class="kpi"><small>屍潮</small><b>${this.waveText(siege)}</b></div></div>
-        <div class="fac-grid def-grid">${sh.defenses.map((d, i) => this.defCard(sh, i)).join('')}</div>
-        ${queue ? queueBox : ''}`,
+      facilities: tab === 'facilities' ? facilitiesHtml(this, sh) : '',
+      defense: tab === 'defense' ? defenseHtml(this, sh) : '',
       storage: tab === 'storage' ? inv.renderItems() : '',
       garage: tab === 'garage' ? inv.renderGarage() : '',
       pets: tab === 'pets' ? petsTabHtml(ui) : '',
@@ -365,7 +325,18 @@ export class ShelterPanel {
     if (action === 'upgrade') this.ui.result(g.shelter.upgradeFacility(base, data.id));
     if (action === 'bcLevels') this.openBroadcastLevels();
     if (action === 'cancelBuild' && confirm(`取消施工？${this.refundText(base, +data.i)}`)) this.ui.result(g.shelter.cancelBuild(base, +data.i));
-    if (action === 'slot') this.openSlot(+data.slot);
+    if (action === 'slot') {
+      this.selSlot = +data.slot;
+      this.showDet = true;
+      return;
+    }
+    if (action === 'fdrSel') {
+      this.showDet = true;
+      if (data.kind === 'build') this.selBuild = data.id;
+      if (data.kind === 'fac') { this.selFac = data.id; this.ui.shelterTab = 'facilities'; }
+      if (data.kind === 'def') { this.selSlot = +data.id; this.ui.shelterTab = 'defense'; }
+      return;
+    }
     if (action === 'defBuild') this.ui.result(g.shelter.buildDefense(base, +data.slot, data.type));
     if (action === 'defDemolish' && confirm('確定拆除？（不退還資源）')) this.ui.result(g.shelter.demolish(base, +data.slot));
     if (action === 'defGarrison') this.ui.result(g.shelter.garrison(base, +data.slot, data.id || null));
@@ -373,11 +344,6 @@ export class ShelterPanel {
     if (action === 'abandon') openAbandonDialog(this.ui, base);
     if (action === 'toggleAlert') this.ui.result(g.shelter.setAlert(!g.shelter.alert));
     if (action === 'shareDefense') { openShareDialog(this.ui, 'defense', data.id); return; }
-    if (action === 'facFilter') {
-      this.facFilter = data.f;
-      this.ui.refresh(true);
-      return;
-    }
     if (action === 'gotoTab') {
       this.ui.switchTab(data.tab);
       return;
@@ -402,7 +368,11 @@ export class ShelterPanel {
 
   /** 保留輸入中的值（面板每秒重新繪製） */
   afterRender(el) {
-    // 每秒重新繪製：保留手機版分頁列的捲動位置
+    if (this.showDet) {
+      this.showDet = false;
+      showDetail(el);
+    }
+    // 每秒重新繪製：保留手機版分頁列的捲動位置與「計算方式」的展開狀態
     const list = el.querySelector('.sh-nav-list');
     if (list) {
       list.scrollLeft = this.navScroll || 0;
@@ -448,125 +418,15 @@ export class ShelterPanel {
     });
   }
 
-  /** 防禦槽位卡片：數值（目前→下一級）、升級材料、時間、升級／拆除／駐守都直接顯示 */
-  defCard(base, slot) {
-    const g = this.game;
-    const st = g.state;
-    const d = base.defenses[slot];
-    const busy = g.shelter.isSlotBusy(base, slot);
-    const q = busy ? base.buildQueue.find((x) => x.kind === 'defense' && x.slot === slot) : null;
-    if (!d.type && !q) {
-      const can = Object.keys(DEFENSES).filter((t) => !g.shelter.defenseLockReason(t)).map((t) => DEFENSES[t].name);
-      return `<div class="fac-card2 unbuilt def-card">
-        <div class="fac2-head"><span class="fac-icon">➕</span><b>空地</b><small class="muted">槽位 ${slot + 1}</small></div>
-        <small class="muted">${can.length ? `可建造：${can.join('、')}` : '目前沒有可建造的防禦建築'}</small>
-        <div class="row-between"><span></span>${btn('建造', 'slot', { slot }, { cls: 'btn-sm btn-primary' })}</div>
-      </div>`;
-    }
-    const type = d.type || q.id;
-    const def = DEFENSES[type];
-    const lv = d.level || 0;
-    const s = lv > 0 ? def.stats(lv) : null;
-    const max = lv >= DEFENSE_MAX_LEVEL;
-    const n = max ? null : def.stats(lv + 1);
-    const rows = [];
-    const row = (k, cur, next) => rows.push(`<div class="row-between"><span class="muted">${k}</span><span>${cur ?? '—'}${next != null && next !== cur ? ` <span class="pos">→ ${next}</span>` : ''}</span></div>`);
-    const pick = (o, f) => (o ? f(o) : null);
-    if ((s || n)?.damage) row('傷害', pick(s, (x) => x.damage), pick(n, (x) => x.damage));
-    if ((s || n)?.fireRate && !(s || n).garrison) row('攻速', pick(s, (x) => `${x.fireRate}/秒`), pick(n, (x) => `${x.fireRate}/秒`));
-    if ((s || n)?.wallBonus) row('圍牆', pick(s, (x) => `+${x.wallBonus}`), pick(n, (x) => `+${x.wallBonus}`));
-    if ((s || n)?.garrisonMul) row('駐守倍率', pick(s, (x) => `×${x.garrisonMul.toFixed(2)}`), pick(n, (x) => `×${x.garrisonMul.toFixed(2)}`));
-    const powered = g.siege.of(base.id).powered();
-    const power = def.power ? `<small class="${powered ? 'pos' : 'neg'}">⚡ ${powered ? '發電機運轉中，電網通電' : '沒有電！需要發電機運轉才會作用'}</small>` : '';
-    let garrison = '';
-    if (def.stats(1).garrison && lv > 0) {
-      const cur = d.garrisonId ? g.survivors.get(d.garrisonId) : null;
-      const ts = g.shelter.towerStatus(base, d);
-      const chip = { on: '<span class="tw-st on">🟢 在塔上</span>', standby: '<span class="tw-st off">⚪ 待命</span>', none: '<span class="tw-st off">未設定</span>' }[ts.state];
-      garrison = `<div class="def-gar"><div class="row-between"><small class="muted">👤 駐守人員：${cur ? `${svIcon(g, cur, 16)} ${escapeHtml(cur.name)}（攻擊 ${g.survivors.stats(cur).atk}）` : '未設定'}</small>${chip}</div>
-        ${ts.why ? `<small class="${ts.state === 'on' ? 'pos' : 'warn-text'} block">${escapeHtml(ts.why)}</small>` : ''}
-        <select class="def-gar-sel" data-slot="${slot}" aria-label="駐守人員"><option value="">${cur ? '清除設定' : '選擇駐守人員'}</option>${st.survivors.filter((sv) => sv.id === d.garrisonId || !sv.severe).map((sv) => `<option value="${sv.id}" ${sv.id === d.garrisonId ? 'selected' : ''}>${g.survivors.classIcon(sv)} ${escapeHtml(sv.name)}</option>`).join('')}</select></div>`;
-    }
-    const cost = max ? null : g.shelter.defenseCost(type, lv + 1);
-    const lack = cost && !affordable(st, cost);
-    let foot;
-    if (q) foot = `<div class="fac2-cost"><small class="muted">🔨 施工中（Lv${q.targetLevel}）</small>${timerBar(q.startAt, q.endAt)}</div>`;
-    else if (max) foot = '<div class="row-between"><span class="tag tag-amber">MAX</span>' + btn('拆除', 'defDemolish', { slot }, { cls: 'btn-sm btn-ghost' }) + '</div>';
-    else {
-      foot = `<div class="fac2-cost"><div class="needs">${needHtml(st, cost)}</div>
-        <div class="row-between"><small class="muted">⏱ ${formatDuration(g.shelter.buildSeconds(defenseBuildTime(lv + 1)) * 1000)}</small>
-          <span class="btn-row">${btn('拆除', 'defDemolish', { slot }, { cls: 'btn-sm btn-ghost' })}${btn(lack ? '材料不足' : `升到 Lv${lv + 1}`, 'defBuild', { slot, type }, { cls: `btn-sm ${lack ? 'btn-lack' : 'btn-primary'}`, disabled: lack })}</span></div></div>`;
-    }
-    return `<div class="fac-card2 def-card">
-      <div class="fac2-head"><span class="fac-icon">${defIcon(type, 30, def.icon)}</span><b>${def.name}</b>${lv ? `<span class="rs-lv on">Lv${lv}</span>` : ''}<small class="muted">槽位 ${slot + 1}</small></div>
-      <small class="muted">${def.desc}</small>
-      ${rows.length ? `<div class="def-stats">${rows.join('')}</div>` : ''}
-      ${power}${garrison}${foot}
-    </div>`;
-  }
-
-  slotBody(base, slot) {
-    const g = this.game;
-    const st = g.state;
-    const d = base.defenses[slot];
-    const busy = g.shelter.isSlotBusy(base, slot);
-    if (!d.type) {
-      return `<p class="muted">選擇要在此槽位建造的防禦建築：</p>
-      ${Object.entries(DEFENSES).map(([type, def]) => {
-        const lock = g.shelter.defenseLockReason(type) || g.shelter.defenseLimitReason(base, slot, type);
-        const s = def.stats(1);
-        return `<div class="fac-card ${lock ? 'locked' : ''}">
-          <div class="fac-head"><span class="fac-icon">${defIcon(type, 34, def.icon)}</span><div><b>${def.name}</b>${def.limit ? ` <small class="tag">每個據點限 ${def.limit} 座</small>` : ''}<small class="muted block">${def.desc}</small></div></div>
-          <div class="muted">${s.damage ? `傷害 ${s.damage}・` : ''}${s.fireRate ? `攻速 ${s.fireRate}/秒・` : ''}${s.wallBonus ? `圍牆 +${s.wallBonus}` : ''}</div>
-          ${def.power ? `<div class="${g.siege.of(this.ui.viewBase()?.id).powered() ? 'pos' : 'neg'}">⚡ 需要發電機運轉${g.siege.of(this.ui.viewBase()?.id).powered() ? '（目前有電）' : '（目前沒電：建造發電機並保持燃料）'}</div>` : ''}
-          <div class="row-between"><div class="costs">${costHtml(st, g.shelter.defenseCost(type, 1))}</div>
-          ${lock ? `<span class="tag tag-red">🔒 ${lock}</span>` : btn('建造', 'build', { type }, { cls: 'btn-sm btn-primary' })}</div>
-        </div>`;
-      }).join('')}`;
-    }
-    const def = DEFENSES[d.type];
-    const powerNote = def.power ? `<p class="${g.siege.of(this.ui.viewBase()?.id).powered() ? 'pos' : 'neg'}">⚡ ${g.siege.of(this.ui.viewBase()?.id).powered() ? '發電機運轉中，電網通電' : '沒有電！電網需要發電機運轉（建造發電機並保持燃料）才會作用'}</p>` : '';
-    const s = d.level > 0 ? def.stats(d.level) : null;
-    const n = def.stats(d.level + 1);
-    const max = d.level >= DEFENSE_MAX_LEVEL;
-    let garrison = '';
-    if (d.type === 'watchPost' && d.level > 0) {
-      const cur = d.garrisonId ? g.survivors.get(d.garrisonId) : null;
-      const ts = g.shelter.towerStatus(this.ui.viewBase(), d);
-      garrison = `<h4>駐守人員</h4>
-        <p>${cur ? `設定：${svIcon(g, cur, 18)} ${escapeHtml(cur.name)}（攻擊 ${g.survivors.stats(cur).atk}）・${ts.state === 'on' ? '🟢 在塔上' : '⚪ 待命'}` : '未設定'}</p>
-        ${ts.why ? `<small class="muted block">${escapeHtml(ts.why)}</small>` : ''}
-        <div class="chips">${st.survivors.filter((sv) => sv.status !== 'exploring').map((sv) => `<button class="chip ${sv.id === d.garrisonId ? 'active' : ''}" data-action="garrison" data-id="${sv.id}">${svIcon(g, sv, 16)} ${escapeHtml(sv.name)}</button>`).join('')}
-        ${cur ? '<button class="chip" data-action="garrison" data-id="">撤回</button>' : ''}</div>`;
-    }
-    return `
-      <div class="fac-head"><span class="fac-icon">${defIcon(d.type, 34, def.icon)}</span><div><b>${def.name}</b> Lv${d.level} ${busy ? '<span class="tag tag-amber">施工中</span>' : ''}<small class="muted block">${def.desc}</small></div></div>
-      ${powerNote}
-      ${s ? `<p>目前：${s.damage ? `傷害 ${s.damage}・` : ''}${s.fireRate ? `攻速 ${s.fireRate}・` : ''}${s.wallBonus ? `圍牆 +${s.wallBonus}` : ''}${s.garrisonMul ? `・駐守倍率 ×${s.garrisonMul.toFixed(2)}` : ''}</p>` : ''}
-      ${max ? '<p class="tag">MAX</p>' : `<p class="muted">下一級：${n.damage ? `傷害 ${n.damage}・` : ''}${n.wallBonus ? `圍牆 +${n.wallBonus}` : ''}</p>
-      <div class="row-between"><div class="costs">${costHtml(st, g.shelter.defenseCost(d.type, d.level + 1))}</div>${btn('升級', 'build', { type: d.type }, { cls: 'btn-primary btn-sm', disabled: busy })}</div>`}
-      ${garrison}
-      <div class="btn-row end">${btn('拆除', 'demolish', {}, { cls: 'btn-ghost btn-sm', disabled: busy })}</div>`;
-  }
-
+  /** 點避難所畫面上的防禦欄位：展開「防禦」分頁並選取該欄位 */
   openSlot(slot) {
-    const g = this.game;
-    const base = this.ui.viewBase();
-    if (!base) {
+    if (!this.ui.viewBase()) {
       this.ui.toastEl.show('請先建立避難所', 'danger');
       return;
     }
-    this.ui.modal.open({
-      title: `🛡️ ${base.name}・防禦槽位 ${slot + 1}`,
-      body: this.slotBody(base, slot),
-      live: () => this.slotBody(base, slot),
-      onAction: (action, data, m) => {
-        if (action === 'build') this.ui.result(g.shelter.buildDefense(base, slot, data.type));
-        if (action === 'demolish' && confirm('確定拆除？（不退還資源）')) this.ui.result(g.shelter.demolish(base, slot));
-        if (action === 'garrison') this.ui.result(g.shelter.garrison(base, slot, data.id || null));
-        m.update(this.slotBody(base, slot));
-      },
-    });
+    this.selSlot = slot;
+    this.showDet = true;
+    this.game.bus.emit('ui:shelterTab', { tab: 'defense' });
   }
 
   /** 修繕狀態提示：缺零件改用純木材、木材不足無法修繕 */

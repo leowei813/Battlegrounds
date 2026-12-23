@@ -2460,9 +2460,13 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   // 損壞路段：載具較慢
   const dm = by('damage')[0];
   const ln = rd.edgeLine(dm.edge);
+  assert(rd.lineRises([{ lat: 0, lon: 0 }, { lat: 1, lon: 1 }]) && rd.lineRises([{ lat: 1, lon: 1 }, { lat: 0, lon: 0 }]) && !rd.lineRises([{ lat: 1, lon: 0 }, { lat: 0, lon: 1 }]), '道路事件圖示方向與道路一致');
   const fast = rd.roadRoute(ln[0], ln[1], { vehicle: true });
   const slow = rd.roadRoute(ln[0], ln[1], { vehicle: true, damaged: new Set([dm.edge]) });
   assert(slow.costM > fast.costM || slow.lengthM > fast.lengthM, `損壞路段載具較慢（${Math.round(fast.costM)} → ${Math.round(slow.costM)}）`);
+  const walk0 = rd.roadRoute(ln[0], ln[1], {});
+  const walk1 = rd.roadRoute(ln[0], ln[1], { damaged: new Set([dm.edge]) });
+  assert(walk1.costM > walk0.costM || walk1.lengthM > walk0.lengthM, `損壞路段步行也較慢（${Math.round(walk0.costM)} → ${Math.round(walk1.costM)}）`);
   // 派隊清除路障：抵達後 1 分鐘清除，得到獎勵，路段恢復通行
   const blk = by('block')[0];
   const ids = [gr.survivors.leader().id];
@@ -7984,9 +7988,41 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(many.length === RK && many[0].id === 'd0', '地下城報告也最多保留最新 20 筆');
 }
 
+// ---- v19.22：全員換裝 ----
+{
+  const gq = Game.newGame({ playerName: 'EQ', classId: 'warrior', lat: 25, lon: 121 });
+  gq.state.map.pois = fillPois([], 25, 121);
+  gq.shelter.establish(gq.state.map.pois.find((p) => gq.shelter.canEstablish(p).ok));
+  for (let i = 0; i < 3; i += 1) { const c = gq.survivors.makeCandidate(20); gq.survivors.addSurvivor(c); c.status = 'idle'; }
+  const svs = gq.state.survivors;
+  const out = svs[svs.length - 1];
+  out.status = 'exploring';
+  gq.equipment.storeCap = () => 999;
+  const mk = (level) => { const it = gq.equipment.generate({ level, type: 'helmet', rarity: 'common' }); it.loc = 'store'; gq.state.inventory.items.push(it); return it; };
+  for (let i = 0; i < 6; i += 1) mk(1);
+  const first = gq.equipment.equipOrder()[0];
+  const r = gq.equipment.quickEquipAll();
+  const worn = svs.map((s) => s.equipment.helmet).filter(Boolean);
+  assert(r.ok && r.people >= 3 && new Set(worn).size === worn.length && first.equipment.helmet, `全員換裝：在家的人都換上裝備，不會重複（${r.msg}）`);
+  assert(!out.equipment.helmet, '全員換裝：外出的人不受影響');
+  assert(gq.equipment.quickEquipAll().n === 0, '全員換裝：再按一次不會重複換');
+  // 星級轉移：清單的目標不重複，花費與清單一致
+  gq.state.player.coins = 1e9;
+  svs.filter((s) => s.status === 'idle').forEach((s) => { gq.equipment.getItem(s.equipment.helmet).star = 2; });
+  for (let i = 0; i < 2; i += 1) { const it = gq.equipment.generate({ level: 1, type: 'helmet', rarity: 'epic' }); it.loc = 'store'; gq.state.inventory.items.push(it); }
+  const mv = gq.casino.allMovePlan();
+  const tos = mv.flatMap((x) => x.plan.map((m) => m.to));
+  const want = mv.reduce((a, x) => a + x.plan.reduce((t, m) => t + m.cost, 0), 0);
+  const c0 = gq.state.player.coins;
+  const r2 = gq.equipment.quickEquipAll(mv);
+  assert(tos.length > 0 && new Set(tos).size === tos.length && r2.cost <= want && c0 - gq.state.player.coins === r2.cost, `全員換裝：星級轉移不重複、花費不超過預告（${r2.msg}）`);
+  svs.forEach((s) => { s.status = 'exploring'; });
+  assert(!gq.equipment.quickEquipAll().ok, '全員換裝：沒有人在家時提示');
+}
+
 // ---- v17.3：屍王降臨（全服共鬥世界王） ----
 {
-  const { WORLD_BOSS: WB, WORLD_BOSS_ROSTER: WBR } = await import('../src/config/eventModes.js');
+  const { WORLD_BOSS: WB, WORLD_BOSS_ROSTER: WBR, WORLD_BOSS_REWARD: WBRW } = await import('../src/config/eventModes.js');
   const { WorldBossSystem: WBS } = await import('../src/systems/WorldBossSystem.js');
   const gw = Game.newGame({ playerName: 'WB', classId: 'warrior', lat: 25, lon: 121 });
   gw.state.map.pois = fillPois([], 25, 121);
@@ -8037,7 +8073,13 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   gw.exploration.update(r3.exp.endAt + 1, { silent: true });
   // 結算：第 1 名金箱，只領一次
   const bp0 = gw.state.inventory.blueprints.length;
+  const tk0 = gw.casino.tokens;
+  const svIds = [...(wb.st.sv?.[b.id] || [])];
+  const xpOf = () => svIds.map((id) => { const s = gw.survivors.get(id); return s.level * 1e9 + s.xp; });
+  const xp0 = xpOf();
   const out = wb.settle(st.at + WB.settleMs + 1);
+  assert(gw.casino.tokens === tk0 + WBRW.box.gold.tokens && out[0].events.some((e) => e.includes('兌換幣')), '結算：依箱子等級獲得兌換幣');
+  assert(svIds.length > 0 && xpOf().every((v, i) => v > xp0[i]) && !wb.st.sv[b.id], '結算：參戰隊員獲得經驗，只給一次');
   assert(out.length === 1 && out[0].events.some((e) => e.includes('金箱')) && gw.state.inventory.blueprints.length === bp0 + 1, '結算：第 1 名獲得金箱（必定有設計圖）');
   assert(wb.settle(st.at + WB.settleMs + 2).length === 0, '每隻屍王的結算只領一次');
   // 下一隻血量依上一隻擊倒速度調整
@@ -8330,6 +8372,32 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const rc = wk.openChest();
   gw.equipment.addItem = realAdd;
   assert(rc.ok && got.some((it) => RO.indexOf(it.rarity) >= RO.indexOf(WR.chest.floor)) && !wk.openChest().ok, '每週物資箱保底 1 件精良以上裝備，每週只能開一次');
+  // 難度提高：從指定的週一 00:00（台灣時間）開始，當週維持原本數量
+  {
+    const { WEEK_HARDER_FROM: HF } = await import('../src/config/weekly.js');
+    const t0 = Date.UTC(2026, 11, 27, 16, 0);
+    assert(WSt(HF) === t0, '本週目標難度從 2026/12/28（一）00:00 開始提高');
+    const gh = Game.newGame({ playerName: 'HARD', classId: 'warrior', lat: 25.03, lon: 121.56 }).weekly;
+    gh.ensure(t0 - 1);
+    const b0 = WGK.every((id) => gh.progress(id).max === (WG[id].before ?? WG[id].value));
+    gh.ensure(t0);
+    assert(b0 && WGK.every((id) => gh.progress(id).max === WG[id].value) && gh.progress('siegeKills').max === 30000 && gh.goalName('explore').includes('800'), '生效前沿用原本數量，生效後改用新數量');
+  }
+  // 任務頁「全部領取」：主線、每日、本週、成就一次領完（不含物資箱）；倉庫已滿時保留有裝備的獎勵
+  {
+    const ga = Game.newGame({ playerName: 'ALL', classId: 'warrior', lat: 25.03, lon: 121.56 });
+    ga.quests.ensureDaily();
+    assert(!ga.quests.claimAll().ok || ga.quests.bulkCount() === 0, '沒有可領的獎勵時不會重複領取');
+    ga.state.stats.bossKills = 10;
+    ga.state.stats.kills += 1000;
+    const cap = ga.equipment.storeCap;
+    ga.equipment.storeCap = () => 0;
+    const full = ga.quests.claimAll();
+    assert(full.ok && full.kept >= 1 && !ga.state.quests.achievements.a_boss10 && ga.state.quests.achievements.a_boss1, '倉庫已滿時全部領取會保留有裝備的獎勵，其他照領');
+    ga.equipment.storeCap = cap;
+    const rest = ga.quests.claimAll();
+    assert(rest.ok && ga.state.quests.achievements.a_boss10 && ga.state.quests.achievements.a_legend && ga.quests.bulkCount() === 0, '全部領取後沒有剩下可領的獎勵（領到傳奇裝備而達成的成就也一併領取）');
+  }
   // 換週：重置
   wk.ensure(Date.now() + 7 * 86400000);
   assert(wk.st.claimed.length === 0 && !wk.st.chest && wk.progress('siegeKills').cur === 0, '換週後目標、物資箱與進度重置');
@@ -9679,6 +9747,30 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   let held = 0;
   for (let d = 0; d < 12; d += 1) if (PSIM.simulate({ ...inp, day: 22000 + d, streak: 0, cards: [] }).held) held += 1;
   assert(held >= 9, `陣地防線：一般陣地 0 連勝大多守得住（${held}/12）`);
+  // v19.21：設施耐久
+  const hpR = PSIM.simulate({ ...inp, day: 22003, streak: 6, cards: [] });
+  const hpK = Object.keys(inp.slots);
+  assert(PCFG.PDEF_FAC_KEYS.every((k) => PCFG.facHpMax(k, 1) > 0 && PCFG.facHpMax(k, 5) > PCFG.facHpMax(k, 4)), '陣地防線：每種設施都有耐久，等級越高越耐打');
+  assert(hpK.every((k) => hpR.facHp[k].length === hpR.waves.length + 1 && hpR.facHp[k].every((v, i, a) => v >= 0 && v <= 100 && (!i || v <= a[i - 1]))), '陣地防線：設施耐久逐波記錄且只會下降');
+  assert(hpR.smashed.length > 0 && hpR.smashed.every((k) => hpR.facHp[k].at(-1) === 0 && hpR.broke[k]) && hpK.filter((k) => !hpR.smashed.includes(k)).every((k) => hpR.facHp[k].at(-1) > 0 || !hpR.broke[k]), '陣地防線：耐久歸 0 的設施當晚停用並記為受損');
+  const hpHalf = PSIM.simulate({ ...inp, slots: { ...inp.slots, '3,5': { ...inp.slots['3,5'], dmg: 1 } } });
+  assert(hpHalf.facHp['3,5'][0] === 50, '陣地防線：受損的設施以一半耐久開戰');
+  const { facHpAt } = await import('../src/ui/PosDefView.js');
+  const bk = hpR.smashed[0]; const [bw, bf] = hpR.broke[bk];
+  assert(facHpAt(hpR, bk, bw, bf) === 0 && facHpAt(hpR, hpK[0], 0, 0) === 1 && facHpAt({}, 'x', 0, 0) === null, '陣地防線：重播血條與損壞時間一致，舊戰報不顯示');
+  // v19.21：派遣記住最近 6 支隊伍
+  {
+    const { rememberTeam, recentTeams, RECENT_TEAMS } = await import('../src/ui/TeamPicker.js');
+    const T = (...ids) => ({ ids, vids: [], routeMode: 'road' });
+    const rs = { lastTeam: T('a', 'b', 'c') };
+    assert(recentTeams(rs)[0].ids.length === 3, '最近隊伍：沿用舊存檔的上次隊伍');
+    rememberTeam(rs, T('d', 'e'));
+    assert(!rs.lastTeam && rs.lastTeams.length === 2 && rs.lastTeams[0].ids[0] === 'd', '最近隊伍：派出第二隊後，前一隊仍保留');
+    rememberTeam(rs, T('a', 'b', 'x'));
+    assert(rs.lastTeams.length === 2 && rs.lastTeams[0].ids.includes('x'), '最近隊伍：一半以上成員相同時更新原本那隊');
+    for (let i = 0; i < 9; i += 1) rememberTeam(rs, T(`p${i}`));
+    assert(rs.lastTeams.length === RECENT_TEAMS && rs.lastTeams[0].ids[0] === 'p8' && recentTeams({}).length === 0, '最近隊伍：最多記住 6 隊，新的在前');
+  }
   const st0 = { 0: 0 };
   assert(PSIM.ratingOf({ a: { lv: 2 }, b: { lv: 1, dmg: 1 } }) === 1.6 + 0.5 && st0[0] === 0, '陣地防線：受損設施評分減半');
   // 圖像

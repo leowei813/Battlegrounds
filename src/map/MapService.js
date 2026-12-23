@@ -11,6 +11,7 @@ import { PoiCanvasLayer } from './PoiCanvasLayer.js';
 import { poiIcon, poiIconImg } from './poiIcons.js';
 import { zombieDataUrl } from '../ui/zombieArt.js';
 import { BaseMapLayer } from './BaseMapLayer.js';
+import { lineRises } from './roads.js';
 import { NPC_BASE } from '../config/npcs.js';
 
 /**
@@ -25,6 +26,9 @@ const shelterIconCache = new Map();
 /** v18.8 地圖事件圖示的寬度 */
 const ZOMBIE_W = { normal: 40, elite: 48, boss: 58 };
 const MEV_W = { sos: 52, caravan: 54, nest: 54, crash: 56, migrate: 56 };
+
+/** v19.21：事件圖示腳下的光圈（顏色跟著事件種類）；放在圖示外層，動畫不會讓圖示陰影重畫 */
+const halo = (color, im, w = 84) => `<span class="ev-halo" style="--c:${color};top:${im.ay}px;width:${w}px;height:${Math.round(w / 2)}px"></span>`;
 
 export class MapService {
   /**
@@ -251,7 +255,7 @@ export class MapService {
       // v18.8：降落中（降落傘）、已落地（物資箱與信號煙）、已被拿走（灰色空箱）
       const im = poiIconImg('drop', d.state === 'falling' ? 'falling' : d.state === 'landed' ? 'landed' : 'taken', d.state === 'landed' ? 42 : 40);
       L.marker([d.lat, d.lon], {
-        icon: L.divIcon({ className: '', iconSize: [120, im.h + 20], iconAnchor: [60, im.ay], html: `<div class="drop-pin ${cls}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
+        icon: L.divIcon({ className: '', iconSize: [120, im.h + 20], iconAnchor: [60, im.ay], html: `${cls === 'gone' ? '' : halo('#ffd54f', im)}<div class="drop-pin ${cls}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
         zIndexOffset: 880,
       }).on('click', () => bus.emit('ui:openDrop', { id: d.id })).addTo(this.layers.drops);
     });
@@ -278,7 +282,7 @@ export class MapService {
         }
         const im = poiIconImg('rev', d.type, 50);
         L.marker([d.lat, d.lon], {
-          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `<div class="mev-pin rev-pin" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin rev-pin${lineRises(d.line) ? ' flip' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 884,
         }).on('click', () => bus.emit('ui:openRev', { id: d.id })).addTo(this.layers.events);
         return;
@@ -287,7 +291,7 @@ export class MapService {
         const [t, sz] = d.kind === 'cm' ? ['cm', 'target'] : ['mev', MEV_W[d.type] ? d.type : 'sos'];
         const im = poiIconImg(t, sz, d.kind === 'cm' ? 38 : MEV_W[sz]);
         L.marker([d.lat, d.lon], {
-          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 885,
         }).on('click', () => bus.emit(d.kind === 'cm' ? 'ui:openCm' : 'ui:openMev', { id: d.id })).addTo(this.layers.events);
         return;
@@ -302,8 +306,8 @@ export class MapService {
         ? { html: `<img class="map-svg wb-vox" src="${zombieDataUrl(d.art || 'wb0', 96, '#b71c1c')}" alt="" style="height:84px;width:auto" draggable="false">`, h: 84, ay: 78 }
         : poiIconImg('blockade', 'zone', 56);
       const html = d.kind === 'boss'
-        ? `<div class="wb-pin"><span class="ic">${im.html}</span><span class="hp"><b style="width:${Math.round(d.pct * 100)}%"></b></span><i>${escapeHtml(d.label)}</i></div>`
-        : `<div class="bz-pin"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i>${d.team ? `<em>${escapeHtml(d.team)}</em>` : ''}</div>`;
+        ? `${halo('#ff5252', im, 120)}<div class="wb-pin"><span class="ic">${im.html}</span><span class="hp"><b style="width:${Math.round(d.pct * 100)}%"></b></span><i>${escapeHtml(d.label)}</i></div>`
+        : `${halo('#ff9100', im)}<div class="bz-pin"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i>${d.team ? `<em>${escapeHtml(d.team)}</em>` : ''}</div>`;
       L.marker([d.lat, d.lon], {
         icon: L.divIcon({ className: '', iconSize: [150, im.h + 40], iconAnchor: [75, im.ay], html }),
         zIndexOffset: 890,

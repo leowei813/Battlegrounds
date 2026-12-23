@@ -154,7 +154,7 @@ export class PoiShareSystem {
         d.by = `玩家「${name}」`;
         d.r = null;
       } else {
-        d.r = { g: gen, res: rest, done: result.done || 0, total: result.total || 1, t: result.at || now };
+        d.r = { g: gen, res: rest, done: result.done || 0, total: result.total || 1, t: result.at || Date.now() };
         if (!Object.keys(rest).length) { d.e = result.at; d.by = `玩家「${name}」`; d.r = null; }
       }
     };

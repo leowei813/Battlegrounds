@@ -230,6 +230,40 @@ export class QuestSystem {
     return { ok: true, msg: `成就「${a.name}」` };
   }
 
+  /** 可以一次領取的獎勵數（主線、每日、本週目標、成就；不含物資箱） */
+  bulkCount() {
+    const wk = this.game.weekly;
+    return this.claimableCount() - (this.chestReady() ? 1 : 0) - (wk?.chestReady?.() ? 1 : 0);
+  }
+
+  /** 一次領取主線、每日、本週目標、成就；倉庫已滿時保留有裝備的獎勵，避免裝備遺失 */
+  claimAll() {
+    const eq = this.game.equipment;
+    const wk = this.game.weekly;
+    let n = 0;
+    let kept = 0;
+    const take = (reward, claim) => {
+      if (reward?.item && eq.storeUsed() >= eq.storeCap()) { kept += 1; return false; }
+      const { ok } = claim();
+      if (ok) n += 1;
+      return ok;
+    };
+    // 領到的裝備可能讓其他成就、主線當場完成：重複到沒有新的可領
+    let before;
+    do {
+      before = n;
+      kept = 0;
+      this.dailyDefs().filter((d) => !d.claimed && this.isDone(d.def.cond, d.baseline)).forEach((d) => take(d.def.reward, () => this.claimDaily(d.id)));
+      if (wk) wk.goals().filter((id) => !wk.claimed(id) && wk.isDone(id)).forEach((id) => take(null, () => wk.claim(id)));
+      ACHIEVEMENTS.filter((a) => !this.state.achievements[a.id] && this.isDone(a.cond)).forEach((a) => take(a.reward, () => this.claimAchievement(a.id)));
+      const main = this.currentMain();
+      if (main && this.isDone(main.cond)) take(main.reward, () => this.claimMain());
+    } while (n > before);
+    const note = kept ? `${kept} 項有裝備獎勵，倉庫已滿先保留` : '';
+    if (!n) return { ok: false, reason: note || '目前沒有可以領取的獎勵' };
+    return { ok: true, n, kept, msg: `🎁 已領取 ${n} 項獎勵${note ? `（${note}）` : ''}` };
+  }
+
   rewardText(reward) {
     const names = { coins: '💰', parts: '⚙️', food: '🥫', wood: '🪵', fuel: '⛽' };
     return Object.entries(reward)

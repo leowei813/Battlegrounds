@@ -54,6 +54,18 @@ export const PDEF_FACS = {
 };
 export const PDEF_FAC_KEYS = Object.keys(PDEF_FACS);
 
+/**
+ * v19.21：設施耐久。殭屍經過設施的格子時會攻擊它，耐久歸 0 就停用到當晚結束，隔天變成受損（要修復）。
+ * hp：各設施 Lv1 的耐久；lvm：等級倍率；atk：殭屍每秒造成的傷害＝對防線的傷害 × atk；受損中的設施以一半耐久開戰
+ */
+export const PDEF_FAC_HP = {
+  hp: { mg: 100, fire: 130, light: 90, spike: 200, mine: 180, fence: 180 },
+  lvm: [0, 1, 1.4, 1.9, 2.6, 3.5],
+  atk: 0.04,
+};
+/** 設施的耐久上限 */
+export const facHpMax = (t, lv = 1) => Math.round((PDEF_FAC_HP.hp[t] || 100) * (PDEF_FAC_HP.lvm[lv] || 1));
+
 /** Lv3 進化分支：[a, b] */
 export const PDEF_BRANCH = {
   mg: [

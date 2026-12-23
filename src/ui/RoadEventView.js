@@ -62,7 +62,7 @@ function repairBody(g, e) {
     return card(`${rv.iconOf(k)} ${rv.nameOf(k)} ${got.toLocaleString()} / ${need.toLocaleString()}`, `<small class="muted">倉庫 ${Math.floor(have).toLocaleString()}・每份 💰${ROAD_REPAIR.coinPer[k]}</small><div class="btn-row">${full ? '<span class="pos">✓ 已捐滿</span>' : `${give(a, 'btn-primary')}${give(b, '')}`}</div>`);
   }).join('');
   const rank = st.ranking.slice(0, 5).map((r, i) => `<div class="ev-row${r.p === me ? ' me' : ''}"><span>${medal[i] || `${i + 1}.`} ${escapeHtml(r.n)}${r.p === me ? '（你）' : ''}</span><b>${r.u.toLocaleString()} 份</b></div>`).join('');
-  return `<p><span class="tag">🛠️ 修復中</span> ${zoneTag(e.lat, e.lon)}・距避難所 ${rv.distanceTo(e).toLocaleString()} 公尺・載具經過 <b>×${ROAD_EVENT.damageSpeed}</b> 速度</p>
+  return `<p><span class="tag">🛠️ 修復中</span> ${zoneTag(e.lat, e.lon)}・距避難所 ${rv.distanceTo(e).toLocaleString()} 公尺・經過速度：載具 <b>×${ROAD_EVENT.damageSpeed}</b>、步行 <b>×${ROAD_EVENT.damageWalk}</b></p>
     <p>${escapeHtml(T.desc)}</p>
     <div class="bar"><div class="bar-fill" style="width:${Math.round(st.pct * 1000) / 10}%"></div><span>修復進度 ${Math.floor(st.pct * 100)}%・參與 ${st.ranking.length} 人</span></div>
     <div class="ev-grid" style="margin-top:8px">${mats}</div>

@@ -48,27 +48,31 @@ export const WEEK_THEME_KEYS = Object.keys(WEEK_THEMES);
 /** 加值類效果（沒有效果時為 0，與天候相加） */
 export const ADDITIVE_FX = ['nightLevel', 'bossTries'];
 
+/** 難度提高從這一週（台灣時間 2026/12/28 週一）開始，之前沿用 before，避免當週已達標的人變回未完成 */
+export const WEEK_HARDER_FROM = 2974;
+
 /**
  * 本週目標（每週 5 項：主題目標＋另外 4 項）。
  *  - stat：統計鍵；minus：減去的統計鍵（例如探索與野外擊殺＝全部擊殺 − 屍潮擊殺）
  *  - value：目標數量（依實際存檔量測：活躍玩家約 7～8 成能完成）
+ *  - before：WEEK_HARDER_FROM 以前的目標數量
  *  - coins：完成獎勵的金錢（主題目標另外 +themeBonus）
  */
 export const WEEK_GOALS = {
-  siegeKills: { icon: '🌙', name: '屍潮擊殺', unit: '隻', stat: 'siegeKills', value: 25000 },
-  fieldKills: { icon: '🗡️', name: '探索與野外擊殺', unit: '隻', stat: 'kills', minus: 'siegeKills', value: 3000 },
-  explore: { icon: '🔍', name: '完成探索', unit: '次', stat: 'explorations', value: 700 },
-  battles: { icon: '⚔️', name: '贏得戰鬥', unit: '場', stat: 'battlesWon', value: 30 },
-  craft: { icon: '🛠️', name: '製作裝備', unit: '件', stat: 'crafted', value: 5 },
-  chest: { icon: '🎁', name: '開啟每日物資箱', unit: '天', stat: 'chestsOpened', value: 3 },
+  siegeKills: { icon: '🌙', name: '屍潮擊殺', unit: '隻', stat: 'siegeKills', value: 30000, before: 25000 },
+  fieldKills: { icon: '🗡️', name: '探索與野外擊殺', unit: '隻', stat: 'kills', minus: 'siegeKills', value: 3600, before: 3000 },
+  explore: { icon: '🔍', name: '完成探索', unit: '次', stat: 'explorations', value: 800, before: 700 },
+  battles: { icon: '⚔️', name: '贏得戰鬥', unit: '場', stat: 'battlesWon', value: 36, before: 30 },
+  craft: { icon: '🛠️', name: '製作裝備', unit: '件', stat: 'crafted', value: 6, before: 5 },
+  chest: { icon: '🎁', name: '開啟每日物資箱', unit: '天', stat: 'chestsOpened', value: 4, before: 3 },
   airdrop: { icon: '📦', name: '搶到空投', unit: '次', stat: 'airdrops', value: 2 },
-  boss: { icon: '💀', name: '屍王出擊', unit: '次', stat: 'bossHits', value: 3 },
+  boss: { icon: '💀', name: '屍王出擊', unit: '次', stat: 'bossHits', value: 4, before: 3 },
   blockade: { icon: '🚧', name: '封鎖區撤離成功', unit: '次', stat: 'bzExtracts', value: 2 },
   dungeon: { icon: '🕳️', name: '地下城打贏首領', unit: '次', stat: 'dgBossWins', value: 1 },
   // v17.7：地圖限時事件
-  mapEvents: { icon: '⏱️', name: '完成限時事件', unit: '次', stat: 'mapEvents', value: 6 },
+  mapEvents: { icon: '⏱️', name: '完成限時事件', unit: '次', stat: 'mapEvents', value: 7, before: 6 },
   // v18.1：NPC 委託（from：從這一週開始才會被抽到，避免改版當週的目標變動）
-  commissions: { icon: '📻', name: '完成 NPC 委託', unit: '次', stat: 'commissions', value: 8, from: 2971 },
+  commissions: { icon: '📻', name: '完成 NPC 委託', unit: '次', stat: 'commissions', value: 9, before: 8, from: 2971 },
 };
 export const WEEK_GOAL_KEYS = Object.keys(WEEK_GOALS);
 /** 每週目標數 */

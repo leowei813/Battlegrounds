@@ -45,27 +45,29 @@ export const ROAD_EVENT = {
   lastMs: { block: 3 * 3600 * 1000, crash: 3 * 3600 * 1000 },
   /** 損壞路段載具速度倍率 */
   damageSpeed: 0.3,
+  /** 損壞路段步行速度倍率（v19.22） */
+  damageWalk: 0.5,
 };
 
 export const ROAD_EVENT_TYPES = {
   block: {
-    name: '路障', icon: '🚧', color: '#ff9800', count: 3,
+    name: '路障', icon: '🚧', color: '#ff9800', count: 5,
     desc: '倒下的路障擋住了這段路，所有經過的路線都會自動繞路。派隊清除後恢復通行，先到先得。',
   },
   crash: {
-    name: '車禍堵路', icon: '🚗', color: '#e53935', count: 2,
+    name: '車禍堵路', icon: '🚗', color: '#e53935', count: 3,
     desc: '撞在一起的車輛堵住了這段路。清除時可以順便搜刮殘骸，先到先得；油箱可能起火，隊員有機會輕傷。',
   },
   damage: {
-    name: '損壞路段', icon: '🛠️', color: '#90a4ae', count: 4,
-    desc: '路面塌陷，載具經過這段速度變慢。全服玩家一起捐材料修復，每次捐獻都有獎勵，修好時所有捐獻者再得一份完成獎勵。',
+    name: '損壞路段', icon: '🛠️', color: '#90a4ae', count: 6,
+    desc: '路面塌陷，經過這段速度變慢，載具影響最大。全服玩家一起捐材料修復，每次捐獻都有獎勵，修好時所有捐獻者再得一份完成獎勵。',
   },
 };
 
 /** 清除路障、車禍的獎勵（依區域：0 安全～5 深淵） */
 export const ROAD_CLEAR_REWARD = {
-  block: { wood: [30, 60], coins: [200, 500] },
-  crash: { fuel: [15, 35], coins: [300, 700] },
+  block: { wood: [40, 75], coins: [250, 625] },
+  crash: { fuel: [20, 45], coins: [375, 875] },
   /** 車禍：清除時隊員輕傷機率、找到零件的機率 */
   crashHurt: 0.15,
   zoneMul: [1, 1.2, 1.4, 1.7, 2, 2.5],
@@ -77,7 +79,7 @@ export const ROAD_REPAIR = {
   need: { wood: 600, scrap: 200, rebar: 80 },
   step: { wood: [20, 100], scrap: [10, 50], rebar: [5, 20] },
   /** 每捐 1 份材料得到的金錢 */
-  coinPer: { wood: 2, scrap: 4, rebar: 10 },
+  coinPer: { wood: 2.5, scrap: 5, rebar: 12.5 },
   /** 修復完成時每位捐獻者的獎勵 */
-  done: { coins: 800 },
+  done: { coins: 1000 },
 };

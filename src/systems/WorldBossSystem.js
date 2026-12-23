@@ -6,6 +6,7 @@ import { AIRDROP_AMOUNT } from '../config/airdrops.js';
 import { SUPPLIES, SUPPLY_KEYS } from '../config/supplies.js';
 import { RARITY_ORDER } from '../config/equipment.js';
 import { zoneAt } from '../config/zones.js';
+import { xpToNext } from '../config/survivors.js';
 import { seeded } from '../multiplayer/worldGrid.js';
 import { generateWorldPois } from '../map/WorldGen.js';
 import { AirdropSystem } from './AirdropSystem.js';
@@ -314,6 +315,11 @@ export class WorldBossSystem {
     // 每場出擊的獎勵：依傷害立即獲得（背著回家）
     const hit = dmg > 0 ? Object.fromEntries(Object.entries(this.hitLoot(dmg, `${exp.id}`)).filter(([, v]) => v > 0)) : {};
     if (Object.keys(hit).length) exp.carried = { gained: hit, items: [], blueprints: [] };
+    // v19.21：記住參戰隊員，結算時給經驗（只留最近幾隻）
+    if (dmg > 0) {
+      const sv = this.st.sv || {};
+      this.st.sv = Object.fromEntries(Object.entries({ ...sv, [b.id]: [...new Set([...(sv[b.id] || []), ...members.map((m) => m.id)])] }).slice(-4));
+    }
     this.write(b, dmg, at, exp.id);
     g.bus.emit('map:changed');
   }
@@ -459,10 +465,20 @@ export class WorldBossSystem {
       const spec = WORLD_BOSS_REWARD.box[rk.box];
       // v19.4：變異組織（時間到離開減半）
       const tis = g.zpen?.tissue(Math.floor((TISSUE.worldBoss[rk.box] || 0) * (killed ? 1 : 0.5))) || 0;
+      const k = killed ? 1 : WORLD_BOSS_REWARD.failMul;
+      const tokens = Math.round((WORLD_BOSS_REWARD.box[rk.box].tokens || 0) * k);
+      if (tokens) g.casino?.addTokens(tokens);
+      const xpNames = [];
+      (this.st.sv?.[b.id] || []).forEach((sid) => {
+        const sv = g.survivors.get(sid);
+        const amt = sv ? Math.round(xpToNext(sv.level) * WORLD_BOSS_REWARD.xpPct * k) : 0;
+        if (amt > 0) { g.survivors.gainXp(sv, amt); xpNames.push(sv.name); }
+      });
+      if (this.st.sv) delete this.st.sv[b.id];
       const head = killed ? `🏆 ${b.icon} ${b.name}已被擊倒` : `🏃 ${b.icon} ${b.name}時間到離開了（獎勵減半）`;
       const report = {
         id: uid('rp'), poiName: `${b.icon} ${b.name}・結算`, poiType: 'military', at: now,
-        events: [head, `你的傷害 ${fmtWan(rk.d)}・第 ${rk.rank} 名（共 ${rk.n} 人）`, `${spec.icon} 獲得${spec.name}`, ...(tis ? [`🧠 變異組織 ×${tis}`] : [])],
+        events: [head, `你的傷害 ${fmtWan(rk.d)}・第 ${rk.rank} 名（共 ${rk.n} 人）`, `${spec.icon} 獲得${spec.name}`, ...(tokens ? [`🎟️ 兌換幣 ×${tokens}`] : []), ...(tis ? [`🧠 變異組織 ×${tis}`] : []), ...(xpNames.length ? [`⭐ ${xpNames.join('、')} 獲得經驗`] : [])],
         resources: got, items: [], blueprints: box.blueprints, kills: 0, xp: 0, success: true, members: [], worldBoss: true,
       };
       out.push(report);

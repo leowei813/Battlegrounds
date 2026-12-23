@@ -60,7 +60,7 @@ export const NPC_BASE = {
   accumDays: 3,
   tripsPerDay: 20,
   takePct: 0.6,
-  lootPct: 0.5,
+  lootPct: 1, // v19.21：50% → 100%（只能一次打下，需要集結）
 };
 
 /**
