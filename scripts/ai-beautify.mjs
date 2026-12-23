@@ -63,14 +63,14 @@ const style = styles.map(([, v]) => v).join(' / ');
 
 /** 重新設計用的殭屍設定（只描述角色，不參考現有圖片） */
 const CONCEPTS = {
-  wb0: 'a giant undead skeleton king zombie boss, cracked yellowed skull with glowing red eye sockets, rusty jagged iron crown, tattered royal red cape, bony armored body with rotting grey-green flesh patches, holding a huge rusty greatsword, menacing boss pose',
-  wb1: 'a cartoon giant zombie titan boss, huge round grey-green body much bigger than a normal zombie, tiny head with glowing red eyes and a grumpy open mouth, broken metal armor plates on its shoulders, torn brown pants, giant fists, heavy stomping pose',
+  wb0: 'a cartoon undead skeleton king boss, big cracked bone skull with glowing red eye sockets and a jagged rusty gold crown, tattered dark red royal cape, bony body in broken black iron armor, holding a huge long rusty broadsword in both hands raised in front, menacing commanding pose',
+  wb1: 'a cartoon colossus zombie boss, towering giant zombie with grey-green rotting skin partly covered by cracked mossy stone armor slabs on shoulders, chest and arms like a living statue, glowing red eyes, big jaw with broken teeth, huge stone fists, heavy stomping pose',
   wb2: 'a cartoon demon zombie boss, dark red rotting skin, two curved black horns, glowing orange eyes, wide fanged grin, torn black loincloth, long clawed hands, hunched aggressive pose',
   wb3: 'a giant zombie gorilla boss, rotting grey fur with patches of exposed green skin, glowing red eyes, huge fists knuckles on the ground, open roaring mouth with fangs, scars across chest, powerful hunched ape pose',
-  wb4: 'a cartoon blob monster boss, a large lumpy purple-green slime body with glowing green spots, several short wiggly cartoon arms around its base, one big angry face with glowing yellow eyes and a wide toothy mouth, cute but menacing',
+  wb4: 'a cartoon zombie octopus mother boss, a big round rotting purple-grey head with glowing green spots and two angry glowing yellow eyes, a wide mouth with sharp teeth, six long curling octopus arms with suckers spread around it, slimy green drips',
   wb5: 'a giant cartoon zombie dinosaur boss, rotting grey-green scaly skin, exposed rib bones on its side, glowing red eyes, big jaws full of teeth, small arms, stomping forward',
   wb6: 'a cartoon zombie spider queen boss, large dark purple spider body with eight long legs, a rotting grey-green zombie woman upper body with long black hair and a tiny crown, glowing red eyes, fanged mouth',
-  wb7: 'a cartoon floating eyeball monster boss, a big round fleshy grey-green ball with one giant glowing red eye with a slit pupil, small spikes on top, short wiggly tendrils hanging below, angry expression',
+  wb7: 'a cartoon zombie eyeball boss, a big floating rotting grey-green fleshy eyeball with red veins and stitched patches, one giant glowing red eye with a slit pupil, heavy droopy eyelid, small bone spikes on top, several long dangling octopus-like arms below',
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
   infected: 'a zombie wearing a torn grey hoodie with the hood down and ripped jeans, rotting grey-green face and hands with dark veins, glowing red eyes, snarling open mouth showing teeth, dirty bandage wrapped around one forearm, staggering forward with both arms reaching out',
   tank: 'a huge hulking undead zombie brute, massive swollen grey-green rotting muscles with dark veins and stitched scars, small head sunk between shoulders, glowing red eyes, slack jaw with broken teeth, torn construction worker overalls with one strap snapped, heavy stomping stance with giant fists',
