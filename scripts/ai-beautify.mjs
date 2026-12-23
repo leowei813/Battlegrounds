@@ -64,7 +64,7 @@ const style = styles.map(([, v]) => v).join(' / ');
 /** 重新設計用的殭屍設定（只描述角色，不參考現有圖片） */
 const CONCEPTS = {
   wb0: 'a giant undead skeleton king zombie boss, cracked yellowed skull with glowing red eye sockets, rusty jagged iron crown, tattered royal red cape, bony armored body with rotting grey-green flesh patches, holding a huge rusty greatsword, menacing boss pose',
-  wb1: 'a colossal hulking zombie titan boss, enormous grey-green rotting body twice as wide as a normal zombie, chains and broken shackles on wrists, stitched scars and metal plates bolted to shoulders, small head with glowing red eyes, roaring mouth, heavy stomping pose',
+  wb1: 'a cartoon giant zombie titan boss, huge round grey-green body much bigger than a normal zombie, tiny head with glowing red eyes and a grumpy open mouth, broken metal armor plates on its shoulders, torn brown pants, giant fists, heavy stomping pose',
   wb2: 'a cartoon demon zombie boss, dark red rotting skin, two curved black horns, glowing orange eyes, wide fanged grin, torn black loincloth, long clawed hands, hunched aggressive pose',
   wb3: 'a giant zombie gorilla boss, rotting grey fur with patches of exposed green skin, glowing red eyes, huge fists knuckles on the ground, open roaring mouth with fangs, scars across chest, powerful hunched ape pose',
   wb4: 'a cartoon blob monster boss, a large lumpy purple-green slime body with glowing green spots, several short wiggly cartoon arms around its base, one big angry face with glowing yellow eyes and a wide toothy mouth, cute but menacing',
