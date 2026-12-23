@@ -66,13 +66,13 @@ const CONCEPTS = {
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
   infected: 'a zombie wearing a torn grey hoodie with the hood down and ripped jeans, rotting grey-green face and hands with dark veins, glowing red eyes, snarling open mouth showing teeth, dirty bandage wrapped around one forearm, staggering forward with both arms reaching out',
   tank: 'a huge hulking brute zombie, massive swollen muscles, tiny head, torn construction worker overalls, heavy stomping stance',
-  berserker: 'a frenzied berserker zombie, wild hair, glowing yellow eyes, blood-red tank top, lunging forward with clawed hands',
+  berserker: 'a frenzied undead zombie in a blood-red torn tank top, rotting grey-green skin with open wounds, wild messy hair, glowing yellow eyes, snarling mouth full of jagged teeth, long dirty claw-like fingernails, lunging forward in a furious sprint',
   climber: 'a lanky long-limbed climber zombie, thin stretched body, crouched on all fours ready to leap, torn teal shirt',
-  night: 'a night stalker zombie with bat-like pointed ears, glowing cyan eyes, tattered purple cloak spread like wings, sharp fangs',
-  mutant: 'a mutated zombie with a bulging growth on its head, one long pink tentacle arm, purple-tinted skin with glowing green spots',
+  night: 'a night stalker undead zombie, gaunt grey-green rotting body, bat-like torn ears, glowing cyan eyes, long fangs in a decayed mouth, ragged tattered purple cloak hanging like broken wings, long bony clawed fingers, crouched creeping pose',
+  mutant: 'a mutated undead zombie, rotting purple-grey skin with glowing green pustules, a swollen bulging growth on one side of its head, one normal arm and one long fleshy pink tentacle arm, empty glowing green eyes, gaping mouth with broken teeth, torn rags, shambling pose',
   armored: 'an armored zombie wearing a dented riot helmet and police body armor plates, grey-green skin, red glowing eyes',
   exploder: 'a bloated undead zombie with rotting grey-green skin, glowing yellow sunken eyes, drooling mouth with broken teeth, a huge swollen belly glowing orange from inside with cracked skin and bubbling pustules, ragged torn shirt barely covering it, shambling forward with arms out',
-  screamer: 'a screamer zombie with a huge gaping mouth mid-scream, long black hair, torn pink dress, sound waves around its head',
+  screamer: 'an undead zombie woman screaming, rotting grey-green skin, long tangled black hair, sunken glowing white eyes, jaw stretched unnaturally wide open showing rotten teeth, torn faded pink dress with dirt stains, bony arms, sound wave rings around her head',
   breaker: 'a hulking undead zombie dragging a heavy rusty sledgehammer, rotting grey-green skin with exposed wounds, blank glowing white eyes, slack jaw with exposed teeth, shredded bloody work clothes, hunched lumbering zombie walk',
 };
 const seed = env.AI_SEED && /^\d+$/.test(env.AI_SEED) ? env.AI_SEED : '';
