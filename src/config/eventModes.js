@@ -70,13 +70,16 @@ export const WORLD_BOSS_PHASES = [
  */
 export const WORLD_BOSS_REWARD = {
   // v19.2：一週只有兩次，出擊與結算獎勵 ×3（設計圖機率：銀箱 100%、銅箱 50%）
-  hit: { coins: 240, t3: 12, t4: 3 },
+  // v19.21：出擊與結算獎勵再 ×2，銅箱必得設計圖，結算另給兌換幣與參戰隊員經驗
+  hit: { coins: 480, t3: 24, t4: 6 },
   box: {
-    gold: { name: '金箱', icon: '🟨', kinds: 6, tiers: [4, 5], mul: 7.5, coins: 4500, parts: 36, bp: 1, bpMin: 'rare' },
-    silver: { name: '銀箱', icon: '⬜', kinds: 5, tiers: [3, 5], mul: 5.4, coins: 2400, parts: 18, bp: 1, bpMin: 'rare' },
-    bronze: { name: '銅箱', icon: '🟫', kinds: 4, tiers: [3, 4], mul: 3.6, coins: 1200, parts: 9, bp: 0.5 },
+    gold: { name: '金箱', icon: '🟨', kinds: 6, tiers: [4, 5], mul: 15, coins: 9000, parts: 72, bp: 1, bpMin: 'rare', tokens: 20 },
+    silver: { name: '銀箱', icon: '⬜', kinds: 5, tiers: [3, 5], mul: 10.8, coins: 4800, parts: 36, bp: 1, bpMin: 'rare', tokens: 10 },
+    bronze: { name: '銅箱', icon: '🟫', kinds: 4, tiers: [3, 4], mul: 7.2, coins: 2400, parts: 18, bp: 1, tokens: 5 },
   },
   failMul: 0.5,
+  /** 結算時參戰隊員各得升級所需經驗的比例（沒擊倒 × failMul） */
+  xpPct: 0.02,
   silverTop: 10,
   /** 銅箱數量依「自己的傷害 ÷ 平均傷害」調整（限制範圍） */
   bronzeShare: [0.5, 1.5],

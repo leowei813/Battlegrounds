@@ -7986,7 +7986,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
 
 // ---- v17.3：屍王降臨（全服共鬥世界王） ----
 {
-  const { WORLD_BOSS: WB, WORLD_BOSS_ROSTER: WBR } = await import('../src/config/eventModes.js');
+  const { WORLD_BOSS: WB, WORLD_BOSS_ROSTER: WBR, WORLD_BOSS_REWARD: WBRW } = await import('../src/config/eventModes.js');
   const { WorldBossSystem: WBS } = await import('../src/systems/WorldBossSystem.js');
   const gw = Game.newGame({ playerName: 'WB', classId: 'warrior', lat: 25, lon: 121 });
   gw.state.map.pois = fillPois([], 25, 121);
@@ -8037,7 +8037,13 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   gw.exploration.update(r3.exp.endAt + 1, { silent: true });
   // 結算：第 1 名金箱，只領一次
   const bp0 = gw.state.inventory.blueprints.length;
+  const tk0 = gw.casino.tokens;
+  const svIds = [...(wb.st.sv?.[b.id] || [])];
+  const xpOf = () => svIds.map((id) => { const s = gw.survivors.get(id); return s.level * 1e9 + s.xp; });
+  const xp0 = xpOf();
   const out = wb.settle(st.at + WB.settleMs + 1);
+  assert(gw.casino.tokens === tk0 + WBRW.box.gold.tokens && out[0].events.some((e) => e.includes('兌換幣')), '結算：依箱子等級獲得兌換幣');
+  assert(svIds.length > 0 && xpOf().every((v, i) => v > xp0[i]) && !wb.st.sv[b.id], '結算：參戰隊員獲得經驗，只給一次');
   assert(out.length === 1 && out[0].events.some((e) => e.includes('金箱')) && gw.state.inventory.blueprints.length === bp0 + 1, '結算：第 1 名獲得金箱（必定有設計圖）');
   assert(wb.settle(st.at + WB.settleMs + 2).length === 0, '每隻屍王的結算只領一次');
   // 下一隻血量依上一隻擊倒速度調整
