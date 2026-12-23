@@ -173,7 +173,11 @@ async function styleRef() {
 
 async function run(input, w, h, st, concept, ref = null, scene = false) {
   const form = new FormData();
-  if (concept && scene) {
+  if (concept && scene && /top-down/.test(concept)) {
+    // 正俯視場景：不帶斜角參考圖，畫風去掉 2.5D 斜角描述
+    const flat = st.replace(/isometric 2\.5D /g, '').replace(/lighter top-facing surfaces and darker side surfaces/g, 'subtle soft shading');
+    form.append('prompt', `Original 2D game background, ${concept}. Art style: ${flat}, thick dark outlines, flat colors. Seen straight down from directly above like a map, orthographic, no perspective, no 3D side walls visible, no isometric angle. The track is a wide horizontal band crossing the entire image from the left edge to the right edge. No characters, no zombies, no people, no text, no UI, no frame.`);
+  } else if (concept && scene) {
     form.append('prompt', `Original game battlefield background scene: ${concept}. ${ref ? 'Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look). ' : ''}Art style: ${st}. ${/top-down/.test(concept) ? 'Wide landscape top-down view, the middle area left clear and evenly textured for racing lanes' : 'Wide landscape isometric diorama seen from above at 45 degrees'}, no characters, no zombies, no people, no text, no UI, no frame.`);
     if (ref) form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
   } else if (concept && ref) {
