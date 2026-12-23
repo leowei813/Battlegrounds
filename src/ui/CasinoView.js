@@ -106,7 +106,7 @@ export function casinoBody(ui) {
     <div class="cs-machine ${busy ? 'spin' : ''} ${fxOn && fx.big && st.last?.win > 0 ? 'jack' : ''}"><i class="cs-bulbs"></i>
       <div class="cs-marq"><span>🎰 廢墟小瑪莉 🎰</span><button class="cs-mute" data-action="csMute" title="音效">${csMuted() ? '🔇' : '🔊'}</button></div>
       <div class="cs-ring">${ring}<div class="cs-center">${screenHtml(ui, anim)}</div></div>
-      <div class="chips cs-chips"><small class="muted">籌碼</small>${chips}</div>
+      <div class="chips cs-chips"><small class="muted">籌碼</small>${chips}<span class="cs-quota ${cs.betRoom() < chip ? 'low' : ''}">今日額度剩 <b>💰${fmt(cs.betRoom())}</b></span></div>
       <div class="cs-bets">${bets}</div>
       <div class="cs-ctrl">${btn(`全部押 +${chip}`, 'csAll', {}, { cls: 'btn-sm', disabled: busy })}${btn('清除', 'csClear', {}, { cls: 'btn-sm btn-ghost', disabled: busy || !total })}${btn(`▶ 開始${total ? `（💰${fmt(total)}）` : ''}`, 'csSpin', {}, { cls: 'btn-danger cs-go', disabled: busy || !can.ok, title: can.ok ? '' : can.reason })}</div>
       ${!busy && !can.ok && total ? `<small class="neg">${can.reason}</small>` : ''}
@@ -208,7 +208,7 @@ export function casinoAction(ui, action, data) {
     case 'csChip': ui.csChip = Number(data.c) || CASINO.chips[0]; return true;
     case 'csBet': if (!busy) { const c = ui.csChip || CASINO.chips[0]; const r = cs.addBet(data.k, c); if (!r.ok) ui.result(r); else { ui.csPop = { k: data.k, n: c, t: Date.now() }; sfx.bet(); } } return true;
     case 'csMute': csSetMuted(!csMuted()); return true;
-    case 'csAll': if (!busy) cs.addAll(ui.csChip || CASINO.chips[0]); return true;
+    case 'csAll': if (!busy) { const r = cs.addAll(ui.csChip || CASINO.chips[0]); if (!r.ok) ui.result(r); else sfx.bet(); } return true;
     case 'csClear': if (!busy) cs.clearBets(); return true;
     case 'csSpin': {
       if (busy) return true;

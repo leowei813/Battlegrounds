@@ -7197,6 +7197,23 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   C.addBet('can', 600);
   assert(C.st.bets.can === CA.betMax, `每種圖案最多押 💰${CA.betMax}`);
   C.clearBets();
+  {
+    // v19.17：押注不能超過今日剩餘額度；清除會補回；全部押額度不夠就整次不押
+    const w0 = C.st.wagered;
+    C.st.wagered = CA.dailyMax - 300;
+    C.addBet('gold', 200);
+    assert(C.betRoom() === 100, '押注後剩餘額度立即扣掉這局已押的');
+    const no = C.addBet('can', 200);
+    assert(!no.ok && /只剩 💰100/.test(no.reason) && !C.st.bets.can, '超過剩餘額度不能押，提醒剩餘額度');
+    assert(C.addBet('can', 100).ok && C.betRoom() === 0 && !C.addBet('radio', 10).ok, '剛好押滿額度後不能再押');
+    C.clearBets();
+    assert(C.betRoom() === 300, '清除押注後額度補回');
+    const all = C.addAll(50);
+    assert(!all.ok && C.betTotal() === 0, '全部押額度不夠時整次不押');
+    assert(C.addAll(10).ok && C.betTotal() === 80, '額度夠時全部押正常');
+    C.clearBets();
+    C.st.wagered = w0;
+  }
   // 固定停在罐頭格（權重依這局押注總額）
   const at = (k, total) => {
     const ww = slotWeights(total);
