@@ -1,13 +1,14 @@
 import { openStarUp } from '../StarUpView.js';
 import { starTag } from '../cardArt.js';
-import { dgCraftHtml } from '../DungeonView.js';
+import { dgCraftInfo } from '../DungeonView.js';
 import {
-  SLOTS, ITEM_TYPES, RARITIES, RARITY_ORDER, ITEM_MODELS, benchFor, rarityIndex,
+  SLOTS, ITEM_TYPES, RARITIES, RARITY_ORDER, ITEM_MODELS, rarityIndex,
 } from '../../config/equipment.js';
 import { escapeHtml } from '../../utils/dom.js';
+import { formatNumber } from '../../utils/math.js';
 import {
   btn, itemCard, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
-  helpQ, helpRow,
+  helpQ,
 } from '../components.js';
 import { VEHICLES, VEHICLE_CATS, VEHICLE_TRAITS } from '../../config/vehicles.js';
 import {
@@ -52,149 +53,168 @@ export class InventoryPanel {
     this.craftCat = 'melee';
   }
 
-  /** 製作分頁：只有裝備製作與載具製作 */
+  /** 製作分頁：裝備、彈藥、藥品、載具、設計圖（含副本圖紙）；每一類都是小卡片列表＋一張詳細卡 */
   render() {
     const g = this.game;
     const eq = g.equipment;
-    const view = ['vehicles', 'ammo', 'meds', 'blueprints', 'dgcraft'].includes(this.view) ? this.view : 'craft';
+    const view = ['ammo', 'meds', 'vehicles', 'blueprints'].includes(this.view) ? this.view : 'craft';
     if (!ITEM_TYPES[this.craftCat]) this.craftCat = Object.keys(ITEM_TYPES)[0];
-    const bpN = g.state.inventory.blueprints.filter((bp) => g.equipment.blueprintInfo(bp)).length;
-    const count = (type) => Object.values(ITEM_MODELS).filter((md) => md.type === type).length;
-    // 分類選單：網頁版在左側直排，手機版改為上方分頁＋可左右滑動的類別
-    const item = (v, cat, label, extra = '') => {
-      const on = view === v && (!cat || this.craftCat === cat);
-      return `<button class="sh-nav-item ${on ? 'active' : ''}" data-action="${cat ? 'craftCat' : 'view'}" data-${cat ? 'c' : 'v'}="${cat || v}" ${cat ? 'data-v="craft"' : ''}><span>${label}</span>${extra ? `<small>${extra}</small>` : ''}</button>`;
-    };
+    const bpN = g.state.inventory.blueprints.filter((bp) => eq.blueprintInfo(bp)).length;
+    const kinds = [['craft', '🛠️', '裝備'], ['ammo', '🎯', '彈藥'], ['meds', '💊', '藥品'], ['vehicles', '🚗', '載具'], ['blueprints', '📜', '設計圖', bpN || '']];
+    const odds = Object.entries(eq.rarityOdds()).map(([r, p]) => `<span style="color:${RARITIES[r].color}">${RARITIES[r].name}</span> ${(p * 100).toFixed(p < 0.01 ? 2 : 1)}%`).join('・');
+    const help = `<div>製作技術 Lv${eq.craftTech()}/15：研究可提高高品級機率。</div><div>裝備品級機率：${odds}</div><div>用設計圖製作會保底品級。倉庫空間不足時無法製作。</div>`;
+    // 分類選單：網頁版在左側直排，手機版在上方一列
     const nav = `<nav class="sh-nav craft-nav" aria-label="製作分類">
-      <div class="sh-base"><b>🛠️ 工作台 Lv ${eq.workbench()}</b><small class="muted">製作技術 Lv ${eq.craftTech()}・倉庫 ${eq.storeUsed()}/${eq.storeCap()}</small></div>
-      <div class="craft-kinds">${[['craft', '裝備'], ['ammo', '彈藥'], ['meds', '藥品'], ['vehicles', '載具'], ['blueprints', `設計圖${bpN ? ` ${bpN}` : ''}`], ['dgcraft', '✨ 副本裝備']].map(([v, l]) => `<button class="sv-tab ${view === v ? 'active' : ''}" data-action="view" data-v="${v}">${l}</button>`).join('')}</div>
-      <div class="sh-nav-list craft-cats ${view === 'craft' ? '' : 'desk-only'}">
-        <small class="muted nav-label2">裝備</small>
-        ${Object.entries(ITEM_TYPES).map(([id, t]) => item('craft', id, `${iconImg(gearIconKey(null, id, t.slot), 18, t.icon, 'ic-inline')} ${t.name}`, count(id))).join('')}
-        <i class="sh-nav-sep"></i>
-        ${item('ammo', null, '🎯 彈藥與箭矢', Object.keys(AMMO_RECIPES).length)}
-        ${item('meds', null, '💊 藥品', Object.keys(MED_RECIPES).length)}
-        ${item('vehicles', null, '🚗 載具', Object.values(VEHICLES).filter((d) => d.craft).length)}
-        ${item('blueprints', null, '📜 設計圖', bpN || '')}
-        ${item('dgcraft', null, '✨ 副本裝備', g.state.inventory.blueprints.filter((b) => b.dg).length || '')}
-      </div>
+      <div class="sh-base"><b>🛠️ 工作台 Lv ${eq.workbench()}</b><small class="muted">倉庫 ${eq.storeUsed()}/${eq.storeCap()}</small>${helpQ(help, 'craft-bench')}</div>
+      <div class="craft-kinds">${kinds.map(([v, , l, n]) => `<button class="sv-tab ${view === v ? 'active' : ''}" data-action="view" data-v="${v}">${l}${n ? ` ${n}` : ''}</button>`).join('')}</div>
+      <div class="sh-nav-list craft-cats">${kinds.map(([v, ic, l, n]) => `<button class="sh-nav-item ${view === v ? 'active' : ''}" data-action="view" data-v="${v}"><span>${ic} ${l}</span>${n ? `<small>${n}</small>` : ''}</button>`).join('')}</div>
     </nav>`;
-    const body = view === 'craft' ? this.renderCraft() : view === 'ammo' ? this.renderAmmoCraft() : view === 'meds' ? this.renderMedCraft() : view === 'vehicles' ? this.renderVehicleCraft() : view === 'dgcraft' ? `<div class="sh-fac"><div class="sh-fac-main"><h3 class="sh-title">✨ 副本裝備</h3>${dgCraftHtml(g)}</div></div>` : this.renderBlueprints();
+    const body = view === 'ammo' ? this.renderAmmoCraft() : view === 'meds' ? this.renderMedCraft() : view === 'vehicles' ? this.renderVehicleCraft() : view === 'blueprints' ? this.renderBlueprints() : this.renderCraft();
     return `<div class="sh-layout craft-layout">${nav}<div class="sh-main">${body}</div></div>`;
   }
 
-  /** 製作卡片的狀態：未解鎖／材料不足／可製作 */
+  /** 材料不足的種類數 */
+  lackCount(cost) {
+    return Object.entries(cost).filter(([k, v]) => !affordable(this.game.state, { [k]: v })).length;
+  }
+
+  /** 製作狀態：lock 未解鎖／lack 材料不足／ok 可製作，以及小卡片上的短文字 */
   craftState(check, cost) {
-    if (!check.ok) return 'lock';
-    return affordable(this.game.state, cost) ? 'ok' : 'lack';
+    if (!check.ok) return { st: 'lock', text: `🔒 ${(check.reason || '').match(/Lv\d+|\d+ 級/)?.[0] || '未解鎖'}` };
+    const n = this.lackCount(cost);
+    return n ? { st: 'lack', text: `缺 ${n} 種` } : { st: 'ok', text: '可製作' };
   }
 
-  /** 製作按鈕 */
-  craftBtn(state, label, action, data, reason = '') {
-    if (state === 'lock') return `<span class="tag">🔒 ${escapeHtml(reason)}</span>`;
-    if (state === 'lack') return btn('材料不足', action, data, { cls: 'btn-sm btn-lack', disabled: true });
-    return btn(label, action, data, { cls: 'btn-sm btn-primary' });
+  /**
+   * 列表＋詳細卡的共用版面。選取記在 craftSel（依分類），沒選過時選第一個可製作的。
+   * @param {{key:string, title:string, help:string, items:object[], pre?:string, empty:string}} o
+   *   items：{ id, st, icon, name, sub, tl, tr, color, detail:()=>string }
+   */
+  craftPage({ key, title, help, items, pre = '', empty }) {
+    this.craftSel = this.craftSel || {};
+    const cur = items.find((x) => x.id === this.craftSel[key]);
+    const shown = this.onlyOk ? items.filter((x) => x.st === 'ok' || x === cur) : items;
+    const sel = cur || shown.find((x) => x.st === 'ok') || shown[0];
+    if (sel) this.craftSel[key] = sel.id;
+    const cards = shown.map((x) => `<button class="cg-card mk ${x.st} ${x === sel ? 'sel' : ''} ${x.color ? 'own' : ''}" ${x.color ? `style="--rc:${x.color}"` : ''} data-action="craftSel" data-k="${key}" data-id="${escapeHtml(x.id)}" title="${escapeHtml(x.name)}">
+      ${x.tl ? `<span class="cg-tl">${x.tl}</span>` : ''}${x.tr ? `<span class="cg-tr bp">${x.tr}</span>` : ''}${x.icon}<b>${escapeHtml(x.name)}</b><small>${x.sub}</small></button>`).join('');
+    return `<div class="cg"><div class="cg-head">${title}${helpQ(help, `craft-${key}`)}<span class="cg-r"><button class="chip ${this.onlyOk ? 'active' : ''}" data-action="craftOnlyOk">只看可製作</button></span></div>
+      ${pre}
+      ${sel ? `<div class="cg-lay"><div class="cg-list">${cards}</div><aside class="cg-detail veh">${sel.detail()}</aside></div>` : `<p class="muted">${this.onlyOk && items.length ? '目前沒有材料足夠的項目。' : empty}</p>`}</div>`;
   }
 
-  /** 篩選：全部／可製作／材料不足／未解鎖 */
-  filterChips() {
-    const f = this.craftFilter || 'all';
-    return `<div class="chips fac-filter">${[['all', '全部'], ['ok', '可製作'], ['lack', '材料不足'], ['lock', '未解鎖']].map(([k, l]) => `<button class="chip ${f === k ? 'active' : ''}" data-action="craftFilter" data-f="${k}">${l}</button>`).join('')}</div>`;
+  /** 詳細卡的標題列 */
+  craftTop(icon, name, sub, right = '') {
+    return `<div class="cg-top">${icon}<div class="grow"><b>${name}</b><small>${sub}</small></div>${right}</div>`;
   }
 
-  passFilter(state) {
-    const f = this.craftFilter || 'all';
-    return f === 'all' || f === state;
+  /** 製作按鈕：不能製作時直接寫原因 */
+  craftBtn(st, label, action, data, reason = '') {
+    if (st === 'ok') return btn(label, action, data, { cls: 'btn-sm btn-primary' });
+    return btn(st === 'lock' ? `🔒 ${escapeHtml(reason)}` : reason || '材料不足', action, data, { cls: `btn-sm ${st === 'lack' ? 'btn-lack' : ''}`, disabled: true });
   }
 
-  /** 右側：製作品級機率與設計圖 */
-  craftSide() {
+  modelIcon(id, px) {
+    const md = ITEM_MODELS[id];
+    const t = ITEM_TYPES[md.type];
+    return iconImg(gearIconKey(id, md.type, t.slot), px, md.icon || t.icon);
+  }
+
+  /** 設計圖分組：同型號、同保底品級（副本圖紙另外分組）合併 */
+  bpGroups() {
+    const groups = [];
+    this.game.state.inventory.blueprints.forEach((bp) => {
+      if (!this.game.equipment.blueprintInfo(bp)) return;
+      const key = `${bp.dg ? 'dg' : ''}:${bp.model}:${bp.rarity}`;
+      const hit = groups.find((x) => x.key === key);
+      if (hit) hit.list.push(bp); else groups.push({ key, bp, list: [bp] });
+    });
+    return groups;
+  }
+
+  /** 裝備：選部位後列出型號；有設計圖的型號可以直接用設計圖製作 */
+  renderCraft() {
     const g = this.game;
     const eq = g.equipment;
-    const odds = Object.entries(eq.rarityOdds())
-      .map(([r, p]) => `<div class="row-between"><span style="color:${RARITIES[r].color}">${RARITIES[r].name}</span><span>${(p * 100).toFixed(p < 0.01 ? 2 : 1)}%</span></div>`).join('');
-    const bps = g.state.inventory.blueprints.filter((bp) => ITEM_MODELS[bp.model] && !bp.dg);
-    return `<aside class="sh-fac-side">
-      <section class="sh-card"><h3>製作品級機率</h3>${odds}<small class="muted">研究「製作技術」可提高高品級機率（Lv${eq.craftTech()}/15）</small></section>
-      <section class="sh-card sh-rates"><h3>設計圖 ${bps.length}</h3>${(() => {
-        // v15.15：同型號、同保底品級合併（×數量）
-        const groups = [];
-        bps.forEach((bp) => { const hit = groups.find((x) => x.bp.model === bp.model && x.bp.rarity === bp.rarity); if (hit) hit.n += 1; else groups.push({ bp, n: 1 }); });
-        const auto = g.blackMarket.bpAutoSell();
-        return `${auto.r || auto.s ? `<small class="muted block bp-auto-sum">🔁 自動出售：${[auto.r ? `<span style="color:${RARITIES[auto.r].color}">${RARITIES[auto.r].name}${auto.r === 'poor' ? '' : '以下'}</span>` : '', auto.s ? `${'★'.repeat(auto.s)}${auto.s > 1 ? ' 以下' : ''}` : ''].filter(Boolean).join(' 或 ')}</small>` : ''}${groups.slice(0, 6).map(({ bp, n }) => {
-          const md = ITEM_MODELS[bp.model];
-          const st = this.craftState(eq.canCraftModel(bp.model, true), eq.craftCost(bp.model, true));
-          return `<div class="row-between bp-row"><span><b>${md.name}</b>${n > 1 ? ` <span class="bp-count">×${n}</span>` : ''}<small class="block" style="color:${RARITIES[bp.rarity].color}">保底${RARITIES[bp.rarity].name}</small></span>${this.craftBtn(st, '製作', 'craftBp', { id: bp.id, type: bp.model }, eq.canCraftModel(bp.model, true).reason)}</div>`;
-        }).join('') || '<p class="muted">探索時有機會找到設計圖（製作時保底品級）。</p>'}${groups.length > 6 ? btn('查看全部', 'view', { v: 'blueprints' }, { cls: 'btn-xs' }) : ''}`;
-      })()}</section>
-    </aside>`;
+    const cat = this.craftCat;
+    const types = `<div class="craft-types">${Object.entries(ITEM_TYPES).map(([id, it]) => `<button class="${cat === id ? 'active' : ''}" data-action="craftCat" data-c="${id}">${iconImg(gearIconKey(null, id, it.slot), 20, it.icon)}<span>${it.name.replace('武器', '')}</span></button>`).join('')}</div>`;
+    const groups = this.bpGroups().filter((x) => !x.bp.dg);
+    const items = Object.entries(ITEM_MODELS).filter(([, md]) => md.type === cat).sort((a, b) => a[1].tier - b[1].tier).map(([id, md]) => {
+      const check = eq.canCraftModel(id);
+      const cost = eq.craftCost(id);
+      const s = this.craftState(check, cost);
+      const bps = groups.filter((x) => x.bp.model === id).sort((a, b) => rarityIndex(b.bp.rarity) - rarityIndex(a.bp.rarity));
+      const bpN = bps.reduce((n, x) => n + x.list.length, 0);
+      const bpCheck = eq.canCraftModel(id, true);
+      const bpCost = eq.craftCost(id, true);
+      const bs = bpN ? this.craftState(bpCheck, bpCost) : null;
+      const byBp = s.st !== 'ok' && bs?.st === 'ok'; // 槍械沒研究時，有設計圖也能製作
+      return {
+        id, name: md.name, st: byBp ? 'ok' : s.st, sub: byBp ? '用設計圖' : s.text, icon: this.modelIcon(id, 38), tl: `T${md.tier}`, tr: bpN ? `📜${bpN}` : '',
+        detail: () => {
+          const extra = md.extra?.carry ? `・運載 +${md.extra.carry}` : md.fuel ? `・每場耗油 ${md.fuel}` : '';
+          const bpBtns = bps.map(({ bp, list }) => {
+            const r = RARITIES[bp.rarity];
+            return `<button class="btn btn-sm craft-bp" style="--rc:${r.color}" data-action="craftBp" data-id="${bp.id}" data-type="${id}" ${bs.st === 'ok' ? '' : 'disabled'} title="${escapeHtml(bs.st === 'ok' ? '使用一張設計圖，品級保底' : bpCheck.reason || '材料不足')}">📜 保底${r.name}${list.length > 1 ? ` ×${list.length}` : ''}</button>`;
+          }).join('');
+          const more = (bpCost.parts || 0) - (cost.parts || 0);
+          return `${this.craftTop(this.modelIcon(id, 50), md.name, `T${md.tier}・裝備 Lv${eq.craftLevel(id)}${extra}`, `<span class="tier">${'★'.repeat(Math.ceil(md.tier / 2))}</span>`)}
+            <div class="stat-line range">${statRangeLine(eq.craftStatRange(id))}</div>
+            <div class="needs">${needHtml(g.state, cost)}</div>
+            ${bpN && more > 0 ? `<small class="muted">用設計圖製作另需 ${metaOf('parts').name} ×${more}</small>` : ''}
+            <div class="cg-btns">${this.craftBtn(s.st, '製作', 'craft', { type: id }, check.reason)}${bpBtns}</div>`;
+        },
+      };
+    });
+    const help = '<div>能力為製作出來的範圍（最低～最高，已含品級差異；另有依品級隨機出現的詞綴）。</div><div>槍械需要研究「槍械製造」，用設計圖製作則不需要。</div><div>標示 📜 的型號有設計圖，用設計圖製作會保底品級。</div>';
+    return this.craftPage({ key: `craft-${cat}`, title: ITEM_TYPES[cat].name, help, items, pre: types, empty: '沒有符合的型號。' });
   }
 
-  /** 彈藥與箭矢製作：槍械需要彈藥、弓弩需要箭矢 */
   /**
-   * 可批量製作的卡片（彈藥、藥品）：選批數、材料依批數相乘、不足時說明最多可做幾批。
-   * @param {{effect:string, unit:string, tag?:string, highlight?:string[]}} o
+   * 可批量製作的項目（彈藥、藥品）：選批數、材料依批數相乘、不足時說明最多可做幾批。
+   * @param {{effect:string, unit:string, highlight?:string[]}} o
    */
-  batchCard(key, rc, o) {
+  batchItem(key, rc, o) {
     const g = this.game;
     const eq = g.equipment;
     const sp = SUPPLIES[key];
     const check = eq.canCraftAmmo(key);
-    const n = eq.ammoBatch(key);
-    const cost = eq.ammoCost(key, n);
+    const stock = Math.floor(g.state.supplies?.[key] || 0);
     const { max, limit } = eq.ammoMaxBatches(key);
-    const st = !check.ok ? 'lock' : n <= max ? 'ok' : 'lack';
-    if (!this.passFilter(st)) return '';
-    const qtyRow = check.ok ? `<div class="ammo-qty"><small class="muted">批數</small>
-        <span class="ammo-step">${btn('−', 'ammoBatch', { key, n: n - 1 }, { disabled: n <= 1 })}<b>${n}</b>${btn('＋', 'ammoBatch', { key, n: n + 1 }, { disabled: n >= eq.constructor.AMMO_BATCH_MAX })}</span>
-        ${[1, 5, 10].map((v) => `<button class="chip ${n === v ? 'active' : ''}" data-action="ammoBatch" data-key="${key}" data-n="${v}">×${v}</button>`).join('')}
-        <button class="chip ${n === max && max > 1 ? 'active' : ''}" data-action="ammoBatch" data-key="${key}" data-n="${Math.max(1, max)}" ${max < 1 ? 'disabled' : ''}>最多 ×${max}</button></div>` : '';
-    const lackName = limit === 'room' ? '倉庫空間' : metaOf(limit)?.name || '材料';
-    const note = st === 'ok' ? `<small class="pos">一次製作 <b>${rc.batch * n}</b> ${o.unit}${n > 1 ? `（${n} 批）` : ''}</small>`
-      : st === 'lack' ? `<small class="neg">${lackName}不足${max > 0 ? `：最多可做 ${max} 批` : ''}</small>` : '<span></span>';
-    const label = n > 1 ? `製作 ×${n}` : '製作';
-    return `<div class="fac-card2 ${st === 'lock' ? 'unbuilt' : ''}">
-      <div class="fac2-head"><span class="fac-icon">${iconImg(key, 26, sp.icon)}</span><b>${sp.name} ×${rc.batch}／批</b>${o.tag || ''}<span class="muted">倉庫 ${g.state.supplies?.[key] || 0}</span></div>
-      <div class="fac2-effect"><small class="muted">${o.effect}</small></div>
-      ${qtyRow}
-      <div class="fac2-cost"><small class="muted">所需材料（擁有/需要${n > 1 ? ` ×${n} 批` : ''}）</small><div class="needs">${needHtml(g.state, cost, o.highlight || [])}</div>
-        <div class="row-between">${note}${this.craftBtn(st, label, 'craftAmmo', { key }, check.reason)}</div></div>
-    </div>`;
+    return {
+      id: key, name: sp.name, st: !check.ok ? 'lock' : max > 0 ? 'ok' : 'lack', icon: iconImg(key, 38, sp.icon),
+      sub: check.ok ? `庫存 ${formatNumber(stock)}` : this.craftState(check, {}).text,
+      detail: () => {
+        const n = eq.ammoBatch(key);
+        const st = !check.ok ? 'lock' : n <= max ? 'ok' : 'lack';
+        const lackName = limit === 'room' ? '倉庫空間' : metaOf(limit)?.name || '材料';
+        const chip = (v, label) => `<button class="chip ${n === v ? 'active' : ''}" data-action="ammoBatch" data-key="${key}" data-n="${v}">${label}</button>`;
+        const qty = check.ok ? `<div class="ammo-qty"><span class="ammo-step">${btn('−', 'ammoBatch', { key, n: n - 1 }, { disabled: n <= 1 })}<b>${n}</b>${btn('＋', 'ammoBatch', { key, n: n + 1 }, { disabled: n >= eq.constructor.AMMO_BATCH_MAX })}</span><small class="muted">批</small>
+          <span class="ammo-quick">${[1, 5, 10].map((v) => chip(v, `×${v}`)).join('')}${max > 0 ? chip(max, `最多 ${max}`) : ''}</span></div>` : '';
+        return `${this.craftTop(iconImg(key, 50, sp.icon), sp.name, `${o.effect}・每批 ${rc.batch} ${o.unit}`, `<small class="muted">庫存 ${formatNumber(stock)}</small>`)}
+          ${qty}<div class="needs">${needHtml(g.state, eq.ammoCost(key, check.ok ? n : 1), o.highlight || [])}</div>
+          <div class="cg-btns">${this.craftBtn(st, `製作 ${rc.batch * n} ${o.unit}`, 'craftAmmo', { key }, check.ok ? `${lackName}不足${max > 0 ? `，最多 ${max} 批` : ''}` : check.reason)}</div>`;
+      },
+    };
   }
 
   /** 彈藥與箭矢製作：槍械需要彈藥、弓弩需要箭矢 */
   renderAmmoCraft() {
     const users = (key) => Object.entries(AMMO_FOR).filter(([, a]) => a.ammo === key).map(([t]) => ITEM_TYPES[t].name).join('、');
-    const cards = Object.entries(AMMO_RECIPES).map(([key, rc]) => this.batchCard(key, rc, {
-      effect: `${key === 'casing' ? '子彈的主要材料（戰鬥後也會回收）' : `用於：${users(key)}`}・${rc.bench ? `工作台 Lv${rc.bench}` : '不需工作台'}`,
-      unit: key === 'casing' ? '個' : '發',
-    })).join('');
+    const items = Object.entries(AMMO_RECIPES).map(([key, rc]) => this.batchItem(key, rc, { effect: key === 'casing' ? '子彈的主要材料' : users(key), unit: key === 'casing' ? '個' : '發' }));
     const per = Object.entries(AMMO_FOR).map(([t, a]) => `${ITEM_TYPES[t].name} ${a.perFight}`).join('、');
-    return `<div class="sh-fac"><div class="sh-fac-main">
-      <h3 class="sh-title">🎯 彈藥與箭矢${helpQ(`槍械需要彈藥、弓弩需要箭矢；沒有彈藥時改用近戰武器。每場戰鬥消耗：${per}。子彈以彈殼製作：戰鬥勝利與屍潮防守後會回收約 ${Math.round(AMMO_RECOVER * 100)}% 的彈殼（箭矢直接回收），也能用廢鐵壓製，或在警察局、軍事基地、回收站找到。`)}</h3>
-      ${this.filterChips()}
-      <div class="fac-grid">${cards || '<p class="muted">沒有符合的項目。</p>'}</div>
-    </div>${this.craftSide()}</div>`;
+    const help = `<div>槍械需要彈藥、弓弩需要箭矢；沒有彈藥時改用近戰武器。</div><div>每場戰鬥消耗：${per}。</div><div>子彈以彈殼製作：戰鬥勝利與屍潮防守後會回收約 ${Math.round(AMMO_RECOVER * 100)}% 的彈殼（箭矢直接回收），也能用廢鐵壓製，或在警察局、軍事基地、回收站找到。</div>`;
+    return this.craftPage({ key: 'ammo', title: '🎯 彈藥', help, items, empty: '沒有符合的項目。' });
   }
 
   /** 藥品製作：依醫療站等級解鎖 */
   renderMedCraft() {
-    const eq = this.game.equipment;
-    const cards = Object.entries(MED_RECIPES).map(([key, rc]) => this.batchCard(key, rc, {
-      effect: `醫療站 Lv${rc.clinic}`,
-      unit: '個',
-      tag: `<span class="heal-tag">回復 ${Math.round((SUPPLIES[key].heal || 0) * 100)}%</span>`,
-      highlight: Object.keys(rc.cost).filter((k) => SUPPLIES[k]?.cat === 'med'),
-    })).join('');
-    return `<div class="sh-fac"><div class="sh-fac-main">
-      <h3 class="sh-title">💊 藥品</h3>
-      <small class="muted block">🏥 醫療站 Lv${eq.clinicLevel()}・等級越高可製作的藥品越好</small>
-      ${helpRow(`依醫療站等級解鎖：Lv1 紗布、繃帶／Lv3 維他命／Lv5 止痛藥／Lv7 抗生素／Lv9 小型醫藥箱／Lv12 中型醫藥箱。大型醫藥箱不能製作，只能探索取得。藍色標示的是當作材料的藥品，投入的回復量不超過做出來的 6 成，製作一定划算。`, '藥品解鎖')}
-      ${this.filterChips()}
-      <div class="fac-grid">${cards || '<p class="muted">沒有符合的項目。</p>'}</div>
-    </div>${this.craftSide()}</div>`;
+    const items = Object.entries(MED_RECIPES).map(([key, rc]) => this.batchItem(key, rc, {
+      effect: `回復 ${Math.round((SUPPLIES[key].heal || 0) * 100)}%`, unit: '個', highlight: Object.keys(rc.cost).filter((k) => SUPPLIES[k]?.cat === 'med'),
+    }));
+    const help = `<div>目前醫療站 Lv${this.game.equipment.clinicLevel()}，依等級解鎖：${Object.entries(MED_RECIPES).map(([k, rc]) => `Lv${rc.clinic} ${SUPPLIES[k].name}`).join('、')}。</div><div>大型醫藥箱不能製作，只能探索取得。</div><div>藍色標示的是當作材料的藥品，投入的回復量不超過做出來的 6 成，製作一定划算。</div>`;
+    return this.craftPage({ key: 'meds', title: '💊 藥品', help, items, empty: '沒有符合的項目。' });
   }
-
 
   /** 倉庫裝備（從避難所頁開啟） */
   openStorage() {
@@ -292,90 +312,71 @@ export class InventoryPanel {
   renderVehicleCraft() {
     const g = this.game;
     const vs = g.vehicles;
-    const crafts = Object.entries(VEHICLES).filter(([, d]) => d.craft).map(([type, d]) => {
+    const items = Object.entries(VEHICLES).filter(([, d]) => d.craft).map(([type, d]) => {
       const check = vs.canCraft(type);
-      const st = check.ok ? 'ok' : affordable(g.state, d.craft.cost) ? 'lock' : 'lack';
-      if (!this.passFilter(st)) return '';
-      return `<div class="fac-card2 ${st === 'lock' ? 'unbuilt' : ''}">
-        <div class="fac2-head"><span class="fac-icon">${iconImg(type, 34, d.icon)}</span><b>${d.name}</b><span class="muted">工作台 Lv${d.craft.workbench}</span></div>
-        <div class="fac2-effect"><small class="muted">🪑 ${d.seats} 人・速度 ×${d.speed}・運載 ${d.cargo}</small></div>
-        <div class="fac2-cost"><small class="muted">所需材料（擁有/需要）</small><div class="needs">${needHtml(g.state, d.craft.cost)}</div>
-          <div class="row-between"><small class="muted">${check.ok ? '' : escapeHtml(check.reason || '')}</small>${this.craftBtn(st, '製作', 'craftVehicle', { type }, check.reason)}</div></div>
-      </div>`;
-    }).join('');
-    return `<div class="sh-fac"><div class="sh-fac-main">
-      <h3 class="sh-title">🚗 載具 <small class="muted">車庫 ${g.state.vehicles.length}/${vs.garageSize()}（到避難所「車庫」管理、維修）</small></h3>
-      ${this.filterChips()}
-      <div class="fac-grid">${crafts || '<p class="muted">沒有符合的項目。</p>'}</div>
-    </div>${this.craftSide()}</div>`;
+      // 等級不足、車庫已滿算未解鎖；只缺材料算材料不足
+      const lock = !check.ok && check.reason !== '資源不足';
+      const s = lock ? { st: 'lock', text: vs.isFull() && !/Lv/.test(check.reason) ? '車庫已滿' : this.craftState(check, {}).text } : this.craftState({ ok: true }, d.craft.cost);
+      const cell = (k, x) => `<div><small>${k}</small><b>${x}</b></div>`;
+      return {
+        id: type, name: d.name, st: s.st, sub: s.text, icon: iconImg(type, 38, d.icon),
+        detail: () => `${this.craftTop(iconImg(type, 50, d.icon), d.name, `工作台 Lv${d.craft.workbench}`, (d.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join(''))}
+          <div class="cg-stats">${cell('座位', d.seats)}${cell('速度', `×${d.speed}`)}${cell('運載', d.cargo)}${cell('油／公里', d.fuelPerKm || '不耗油')}</div>
+          <div class="needs">${needHtml(g.state, d.craft.cost)}</div>
+          <div class="cg-btns">${this.craftBtn(s.st, '製作', 'craftVehicle', { type }, lock ? check.reason : '')}</div>`,
+      };
+    });
+    return this.craftPage({ key: 'vehicles', title: `🚗 載具 <small class="muted">車庫 ${g.state.vehicles.length}/${vs.garageSize()}</small>`, help: '做好的載具會放進車庫，到避難所「車庫」管理、維修。', items, empty: '沒有符合的項目。' });
   }
 
-  /** 設計圖：製作時保底品級；可以出售（交易市場也能刊登） */
+  /** 設計圖：製作時保底品級；副本圖紙也在這裡製作；都可以出售（交易市場也能刊登） */
   renderBlueprints() {
     const g = this.game;
     const eq = g.equipment;
     // v15.15.1：×2 以上多一顆「全部出售」（單張價格 × 張數）
-    const extra = (bp, list = [bp]) => `${btn(`出售 💰${g.blackMarket.blueprintBuyback(bp).toLocaleString()}`, 'bpSell', { id: bp.id }, { cls: 'btn-sm btn-ghost bp-sell' })}${list.length > 1
+    const sell = (bp, list) => `${btn(`出售 💰${g.blackMarket.blueprintBuyback(bp).toLocaleString()}`, 'bpSell', { id: bp.id }, { cls: 'btn-sm btn-ghost bp-sell' })}${list.length > 1
       ? btn(`全部 💰${list.reduce((t, b) => t + g.blackMarket.blueprintBuyback(b), 0).toLocaleString()}`, 'bpSellAll', { id: bp.id }, { cls: 'btn-sm btn-ghost bp-sell' }) : ''}`;
-    // v15.15：同型號、同保底品級的設計圖合併成一張卡片（×數量）
-    const groups = [];
-    g.state.inventory.blueprints.forEach((bp) => {
-      const key = `${bp.dg ? 'dg' : ''}:${bp.model}:${bp.rarity}`;
-      const hit = groups.find((x) => x.key === key);
-      if (hit) hit.list.push(bp); else groups.push({ key, list: [bp] });
-    });
-    const cards = groups.map(({ list }) => {
-      const bp = list[0];
-      const n = list.length > 1 ? `<span class="bp-count">×${list.length}</span>` : '';
+    const groups = this.bpGroups();
+    const items = groups.map(({ key, bp, list }) => {
       const info = eq.blueprintInfo(bp);
-      if (!info) return '';
+      const n = list.length > 1 ? `×${list.length}` : '';
+      const base = { id: key, color: info.color };
       if (info.dungeon) {
-        const st = g.dungeon.canCraft(bp.model).ok ? 'ok' : 'short';
-        if (!this.passFilter(st)) return '';
-        return `<div class="fac-card2 dg-bp">
-        <div class="fac2-head"><span class="fac-icon">📜</span><b class="dg-name">${escapeHtml(info.name)}</b>${n}${slotTag(null, DG_GEAR[bp.model]?.slot)}<span class="dg-tag">副本圖紙</span></div>
-        <div class="stat-line muted">${escapeHtml(g.dungeon.gearLine(bp.model))}</div>
-        <div class="row-between bp-acts"><span></span><span class="btn-row">${btn('製作', 'view', { v: 'dgcraft' }, { cls: 'btn-sm btn-primary' })}${extra(bp, list)}</span></div>
-      </div>`;
+        const dg = dgCraftInfo(g, bp.model);
+        const s = dg.lock ? this.craftState({ ok: false, reason: dg.lock }, {}) : dg.lacks ? { st: 'lack', text: `缺 ${dg.lacks} 種` } : { st: dg.check.ok ? 'ok' : 'lack', text: dg.check.ok ? '可製作' : '空間不足' };
+        const icon = (px) => iconImg(gearIconKey(null, null, DG_GEAR[bp.model].slot), px, '📜');
+        return {
+          ...base, name: info.name.split('・').pop(), st: s.st, sub: s.text, icon: icon(38), tl: n, tr: '副本',
+          detail: () => `${this.craftTop(icon(50), `<span class="dg-name">${escapeHtml(info.name)}</span>`, dg.sub, slotTag(null, DG_GEAR[bp.model].slot))}
+            <div class="needs">${dg.needs}</div>${dg.set}
+            <div class="cg-btns">${this.craftBtn(s.st, '製作', 'dgCraft', { id: bp.model }, dg.lock || (dg.lacks ? '材料不足' : dg.check.reason))}${sell(bp, list)}</div>`,
+        };
       }
       const md = ITEM_MODELS[bp.model];
-      const t = ITEM_TYPES[md.type];
       const check = eq.canCraftModel(bp.model, true);
       const cost = eq.craftCost(bp.model, true);
-      const st = this.craftState(check, cost);
-      if (!this.passFilter(st)) return '';
-      const r = RARITIES[bp.rarity];
-      const bench = benchFor(md);
-      return `<div class="fac-card2 bp-card ${st === 'lock' ? 'unbuilt' : ''}" style="--rc:${r.color}">
-        <div class="fac2-head"><span class="fac-icon">${iconImg(gearIconKey(bp.model, md.type, t.slot), 34, md.icon || t.icon)}</span><b>${md.name}</b><span class="tier">${'★'.repeat(Math.ceil(md.tier / 2))}</span>${n}<span class="bp-rarity">📜 保底${r.name}</span></div>
-        <small class="muted bp-sub">${slotTag(md.type)} 強度 T${md.tier}・${bench ? `工作台 Lv${bench}` : '不需工作台'}・裝備 Lv${eq.craftLevel(bp.model)}</small>
-        <div class="stat-line range">${statRangeLine(eq.craftStatRange(bp.model, bp.rarity))}</div>
-        <div class="fac2-cost"><small class="muted">所需材料（擁有/需要）</small><div class="needs">${needHtml(g.state, cost)}</div>
-          <div class="row-between bp-acts"><span></span><span class="btn-row">${this.craftBtn(st, '製作', 'craftBp', { id: bp.id, type: bp.model }, check.reason)}${extra(bp, list)}</span></div></div>
-      </div>`;
-    }).join('');
-    return `<div class="sh-fac"><div class="sh-fac-main">
-      <h3 class="sh-title">📜 設計圖</h3>
-      ${this.filterChips()}
-      ${this.bpAutoHtml()}
-      <div class="fac-grid">${cards || '<p class="muted">沒有設計圖。探索時有機會找到，用設計圖製作時保底品級。</p>'}</div>
-      ${helpRow('設計圖也可以在交易所的交易市場刊登，賣給其他玩家。')}
-    </div>${this.craftSide()}</div>`;
+      const s = this.craftState(check, cost);
+      return {
+        ...base, name: md.name, st: s.st, sub: s.text, icon: this.modelIcon(bp.model, 38), tl: `T${md.tier}`, tr: n,
+        detail: () => `${this.craftTop(this.modelIcon(bp.model, 50), md.name, `${ITEM_TYPES[md.type].name}・T${md.tier}・裝備 Lv${eq.craftLevel(bp.model)}`, `<span class="bp-rarity" style="--rc:${info.color}">${info.label}</span>`)}
+          <div class="stat-line range">${statRangeLine(eq.craftStatRange(bp.model, bp.rarity))}</div>
+          <div class="needs">${needHtml(g.state, cost)}</div>
+          <div class="cg-btns">${this.craftBtn(s.st, '製作', 'craftBp', { id: bp.id, type: bp.model }, check.reason)}${sell(bp, list)}</div>`,
+      };
+    });
+    const help = '<div>探索時有機會找到設計圖，用設計圖製作時保底品級；也可以在交易所的交易市場刊登。</div><div>副本圖紙：參加地下感染區，打倒第 5、10、15、20 層的首領有機會取得。</div><div>自動出售：品級或星級任一項有設定就啟用（兩項都設定時，符合其中一項就賣），之後拿到符合的設計圖會自動賣；按「一鍵出售」才會賣掉現有符合的（副本圖紙、交易所買來或撤回的不會賣）。</div>';
+    const total = groups.reduce((t, x) => t + x.list.length, 0);
+    return this.craftPage({ key: 'blueprints', title: `📜 設計圖${total ? ` ${total}` : ''}`, help, items, pre: this.bpAutoHtml(), empty: '沒有設計圖。探索時有機會找到。' });
   }
 
   /** 設計圖自動出售：保底品級＋星級兩個下拉（預設不設定）與「一鍵出售」（v15.17） */
   bpAutoHtml() {
     const cfg = this.game.blackMarket.bpAutoSell();
-    const rl = (r, i) => (i === 0 ? RARITIES[r].name : `${RARITIES[r].name}以下`);
-    const ropts = `<option value="" ${!cfg.r ? 'selected' : ''}>不設定</option>${RARITY_ORDER.map((r, i) => `<option value="${r}" ${cfg.r === r ? 'selected' : ''}>${rl(r, i)}</option>`).join('')}`;
-    const sopts = `<option value="" ${!cfg.s ? 'selected' : ''}>不設定</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${cfg.s === n ? 'selected' : ''}>${'★'.repeat(n)}${n > 1 ? ' 以下' : ''}</option>`).join('')}`;
+    const ropts = `<option value="" ${!cfg.r ? 'selected' : ''}>品級：無</option>${RARITY_ORDER.map((r, i) => `<option value="${r}" ${cfg.r === r ? 'selected' : ''}>${RARITIES[r].name}${i ? '以下' : ''}</option>`).join('')}`;
+    const sopts = `<option value="" ${!cfg.s ? 'selected' : ''}>星級：無</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${cfg.s === n ? 'selected' : ''}>${'★'.repeat(n)}${n > 1 ? '以下' : ''}</option>`).join('')}`;
     const on = !!(cfg.r || cfg.s);
-    return `<div class="bp-auto"><b>🔁 自動出售</b>
-      <label class="bp-dd">保底品級 <select class="keep-min bp-auto-sel" data-k="r" aria-label="自動出售的保底品級">${ropts}</select></label>
-      <span class="bp-or">或</span>
-      <label class="bp-dd">星級 <select class="keep-min bp-auto-sel" data-k="s" aria-label="自動出售的星級">${sopts}</select></label>
-      ${btn('一鍵出售', 'bpSellRule', {}, { cls: 'btn-sm btn-primary', disabled: !on, title: on ? '把現有符合條件的設計圖一起賣掉' : '設定品級或星級後才能使用' })}
-      ${helpQ('設定品級或星級任一項就啟用（兩項都設定時，符合其中一項就賣）：之後拿到符合的設計圖會自動賣；按「一鍵出售」才會賣掉現有符合的設計圖（副本圖紙、交易所買來或撤回的不會賣）。')}</div>`;
+    return `<div class="bp-auto">🔁 自動出售<select class="keep-min bp-auto-sel" data-k="r" aria-label="自動出售的保底品級">${ropts}</select>或<select class="keep-min bp-auto-sel" data-k="s" aria-label="自動出售的星級">${sopts}</select>
+      ${btn('一鍵出售', 'bpSellRule', {}, { cls: 'btn-xs', disabled: !on, title: on ? '把現有符合條件的設計圖一起賣掉' : '設定品級或星級後才能使用' })}</div>`;
   }
 
   /** 下拉選單變更：只記住設定（之後新拿到的設計圖適用），不賣任何東西 */
@@ -555,45 +556,13 @@ export class InventoryPanel {
     });
   }
 
-  renderCraft() {
-    const g = this.game;
-    const st = g.state;
-    const eq = g.equipment;
-    const t = ITEM_TYPES[this.craftCat];
-    // 手機版：類別改為可左右滑動的標籤
-    const catChips = `<div class="chips craft-cat-chips mobile-only">${Object.entries(ITEM_TYPES).map(([id, it]) => `<button class="chip ${this.craftCat === id ? 'active' : ''}" data-action="craftCat" data-c="${id}">${iconImg(gearIconKey(null, id, it.slot), 16, it.icon, 'ic-inline')} ${it.name}</button>`).join('')}</div>`;
-    const models = Object.entries(ITEM_MODELS).filter(([, md]) => md.type === this.craftCat).sort((a, b) => a[1].tier - b[1].tier);
-    const cards = models.map(([id, md]) => {
-      const check = eq.canCraftModel(id);
-      const cost = eq.craftCost(id);
-      const s2 = this.craftState(check, cost);
-      if (!this.passFilter(s2)) return '';
-      const bench = benchFor(md);
-      const extra = md.extra?.carry ? `・運載 +${md.extra.carry}` : md.fuel ? `・每場耗油 ${md.fuel}` : '';
-      return `<div class="fac-card2 ${s2 === 'lock' ? 'unbuilt' : ''}">
-        <div class="fac2-head"><span class="fac-icon">${iconImg(gearIconKey(id, md.type, t.slot), 34, md.icon || t.icon)}</span><b>${md.name}</b><span class="tier">${'★'.repeat(Math.ceil(md.tier / 2))}</span></div>
-        <small class="muted">強度 T${md.tier}・${bench ? `工作台 Lv${bench}` : '不需工作台'}・裝備 Lv${eq.craftLevel(id)}${extra}</small>
-        <div class="stat-line range">${statRangeLine(eq.craftStatRange(id))}</div>
-        <div class="fac2-cost"><small class="muted">所需材料（擁有/需要）</small><div class="needs">${needHtml(st, cost)}</div>
-          <div class="row-between"><small class="muted">${s2 === 'lack' ? '材料不足' : ''}</small>${this.craftBtn(s2, '製作', 'craft', { type: id }, check.reason)}</div></div>
-      </div>`;
-    }).join('');
-    return `<div class="sh-fac"><div class="sh-fac-main">
-      ${catChips}
-      <h3 class="sh-title">${iconImg(gearIconKey(null, this.craftCat, t.slot), 24, t.icon, 'ic-inline')} ${t.name}</h3>
-      ${this.filterChips()}
-      <div class="fac-grid">${cards || '<p class="muted">沒有符合的型號。</p>'}</div>
-      ${helpRow('能力為製作出來的範圍（最低～最高，已含品級差異；另有依品級隨機出現的詞綴）。槍械另需研究「槍械製造」。空間不足時無法製作。')}
-    </div>${this.craftSide()}</div>`;
-  }
-
-
   onAction(action, data) {
     const g = this.game;
     switch (action) {
       case 'view': this.view = data.v; break;
       case 'craftCat': this.craftCat = data.c; this.view = 'craft'; break;
-      case 'craftFilter': this.craftFilter = data.f; break;
+      case 'craftSel': this.craftSel = { ...(this.craftSel || {}), [data.k]: data.id }; break;
+      case 'craftOnlyOk': this.onlyOk = !this.onlyOk; this.craftSel = {}; break;
       case 'filter': this.filter = data.f; break;
       case 'selSupply':
         this.sel = this.sel?.kind === 'supply' && this.sel.key === data.key ? null : { kind: 'supply', key: data.key };
