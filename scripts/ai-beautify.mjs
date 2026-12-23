@@ -63,6 +63,14 @@ const style = styles.map(([, v]) => v).join(' / ');
 
 /** 重新設計用的殭屍設定（只描述角色，不參考現有圖片） */
 const CONCEPTS = {
+  wb0: 'a giant undead skeleton king zombie boss, cracked yellowed skull with glowing red eye sockets, rusty jagged iron crown, tattered royal red cape, bony armored body with rotting grey-green flesh patches, holding a huge rusty greatsword, menacing boss pose',
+  wb1: 'a colossal hulking zombie titan boss, enormous grey-green rotting body twice as wide as a normal zombie, chains and broken shackles on wrists, stitched scars and metal plates bolted to shoulders, small head with glowing red eyes, roaring mouth, heavy stomping pose',
+  wb2: 'a cartoon demon zombie boss, dark red rotting skin, two curved black horns, glowing orange eyes, wide fanged grin, torn black loincloth, long clawed hands, hunched aggressive pose',
+  wb3: 'a giant zombie gorilla boss, rotting grey fur with patches of exposed green skin, glowing red eyes, huge fists knuckles on the ground, open roaring mouth with fangs, scars across chest, powerful hunched ape pose',
+  wb4: 'a cartoon blob monster boss, a large lumpy purple-green slime body with glowing green spots, several short wiggly cartoon arms around its base, one big angry face with glowing yellow eyes and a wide toothy mouth, cute but menacing',
+  wb5: 'a giant cartoon zombie dinosaur boss, rotting grey-green scaly skin, exposed rib bones on its side, glowing red eyes, big jaws full of teeth, small arms, stomping forward',
+  wb6: 'a cartoon zombie spider queen boss, large dark purple spider body with eight long legs, a rotting grey-green zombie woman upper body with long black hair and a tiny crown, glowing red eyes, fanged mouth',
+  wb7: 'a cartoon floating eyeball monster boss, a big round fleshy grey-green ball with one giant glowing red eye with a slit pupil, small spikes on top, short wiggly tendrils hanging below, angry expression',
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
   infected: 'a zombie wearing a torn grey hoodie with the hood down and ripped jeans, rotting grey-green face and hands with dark veins, glowing red eyes, snarling open mouth showing teeth, dirty bandage wrapped around one forearm, staggering forward with both arms reaching out',
   tank: 'a huge hulking undead zombie brute, massive swollen grey-green rotting muscles with dark veins and stitched scars, small head sunk between shoulders, glowing red eyes, slack jaw with broken teeth, torn construction worker overalls with one strap snapped, heavy stomping stance with giant fists',
