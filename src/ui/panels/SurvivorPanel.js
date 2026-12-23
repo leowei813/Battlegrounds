@@ -229,7 +229,11 @@ export class SurvivorPanel {
     const job = JOBS[sv.job] ? sv.job : 'idle';
     let side = `<span>🎒 ${Math.floor(g.survivors.bagLoad(sv))}/${g.survivors.bagCap(sv)}</span>`;
     if (k === 'hurt') side = `<span class="sc-st hurt">${badge('sts', 'severe', 13, '🩸')} 重傷</span>`;
-    else if (rs) side = `<span class="sc-st">${rs.tag === '集結' ? rallyFlag(11) : '🏃'} ${escapeHtml(rs.line2.replace(/^⏱ /, ''))}</span>`;
+    else if (rs) {
+      // 右側寬度固定：集結只顯示剩餘時間（沒有時間時顯示原文），完整說明放在提示文字
+      const text = rs.line2.replace(/^⏱ /, '');
+      side = `<span class="sc-st" title="${escapeHtml(text)}">${rs.tag === '集結' ? rallyFlag(11) : '🏃'} ${escapeHtml(text.match(/(\d+時 )?\d+分( \d+秒)?|\d+秒/)?.[0] || text)}</span>`;
+    }
     else if (exp) side = `<span class="sc-st">🏃 ${formatDuration(Math.max(0, exp.endAt - Date.now()))}</span>`;
     else if (k === 'out') side = '<span class="sc-st">🏃 外出</span>';
     else if (sv.geneJob) side = `<span class="sc-st gene">🧬 ${formatDuration(Math.max(0, sv.geneJob.endAt - Date.now()))}</span>`;
@@ -241,7 +245,7 @@ export class SurvivorPanel {
       <span class="sc-ic">${svIcon(g, sv, 32)}${mark}</span>
       <span class="sc-nm"><b>${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}${geneStar(g, sv)}</b><small>Lv${sv.level}</small></span>
       <span class="sc-l2"><span>⚔️ <b>${g.survivors.stats(sv).power}</b></span>${sv.isLeader ? '' : this.avgQ(sv)}</span>
-      <span class="sc-l3">❤️<span class="sv-mini-hp"><i style="width:${Math.round(r * 100)}%" class="${r >= 0.7 ? 'ok' : r >= 0.3 ? 'mid' : 'low'}"></i></span>${side}</span>
+      <span class="sc-l3">❤️<span class="sv-mini-hp"><i style="width:${Math.round(r * 100)}%" class="${r >= 0.7 ? 'ok' : r >= 0.3 ? 'mid' : 'low'}"></i></span><span class="sc-side">${side}</span></span>
     </button>`;
   }
 
