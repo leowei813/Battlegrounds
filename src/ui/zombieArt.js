@@ -220,7 +220,7 @@ export function zombieSvg(sp, px = 72, glow = '#9e9e9e') {
   return cache.get(k);
 }
 
-/** v19.18：11 種殭屍改用手繪圖（去背 webp）；世界 BOSS 仍用方塊圖 */
+/** v19.18：11 種殭屍與 8 種世界 BOSS 改用手繪圖（去背 webp）；方塊圖保留給測試與 AI 工具 */
 export const ZOMBIE_ART = {
   walker: new URL('../assets/zombies/walker.webp', import.meta.url).href,
   infected: new URL('../assets/zombies/infected.webp', import.meta.url).href,
@@ -233,6 +233,14 @@ export const ZOMBIE_ART = {
   exploder: new URL('../assets/zombies/exploder.webp', import.meta.url).href,
   screamer: new URL('../assets/zombies/screamer.webp', import.meta.url).href,
   breaker: new URL('../assets/zombies/breaker.webp', import.meta.url).href,
+  wb0: new URL('../assets/zombies/wb0.webp', import.meta.url).href,
+  wb1: new URL('../assets/zombies/wb1.webp', import.meta.url).href,
+  wb2: new URL('../assets/zombies/wb2.webp', import.meta.url).href,
+  wb3: new URL('../assets/zombies/wb3.webp', import.meta.url).href,
+  wb4: new URL('../assets/zombies/wb4.webp', import.meta.url).href,
+  wb5: new URL('../assets/zombies/wb5.webp', import.meta.url).href,
+  wb6: new URL('../assets/zombies/wb6.webp', import.meta.url).href,
+  wb7: new URL('../assets/zombies/wb7.webp', import.meta.url).href,
 };
 /** 手繪圖腳底位置（圖高的比例），畫布對齊用 */
 const ART_FOOT = 0.93;
@@ -268,6 +276,7 @@ export function zombieArtCanvas(sp, glow = null) {
 const imgCache = new Map();
 /** 圖案的 data URL（給 <img> 或 canvas 使用） */
 export function zombieDataUrl(sp, px = 72, glow = '#9e9e9e') {
+  if (ZOMBIE_ART[sp]) return ZOMBIE_ART[sp];
   const k = `${sp}|${px}|${glow}`;
   if (!imgCache.has(k)) {
     const svg = zombieSvg(sp, px, glow).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
