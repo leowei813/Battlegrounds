@@ -8,7 +8,7 @@ import { escapeHtml } from '../../utils/dom.js';
 import { battlesSectionHtml } from '../BattleLog.js';
 import {
   btn, costHtml, needHtml, timerBar, progressBar, metaOf, icoOf, affordable, pawBadge, zombieBadge,
-  helpQ, helpRow,
+  helpQ,
 } from '../components.js';
 import { formatDuration, formatNumber, haversine } from '../../utils/math.js';
 import { BROADCAST, BROADCAST_LEVELS } from '../../config/broadcast.js';
@@ -24,7 +24,7 @@ import { facIcon, defIcon, tabIcon, iconImg, svIcon, badge } from '../itemIcons.
 /** 總覽的彈藥・藥品庫存：短名稱與偏低門檻 */
 const STOCK_SHORT = {
   ammo9: '9mm', shell12: '霰彈', ammo556: '5.56', ammo762: '7.62', ammo308: '.308', arrow: '箭矢',
-  smallKit: '小醫藥箱', mediumKit: '中醫藥箱', largeKit: '大醫藥箱',
+  smallKit: '小藥箱', mediumKit: '中藥箱', largeKit: '大藥箱',
 };
 const STOCK_LOW = { ammo: 50, med: 10 };
 
@@ -37,7 +37,7 @@ export function siegeCompare(f, last) {
   if (!last || !(last.waves > 0)) return '';
   const d = (a, b, unit) => (a === b ? '' : `${a > b ? '<span class="neg">' : '<span class="pos">'}${unit}${a > b ? '+' : '−'}${Math.abs(a - b)}</span>`);
   const parts = [d(f.waves, last.waves, '波數 '), d(f.level, last.level, '等級 '), d(f.total, last.total, '數量 ')].filter(Boolean);
-  return `<br><small class="muted">比前一晚：</small>${parts.length ? parts.join('・') : '<small class="muted">和前一晚相同</small>'}`;
+  return `<small class="muted">比前一晚：</small>${parts.length ? parts.join('・') : '<small class="muted">和前一晚相同</small>'}`;
 }
 
 const SHELTER_TABS = ['overview', 'facilities', 'defense', 'storage', 'garage', 'pets', 'zpen', 'collect'];
@@ -50,50 +50,114 @@ export class ShelterPanel {
     this.game = ui.game;
   }
 
-  /** 文明度卡片 */
-  renderCivilization(base) {
+  /** 總覽：防守卡（警戒、屍潮、圍牆、火力、文明度）；計算方式與細項收在問號 */
+  defenseCard(sh, siege) {
     const g = this.game;
     const civ = g.civilization;
     const b = civ.breakdown();
     const tier = civ.tier(b.total);
-    const next = tier.next;
-    const ratio = next ? (b.total - tier.min) / (next.min - tier.min) : 1;
-    const siege = g.siege.of(base.id);
-    const isPrimary = g.shelter.isPrimary(base);
-    const baseDanger = g.shelter.baseDanger(base);
-    const danger = g.shelter.dangerLevel(base);
-    return `
-      <section class="sh-card civ-card2">
-        <div class="row-between"><h3>${iconImg(`civ${CIV_TIERS.findIndex((x) => x.min === tier.min)}`, 24, tier.icon, 'ic-inline')} 文明度 ${b.total} <span class="tag tag-amber">${tier.name}</span></h3><small class="muted">${next ? `距「${next.name}」${next.min - b.total}` : '已達最高階段'}</small></div>
-        ${progressBar(ratio, 'civ')}
-        <div class="civ-grid"><div><small>建築</small><b>${b.buildings}</b></div><div><small>玩家等級</small><b>${b.player}</b></div><div><small>裝備</small><b>${b.equipment}</b></div><div><small>科技</small><b>${b.research}</b></div></div>
-        <div class="row-between danger-row">
-          <span>☠ 據點危險度 <b>${danger}</b>・<span class="zone-tag" style="--zc:${siege.zone().color}">${siege.zone().name}</span></span>
-          <small class="muted">${siege.active() ? `殭屍 Lv${siege.zombieLevel()}・每波約 ${Math.round(siege.waveSize())} 隻` : `22:00 屍潮來襲・殭屍約 Lv${Math.min(SIEGE_SCALING.maxZombieLevel ?? Infinity, siege.zombieLevel() + 1)}`}</small>
-        </div>
-        ${helpRow(`屍潮強度隨文明度提升（殭屍 +${civ.levelBonus()} 級、頻率 ×${civ.spawnMul().toFixed(2)}），與天數無關；避難所屍潮倍率 ×${siege.sizeMul().toFixed(2)}（所有避難所相同）。危險度 = 建築基礎 ${baseDanger} + 文明度 ${b.total} × ${PRIMARY_DANGER_COEF}${isPrimary ? '' : '（前哨站不受文明度加成）'}；危險度越高，殭屍等級與屍潮頻率越高。`, '計算方式')}
-      </section>`;
+    const isPrimary = g.shelter.isPrimary(sh);
+    const alert = g.shelter.alert;
+    const wall = g.shelter.wallHp(sh) / g.shelter.wallMax(sh);
+    const repairers = g.shelter.repairers().length;
+    const noRepair = wall < 0.999 && !repairers;
+    const wave = this.waveTile(sh, siege);
+    const tile = (label, value, sub = '', cls = '', tail = '') => `<div class="ov-tile ${cls}"><div><small>${label}</small><b>${value}${sub ? ` <i>${sub}</i>` : ''}</b></div>${tail}</div>`;
+    const cost = Object.entries(g.shelter.repairCostPerHp()).map(([k, v]) => `${metaOf(k).name} ${+(v * 100).toFixed(v * 100 < 10 ? 1 : 0)}`).join('・');
+    const help = [
+      `<b>警戒</b>：全部倖存者暫時改為防禦駐守，解除後恢復原本的工作。`,
+      wave.help,
+      `<b>圍牆</b>：${Math.floor(g.shelter.wallHp(sh))} / ${g.shelter.wallMax(sh)}，不會自行修復。目前修繕 ${repairers} 人・每秒 +${g.shelter.repairRate().toFixed(1)}，每 100 點耗 ${cost}。`,
+      `<b>文明度</b>：建築 ${b.buildings}・玩家等級 ${b.player}・裝備 ${b.equipment}・科技 ${b.research}。文明度越高屍潮越強（殭屍 +${civ.levelBonus()} 級、頻率 ×${civ.spawnMul().toFixed(2)}），與天數無關；避難所屍潮倍率 ×${siege.sizeMul().toFixed(2)}。`,
+      `<b>據點危險度 ${g.shelter.dangerLevel(sh)}</b>（${siege.zone().name}）= 建築基礎 ${g.shelter.baseDanger(sh)} + 文明度 ${b.total} × ${PRIMARY_DANGER_COEF}${isPrimary ? '' : '（前哨站不受文明度加成）'}，越高殭屍等級與屍潮頻率越高。`,
+    ].filter(Boolean).map((x) => `<div>${x}</div>`).join('');
+    // 平常不顯示，有狀況時才出現的提醒
+    const notes = [];
+    const note = (cls, text, tail = '') => notes.push(`<div class="ov-note ${cls}"><span>${text}</span>${tail}</div>`);
+    const repairNote = this.repairWarn();
+    if (repairNote) note('warn', repairNote);
+    const used = g.equipment.storeUsed();
+    const cap = g.equipment.storeCap();
+    const full = used / Math.max(1, cap);
+    if (full >= 0.85) note(full >= 1 ? 'warn' : 'info', `🗄️ 倉庫 ${used}/${cap}，${full >= 1 ? '已經滿了' : '快滿了'}`, btn('整理', 'shelterTab', { t: 'storage' }, { cls: 'btn-xs' }));
+    const food = g.resources.rates().net.food || 0;
+    if (food < 0) note('warn', `${icoOf('food')} 食物每小時 ${Math.round(food)}，升級農場或多探索食物來源`);
+    const assist = this.assistText(sh);
+    if (assist) note('info', assist);
+    return `<section class="ov-card ${alert ? 'on' : ''}">
+      <div class="ov-head">🛡️ ${alert ? '警戒中' : '防守'}${helpQ(help, 'ov-def')}${btn(alert ? '解除警戒' : '🚨 切換警戒', 'toggleAlert', {}, { cls: `btn-sm ov-r ${alert ? '' : 'btn-danger'}` })}</div>
+      <div class="ov-tiles">
+        ${tile(wave.label, wave.value, wave.sub)}
+        ${tile('圍牆', `${Math.floor(wall * 100)}%`, noRepair ? '無人修繕' : `修繕 ${repairers} 人`, noRepair ? 'warn' : '', noRepair ? btn('指派', 'gotoTab', { tab: 'survivors' }, { cls: 'btn-xs btn-primary' }) : '')}
+        ${tile('防禦 DPS', siege.defenseDps())}
+        ${tile('文明度', b.total, `${tier.name}・${tier.next ? `差 ${tier.next.min - b.total} 升級` : '最高階段'}`)}
+      </div>
+      ${notes.join('')}
+    </section>`;
   }
 
-  /** 總覽：彈藥與藥品庫存（大字為倉庫，小字 +N 為倖存者背包裡帶著的） */
-  stockStrip() {
+  /** 防守卡的屍潮格；廣播塔 Lv9 起天黑前預告波數與數量 */
+  waveTile(sh, siege) {
+    const g = this.game;
+    const w = siege.waveInfo();
+    if (siege.quiet()) return { label: '屍潮', value: '防線已破', sub: '今晚不再來襲' };
+    if (w.active) {
+      const help = `<b>屍潮</b>：殭屍 Lv${siege.zombieLevel()}・每波約 ${Math.round(siege.waveSize())} 隻，今晚共 ${w.maxWaves} 波。`;
+      if (w.attacking) return { label: '屍潮進攻中', value: `第 ${w.wave}/${w.maxWaves} 波`, sub: `剩 ${w.left} 隻`, help };
+      if (w.wave >= w.maxWaves) return { label: '今晚屍潮', value: '全部擊退', sub: `共 ${w.maxWaves} 波`, help };
+      return { label: `下一波（${w.wave + 1}/${w.maxWaves}）`, value: `${w.nextIn} 秒後`, help };
+    }
+    const label = '今晚 22:00 屍潮';
+    if (g.shelter.isPrimary(sh) && g.shelter.maxLevel('broadcast') >= BROADCAST.siegeWarn && !g.time.phase().zombies) {
+      const f = siege.forecast();
+      const cmp = siegeCompare(f, sh.lastSiege);
+      return {
+        label, value: `${f.waves} 波`, sub: `Lv${f.level}・約 ${f.total} 隻`,
+        help: `<b>今晚屍潮</b>：每波約 ${f.first === f.last ? f.first : `${f.first}～${f.last}`} 隻。${cmp}`,
+      };
+    }
+    return { label, value: `約 Lv${Math.min(SIEGE_SCALING.maxZombieLevel ?? Infinity, siege.zombieLevel() + 1)}` };
+  }
+
+  /** 總覽：施工中的項目（一項一行），空位合成一顆按鈕 */
+  buildCard(sh, now) {
+    const n = sh.buildQueue.length;
+    const free = BUILD_QUEUE_SIZE - n;
+    const rows = sh.buildQueue.map((q, i) => {
+      const start = q.startAt || now;
+      const name = q.kind === 'facility' ? FACILITIES[q.id].name : `${DEFENSES[q.id].name}（槽位 ${q.slot + 1}）`;
+      return `<div class="ov-row"><span class="ov-name">${name} → Lv${q.targetLevel}</span>${progressBar((now - start) / Math.max(1, q.endAt - start), 'timer')}<small>${formatDuration(Math.max(0, q.endAt - now))}</small>${btn('取消', 'cancelBuild', { i }, { cls: 'btn-xs btn-ghost' })}</div>`;
+    }).join('');
+    return `<section class="ov-card"><div class="ov-head">🔨 施工 ${n}/${BUILD_QUEUE_SIZE}${free > 0 ? btn(`＋ 空位 ${free}`, 'shelterTab', { t: 'facilities' }, { cls: 'btn-xs btn-ghost ov-r' }) : ''}</div>${rows}</section>`;
+  }
+
+  /** 總覽：廣播塔提早偵測到的限時事件與空投（沒有時不顯示） */
+  upcomingCard(sh, now) {
+    const g = this.game;
+    if (!g.shelter.isPrimary(sh) || g.shelter.maxLevel('broadcast') < BROADCAST.early) return '';
+    const list = [...(g.mapEvents?.upcoming?.(now) || [])].sort((a, b) => a.start - b.start);
+    if (!list.length) return '';
+    return `<section class="ov-card"><div class="ov-head">📡 即將出現</div>${list.map((e) => {
+      const T = MAP_EVENT_TYPES[e.type];
+      const z = zoneAt(e.lat, e.lon);
+      return `<div class="ov-row">${badge('mev', e.type, 18, T.icon)}<span class="ov-name">${T.name}</span><span class="zone-tag" style="--zc:${z.color}">${z.name}</span><small class="ov-r">${(haversine(sh.lat, sh.lon, e.lat, e.lon) / 1000).toFixed(1)} 公里・<b>${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後</b></small></div>`;
+    }).join('')}</section>`;
+  }
+
+  /** 總覽：彈藥與藥品庫存（倉庫數量；倖存者背包裡的收在問號） */
+  stockCard() {
     const g = this.game;
     const store = g.state.supplies || {};
     const bag = {};
     g.state.survivors.forEach((sv) => Object.entries(sv.bag || {}).forEach(([k, v]) => { bag[k] = (bag[k] || 0) + (v || 0); }));
-    const line = (cat, label, tail = '') => {
-      const chips = Object.entries(SUPPLIES).filter(([, d]) => d.cat === cat).map(([k, d]) => {
-        const n = Math.floor(store[k] || 0);
-        const b = Math.floor(bag[k] || 0);
-        const cls = n <= 0 ? 'zero' : n < STOCK_LOW[cat] ? 'low' : '';
-        return `<span class="stk-c ${cls}" title="${escapeHtml(d.name)}${d.heal ? `・回復 ${Math.round(d.heal * 100)}%` : ''}">${icoOf(k)} ${escapeHtml(STOCK_SHORT[k] || d.name)} <b>${formatNumber(n)}</b>${b > 0 ? `<i>+${formatNumber(b)}</i>` : ''}</span>`;
-      }).join('');
-      return `<div class="stk-line"><span class="stk-lab">${label}</span>${tail}${chips}</div>`;
-    };
-    return `<section class="sh-card stk-strip">
-      ${line('ammo', '🎯 彈藥', btn('🗄️ 倉庫', 'shelterTab', { t: 'storage' }, { cls: 'btn-xs btn-ghost stk-go' }))}
-      ${line('med', '💊 藥品')}
-    </section>`;
+    const list = ['ammo', 'med'].flatMap((cat) => Object.entries(SUPPLIES).filter(([, d]) => d.cat === cat));
+    const cells = list.map(([k, d]) => {
+      const n = Math.floor(store[k] || 0);
+      const cls = n <= 0 ? 'zero' : n < STOCK_LOW[d.cat] ? 'low' : '';
+      return `<div class="ov-stk ${cls}" title="${escapeHtml(d.name)}${d.heal ? `・回復 ${Math.round(d.heal * 100)}%` : ''}">${icoOf(k)}<b>${formatNumber(n)}</b><small>${escapeHtml(STOCK_SHORT[k] || d.name)}</small></div>`;
+    }).join('');
+    const carried = list.filter(([k]) => Math.floor(bag[k] || 0) > 0).map(([k, d]) => `${escapeHtml(d.name)} ${formatNumber(Math.floor(bag[k]))}`).join('・');
+    return `<section class="ov-card"><div class="ov-head">🎒 彈藥・藥品${helpQ(`<div>數量為倉庫庫存；橘色為偏低，紅色為沒有庫存。</div><div>倖存者背包另有：${carried || '無'}</div>`, 'ov-stock')}</div><div class="ov-stks">${cells}</div></section>`;
   }
 
   /** v18.4：廣播塔下一級（集結隊伍 +1，或下一個新效果） */
@@ -116,27 +180,6 @@ export class ShelterPanel {
       title: '📡 廣播塔各級效果',
       body: `<p>📡 廣播塔 <b>Lv${lv}</b>：已開啟 ${done} 項效果。</p>${BROADCAST_LEVELS.map((x) => `<div class="lv-row ${x.lv <= lv ? 'ok' : x === next ? 'next' : ''}"><b>${x.lv <= lv ? '✓ ' : ''}Lv${x.lv}</b><span>${x.text}${x === next ? ' <small class="muted">（下一個）</small>' : ''}</span></div>`).join('')}`,
     });
-  }
-
-  /** v18.4：廣播塔情報（屍潮預警、即將出現的限時事件與空投） */
-  intelHtml(sh, siege) {
-    const g = this.game;
-    if (!sh || !g.shelter.isPrimary(sh)) return '';
-    const lv = g.shelter.maxLevel('broadcast');
-    const now = Date.now();
-    const lines = [];
-    if (lv >= BROADCAST.siegeWarn && !g.time.phase(now).zombies) {
-      const f = siege.forecast();
-      lines.push(`🌙 今晚屍潮預警：<b>${f.waves} 波</b>、殭屍 <b>Lv${f.level}</b>、每波約 ${f.first === f.last ? f.first : `${f.first}～${f.last}`} 隻（整晚約 ${f.total} 隻）${siegeCompare(f, sh.lastSiege)}`);
-    }
-    if (lv >= BROADCAST.early) {
-      (g.mapEvents?.upcoming?.(now) || []).forEach((e) => {
-        const T = MAP_EVENT_TYPES[e.type];
-        lines.push(`${badge('mev', e.type, 18, T.icon)} 「${T.name}」將在 <b>${Math.max(1, Math.ceil((e.start - now) / 60000))} 分鐘後</b>出現在 <span class="zone-tag" style="--zc:${zoneAt(e.lat, e.lon).color}">${zoneAt(e.lat, e.lon).name}</span>（距避難所 ${(haversine(sh.lat, sh.lon, e.lat, e.lon) / 1000).toFixed(1)} 公里）`);
-      });
-    }
-    if (!lines.length) return '';
-    return `<div class="bc-intel">📡 <b>廣播塔情報</b>${lines.map((l) => `<div>${l}</div>`).join('')}</div>`;
   }
 
   waveText(siege) {
@@ -162,9 +205,6 @@ export class ShelterPanel {
     const tabs = st.bases.map((b) => {
       return `<button class="chip ${b.id === sh.id ? 'active' : ''}" data-action="viewBase" data-id="${b.id}">${g.shelter.isPrimary(b) ? '⭐' : '🏴'} ${escapeHtml(b.name)}</button>`;
     }).join('');
-    const baseActions = g.shelter.isPrimary(sh)
-      ? `${helpQ('⭐ 避難所：倖存者居住、生產、探索出發、駐守倖存者防衛於此。')}${btn('🚚 搬遷', 'abandon', {}, { cls: 'btn-sm btn-ghost' })}`
-      : `<small class="muted">🏴 前哨站：只有防禦功能，不能生產。</small>${btn('🏚️ 放棄前哨站', 'abandon', {}, { cls: 'btn-sm btn-ghost' })}`;
     const queue = sh.buildQueue.map((q, i) => {
       const name = q.kind === 'facility' ? FACILITIES[q.id].name : `${DEFENSES[q.id].name}（槽位 ${q.slot + 1}）`;
       const done = Math.min(1, Math.max(0, (now - (q.startAt || now)) / Math.max(1, q.endAt - (q.startAt || now))));
@@ -198,7 +238,6 @@ export class ShelterPanel {
 
 
     const siege = g.siege.of(sh.id);
-    const wallRatio = g.shelter.wallHp(sh) / g.shelter.wallMax(sh);
     const z = g.shelter.sizeInfo(sh);
     const tab = SHELTER_TABS.includes(ui.shelterTab) ? ui.shelterTab : 'overview';
     const inv = ui.panels.inventory;
@@ -207,7 +246,7 @@ export class ShelterPanel {
     const navItem = (id, label, extra = '') => `<button class="sh-nav-item ${tab === id ? 'active' : ''}" data-action="shelterTab" data-t="${id}"><span>${label}</span>${extra ? `<small>${extra}</small>` : ''}</button>`;
     const nav = `<nav class="sh-nav" aria-label="避難所分頁">
       <div class="sh-base">
-        <b>${g.shelter.isPrimary(sh) ? '⭐' : '🏴'} ${escapeHtml(sh.name)}</b>
+        <div class="sh-base-row"><b>${g.shelter.isPrimary(sh) ? '⭐' : '🏴'} ${escapeHtml(sh.name)}</b>${tab === 'overview' ? btn(g.shelter.isPrimary(sh) ? '🚚 搬遷' : '🏚️ 放棄', 'abandon', {}, { cls: 'btn-xs btn-ghost', title: g.shelter.isPrimary(sh) ? '搬遷避難所' : '放棄前哨站' }) : ''}</div>
         ${st.bases.length > 1 ? `<div class="sh-bases">${tabs}</div>` : ''}
       </div>
       <div class="sh-nav-list">
@@ -222,48 +261,16 @@ export class ShelterPanel {
       </div>
     </nav>`;
 
-    // 需要處理：可以直接點按鈕處理的事項
-    const todo = [];
-    const repairers = g.shelter.repairers().length;
-    if (wallRatio < 0.999 && !repairers) {
-      todo.push({ cls: 'warn', text: `圍牆 ${Math.round(wallRatio * 100)}%，沒有修繕人員`, sub: `每 100 點耗 ${Object.entries(g.shelter.repairCostPerHp()).map(([k, v]) => `${metaOf(k).name} ${+(v * 100).toFixed(v * 100 < 10 ? 1 : 0)}`).join('・')}`, btn: btn('指派修繕', 'gotoTab', { tab: 'survivors' }, { cls: 'btn-sm btn-primary' }) });
-    }
-    const repairNote = this.repairWarn();
-    if (repairNote) todo.push({ cls: 'warn', text: repairNote, sub: '', btn: '' });
-    if (sh.buildQueue.length < BUILD_QUEUE_SIZE && g.shelter.isPrimary(sh)) {
-      todo.push({ cls: 'info', text: `施工佇列還有空位（${sh.buildQueue.length}/${BUILD_QUEUE_SIZE}）`, sub: '', btn: btn('前往設施', 'shelterTab', { t: 'facilities' }, { cls: 'btn-sm' }) });
-    }
-    const storeRatio = g.equipment.storeUsed() / Math.max(1, g.equipment.storeCap());
-    if (storeRatio >= 0.85) todo.push({ cls: storeRatio >= 1 ? 'warn' : 'info', text: `倉庫 ${storeN}${storeRatio >= 1 ? '，已經滿了' : '，快滿了'}`, sub: '探索帶回的物資會放不下', btn: btn('整理倉庫', 'shelterTab', { t: 'storage' }, { cls: 'btn-sm' }) });
-    if (!g.research.actives().length && g.shelter.maxLevel('researchCenter') > 0) todo.push({ cls: 'info', text: '研究中心目前沒有研究', sub: '', btn: btn('前往研究', 'gotoTab', { tab: 'research' }, { cls: 'btn-sm' }) });
-    const net = g.resources.rates().net;
-    if ((net.food || 0) < 0) todo.push({ cls: 'warn', text: `食物每小時 ${Math.round(net.food)}`, sub: '升級農場或多探索食物來源', btn: '' });
-    const todoHtml = todo.map((t) => `<div class="todo ${t.cls}"><div><span>${t.text}</span>${t.sub ? `<small class="muted block">${t.sub}</small>` : ''}</div>${t.btn}</div>`).join('')
-      || '<p class="muted">目前沒有需要處理的事項。</p>';
-
     const queueBox = `<section class="sh-card"><h3>施工佇列 ${sh.buildQueue.length}/${BUILD_QUEUE_SIZE}</h3>${queue || ''}${Array.from({ length: Math.max(0, BUILD_QUEUE_SIZE - sh.buildQueue.length) }, () => '<div class="queue-empty">空位：點設施的「升級」加入</div>').join('')}</section>`;
     const rates = g.resources.rates().net;
     const ratesBox = `<section class="sh-card sh-rates"><h3>每小時產出</h3>${Object.entries(rates).filter(([, v]) => Math.round(v) !== 0).map(([k, v]) => `<div class="row-between"><span>${icoOf(k)} ${metaOf(k).name}</span><span class="${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : ''}${Math.round(v)}</span></div>`).join('') || '<p class="muted">沒有產出</p>'}</section>`;
 
     const sections = {
-      overview: `
-        <div class="alert-strip ${g.shelter.alert ? 'on' : ''}"><span>${g.shelter.alert ? '🚨 <b>警戒中</b>・全部倖存者暫時為防禦駐守' : '🟢 正常・倖存者依指派的工作行動'}</span>${btn(g.shelter.alert ? '解除警戒' : '🚨 切換警戒', 'toggleAlert', {}, { cls: `btn-sm ${g.shelter.alert ? '' : 'btn-danger'}` })}</div>
-        ${this.intelHtml(sh, siege)}
+      overview: tab === 'overview' ? `<div class="ov">
         ${g.shelter.hasShelter() ? '' : `<div class="card warn">🏚️ 目前沒有避難所，無法生產與探索。${btn('🗺️ 到地圖選擇新的避難所', 'gotoMap', {}, { cls: 'btn-sm btn-primary' })}</div>`}
-        <div class="kpi-grid">
-          <div class="kpi wide"><div class="row-between"><small>圍牆</small><span><b>${Math.floor(g.shelter.wallHp(sh))}</b> / ${g.shelter.wallMax(sh)}</span></div>${progressBar(wallRatio, wallRatio < 0.3 ? 'danger' : '')}<small class="muted">不會自行修復・修繕 ${repairers} 人・每秒 +${g.shelter.repairRate().toFixed(1)}</small></div>
-          <div class="kpi"><small>防禦 DPS</small><b class="big">${siege.defenseDps()}</b></div>
-          <div class="kpi"><small>屍潮</small><b>${this.waveText(siege)}</b></div>
-          <div class="kpi"><small>來襲殭屍</small><b class="big">${siege.zombies.length}</b></div>
-        </div>
-        ${this.stockStrip()}
-        ${this.assistText(sh) ? `<div class="sh-card">${this.assistText(sh)}</div>` : ''}
-        <div class="sh-cols">
-          <section class="sh-card"><h3>需要處理</h3>${todoHtml}</section>
-          ${this.renderCivilization(sh)}
-        </div>
-        ${queue ? queueBox : ''}
-        <div class="sh-foot"><small class="muted">${g.shelter.isPrimary(sh) ? '⭐ 避難所' : '🏴 前哨站'}${helpQ(g.shelter.isPrimary(sh) ? '倖存者居住、生產、探索出發、駐守倖存者防衛於此。' : '只有防禦功能，不能生產。', 'sh-foot')}</small>${btn(g.shelter.isPrimary(sh) ? '🚚 搬遷' : '🏚️ 放棄前哨站', 'abandon', {}, { cls: 'btn-xs btn-ghost' })}</div>`,
+        ${this.defenseCard(sh, siege)}
+        <div class="ov-grid">${this.buildCard(sh, now)}${this.upcomingCard(sh, now)}${this.stockCard()}</div>
+      </div>` : '',
       facilities: `<div class="sh-fac">
         <div class="sh-fac-main">
           <div class="chips fac-filter">${[['all', '全部'], ['ready', '可升級'], ['built', '已建造'], ['unbuilt', '未建造']].map(([k, l]) => `<button class="chip ${facFilter === k ? 'active' : ''}" data-action="facFilter" data-f="${k}">${l}</button>`).join('')}</div>
@@ -357,7 +364,7 @@ export class ShelterPanel {
     const base = this.ui.viewBase();
     if (action === 'upgrade') this.ui.result(g.shelter.upgradeFacility(base, data.id));
     if (action === 'bcLevels') this.openBroadcastLevels();
-    if (action === 'cancelBuild' && confirm('取消施工？依完成度退還材料，完成度越高退得越少。')) this.ui.result(g.shelter.cancelBuild(base, +data.i));
+    if (action === 'cancelBuild' && confirm(`取消施工？${this.refundText(base, +data.i)}`)) this.ui.result(g.shelter.cancelBuild(base, +data.i));
     if (action === 'slot') this.openSlot(+data.slot);
     if (action === 'defBuild') this.ui.result(g.shelter.buildDefense(base, +data.slot, data.type));
     if (action === 'defDemolish' && confirm('確定拆除？（不退還資源）')) this.ui.result(g.shelter.demolish(base, +data.slot));
@@ -388,15 +395,24 @@ export class ShelterPanel {
     }
   }
 
+  /** 取消施工的確認文字：目前會退還多少材料 */
+  refundText(base, i) {
+    const q = base?.buildQueue?.[i];
+    if (!q) return '';
+    const now = Date.now();
+    const start = q.startAt || now;
+    const done = Math.min(1, Math.max(0, (now - start) / Math.max(1, q.endAt - start)));
+    return `目前可退還約 ${Math.round(90 * (1 - done))}% 材料，完成度越高退得越少。`;
+  }
+
   /** 保留輸入中的值（面板每秒重新繪製） */
   afterRender(el) {
-    // 每秒重新繪製：保留手機版分頁列的捲動位置與「計算方式」的展開狀態
+    // 每秒重新繪製：保留手機版分頁列的捲動位置
     const list = el.querySelector('.sh-nav-list');
     if (list) {
       list.scrollLeft = this.navScroll || 0;
       list.addEventListener('scroll', () => { this.navScroll = list.scrollLeft; }, { passive: true });
     }
-    el.querySelector('.civ-more')?.addEventListener('toggle', (e) => { this.civOpen = e.target.open; });
     if (this.boundEl === el) return;
     this.boundEl = el;
     el.addEventListener('change', (e) => {
