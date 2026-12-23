@@ -183,17 +183,16 @@ export const SiegeMapLayer = L.Layer.extend({
 
       // 殭屍
       const zr = Math.max(3.5, Math.min(10, 5 * k));
-      const showGlyph = k > 0.9;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const list = showGlyph ? [...s.zombies].sort((p, q) => p.y - q.y) : s.zombies;
+      const list = [...s.zombies].sort((p, q) => p.y - q.y);
       list.forEach((z) => {
         const x = c.x + z.x * k;
         const y = c.y + z.y * k + Math.sin(z.t * 8) * 0.6;
         const rad = z.boss ? zr * 2 : zr;
         const atWall = Math.hypot(z.x, z.y) <= WORLD.WALL_R + 3;
-        // v19.9：放大時畫方塊殭屍（面向避難所），縮小時維持圓點
-        const im = showGlyph ? siegeVoxImg(z.enemyId, z.boss ? 'b' : atWall ? 'w' : 'n') : null;
+        // v19.19.2：不論縮放都畫手繪殭屍圖（面向避難所）；圖還沒載入時只畫小暗點，不再出現舊的圓圈圖示
+        const im = siegeVoxImg(z.enemyId, z.boss ? 'b' : atWall ? 'w' : 'n');
         if (im) {
           const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, foot = im.foot || 0.78;
           const h = rad * (im.foot ? 3.2 : 3.7), w = (h * iw) / ih;
@@ -212,16 +211,9 @@ export const SiegeMapLayer = L.Layer.extend({
           return;
         }
         ctx.beginPath();
-        ctx.arc(x, y, rad, 0, Math.PI * 2);
-        ctx.fillStyle = css(z.color);
+        ctx.arc(x, y, rad * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.fill();
-        ctx.strokeStyle = z.boss ? '#e040fb' : atWall ? '#ff1744' : 'rgba(0,0,0,0.7)';
-        ctx.lineWidth = z.boss || atWall ? 2 : 1.2;
-        ctx.stroke();
-        if (showGlyph) {
-          ctx.font = `${Math.round(rad * 1.5)}px sans-serif`;
-          ctx.fillText(z.boss ? '👹' : z.icon && z.ability ? z.icon : '🧟', x, y + 0.5); // v15.18：屍潮變種顯示專屬圖示
-        }
         if (k > 1.1 && z.hp < z.maxHp) {
           const w = (z.boss ? 26 : 12) * Math.min(k, 2);
           ctx.fillStyle = 'rgba(0,0,0,0.6)';

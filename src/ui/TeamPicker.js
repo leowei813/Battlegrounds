@@ -23,26 +23,22 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
   // 收合時：已選的＋可用的第一台（依載貨量最高）；其餘收在「顯示其他」裡
   const chosen = (v) => cars.has(v.id) || isMine(v);
   const bestFree = sorted.find((v) => usable(v) && !chosen(v));
-  const visible = showAll ? sorted : sorted.filter((v) => chosen(v) || v === bestFree);
+  void bestFree;
+  const visible = showAll || sorted.length <= 5 ? sorted : [...sorted.filter(chosen), ...sorted.filter((v) => !chosen(v))].slice(0, Math.max(4, sorted.filter(chosen).length));
   const hidden = sorted.length - visible.length;
   const firstOff = visible.findIndex((v) => !usable(v));
   const off = game.state.vehicles.length - sorted.length;
   if (!sorted.length) return `<p class="muted">🚗 目前沒有可用的載具（${off} 台出勤中、損壞或已指定給其他小隊）・隊伍運載量 ${vs.tripStats(members, []).cargo}</p>`;
-  const rows = visible.map((v, i) => {
+  // v19.20：載具改成可多選的小標籤（可用的全部列出，太多時收合）
+  const rows = visible.map((v) => {
     const def = VEHICLES[v.type];
     const mine = isMine(v);
     const ok = vs.isAvailable(v) && !locked;
     const on = cars.has(v.id) || mine;
-    const why = mine ? (current.includes(v.id) ? '・小隊使用中' : '・已指定給這支小隊')
-      : v.status === 'reserved' ? '・已指定給其他小隊' : v.status === 'out' ? '・出勤中' : vs.isBroken(v) ? '・損壞' : '';
-    const sep = i === firstOff && firstOff > 0 ? '<div class="pick-sep">無法使用</div>' : '';
-    return `${sep}<button class="pick-row pk ${on ? 'on' : ''}" data-action="car" data-id="${v.id}" ${ok ? '' : 'disabled'}>
-      <span class="check">${on ? '☑' : '☐'}</span>
-      <span class="pk-main"><b class="pk-nm">${vehicleIcon(v, 22, def.icon, 'ic-inline')} ${def.name}${traitChips(def)}</b><small class="pk-sub">🪑${def.seats}・速度 ×${def.speed}・📦${def.cargo}・⛽${def.fuelPerKm || '不耗油'}${why}</small></span>
-      <span class="pk-side">耐久 ${v.durability}/${def.durability}</span>
-    </button>`;
-  }).join('') + (sorted.length > 1 && (hidden > 0 || showAll)
-    ? `<button class="pick-more" data-action="carsMore">${showAll ? '▲ 收合載具' : `▼ 顯示其他 ${hidden} 台載具`}</button>` : '');
+    const why = mine ? (current.includes(v.id) ? '小隊使用中' : '已指定給這支小隊') : '';
+    return `<button class="tp-car ${on ? 'on' : ''}" data-action="car" data-id="${v.id}" ${ok ? '' : 'disabled'} title="速度 ×${def.speed}・📦${def.cargo}・⛽${def.fuelPerKm || '不耗油'}・耐久 ${v.durability}/${def.durability}${why ? `・${why}` : ''}">${vehicleIcon(v, 18, def.icon, 'ic-inline')} ${def.name}・🪑${def.seats}・📦${def.cargo}</button>`;
+  }).join('') + (hidden > 0 || showAll ? `<button class="tp-car more" data-action="carsMore">${showAll ? '▲ 收合' : `＋${hidden} 台`}</button>` : '');
+  void firstOff; void traitChips;
   const all = [...new Set([...current, ...(squad?.nextVehicleIds || []), ...cars])].map((id) => vs.get(id)).filter(Boolean);
   const st = vs.tripStats(members, all, distanceM);
   const warn = all.length > members.length ? `<span class="neg">每台載具至少需要一名駕駛（${squad ? '小隊' : '隊伍'} ${members.length} 人，載具 ${all.length} 台）</span>`
@@ -50,8 +46,8 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
   const fuelWarn = st.fuel > game.state.resources.fuel ? '<span class="neg">（燃料不足）</span>' : '';
   const note = !squad ? '' : locked ? '<small class="block muted">🔒 這支小隊已指定載具，回到避難所後下一次出門時生效，無法取消或變更。</small>'
     : helpRow('選擇的載具會在小隊回到避難所後、下一次出門時自動生效；確認後無法取消或變更，期間其他人不能選用，也不能維修或拆解；回程時損壞會自動解除指定。', '指定載具說明');
-  return `<div class="label pk-label">🚗 載具（選填）<span class="pk-r">已選 ${all.length} 台・運載量 ${st.cargo}</span></div><div class="pick-list pk-cars">${rows}</div>
-    <p class="muted">速度 ×${st.speed}・運載量 <b>${st.cargo}</b>・耗油 ${st.fuel}${fuelWarn} ${warn}</p>${note}`;
+  return `<div class="label pk-label">🚗 載具（可多選）<span class="pk-r">已選 ${all.length} 台・運載量 ${st.cargo}</span></div><div class="tp-cars">${rows}</div>
+    ${all.length ? `<p class="muted tp-carsum">速度 ×${st.speed}・運載量 <b>${st.cargo}</b>・耗油 ${st.fuel}${fuelWarn} ${warn}</p>` : ''}${note}`;
 }
 
 const kmOf = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} 公里` : `${Math.round(m)} 公尺`);
@@ -70,12 +66,13 @@ function routeHtml(game, trip, ids, vids, route) {
   const hordes = (road.hordes || []).length + (road.back?.hordes || []).length;
   const rawHordes = (raw.hordes || []).length + (raw.back?.hordes || []).length;
   const bridges = (road.bridges || []).length;
-  const opt = (mode, on, title, lines) => `<button class="rt-opt ${on ? 'on' : ''}" data-action="route" data-mode="${mode}"><span class="check">${on ? '◉' : '○'}</span><span><b>${title}</b><small>${lines}</small></span></button>`;
+  const opt = (mode, on, title, lines) => `<button class="rt-opt ${on ? 'on' : ''}" data-action="route" data-mode="${mode}"><span><b>${title}</b><small>${lines}</small></span></button>`;
+  void mainPct;
   const extra = Math.max(0, road.distanceM - raw.distanceM);
-  return `<div class="label pk-label">🛣️ 路線</div>
+  return `<div class="label pk-label">🛣️ 路線${helpQ(`沿道路：走道路，主幹道載具速度 ×${ROADS.mainSpeed}；路障、車禍封住的路段會自動繞開。<br>抄捷徑：直線前進，${offroad ? '' : `速度 ×${ROADS.cutSpeed}、`}伏擊機率 ×${ROADS.cutAmbush}，越野載具不減速。<br>路線會自動繞開 NPC、敵對與中立玩家據點的警戒範圍。`, 'tp-route2')}</div>
     <div class="rt-opts">
-      ${opt('road', route.routeMode !== 'cut', '🛣️ 沿道路', `單程 ${kmOf(road.distanceM)}・來回 ${formatDuration(road.travelMs * 2)}<br>主幹道 ${mainPct}%${vehicles.length ? `（載具 ×${ROADS.mainSpeed}）` : ''}${bridges ? `・🌉 橋 ${bridges} 座` : ''}`)}
-      ${opt('cut', route.routeMode === 'cut', '🏃 抄捷徑', `單程 ${kmOf(cut.distanceM)}・來回 ${formatDuration(cut.travelMs * 2)}<br><span class="neg">${offroad ? '' : `速度 ×${ROADS.cutSpeed}・`}伏擊 ×${ROADS.cutAmbush}</span>・⛰️ 越野載具不減速`)}
+      ${opt('road', route.routeMode !== 'cut', '🛣️ 沿道路', `單程 ${kmOf(road.distanceM)}・來回 ${formatDuration(road.travelMs * 2)}${bridges ? `・🌉${bridges}` : ''}`)}
+      ${opt('cut', route.routeMode === 'cut', '🏃 抄捷徑', `來回 ${formatDuration(cut.travelMs * 2)}・<span class="neg">${offroad ? '' : `速度 ×${ROADS.cutSpeed}・`}伏擊 ×${ROADS.cutAmbush}</span>`)}
     </div>
     ${route.routeMode !== 'cut' ? `<small class="muted block">🚧 路障、車禍封住的路段會自動繞開${rawHordes ? `・🧟 ${route.avoidHorde ? (hordes ? `仍會經過 ${hordes} 個屍群路口` : '已繞開屍群佔據的路口') : `會經過 ${rawHordes} 個屍群佔據的路口`}` : ''}</small>
     ${rawHordes ? `<label class="rt-avoid"><input type="checkbox" data-role="avoidHorde" ${route.avoidHorde ? 'checked' : ''}> 避開危險路口${route.avoidHorde && extra ? `（多 ${kmOf(extra)}）` : ''}</label>` : ''}` : ''}`;
@@ -119,6 +116,10 @@ export function openTeamPicker(ui, opts) {
   const auto = true;
   // 載具很多時預設收合：只顯示已選的與最適合的 1 台
   let showAllCars = false;
+  // v19.20：無法派遣的人、臨時小隊預設收起
+  let showOff = false;
+  let showSquads = false;
+  const maxPick = opts.maxPick || MAX_TEAM_SIZE;
 
   const render = () => {
     const inSquad = new Set(squads.flatMap((e) => e.memberIds));
@@ -127,18 +128,22 @@ export function openTeamPicker(ui, opts) {
     const list = game.state.survivors.filter((sv) => !opts.squads || !inSquad.has(sv.id))
       .map((sv) => ({ sv, s: game.survivors.stats(sv), free: game.survivors.isAvailable(sv) }))
       .sort((a, b) => (b.free - a.free) || b.s.power - a.s.power);
-    const firstOff = list.findIndex((x) => !x.free);
-    const rows = list.map(({ sv, s, free }, i) => {
+    // v19.20：精簡卡片（職業圖示＋名字＋等級＋戰力；❤️ 血量條、🎒 背包），點選後框起來，依視窗寬度自動排滿
+    const card = ({ sv, s: st, free }) => {
       const ok = free && !squadId;
-      const sep = i === firstOff && firstOff > 0 ? '<div class="pick-sep">無法派遣</div>' : '';
       const on = selected.has(sv.id);
-      return `${sep}<button class="pick-row pk ${on ? 'on' : ''}" data-action="toggle" data-id="${sv.id}" ${ok ? '' : 'disabled'}>
-        <span class="check">${on ? '☑' : '☐'}</span>
-        <span class="pk-main"><b class="pk-nm">${svIcon(game, sv, 20)} ${escapeHtml(sv.name)}${geneStar(game, sv)} Lv${sv.level}</b>
-          <small class="pk-sub"><span class="${game.survivors.hpOf(sv) < s.hp * 0.3 ? 'neg' : ''}">❤️ ${Math.floor(game.survivors.hpOf(sv))}/${s.hp}</span>・<span class="${game.survivors.bagLoad(sv) >= game.survivors.bagCap(sv) ? 'neg' : ''}">🎒 ${Math.floor(game.survivors.bagLoad(sv))}/${game.survivors.bagCap(sv)}</span>${ok ? '' : ` ${survivorStatus(game, sv)}`}</small></span>
-        <span class="pk-side">戰力 <b>${s.power}</b></span>
+      const hp = game.survivors.hpOf(sv);
+      const bag = Math.floor(game.survivors.bagLoad(sv));
+      const cap = game.survivors.bagCap(sv);
+      return `<button class="tp-sv ${on ? 'on' : ''}" data-action="toggle" data-id="${sv.id}" ${ok ? '' : 'disabled'}>
+        <b class="tp-nm">${svIcon(game, sv, 16)}<span>${escapeHtml(sv.name)}</span>${geneStar(game, sv)}</b><em>Lv${sv.level}</em><span class="tp-pw">${st.power.toLocaleString()}</span>
+        <span class="tp-st">${free ? `<span class="tp-hh">❤️<span class="tp-hp"><i class="${hp < st.hp * 0.35 ? 'low' : ''}" style="width:${Math.max(0, Math.min(100, (hp / st.hp) * 100))}%"></i></span></span><span class="tp-bg ${bag >= cap ? 'full' : ''}">🎒 ${bag}/${cap}</span>` : `<span class="tp-off">${survivorStatus(game, sv)}</span>`}</span>
       </button>`;
-    }).join('');
+    };
+    const freeList = list.filter((x) => x.free);
+    const offList = list.filter((x) => !x.free);
+    const rows = freeList.map(card).join('');
+    const offRows = showOff ? offList.map(card).join('') : '';
     const squad = squadId ? squads.find((e) => e.id === squadId) : null;
     // 選了臨時小隊：以小隊成員與小隊的載具判定（時間、座位、駕駛人數）
     const ids = squad ? [...squad.memberIds] : [...selected];
@@ -169,13 +174,15 @@ export function openTeamPicker(ui, opts) {
         <span class="pk-side">⚔️ <b>${sp}</b>${d == null ? '' : `<br><b class="sq-dist" title="${(e.queue || []).length ? '從佇列最後一站' : '從目前地點'}到這裡的距離">📍 ${fmtDist(d)}</b>`}</span>
       </button>`;
     }).join('');
+    const last = game.state.lastTeam;
+    const quick = `<div class="tp-qk">${last?.ids?.length ? '<button class="tp-q hi" data-action="lastTeam">↺ 上次隊伍</button>' : ''}<button class="tp-q" data-action="bestTeam">💪 最強 ${maxPick} 人</button><button class="tp-q" data-action="clearTeam" ${selected.size ? '' : 'disabled'}>清除</button></div>`;
     return `${opts.intro}
-      <div class="label">選擇隊員（最多 ${opts.maxPick || MAX_TEAM_SIZE} 人）・隊伍戰力 <b>${power}</b></div>
-      <div class="pick-list">${rows || '<p class="muted">沒有可派出的倖存者</p>'}</div>
-      ${squads.length ? `<div class="label">🧭 臨時小隊${helpQ('加入該小隊的探索佇列；與勾選個別人員互斥。', 'tp-squad')}</div><div class="pick-list">${squadRows}</div>` : ''}
+      <div class="tp-head"><span>👥 隊員 <b>${selected.size} / ${maxPick}</b>・戰力 <b>${power.toLocaleString()}</b></span>${squadId ? '' : quick}</div>
+      <div class="tp-list">${rows || '<p class="muted">沒有可派出的倖存者</p>'}${offRows}</div>
+      ${offList.length ? `<button class="tp-more" data-action="offToggle">🚫 無法派遣 ${offList.length} 人 ${showOff ? '▾' : '▸'}</button>` : ''}
+      ${squads.length ? `<button class="tp-fold" data-action="squadsToggle"><span>🧭 加入臨時小隊 <small>（${squads.length} 支${squadId ? '・已選擇' : ''}）</small></span><span>${showSquads || squadId ? '▾' : '▸'}</span></button>${showSquads || squadId ? `<div class="pick-list">${squadRows}</div>` : ''}` : ''}
       ${vehicles}
       ${opts.routeOption && !squad ? routeHtml(game, opts.trip, ids, vids, route) : ''}
-      ${opts.routeOption ? helpRow('🛡️ 路線會自動繞開 NPC、敵對與中立玩家據點的警戒範圍；友好玩家的範圍可以直接通過。', '路線說明', 'tp-route') : ''}
       ${durs}
       <div class="pick-foot"><div class="pk-sum">${footHtml(game, opts.trip, ids, vids, avoidHostile, power, squad, opts.routeOption ? route : {})}${ids.length && opts.footNote ? `<br>${opts.footNote(ids, vids)}` : ''}</div>
         ${opts.quickQueue ? (() => { const on = game.exploration.quickQueueOn(); return `<button class="pk-qq ${on ? 'on' : ''}" data-action="qqToggle" title="出發時自動把附近的探索點加入佇列（最多 ${game.exploration.queueLimit()} 個）">⚡ 快速佇列<small>${on ? `開・最多 ${game.exploration.queueLimit()} 個` : '關'}</small></button>`; })() : ''}
@@ -184,6 +191,7 @@ export function openTeamPicker(ui, opts) {
 
   const modal = ui.modal.open({
     title: opts.title,
+    wide: true,
     body: render(),
     onAction(action, data, m, el) {
       if (action === 'toggle') {
@@ -197,6 +205,27 @@ export function openTeamPicker(ui, opts) {
       } else if (action === 'car') {
         if (cars.has(data.id)) cars.delete(data.id);
         else cars.add(data.id);
+      } else if (action === 'offToggle') {
+        showOff = !showOff;
+      } else if (action === 'squadsToggle') {
+        showSquads = !showSquads;
+      } else if (action === 'clearTeam') {
+        selected.clear(); cars.clear();
+      } else if (action === 'bestTeam') {
+        if (squadId) return;
+        selected.clear();
+        game.state.survivors.filter((sv) => game.survivors.isAvailable(sv) && !(opts.squads && squads.some((e) => e.memberIds.includes(sv.id))))
+          .sort((a, b) => game.survivors.stats(b).power - game.survivors.stats(a).power).slice(0, maxPick).forEach((sv) => selected.add(sv.id));
+      } else if (action === 'lastTeam') {
+        // 上次隊伍：連載具與路線一起帶入；已經不能派的人、不能用的載具略過
+        if (squadId) return;
+        const lt = game.state.lastTeam || {};
+        selected.clear(); cars.clear();
+        const skip = [];
+        (lt.ids || []).forEach((id) => { const sv = game.survivors.get(id); if (sv && game.survivors.isAvailable(sv) && selected.size < maxPick) selected.add(id); else if (sv) skip.push(sv.name); });
+        if (opts.vehicles) (lt.vids || []).forEach((id) => { const v = game.vehicles.get(id); if (v && game.vehicles.isAvailable(v)) cars.add(id); else if (v) skip.push(VEHICLES[v.type]?.name || '載具'); });
+        if (opts.routeOption && lt.routeMode) route.routeMode = lt.routeMode === 'cut' ? 'cut' : 'road';
+        if (skip.length) ui.result({ ok: true, msg: `略過目前無法使用的：${skip.join('、')}` });
       } else if (action === 'qqToggle') {
         game.exploration.setQuickQueue(!game.exploration.quickQueueOn());
       } else if (action === 'carsMore') {
@@ -211,6 +240,7 @@ export function openTeamPicker(ui, opts) {
         const sqNow = sq0 ? game.exploration.squadNow(squadId, sq0.memberIds) : null;
         if (squadId && !sqNow) { ui.result({ ok: false, reason: '這支小隊已經回到避難所，請重新選擇' }); return; }
         const res = opts.onConfirm(squadId ? [] : [...selected], duration, auto, [...cars], { avoidHostile, squadId: sqNow ? sqNow.id : null, ...(opts.routeOption ? route : {}) });
+        if (res?.ok !== false && !squadId && selected.size) game.state.lastTeam = { ids: [...selected], vids: [...cars], routeMode: route.routeMode };
         if (res?.ok !== false) m.close();
         return;
       }
