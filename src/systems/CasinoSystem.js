@@ -194,9 +194,9 @@ export class CasinoSystem {
     if (!info.ok) return { ok: false, reason: `${UPGRADE_CARDS[info.key].name}升級卡不足（${info.have}/${info.need}）` };
     this.cards[info.key] -= info.need;
     target.star = info.cur + 1;
-    // 升過星的裝備自動上鎖，避免被拆解或賣掉
+    // 升過星的裝備與載具自動上鎖，避免被拆解或賣掉
+    target.locked = true;
     if (!isVehicle) {
-      target.locked = true;
       target.power = this.game.equipment.itemPower(target);
     }
     if (isVehicle) {

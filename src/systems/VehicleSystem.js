@@ -101,9 +101,19 @@ export class VehicleSystem {
     return { type, chance: 0.06 * mul * (1 + this.game.research.bonus('vehicleFindPct')), vehicle: this.create(type, randFloat(0.2, 0.7)) };
   }
 
+  /** v19.17：載具上鎖／解鎖（上鎖後不能拆解） */
+  toggleLock(id) {
+    const v = this.get(id);
+    if (!v) return { ok: false, reason: '找不到載具' };
+    v.locked = !v.locked;
+    this.game.bus.emit('vehicles:changed');
+    return { ok: true, msg: v.locked ? `🔒 已上鎖 ${this.def(v).name}：不能拆解` : `🔓 已解鎖 ${this.def(v).name}` };
+  }
+
   scrap(id) {
     const v = this.get(id);
     if (!v) return { ok: false, reason: '找不到載具' };
+    if (v.locked) return { ok: false, reason: '載具已上鎖，請先解鎖' };
     if (v.status === 'reserved') return { ok: false, reason: '已指定給臨時小隊，無法拆解' };
     if (v.status !== 'idle') return { ok: false, reason: '載具出勤中' };
     this.game.state.vehicles = this.list.filter((x) => x.id !== id);

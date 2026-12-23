@@ -9612,6 +9612,20 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(P.train(z1.id, 'spd', 1, z3.id, now).ok, '最短時數仍可練');
 }
 
+// v19.17：載具上鎖
+{
+  const gL = Game.newGame({ playerName: 'VL', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const v = gL.vehicles.create('car');
+  gL.vehicles.add(v);
+  assert(gL.vehicles.toggleLock(v.id).ok && v.locked, '載具上鎖');
+  assert(!gL.vehicles.scrap(v.id).ok && gL.vehicles.get(v.id), '上鎖的載具不能拆解');
+  gL.vehicles.toggleLock(v.id);
+  assert(!v.locked && gL.vehicles.scrap(v.id).ok, '解鎖後可以拆解');
+  const old = { version: 57, vehicles: [{ id: 'a', type: 'car', star: 2 }, { id: 'b', type: 'car', star: 0 }] };
+  const mg = SaveManager.migrate(JSON.parse(JSON.stringify(old)));
+  assert(mg.vehicles?.[0]?.locked === true && !mg.vehicles?.[1]?.locked, '遷移：已升星的載具自動上鎖');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);

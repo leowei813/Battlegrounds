@@ -244,7 +244,7 @@ export class InventoryPanel {
       const ratio = v.durability / max;
       const cost = vs.repairCostOf(v);
       return `<div class="card vehicle-card ${vs.isBroken(v) ? 'broken' : ''}">
-        <div class="row-between"><b>${vehicleIcon(v, 28, def.icon, 'ic-inline')} ${def.name}${starTag(v.star)}</b>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}<span class="grow"></span><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
+        <div class="row-between"><b>${v.locked ? '🔒 ' : ''}${vehicleIcon(v, 28, def.icon, 'ic-inline')} ${def.name}${starTag(v.star)}</b>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}<span class="grow"></span><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
         <small class="muted block">🪑 ${def.seats} 座・🏎️ 速度 ×${vs.speedOf(v)}・📦 運載 ${vs.cargoOf(v)}・⛽ ${def.fuelPerKm ? `${def.fuelPerKm}/公里` : '不耗油'}</small>
         ${progressBar(ratio, ratio < 0.3 ? 'danger' : '', `耐久 ${v.durability}/${max}`)}
         <div class="row-between">${Object.keys(cost).length ? `<div class="costs">${costHtml(g.state, cost)}</div>` : '<span></span>'}
@@ -252,7 +252,7 @@ export class InventoryPanel {
     cls: 'btn-xs btn-primary',
     disabled: !Object.keys(cost).length || v.status !== 'idle' || !affordable(g.state, cost),
     title: !Object.keys(cost).length ? '耐久已滿' : v.status === 'reserved' ? '已指定給臨時小隊，無法維修' : v.status !== 'idle' ? '出勤中不能維修' : !affordable(g.state, cost) ? '材料不足' : '',
-  })}${btn('⭐ 升星', 'starUpVeh', { id: v.id }, { cls: 'btn-xs' })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-xs btn-ghost', disabled: v.status !== 'idle' })}</span></div>
+  })}${btn('⭐ 升星', 'starUpVeh', { id: v.id }, { cls: 'btn-xs' })}${btn(v.locked ? '🔓 解鎖' : '🔒 上鎖', 'vehLock', { id: v.id }, { cls: 'btn-xs', title: '上鎖後不能拆解' })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-xs btn-ghost', disabled: v.status !== 'idle' || !!v.locked, title: v.locked ? '已上鎖，請先解鎖' : '' })}</span></div>
       </div>`;
     };
     const cards = groups.map(([c, l]) => `<h4 class="vh-cat">${VEHICLE_CATS[c].icon} ${VEHICLE_CATS[c].name} <small class="muted">${l.length} 台</small></h4><div class="grid">${l.map(card).join('')}</div>`).join('');
@@ -628,6 +628,7 @@ export class InventoryPanel {
       case 'toStore': this.ui.result(g.equipment.moveToStore(data.id)); break;
       case 'toBag': this.pickSurvivor(data.id, 'carry'); break;
       case 'repair': this.ui.result(g.vehicles.repair(data.id)); break;
+      case 'vehLock': this.ui.result(g.vehicles.toggleLock(data.id)); break;
       case 'scrap': if (confirm('確定拆解這台載具？會回收部分零件。')) this.ui.result(g.vehicles.scrap(data.id)); break;
       case 'craftVehicle': this.ui.result(g.vehicles.craft(data.type)); break;
       default: break;
