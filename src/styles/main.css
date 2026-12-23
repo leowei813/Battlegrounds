@@ -901,22 +901,38 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
   .bag-act-btns { display: grid; grid-template-columns: 2fr 1fr; }
 }
 
-/* ---------- v9.5 製作頁：網頁版左側分類選單；手機版上方分頁＋類別標籤 ---------- */
+/* ---------- 製作頁：左側（手機版上方）分類；裝備部位以圖示排開 ---------- */
 .craft-kinds { display: none; }
 .nav-label2 { padding: 6px 12px 2px; font-size: 12px; }
-.craft-nav .sh-nav-item { min-height: 34px; }
-.bp-row { gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.craft-nav .sh-base { flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
+.craft-types { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px; }
+.craft-types button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 5px 0 3px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.craft-types button.active { border-color: var(--accent); background: #ffb30018; color: var(--accent); }
+.cg-card.mk { --rc: #90a4ae; }
+.cg-card.mk.ok { --rc: #66bb6a; }
+.cg-card.mk.lock { --rc: #546e7a; }
+.cg-card.mk b { color: var(--text); }
+.cg-card.mk.ok small { color: #a5d6a7; }
+.cg-card.mk.lack small { color: #ffab91; }
+.cg-card.mk.lock .ic-svg, .cg-card.mk.lock b { opacity: .55; }
+.cg-card.mk.own { border-width: 2px; }
+.cg-tr.bp { background: #5d4037; }
+.cg-detail .stat-line { margin: 0; }
+.cg-top .tier { color: #ffca28; font-size: 12px; white-space: nowrap; }
+.cg-btns .craft-bp { border-color: var(--rc); color: var(--rc); }
+.bp-rarity { padding: 1px 8px; border: 1px solid var(--rc); border-radius: 10px; background: color-mix(in srgb, var(--rc) 12%, transparent); color: var(--rc); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.dg-set { padding-top: 6px; border-top: 1px dashed #ffffff22; font-size: 12px; color: #90a4ae; }
+.dg-set b { color: var(--text); }
+/* 左側選單會裁切超出的內容：說明框改成靠右、不超過選單寬度 */
+@media (min-width: 900px) { .craft-nav .help-tip { left: auto; right: -8px; width: 204px; transform: none; } }
 @media (max-width: 899px) {
-  .craft-kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+  .craft-nav { padding-bottom: 0; }
+  .craft-kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .craft-kinds .sv-tab { min-height: 44px; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
   .craft-nav .craft-cats { display: none; }
-  .craft-cat-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .craft-cat-chips::-webkit-scrollbar { display: none; }
-  .craft-cat-chips .chip { flex-shrink: 0; }
-  .craft-layout .sh-fac-side { order: 2; }
-}
-@media (min-width: 900px) {
-  .craft-cat-chips { display: none; }
+  .craft-types { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .craft-types button { font-size: 10.5px; }
+  .craft-layout .cg, .craft-layout .cg-lay { gap: 6px; }
 }
 /* 製作卡片在手機上不超出畫面 */
 .sh-fac-main, .fac-grid, .fac-card2 { min-width: 0; max-width: 100%; }
@@ -1087,14 +1103,14 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .sv-mini { width: 100%; }
 
 /* 彈藥批量製作 */
-.ammo-qty { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
-.ammo-qty .chip { padding: 2px 10px; font-size: 12px; }
+.ammo-qty { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ammo-quick { display: flex; gap: 5px; margin-left: auto; }
+.ammo-qty .chip { white-space: nowrap; padding: 2px 10px; font-size: 12px; }
 .ammo-step { display: inline-flex; align-items: center; border: 1px solid var(--border, #ffffff22); border-radius: 9px; overflow: hidden; }
 .ammo-step .btn { padding: 0 10px; height: 26px; min-height: 0; line-height: 26px; border: 0; border-radius: 0; background: transparent; font-weight: 800; min-width: 0; }
 .ammo-step .btn:disabled { opacity: .35; }
 .ammo-step b { padding: 0 8px; line-height: 26px; min-width: 28px; text-align: center; background: var(--bg, #11181c); }
 .need.prev { background: #1e3a5f; color: #90caf9; }
-.heal-tag { font-size: 11px; border-radius: 6px; padding: 0 6px; background: #2e7d3233; color: #a5d6a7; margin-left: auto; white-space: nowrap; }
 .sv-max-note { background: #263238; border-left: 4px solid #ffb300; border-radius: 8px; padding: 6px 10px; font-size: 12px; margin: 4px 0 8px; }
 /* 黑市：每 10 分鐘全部換新、每輪限買 1 件 */
 .bm-bar { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin: 6px 0 10px; font-size: 13px; line-height: 1.7; }
@@ -1460,7 +1476,6 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .dg-glow, .fac-card2.dg-bp, .card.dg-bp { border-color: #66bb6a !important; }
 .dg-name { color: #69f0ae; }
 .dg-tag { background: #1b5e20; color: #e8f5e9; border: 1px solid #66bb6a; border-radius: 8px; padding: 0 8px; font-size: 12px; font-weight: 700; margin-left: auto; }
-.bp-acts .btn-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .bp-sell { color: #ffe082; }
 /* 地圖：副本入口 */
 .dg-pin-wrap { background: none; border: 0; }
@@ -1509,12 +1524,6 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .dg-chips .c.bp { background: #1b5e20; border-color: #66bb6a; color: #e8f5e9; font-weight: 800; box-shadow: 0 0 8px #66bb6a; }
 .dg-chips .c.neg { background: #3e2723; border-color: #ef9a9a66; color: #ef9a9a; }
 /* 副本裝備製作 */
-.dg-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
-.dg-item { border: 1px solid #66bb6a; border-radius: 12px; padding: 10px 12px; background: #1a2a1a; }
-.dg-item .tier { font-size: 11.5px; color: #ffd54f; margin-top: 6px; }
-.dg-item .need { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; margin-top: 4px; }
-.dg-item .need span { background: #ffffff0a; border-radius: 8px; padding: 2px 7px; font-size: 12px; } .dg-item .need .lack { color: #ef9a9a; background: #ef535014; }
-.dg-item .set { font-size: 12px; margin-top: 8px; border-top: 1px dashed #ffffff22; padding-top: 6px; } .dg-item .set .i { color: #90a4ae; }
 .rarity[style*="#69f0ae"], .item-card.r-dungeon { }
 @media (max-width: 560px) {
   .dg-mvp { grid-template-columns: repeat(2, 1fr); }
@@ -1800,22 +1809,11 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .bm-row.bm-res .bm-act { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
 
 /* v15.15：設計圖卡片：保底品級色邊框、彩色品級標籤、同款合併數量 */
-.fac-card2.bp-card { border-left: 4px solid var(--rc); }
-/* v15.17：名稱太長時，星級、數量、保底品級換到下一行，不會超出卡片 */
-.bp-card .fac2-head { flex-wrap: wrap; row-gap: 4px; }
-/* 名稱獨立在第一行（圖示＋名稱），星級、數量、保底品級排在第二行 */
-.bp-card .fac2-head b { flex: 1 1 calc(100% - 44px); min-width: 0; overflow-wrap: break-word; }
-.bp-card .fac2-head .tier { white-space: nowrap; }
-.bp-card .bp-rarity { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--rc); border: 1px solid var(--rc); border-radius: 10px; padding: 1px 8px; white-space: nowrap; background: color-mix(in srgb, var(--rc) 12%, transparent); }
-.bp-count { font-size: 12px; font-weight: 700; color: var(--accent); background: #ffb30022; border-radius: 8px; padding: 0 6px; }
-.bp-card .bp-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 /* v15.15：設計圖自動出售 */
-.bp-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 10px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; }
-.bp-auto small { flex-basis: 100%; }
-.bp-auto-sum { margin-bottom: 4px; }
-.bp-or { font-weight: 700; color: #ffe082; }
-.bp-dd { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.bp-auto { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.bp-auto select { min-width: 0; }
+@media (max-width: 899px) { .bp-auto select { flex: 1; } }
 
 /* v15.15：副本視窗切換箭頭（地下感染區那一行兩端） */
 .dg-head .grow { flex: 1; }
