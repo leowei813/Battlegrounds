@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       style:
-        description: 風格描述（英文效果最好；留空用預設的精緻手繪 2.5D 遊戲風格）
+        description: 風格：presets＝A～D 預設畫風各一張、A,E＝指定預設（A 手繪厚塗 B 美式漫畫 C 黑暗寫實 D 可愛Q版 E 日式動畫 F 日式彩色漫畫）、或自訂英文描述（多組用 || 分隔）；留空用預設
         required: false
         default: ''
       count:
@@ -16,7 +16,7 @@ on:
         required: false
         default: '1'
       source:
-        description: 要處理的圖片：zombies＝全部殭屍、zombies:walker+tank＝指定種類、或專案內圖片檔／資料夾（逗號分隔）
+        description: 來源：concept:walker＝不用現有圖片重新設計、zombies＝現有殭屍圖、zombies:walker+tank、或專案內圖片檔／資料夾（逗號分隔）
         required: false
         default: zombies
       size:
@@ -68,7 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.run_id }}
-          BASE: ${{ github.ref_name }}
+          BASE: ${{ github.event.repository.default_branch }}
           REPO: ${{ github.repository }}
         run: |
           branch="ai-art/run-${RUN_ID}"
