@@ -444,6 +444,12 @@ function draw(ui, v, t) {
       if (s.dmg && !L) { ctx.font = `${Math.round(11 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - fh * 0.85); }
       ctx.fillStyle = '#1E1E24ee'; ctx.beginPath(); ctx.roundRect(a + fw * 0.3, q - 5, 11, 10, 3); ctx.fill();
       ctx.fillStyle = s.lv >= 3 ? '#ffd54f' : '#e0e0e0'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.lv, a + fw * 0.3 + 5.5, q + 2.5);
+      const fh0 = pr ? L.rep.facHp?.[key]?.[pr.w] : null;
+      if (fh0) {
+        const hv = Math.max(0, fh0[0] + (fh0[1] - fh0[0]) * Math.min(1, pr.f)); const bw = fw * 0.8;
+        ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 1, q + 4, bw + 2, 4.5);
+        ctx.fillStyle = hv < 0.35 ? '#ef5350' : '#4fc3f7'; ctx.fillRect(a - bw / 2, q + 5, bw * hv, 2.5);
+      }
       if (s.fl && !L) {
         const fx = a - fw * 0.35; const fy = q - fh * 0.9;
         ctx.strokeStyle = '#eceff1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(fx, fy + 16); ctx.lineTo(fx, fy - 2); ctx.stroke();
@@ -453,7 +459,8 @@ function draw(ui, v, t) {
   });
   // 殭屍
   const zw = (mob ? 15 : 20) * k * (mob ? 1.3 : 1);
-  const shots = [];
+  const fx = [];
+  let wallNow = null;
   if (pr && L.rep.waves[pr.w]) {
     const W = L.rep.waves[pr.w];
     const cap = mob ? 120 : 250;
@@ -462,27 +469,57 @@ function draw(ui, v, t) {
     const killRate = W.n ? W.kills / W.n : 1;
     const R = (i, kk) => { const s0 = Math.sin(i * 127.1 + kk * 311.7 + pr.w * 17.3) * 43758.5453; return s0 - Math.floor(s0); };
     const mix = Object.keys(PDEF_ZT);
+    // v19.21：會攻擊的設施（照明、受損中的不算）；被打的殭屍顯示血條與攻擊特效
+    const guns = Object.entries(st.slots).filter(([key, s2]) => s2.t !== 'light' && !(smashed.has(key) && pr.w >= 4)).map(([key, s2]) => { const [c, r] = cellOf(key); return { t: s2.t, x: COLS[c], y: ROWS[r] }; });
+    let leakN = 0; let hitN = 0;
+    for (let i = 0; i < N; i += 1) if (!(R(i, 4) < killRate)) leakN += 1;
     for (let i = 0; i < N; i += 1) {
       const sp = ZART[mix[Math.floor(R(i, 7) * (pr.w === 2 ? 3 : pr.w === 1 ? 2 : 4))]] || 'walker';
       const ph0 = R(i, 2) * 0.25;
-      const p = Math.max(0, (pr.f - ph0) / 0.72) * (0.85 + R(i, 3) * 0.3);
+      // 每隻殭屍在這一波結束前（0.92）一定走到防線或被擊倒，不會留到下一波
+      const p = Math.max(0, (pr.f - ph0) / ((0.92 - ph0) * (0.8 + R(i, 3) * 0.2)));
       if (p <= 0) continue;
       const dies = R(i, 4) < killRate;
-      const dieAt = 0.6 + R(i, 5) * 0.38;
+      const dieAt = 0.45 + R(i, 5) * 0.5;
       const col = lanes[0] + R(i, 1) * (lanes[1] - lanes[0] + 1);
       const x0 = -14 + col * 4 + Math.sin(t / 700 + i) * 0.4;
-      const yy = Y0 + Math.min(p, 1) * (YW - Y0);
-      if (dies && p > dieAt) {
-        const kk = (p - dieAt) / 0.08;
-        if (kk < 1) { const [a, q] = sc.proj(x0, Y0 + dieAt * (YW - Y0)); items.push([x0 + yy, () => { ctx.globalAlpha = 1 - kk; ctx.fillStyle = '#8d6e63'; for (let j = 0; j < 5; j += 1) { ctx.beginPath(); ctx.arc(a + Math.cos(j * 1.3) * kk * 10, q - 6 - Math.sin(j * 1.7) * kk * 10, 2.4, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }]); }
+      const pp = dies ? Math.min(p, dieAt) : Math.min(p, 1);
+      const yy = Y0 + pp * (YW - Y0);
+      if (dies && p >= dieAt) {
+        const kk = (p - dieAt) / 0.06;
+        if (kk < 1) { const [a, q] = sc.proj(x0, yy); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; ctx.fillStyle = '#b71c1c'; for (let j = 0; j < 6; j += 1) { ctx.beginPath(); ctx.arc(a + Math.cos(j * 1.3) * kk * 12, q - 6 - Math.sin(j * 1.7) * kk * 12, 2.6, 0, 7); ctx.fill(); } ctx.restore(); }]); }
         continue;
       }
-      const atWall = p >= 1;
-      const [a, q] = sc.proj(x0, Math.min(yy, YW - 0.5));
-      const bob = atWall ? Math.sin(t / 80 + i) * 2 : Math.sin(t / 120 + i) * 1.2;
-      items.push([x0 + yy, () => { drawZ(ctx, sp, a, q + bob, zw * 1.1); }]);
-      if (yy > -14 && yy < YW && (i + Math.floor(t / 140)) % 9 === 0) shots.push([x0, yy]);
+      if (!dies && p >= 1) {
+        // 衝到防線：撲上去攻擊一下就消失（同時扣防線耐久）
+        hitN += 1;
+        const kk = (p - 1) / 0.05;
+        if (kk < 1) { const [a, q] = sc.proj(x0, YW - 0.5); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; drawZ(ctx, sp, a, q - kk * 4, zw * 1.1); ctx.globalAlpha = (1 - kk) * 0.9; ctx.fillStyle = '#ff5252'; ctx.font = `900 ${Math.round(11 * k + 5)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); ctx.restore(); }]); }
+        continue;
+      }
+      // 正在被攻擊：擊倒前一小段時間顯示血條與特效
+      const hw = 0.16;
+      const hp = dies && p > dieAt - hw ? Math.max(0, (dieAt - p) / hw) : 1;
+      const [a, q] = sc.proj(x0, yy);
+      const bob = Math.sin(t / 120 + i) * 1.2;
+      items.push([x0 + yy, () => {
+        drawZ(ctx, sp, a, q + bob, zw * 1.1);
+        if (hp < 1) {
+          const bw = zw * 0.9; const by = q + bob - zw * 1.02;
+          ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 1, by - 1, bw + 2, 4.5);
+          ctx.fillStyle = hp < 0.35 ? '#ff5252' : '#ffb300'; ctx.fillRect(a - bw / 2, by, bw * hp, 2.5);
+        }
+      }]);
+      if (hp < 1 && guns.length) {
+        // 依射程挑攻擊的設施：貼近的陷阱、火焰優先，遠的由機槍射擊
+        const RG = { mine: 4, spike: 4, fence: 4, fire: 10, mg: 26 };
+        const inR = guns.map((gg) => [gg, Math.hypot(gg.x - x0, gg.y - yy)]).filter(([gg, d]) => d <= RG[gg.t]).sort((m, n) => RG[m[0].t] - RG[n[0].t] || m[1] - n[1]);
+        const gsel = inR.length ? inR[i % Math.min(2, inR.length)][0] : guns.find((gg) => gg.t === 'mg');
+        if (gsel && fx.length < (mob ? 10 : 16)) fx.push([gsel, x0, yy, i]);
+      }
     }
+    wallNow = W.wallBefore - (W.wallBefore - W.wall) * (leakN ? Math.min(1, hitN / leakN) : Math.min(1, pr.f));
+    v.wallNow = wallNow;
     if (pr.w === 4) {
       const B = L.rep.plan.boss;
       const bp = Math.min(1, pr.f * 1.1);
@@ -508,19 +545,22 @@ function draw(ui, v, t) {
     }
   }
   items.sort((p, q) => p[0] - q[0]).forEach(([, f]) => f());
-  // 槍線
-  if (shots.length) {
-    const mgs = Object.entries(st.slots).filter(([, s]) => s.t === 'mg' && !s.dmg).map(([key]) => { const [c, r] = cellOf(key); return [COLS[c], ROWS[r]]; });
-    if (mgs.length) {
-      ctx.save(); ctx.lineWidth = 1.3; ctx.strokeStyle = '#fff59d'; ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 5;
-      shots.forEach(([x, y]) => { const m0 = mgs.reduce((m, q) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(m[0] - x, m[1] - y) ? q : m)); const [a, q] = sc.proj(m0[0], m0[1], 2.5); const [c, d] = sc.proj(x, y, 1.5); ctx.beginPath(); ctx.moveTo(a, q); ctx.lineTo(c, d); ctx.stroke(); });
-      ctx.restore();
-    }
-  }
-  // 組合技標籤
-  if (!L && (!mob || v.z > 1.4)) cbs.forEach(([a, c2, cb]) => { const [x1, y1] = cellOf(a); const [x2, y2] = cellOf(c2); const [p, q] = sc.proj((COLS[x1] + COLS[x2]) / 2, (ROWS[y1] + ROWS[y2]) / 2, 3); const n = `${cb.icon} ${cb.name}`; ctx.font = `800 ${mob ? 8 : 10.5}px sans-serif`; const w = ctx.measureText(n).width + 10; ctx.fillStyle = '#006064ee'; ctx.strokeStyle = '#4dd0e1'; ctx.beginPath(); ctx.roundRect(p - w / 2, q - 9, w, mob ? 13 : 16, 6); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e0f7fa'; ctx.textAlign = 'center'; ctx.fillText(n, p, q + (mob ? 1 : 3)); });
+  // v19.21：攻擊特效（依設施種類）：機槍黃色曳光、火焰橘色火舌、電網藍色電弧、地雷爆炸、尖刺紅色火花
+  fx.forEach(([gg, x, y, i]) => {
+    const [a, q] = sc.proj(gg.x, gg.y, 2.5); const [c, d] = sc.proj(x, y, 1.2);
+    const on = (Math.floor(t / 90) + i) % 3 !== 0;
+    ctx.save();
+    if (gg.t === 'mg') { if (on) { ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff59d'; ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 6; ctx.beginPath(); ctx.moveTo(a, q); ctx.lineTo(c, d); ctx.stroke(); } }
+    else if (gg.t === 'fire') { const gr = ctx.createLinearGradient(a, q, c, d); gr.addColorStop(0, '#ffeb3bdd'); gr.addColorStop(1, '#ff6d0000'); ctx.strokeStyle = gr; ctx.lineWidth = 3 * k + 1.5; ctx.lineCap = 'round'; ctx.shadowColor = '#ff6d00'; ctx.shadowBlur = 5; ctx.beginPath(); ctx.moveTo(a, q); ctx.lineTo(c, d); ctx.stroke(); }
+    else if (gg.t === 'fence') { ctx.strokeStyle = '#80d8ff'; ctx.lineWidth = 1.4; ctx.shadowColor = '#00b0ff'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.moveTo(a, q); for (let j = 1; j <= 5; j += 1) { const u = j / 5; ctx.lineTo(a + (c - a) * u + (j < 5 ? Math.sin(t / 40 + j * 2 + i) * 4 : 0), q + (d - q) * u + (j < 5 ? Math.cos(t / 37 + j) * 3 : 0)); } ctx.stroke(); }
+    else if (gg.t === 'mine') { const u = (t / 500 + i * 0.37) % 1; ctx.strokeStyle = `rgba(255,171,64,${1 - u})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(c, d, (2 + u * 7) * (k * 0.6 + 0.4), 0, 7); ctx.stroke(); }
+    else { ctx.fillStyle = '#ff8a80'; for (let j = 0; j < 3; j += 1) { ctx.beginPath(); ctx.arc(c + Math.sin(t / 50 + j * 2 + i) * 5, d + 4 + Math.cos(t / 60 + j) * 2, 1.6, 0, 7); ctx.fill(); } }
+    ctx.restore();
+  });
+  // 組合技：連線中間只放小圖示（名稱與效果在點選設施後的卡片顯示，不蓋住畫面）
+  if (!L) cbs.forEach(([a, c2, cb]) => { const [x1, y1] = cellOf(a); const [x2, y2] = cellOf(c2); const [p, q] = sc.proj((COLS[x1] + COLS[x2]) / 2, (ROWS[y1] + ROWS[y2]) / 2, 0); const rr = mob ? 4 : 5.5; ctx.save(); ctx.fillStyle = '#006064ee'; ctx.strokeStyle = '#4dd0e1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p, q, rr, 0, 7); ctx.fill(); ctx.stroke(); ctx.font = `${rr + 1}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cb.icon, p, q + 0.5); ctx.restore(); });
   // 防線標籤
-  const wl = pr ? Math.round(waveWall(L.rep, pr)) : st.wall.hp;
+  const wl = pr ? Math.round(wallNow ?? waveWall(L.rep, pr)) : st.wall.hp;
   const wm = pr ? L.rep.wallMax : g.pdef.wallMax(st);
   const [wa, wb] = sc.proj(-11, 21, 7);
   ctx.font = `800 ${mob ? 9 : 11.5}px sans-serif`;
@@ -768,7 +808,7 @@ function liveTab(ui, v) {
     const pr = progress(L, now);
     const rep = L.rep;
     const W = rep.waves[pr.w];
-    const wl = waveWall(rep, pr);
+    const wl = v.wallNow ?? waveWall(rep, pr);
     const sums = rep.waves.slice(0, pr.w).map((w, i) => [i, 1, `✅ 第 ${i + 1} 波・${w.name}：擊殺 ${fmt(w.kills)} / ${fmt(w.n)}${w.leak ? `・${fmt(w.leak)} 隻衝到防線` : ''}`, 'win']);
     const feed = [...(rep.events || []).filter((e) => e[0] < pr.w || (e[0] === pr.w && e[1] <= pr.f)), ...sums].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(-8).reverse().map((e) => `<div class="fe ${e[3]}">${escapeHtml(e[2])}</div>`).join('') || '<div class="mu">屍潮逼近中…</div>';
     const shown = rep.waves.slice(0, pr.w).reduce((s, w) => s + w.kills, 0) + Math.round((W?.kills || 0) * Math.min(1, pr.f));
