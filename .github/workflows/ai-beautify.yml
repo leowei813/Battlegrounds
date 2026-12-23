@@ -16,9 +16,9 @@ on:
         required: false
         default: '1'
       source:
-        description: 要處理的圖片檔或資料夾（專案內路徑，逗號分隔）
+        description: 要處理的圖片：zombies＝全部殭屍、zombies:walker+tank＝指定種類、或專案內圖片檔／資料夾（逗號分隔）
         required: false
-        default: src/assets/buildings
+        default: zombies
       size:
         description: 輸出長邊像素（256～1920）
         required: false
