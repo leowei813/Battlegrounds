@@ -16,6 +16,7 @@ import { requireAccess } from './security/AccessGate.js';
 import { showWhatsNew, markVersionSeen } from './ui/ChangelogView.js';
 import { showGuideIfNeeded, openGuide } from './ui/GuideDialog.js';
 import { showV18Notice } from './ui/V18Notice.js';
+import { showFeatureIntro } from './ui/FeatureIntro.js';
 import { WorldSync } from './multiplayer/WorldSync.js';
 import { gainsHtml } from './ui/components.js';
 import { $, escapeHtml } from './utils/dom.js';
@@ -204,10 +205,12 @@ async function boot() {
 
   // v14：更新內容看完之後顯示遊戲說明（改版後或新玩家第一次登入）
   const guide = () => { if (!showV18Notice(ui, { onClose: () => showGuideIfNeeded(ui) })) showGuideIfNeeded(ui); };
-  const whatsNew = () => { if (!showWhatsNew(ui, { onClose: guide })) guide(); };
+  // v19.18：新玩法上線後第一次登入，看完更新內容接著看玩法介紹
+  const intro = () => { if (!showFeatureIntro(ui, { onClose: guide })) guide(); };
+  const whatsNew = () => { if (!showWhatsNew(ui, { onClose: intro })) intro(); };
   if (fresh) {
     markVersionSeen(); // 新玩家不需要看更新內容
-    openGuide(ui, { tab: 'basic' }); // 新玩家：遊戲說明（基本玩法）
+    openGuide(ui, { tab: 'basic', onClose: () => showFeatureIntro(ui) }); // 新玩家：遊戲說明（基本玩法），接著看新玩法介紹
   } else if (report) {
     // 先看離線收益，關閉後再顯示更新內容
     showOfflineReport(ui, report).onClose = whatsNew;

@@ -1287,3 +1287,6 @@ export function poiIconImg(type, size, w, o = {}) {
   const h = Math.round((w * it.rh) / it.rw);
   return { html: `<img class="map-svg" src="${it.src}" width="${w}" height="${h}" alt="">`, w, h, ay: Math.round(h * it.ay) };
 }
+
+/** v19.18：陣地防線畫面共用同一套 2.5D 繪圖工具（與地圖圖示同畫風） */
+export const ART = { Scene, box, cyl, slab, tree, flag, faceRect, windows, smoke, carAt, rubble, lt, dk, f1 };
