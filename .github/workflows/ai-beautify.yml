@@ -74,7 +74,9 @@ jobs:
           branch="ai-art/run-${RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$branch"
+          # 結果分支一律從預設分支建立：PR 只包含結果圖，也不會帶到其他分支的工作流程變更
+          git fetch -q origin "$BASE"
+          git checkout -q -b "$branch" "origin/$BASE"
           git add "ai-art/run-${RUN_ID}"
           git commit -q -m "AI 美化圖片（run ${RUN_ID}）"
           git push -q origin "$branch"
