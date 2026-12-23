@@ -9749,6 +9749,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   // 存檔遷移
   const mgP = SaveManager.migrate({ version: 58 });
   assert(mgP.pdef && typeof mgP.pdef === 'object', '遷移：陣地防線存檔欄位');
+  assert(Array.isArray(mgP.seenIntros) && !mgP.seenIntros.length, '遷移：舊存檔沒看過新玩法介紹（更新後第一次登入會顯示）');
 }
 
 if (failures) {

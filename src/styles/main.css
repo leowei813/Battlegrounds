@@ -2583,3 +2583,19 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .pd-lay.mob .facs { grid-template-columns: repeat(3, 1fr); } .pd-lay.mob .bb { grid-template-columns: 1fr; } .pd-lay.mob .tcs { grid-template-columns: repeat(3, 1fr); }
 .pd-lay.mob .tl { grid-template-columns: repeat(3, 1fr); } .pd-lay.mob .wv { font-size: 10.5px; } .pd-lay.mob .wv td { padding: 4px; } .pd-lay.mob .hide-m { display: none; }
 @media (max-width: 700px) { .modal.pd-modal { width: 100vw; max-width: 100vw; } }
+/* v19.18：新玩法介紹 */
+.modal.fi-modal { max-width: 620px; background: linear-gradient(180deg, #2c241a, #1b1610); border: 1px solid #ffca2855; }
+.fi-modal .modal-body { padding: 0; }
+.fi-hero { position: relative; height: 250px; display: grid; place-items: center; background: radial-gradient(circle at 50% 60%, #ffffff14, #00000030); overflow: hidden; }
+.fi-modal .fi-hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+.fi-tag { z-index: 1; }
+.fi-tag { position: absolute; left: 12px; top: 12px; padding: 3px 10px; border-radius: 10px; background: #1E1E24d0; color: #ffe082; font-weight: 800; font-size: 12.5px; }
+.fi-ct { padding: 14px 18px 6px; color: #d7ccc8; } .fi-ct h3 { margin: 0 0 6px; font-size: 19px; color: #ffe082; }
+.fi-ct p { margin: 0 0 8px; font-size: 14px; line-height: 1.65; } .fi-ct ul { margin: 4px 0 6px; padding-left: 20px; font-size: 13.5px; line-height: 1.7; } .fi-ct b { color: #ffe0b2; }
+.fi-ft { display: flex; align-items: center; gap: 10px; padding: 10px 16px 14px; }
+.fi-dots { display: flex; gap: 6px; margin-right: auto; } .fi-dots i { width: 8px; height: 8px; border-radius: 4px; background: #5d4037; cursor: pointer; } .fi-dots i.on { width: 22px; background: #ffca28; }
+.fi-icons { display: flex; gap: 14px; align-items: flex-end; justify-content: center; } .fi-icons div { text-align: center; font-size: 12px; color: #ffe082; font-weight: 700; }
+.fi-icons img { width: 86px; height: 80px; object-fit: contain; display: block; } .fi-icons img.big { width: 150px; height: 130px; }
+.fi-cards { display: flex; gap: 10px; } .fi-cards .cd { width: 96px; border-radius: 12px; padding: 8px 6px; text-align: center; background: linear-gradient(165deg, #3b2f22, #1d1710); border: 2px solid #42a5f5; font-size: 11px; color: #d7ccc8; }
+.fi-cards .cd .a { font-size: 38px; height: 52px; } .fi-cards .cd b { display: block; color: #ffe082; font-size: 13px; } .fi-cards .cd.r3 { border-color: #ab47bc; } .fi-cards .cd.r1 { border-color: #90a4ae; }
+@media (max-width: 700px) { .fi-hero { height: 190px; } .fi-ct h3 { font-size: 17px; } .fi-ct p, .fi-ct ul { font-size: 13px; } .fi-icons { gap: 6px; } .fi-icons img { width: 64px; height: 64px; } .fi-cards .cd { width: 78px; } .fi-cards .cd .a { font-size: 30px; height: 42px; } }

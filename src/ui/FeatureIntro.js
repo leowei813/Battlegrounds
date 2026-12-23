@@ -1,0 +1,71 @@
+import { fieldScene, facIcon, baseIcon } from '../map/defenseArt.js';
+import { openPosDef } from './PosDefView.js';
+
+/**
+ * v19.18：新玩法介紹。每個新玩法上線後，玩家第一次登入時自動顯示一次（存檔 state.seenIntros 記錄看過的），
+ * 設定頁可以再看。新增玩法時在 INTROS 最前面加一筆。
+ */
+export const INTROS = [
+  {
+    id: 'pdef',
+    name: '陣地防線',
+    icon: '🏰',
+    go: (ui) => openPosDef(ui),
+    goLabel: '前往陣地防線',
+    pages: (mobile) => {
+      const sc = fieldScene(mobile ? 330 : 560);
+      return [
+        ['🏰 全服一起守住陣地', `<img src="${sc.src}" alt="">`, '<p>地圖上的<b>舊橋軍事基地</b>是全服共用的陣地。每晚 <b>20:00</b> 屍潮會從右上方湧向防線，所有玩家一起建造防禦設施守住它。</p><ul><li>守住：大家都拿補給箱、抽戰術卡，連勝越多獎勵越好</li><li>失守：連勝歸零，部分設施受損</li></ul>'],
+        ['🛠️ 建造、升級與組合技', `<div class="fi-icons">${[['mg', '機槍塔'], ['fire', '火焰'], ['light', '探照燈'], ['mine', '地雷'], ['fence', '電網']].map(([k, n]) => `<div><img src="${facIcon(k, 2).src}" alt="">${n}</div>`).join('')}</div>`, '<p>每人每天可以蓋 <b>1 座</b>設施，大家一起捐材料升級。</p><ul><li>相鄰的設施會觸發<b>組合技</b>（探照燈＋機槍塔＝照明暴擊）</li><li>升到 Lv3 投票選<b>進化方向</b></li><li>插旗<b>求援</b>，請大家幫忙修復或升級</li></ul>'],
+        ['📡 雷達情報', `<div class="fi-icons"><div><img src="${baseIcon('radar')}" alt="" class="big">雷達站</div></div>`, '<p>雷達站等級越高，越早知道今晚的屍潮：每波特性、從哪幾列進攻、精確數量，甚至首領要攻擊哪裡。</p><p>依情報把設施蓋在對的位置，才能撐過高連勝。</p>'],
+        ['🃏 戰術卡', '<div class="fi-cards"><div class="cd"><div class="a">🚁</div><b>直升機掃射</b>稀有</div><div class="cd r1"><div class="a">🔧</div><b>緊急修補</b>普通</div><div class="cd r3"><div class="a">📢</div><b>誘敵廣播</b>史詩</div></div>', '<p>每天免費領 1 張，守住後依貢獻抽卡。開戰前預約「第幾波、哪個位置」使用。</p><ul><li>手牌最多 10 張、同種 3 張</li><li>每月一個賽季，賽季結束未用的卡換成兌換幣</li></ul>'],
+        ['📺 20:00 一起觀戰', `<img src="${sc.src}" alt="" style="filter:saturate(1.2) hue-rotate(-10deg)">`, '<p>開戰時所有人看同一場戰鬥：誰的戰術卡發動、哪座設施擊殺最多、首領衝進來的瞬間都會即時顯示。</p><p>可以隨時從地圖左上角的 <b>🏰 陣地防線</b> 進入，設定頁也能再看一次這份介紹。</p>'],
+      ];
+    },
+  },
+];
+
+function seen(g) {
+  if (!Array.isArray(g.state.seenIntros)) g.state.seenIntros = [];
+  return g.state.seenIntros;
+}
+
+/** 打開某個玩法的介紹 */
+export function openFeatureIntro(ui, id, { onClose } = {}) {
+  const it = INTROS.find((x) => x.id === id) || INTROS[0];
+  if (!it) return null;
+  const pages = it.pages(window.innerWidth < 700);
+  let p = 0;
+  const body = () => {
+    const [t, hero, txt] = pages[p];
+    const last = p === pages.length - 1;
+    return `<div class="fi"><div class="fi-hero"><span class="fi-tag">${p + 1} / ${pages.length}</span>${hero}</div><div class="fi-ct"><h3>${t}</h3>${txt}</div>
+    <div class="fi-ft"><div class="fi-dots">${pages.map((_, i) => `<i class="${i === p ? 'on' : ''}" data-action="fiPage" data-p="${i}"></i>`).join('')}</div>${p ? '<button class="btn" data-action="fiPrev">上一頁</button>' : '<button class="btn" data-action="close">之後再看</button>'}${last ? `<button class="btn btn-primary" data-action="fiGo">${it.goLabel}</button>` : '<button class="btn btn-primary" data-action="fiNext">下一頁</button>'}</div></div>`;
+  };
+  const m = ui.modal.open({
+    title: `🆕 新玩法：${it.icon} ${it.name}`,
+    body: body(),
+    onClose,
+    onAction: (a, d, h) => {
+      if (a === 'fiNext') p = Math.min(pages.length - 1, p + 1);
+      if (a === 'fiPrev') p = Math.max(0, p - 1);
+      if (a === 'fiPage') p = Number(d.p) || 0;
+      if (a === 'fiGo') { h.onClose = null; h.close(); it.go(ui); return; }
+      h.update(body());
+    },
+  });
+  m.el.querySelector('.modal')?.classList.add('fi-modal');
+  return m;
+}
+
+/** 有還沒看過的新玩法介紹就顯示（一次一個）；有顯示回傳 true */
+export function showFeatureIntro(ui, { onClose } = {}) {
+  const g = ui.game;
+  const s = seen(g);
+  const it = INTROS.find((x) => !s.includes(x.id));
+  if (!it) return false;
+  s.push(it.id);
+  g.requestSave?.();
+  openFeatureIntro(ui, it.id, { onClose });
+  return true;
+}

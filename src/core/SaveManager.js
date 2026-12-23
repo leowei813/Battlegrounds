@@ -790,7 +790,10 @@ export class SaveManager {
       // v19.17：載具可以上鎖；已升星的載具比照裝備自動上鎖
       data.vehicles.forEach((x) => { if (x && Number(x.star) > 0 && x.locked == null) x.locked = true; });
     }
-    if (v < 59 && (!data.pdef || typeof data.pdef !== 'object')) data.pdef = {}; // v19.18：陣地防線（手牌、當日貢獻）
+    if (v < 59) {
+      if (!data.pdef || typeof data.pdef !== 'object') data.pdef = {}; // v19.18：陣地防線（手牌、當日貢獻）
+      if (!Array.isArray(data.seenIntros)) data.seenIntros = []; // v19.18：看過的新玩法介紹
+    }
     data.version = SAVE_VERSION;
     return data;
   }
