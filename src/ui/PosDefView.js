@@ -392,7 +392,15 @@ function draw(ui, v, t) {
     if (key === v.sel) { ctx.save(); ctx.lineWidth = 2.2; ctx.shadowColor = '#ffab00'; ctx.shadowBlur = 8 + 5 * Math.sin(t / 250); ctx.lineDashOffset = -t / 60; diamond(x, y, 1.9, '#ffb300', '#ffca2840', [4, 3]); ctx.restore(); return; }
     if (L) return;
     if (!open.includes(r)) { diamond(x, y, 1.6, null, '#00000014'); return; }
-    diamond(x, y, 1.8, st.slots[key] ? null : '#4a3b2f55', st.slots[key] ? '#4a3b2f18' : null, [3, 3]);
+    if (st.slots[key]) { diamond(x, y, 1.8, null, '#00000022'); return; }
+    // v19.20：可建造的空格（亮綠虛線、淡綠底、中間＋，緩慢呼吸）
+    const br = 0.55 + 0.25 * Math.sin(t / 600 + c * 0.7 + r);
+    ctx.save(); ctx.lineWidth = 1.6; ctx.shadowColor = '#69f0ae'; ctx.shadowBlur = 6;
+    diamond(x, y, 1.75, `rgba(185,246,202,${br})`, `rgba(105,240,174,${0.1 + br * 0.12})`, [5, 3]);
+    ctx.restore();
+    const [px2, py2] = sc.proj(x, y); const pl = 3.2 * k + 1.5;
+    ctx.save(); ctx.strokeStyle = `rgba(232,255,240,${0.35 + br * 0.5})`; ctx.lineWidth = 1.6 * k + 0.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(px2 - pl, py2); ctx.lineTo(px2 + pl, py2); ctx.moveTo(px2, py2 - pl * 0.6); ctx.lineTo(px2, py2 + pl * 0.6); ctx.stroke(); ctx.restore();
   }));
   // 組合技連線
   const cbs = combosOf(st.slots);
