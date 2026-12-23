@@ -367,6 +367,11 @@ export function edgeLine(id) {
   return [fromM(a.x, a.y), fromM(b.x, b.y)];
 }
 
+/** 路段在畫面上是否往右上（左下）斜：圖示預設畫往右下斜，這種路段要左右翻轉 */
+export function lineRises(line) {
+  return !!line && (line[1].lon - line[0].lon) * (line[1].lat - line[0].lat) > 0;
+}
+
 export function worldNodes(pad = 60) {
   return [...roadNet().nodes.values()].filter((n) => n.x > pad && n.y > pad && n.x < WORLD_W - pad && n.y < WORLD_H - pad).sort((a, b) => (a.key < b.key ? -1 : 1));
 }

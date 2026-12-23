@@ -2460,6 +2460,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   // 損壞路段：載具較慢
   const dm = by('damage')[0];
   const ln = rd.edgeLine(dm.edge);
+  assert(rd.lineRises([{ lat: 0, lon: 0 }, { lat: 1, lon: 1 }]) && rd.lineRises([{ lat: 1, lon: 1 }, { lat: 0, lon: 0 }]) && !rd.lineRises([{ lat: 1, lon: 0 }, { lat: 0, lon: 1 }]), '道路事件圖示方向與道路一致');
   const fast = rd.roadRoute(ln[0], ln[1], { vehicle: true });
   const slow = rd.roadRoute(ln[0], ln[1], { vehicle: true, damaged: new Set([dm.edge]) });
   assert(slow.costM > fast.costM || slow.lengthM > fast.lengthM, `損壞路段載具較慢（${Math.round(fast.costM)} → ${Math.round(slow.costM)}）`);
