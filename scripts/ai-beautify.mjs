@@ -79,6 +79,28 @@ const CONCEPTS = {
   'scene-zr-obstacle': 'top-down view of a zombie race track: a junkyard obstacle course running left to right, gravel ground with scattered small tires, wooden planks and puddles, stacked crates, barricades and scrap metal piles along the top and bottom edges, a checkered finish line near the right edge',
   'scene-zr-chaos': 'top-down view, flat orthographic top-down view from directly above with no perspective and no isometric angle, the race track runs perfectly horizontally from the left edge to the right edge of the image and fills the middle, a ruined city plaza with broken grey paving stones, cracks and small rubble, a checkered finish line across the track near the right edge, burning barrels, broken fences and graffiti walls along the top and bottom edges',
   'scene-zr-night': 'top-down view, flat orthographic top-down view from directly above with no perspective and no isometric angle, the race track runs perfectly horizontally from the left edge to the right edge of the image and fills the middle, a dark city street at night with wet asphalt and white dashed lane lines, a checkered finish line across the track near the right edge, street lamps casting round pools of warm light, sidewalks and dark rooftops along the top and bottom edges, dark blue moody lighting',
+  'fac-mg-1': 'a machine gun turret emplacement with a mounted heavy machine gun and ammo belt, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-mg-2': 'a machine gun turret emplacement with a mounted heavy machine gun and ammo belt, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-mg-3': 'a machine gun turret emplacement with a mounted heavy machine gun and ammo belt, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-fire-1': 'a flamethrower turret with fuel tanks and a nozzle with a small pilot flame, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-fire-2': 'a flamethrower turret with fuel tanks and a nozzle with a small pilot flame, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-fire-3': 'a flamethrower turret with fuel tanks and a nozzle with a small pilot flame, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-light-1': 'a tall searchlight tower with a big round spotlight casting a light beam, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-light-2': 'a tall searchlight tower with a big round spotlight casting a light beam, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-light-3': 'a tall searchlight tower with a big round spotlight casting a light beam, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-spike-1': 'a spike trap patch of ground with rows of sharp metal spikes and barbed wire, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-spike-2': 'a spike trap patch of ground with rows of sharp metal spikes and barbed wire, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-spike-3': 'a spike trap patch of ground with rows of sharp metal spikes and barbed wire, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-mine-1': 'a minefield patch of dirt with several buried landmines and small warning flags, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-mine-2': 'a minefield patch of dirt with several buried landmines and small warning flags, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-mine-3': 'a minefield patch of dirt with several buried landmines and small warning flags, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-fence-1': 'an electric fence section with metal posts, wires and crackling blue sparks, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-fence-2': 'an electric fence section with metal posts, wires and crackling blue sparks, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-fence-3': 'an electric fence section with metal posts, wires and crackling blue sparks, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'base-radar': 'a military radar station building with a large rotating radar dish on the roof',
+  'base-heli': 'a military helipad with a big painted H and a small parked helicopter',
+  'base-ammo': 'a military ammunition depot bunker with stacked ammo crates outside',
+  'base-eng': 'a military engineering workshop tent with tools, a workbench and a small crane',
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
   infected: 'a zombie wearing a torn grey hoodie with the hood down and ripped jeans, rotting grey-green face and hands with dark veins, glowing red eyes, snarling open mouth showing teeth, dirty bandage wrapped around one forearm, staggering forward with both arms reaching out',
   tank: 'a huge hulking undead zombie brute, massive swollen grey-green rotting muscles with dark veins and stitched scars, small head sunk between shoulders, glowing red eyes, slack jaw with broken teeth, torn construction worker overalls with one strap snapped, heavy stomping stance with giant fists',
@@ -171,8 +193,12 @@ async function styleRef() {
   return refCache;
 }
 
-async function run(input, w, h, st, concept, ref = null, scene = false) {
+async function run(input, w, h, st, concept, ref = null, scene = false, prop = false) {
   const form = new FormData();
+  if (concept && prop) {
+    form.append('prompt', `Original isometric game building asset: ${concept}. ${ref ? 'Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look). ' : ''}Art style: ${st}. A single object only, seen from the same isometric angle as image 0, centered, sitting on a small patch of ground, plain solid light gray background, no characters, no text, no frame.`);
+    if (ref) form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
+  } else
   if (concept && scene && /top-down/.test(concept)) {
     // 正俯視場景：不帶斜角參考圖，畫風去掉 2.5D 斜角描述
     const flat = st.replace(/isometric 2\.5D /g, '').replace(/lighter top-facing surfaces and darker side surfaces/g, 'subtle soft shading');
@@ -224,7 +250,8 @@ for (const src of files) {
   let file = null;
   let buf = null;
   const scene = name.startsWith('concept-scene');
-  let ow = round16(scene ? size * 1.6 : size * 0.8);
+  const prop = /^concept-(fac|base)-/.test(name);
+  let ow = round16(scene ? size * 1.6 : prop ? size : size * 0.8);
   let oh = round16(size);
   try {
     if (!src.concept) {
@@ -247,7 +274,7 @@ for (const src of files) {
     const tag = multi ? `.${sk}` : '';
     try {
       console.log(`- ${rel}${multi ? `｜${styleName(sk)}` : ''}（→ ${ow}x${oh}）`);
-      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null, scene);
+      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null, scene, prop);
       const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
       fs.writeFileSync(path.join(out, `${name}${tag}.ai.${ext}`), img);
       rows.push(`| ${rel} | ${styleName(sk)} | ${src.concept ? '（不參考現有圖片）' : `<img src="${name}.orig.png" width="200">`} | <img src="${name}${tag}.ai.${ext}" width="200"> |`);
