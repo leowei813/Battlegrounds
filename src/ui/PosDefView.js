@@ -28,6 +28,15 @@ function img(key, make) {
   return IMG.get(key);
 }
 const facImg = (t, lv) => { const k = `f${t}${Math.min(3, lv)}`; if (!IMG.has(k)) { const r = facIcon(t, Math.min(3, lv)); const im = new Image(); im.src = r.src; im.ar = r.h / r.w; IMG.set(k, im); } return IMG.get(k); };
+/** 每張設施圖的底座：[中心 x, 中心 y, 底座寬]（佔圖片寬、高、寬的比例），第 4 個是底座佔格子的比例 */
+const FAC_BASE = {
+  mg1: [0.45, 0.71, 0.84], mg2: [0.5, 0.68, 0.98], mg3: [0.44, 0.72, 0.86],
+  fire1: [0.43, 0.76, 0.8], fire2: [0.55, 0.87, 0.73, 0.78], fire3: [0.32, 0.81, 0.6, 0.72],
+  light1: [0.54, 0.89, 0.87, 0.5], light2: [0.35, 0.87, 0.7, 0.55], light3: [0.47, 0.9, 0.56, 0.5],
+  spike1: [0.5, 0.6, 0.98], spike2: [0.5, 0.6, 0.98], spike3: [0.5, 0.56, 0.98],
+  mine1: [0.5, 0.55, 0.98], mine2: [0.5, 0.56, 0.98], mine3: [0.5, 0.5, 0.98],
+  fence1: [0.5, 0.71, 0.98], fence2: [0.47, 0.68, 0.9], fence3: [0.48, 0.7, 0.97],
+};
 /** 殭屍手繪圖（畫布，載入中為 null）；draw 以腳底為基準、等比縮放、面向左 */
 const zImg = (sp) => zombieArtCanvas(sp, '#e53935');
 function drawZ(ctx, sp, a, q, hh) {
@@ -437,7 +446,7 @@ function draw(ui, v, t) {
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(tx2, la, lb + (mob ? 1 : 3));
   }
   const items = [];
-  const fwBase = (mob ? 30 : 42) * k * (mob ? 1.6 : 1.3);
+  const badges = [];
   const smashed = new Set(pr ? L.rep.smashed || [] : []);
   Object.entries(st.slots).forEach(([key, s]) => {
     const [c, r] = cellOf(key);
@@ -445,24 +454,31 @@ function draw(ui, v, t) {
     items.push([x + y, () => {
       const im = facImg(s.t, s.lv);
       if (!im.complete || !im.naturalWidth) return;
-      const fw = fwBase * 0.54 * (s.t === 'light' ? 0.75 : 1) * (1 + (s.lv - 1) * 0.06);
+      const [cx, cy, bw0, fill = 0.88] = FAC_BASE[`${s.t}${Math.min(3, s.lv)}`] || [0.5, 0.7, 0.9];
+      // 格子左右兩角：決定底座寬度與地面傾斜角度
+      const [lx, ly] = sc.proj(x - CELL_H, y + CELL_H); const [rx, ry] = sc.proj(x + CELL_H, y - CELL_H);
+      const fw = ((rx - lx) * fill) / bw0;
       const fh = fw * (im.ar || 1);
       const [a, q] = sc.proj(x, y);
+      // 地墊：設施踩在壓實的泥土上，邊緣有陰影
+      ctx.save(); ctx.shadowColor = '#000'; ctx.shadowBlur = 7; ctx.lineWidth = 0.8;
+      diamond(x, y, CELL_H + 0.12, null, '#2b2a1fd9'); ctx.shadowBlur = 0; diamond(x, y, CELL_H + 0.12, '#6b6448aa', '#4a452f66'); ctx.restore();
       ctx.save();
       if (s.dmg || (pr && smashed.has(key) && pr.w >= 4)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
-      ctx.drawImage(im, a - fw / 2, q - fh * 0.82, fw, fh);
+      ctx.transform(1, (ry - ly) / (rx - lx), 0, 1, a, q);
+      ctx.drawImage(im, -fw * cx, -fh * cy, fw, fh);
       ctx.restore();
       if (s.dmg && !L) { ctx.font = `${Math.round(11 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - fh * 0.85); }
-      if (!pr) {
+      if (!pr) badges.push(() => {
       const [bx0, by0] = sc.proj(x + CELL_H, y + CELL_H * 0.2); const br0 = mob ? 3.2 : 4.4;
       ctx.fillStyle = '#1E1E24ee'; ctx.beginPath(); ctx.arc(bx0, by0, br0, 0, 7); ctx.fill();
       ctx.fillStyle = s.lv >= 3 ? '#ffd54f' : '#e0e0e0'; ctx.font = `800 ${br0 * 1.55}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(s.lv, bx0, by0 + br0 * 0.55);
-      }
+      });
       const fh0 = pr ? L.rep.facHp?.[key]?.[pr.w] : null;
       if (fh0) {
-        const hv = Math.max(0, fh0[0] + (fh0[1] - fh0[0]) * Math.min(1, pr.f)); const bw = fw * 0.8;
-        ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, q + 4.4, bw + 1.2, 3.2);
-        ctx.fillStyle = hv < 0.35 ? '#ef5350' : '#4fc3f7'; ctx.fillRect(a - bw / 2, q + 5, bw * hv, 2);
+        const hv = Math.max(0, fh0[0] + (fh0[1] - fh0[0]) * Math.min(1, pr.f)); const bw = (rx - lx) * 0.6;
+        ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, q + 6.4, bw + 1.2, 3.2);
+        ctx.fillStyle = hv < 0.35 ? '#ef5350' : '#4fc3f7'; ctx.fillRect(a - bw / 2, q + 7, bw * hv, 2);
       }
       if (s.fl && !L) {
         const fx = a - fw * 0.35; const fy = q - fh * 0.9;
@@ -559,6 +575,7 @@ function draw(ui, v, t) {
     }
   }
   items.sort((p, q) => p[0] - q[0]).forEach(([, f]) => f());
+  badges.forEach((f) => f());
   // v19.21：攻擊特效（依設施種類）：機槍黃色曳光、火焰橘色火舌、電網藍色電弧、地雷爆炸、尖刺紅色火花
   fx.forEach(([gg, x, y, i]) => {
     const [a, q] = sc.proj(gg.x, gg.y, 2.5); const [c, d] = sc.proj(x, y, 1.2);
@@ -572,7 +589,7 @@ function draw(ui, v, t) {
     ctx.restore();
   });
   // 組合技：連線中間只放小圖示（名稱與效果在點選設施後的卡片顯示，不蓋住畫面）
-  if (!L) cbs.forEach(([a, c2, cb]) => { const [x1, y1] = cellOf(a); const [x2, y2] = cellOf(c2); const [p, q] = sc.proj((COLS[x1] + COLS[x2]) / 2, (ROWS[y1] + ROWS[y2]) / 2, 0); const rr = mob ? 4 : 5.5; ctx.save(); ctx.fillStyle = '#006064ee'; ctx.strokeStyle = '#4dd0e1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p, q, rr, 0, 7); ctx.fill(); ctx.stroke(); ctx.font = `${rr + 1}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cb.icon, p, q + 0.5); ctx.restore(); });
+  if (!L) cbs.forEach(([a, c2, cb]) => { const [x1, y1] = cellOf(a); const [x2, y2] = cellOf(c2); const [p, q] = sc.proj((COLS[x1] + COLS[x2]) / 2, (ROWS[y1] + ROWS[y2]) / 2, 0); const rr = mob ? 3 : 4; ctx.save(); ctx.fillStyle = '#006064ee'; ctx.strokeStyle = '#4dd0e1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p, q, rr, 0, 7); ctx.fill(); ctx.stroke(); ctx.font = `${rr + 1}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cb.icon, p, q + 0.5); ctx.restore(); });
   // 防線標籤
   const wl = pr ? Math.round(wallNow ?? waveWall(L.rep, pr)) : st.wall.hp;
   const wm = pr ? L.rep.wallMax : g.pdef.wallMax(st);
