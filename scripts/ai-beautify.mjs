@@ -9,6 +9,8 @@
  *              zombies               遊戲內所有殭屍（程式繪製，先輸出成 PNG 再送去美化）
  *              zombies:walker+tank   指定殭屍種類（用 + 分隔）
  *              src/assets/buildings  專案內的圖片檔或資料夾
+ *              concept:walker        不用現有圖片，直接依文字設定重新設計（可用 + 指定多種）
+ *   AI_STYLE 也可以填 presets（4 種預設畫風各一張）、A,C（指定預設）或多組自訂風格（用 || 分隔），每種風格各出一張
  *   AI_COUNT   處理張數（預設 1）
  *   AI_STYLE   風格描述（英文效果最好）
  *   AI_SIZE    輸出長邊像素（256～1920，預設 768）
@@ -36,7 +38,43 @@ if (!account || !token) {
 }
 const count = Math.max(1, Math.min(50, Number.parseInt(env.AI_COUNT || '1', 10) || 1));
 const size = Math.max(256, Math.min(1920, Number.parseInt(env.AI_SIZE || '768', 10) || 768));
-const style = (env.AI_STYLE || '').trim() || DEFAULT_STYLE;
+/** 目前遊戲地圖圖示的畫風（G、H 用；H 另外附上地圖圖示當風格參考圖） */
+const GAME_STYLE = 'isometric 2.5D casual strategy game icon art, thick rounded dark charcoal outline around the whole silhouette, flat two-tone cel shading with lighter top-facing surfaces and darker side surfaces, clean saturated colors, simple bold readable shapes, soft rounded organic forms (not blocky, not voxel), small soft contact shadow, readable at small icon size';
+const REF_STYLES = new Set(['H']);
+
+/** 預設畫風（重新設計用） */
+const STYLE_PRESETS = {
+  A: ['手繪厚塗', 'stylized hand-painted 3D game character, chunky exaggerated proportions, thick painterly textures, soft rim light, vibrant saturated colors, polished mobile strategy game splash art quality'],
+  B: ['美式漫畫', 'bold western comic book illustration, heavy black ink outlines, flat cel shading with halftone accents, punchy limited palette, dynamic graphic poster look'],
+  C: ['黑暗寫實', 'dark gritty semi-realistic concept art, detailed anatomy and torn clothing, dramatic low-key lighting, muted desaturated palette with sickly green accents, AAA horror game character sheet quality'],
+  D: ['可愛Q版', 'cute chibi vector game character, big head small body, rounded shapes, clean smooth outlines, soft gradient shading, bright friendly colors, sticker style, funny rather than scary'],
+  E: ['日式動畫', 'Japanese anime illustration, crisp clean lineart, two-tone cel shading with sharp shadow edges, expressive eyes, vivid colors, polished anime game character key art'],
+  G: ['遊戲同款', GAME_STYLE],
+  H: ['遊戲同款＋參考圖', GAME_STYLE],
+  F: ['日式彩色漫畫', 'full-color Japanese manga illustration, bold expressive ink lineart with subtle screentone texture, vibrant colors with cel shading, dramatic horror manga atmosphere, colored manga cover art quality'],
+};
+const styleIn = (env.AI_STYLE || '').trim();
+const styles = !styleIn ? [['default', DEFAULT_STYLE]]
+  : /^presets?$/i.test(styleIn) ? Object.entries(STYLE_PRESETS).filter(([k]) => 'ABCD'.includes(k)).map(([k, [, v]]) => [k, v])
+    : /^[A-H](\s*,\s*[A-H])*$/i.test(styleIn) ? styleIn.toUpperCase().split(',').map((k) => [k.trim(), STYLE_PRESETS[k.trim()][1]])
+      : styleIn.split('||').map((v, i) => [`S${i + 1}`, v.trim()]).filter(([, v]) => v);
+const styleName = (k) => (STYLE_PRESETS[k] ? `${k} ${STYLE_PRESETS[k][0]}` : k);
+const style = styles.map(([, v]) => v).join(' / ');
+
+/** 重新設計用的殭屍設定（只描述角色，不參考現有圖片） */
+const CONCEPTS = {
+  walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
+  infected: 'a freshly infected survivor turning into a zombie, ripped hoodie, bandaged bitten arm, pale veiny skin, twitching hunched pose',
+  tank: 'a huge hulking brute zombie, massive swollen muscles, tiny head, torn construction worker overalls, heavy stomping stance',
+  berserker: 'a frenzied berserker zombie, wild hair, glowing yellow eyes, blood-red tank top, lunging forward with clawed hands',
+  climber: 'a lanky long-limbed climber zombie, thin stretched body, crouched on all fours ready to leap, torn teal shirt',
+  night: 'a night stalker zombie with bat-like pointed ears, glowing cyan eyes, tattered purple cloak spread like wings, sharp fangs',
+  mutant: 'a mutated zombie with a bulging growth on its head, one long pink tentacle arm, purple-tinted skin with glowing green spots',
+  armored: 'an armored zombie wearing a dented riot helmet and police body armor plates, grey-green skin, red glowing eyes',
+  exploder: 'a bloated exploder zombie with a swollen glowing orange belly about to burst, ticking yellow pustules, stubby legs',
+  screamer: 'a screamer zombie with a huge gaping mouth mid-scream, long black hair, torn pink dress, sound waves around its head',
+  breaker: 'a breaker zombie carrying a heavy sledgehammer, broad shoulders, ragged brown work clothes, green skin, determined stomp',
+};
 const seed = env.AI_SEED && /^\d+$/.test(env.AI_SEED) ? env.AI_SEED : '';
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
 const out = env.AI_OUT || path.join('ai-art', stamp);
@@ -57,11 +95,22 @@ async function zombieSources(spec) {
   }));
 }
 
+/** 重新設計：不用現有圖片 */
+function conceptSources(spec) {
+  const all = Object.keys(CONCEPTS);
+  const want = spec ? spec.split('+').map((x) => x.trim()).filter(Boolean) : all;
+  const bad = want.filter((k) => !CONCEPTS[k]);
+  if (bad.length) throw new Error(`沒有這種殭屍設定：${bad.join('、')}（可用：${all.join('、')}）`);
+  return want.map((k) => ({ rel: `重新設計 ${k}`, name: `concept-${k}`, concept: CONCEPTS[k] }));
+}
+
 /** 列出要處理的圖片（殭屍或專案內的圖片檔） */
 async function listSources() {
   const items = (env.AI_SOURCE || 'zombies').split(',').map((s) => s.trim()).filter(Boolean);
   const files = [];
   for (const it of items) {
+    const c = /^concepts?(?::(.*))?$/i.exec(it);
+    if (c) { files.push(...conceptSources(c[1])); continue; }
     const z = /^zombies?(?::(.*))?$/i.exec(it);
     if (z) { files.push(...(await zombieSources(z[1]))); continue; }
     const abs = path.resolve(root, it);
@@ -92,10 +141,31 @@ async function prepInput(file) {
 }
 
 /** 呼叫 Workers AI；錯誤訊息只輸出 API 回傳的錯誤內容，不含網址與金鑰 */
-async function run(input, w, h) {
+/** 風格參考圖：用遊戲程式畫出幾個地圖地點圖示拼成一張（小於 512x512） */
+let refCache = null;
+async function styleRef() {
+  if (refCache) return refCache;
+  const { poiIconSvg } = await import('../src/map/poiIcons.js');
+  const use = ['hospital', 'military', 'supermarket', 'school', 'police', 'residential'];
+  const tiles = await Promise.all(use.map((t) => sharp(Buffer.from(poiIconSvg(t, 'large', { px: 160 })))
+    .resize(160, 160, { fit: 'contain', background: '#e6e6e6' }).flatten({ background: '#e6e6e6' }).png().toBuffer()));
+  refCache = await sharp({ create: { width: 500, height: 340, channels: 3, background: '#e6e6e6' } })
+    .composite(tiles.map((b, i) => ({ input: b, left: (i % 3) * 165 + 5, top: Math.floor(i / 3) * 165 + 5 }))).png().toBuffer();
+  fs.writeFileSync(path.join(out, 'style-ref.png'), refCache);
+  return refCache;
+}
+
+async function run(input, w, h, st, concept, ref = null) {
   const form = new FormData();
-  form.append('prompt', `Redraw image 0 as the same subject with the same composition, camera angle, silhouette and colors, but in this style: ${style}. Keep it a single game asset centered on a plain solid light gray background, no text, no frame.`);
-  form.append('input_image_0', new Blob([input], { type: 'image/png' }), 'input.png');
+  if (concept && ref) {
+    form.append('prompt', `Original game character design: ${concept}. Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look), but as a smooth rounded organic character, not made of blocks. Art style: ${st}. Single character only, full body, three-quarter view facing right, centered, plain solid light gray background, no buildings, no text, no frame.`);
+    form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
+  } else if (concept) {
+    form.append('prompt', `Original game character design: ${concept}. Art style: ${st}. Single character, full body, three-quarter view facing right, centered, plain solid light gray background, no text, no logo, no frame.`);
+  } else {
+    form.append('prompt', `Redraw image 0 as the same subject with the same composition, camera angle, silhouette and colors, but in this style: ${st}. Keep it a single game asset centered on a plain solid light gray background, no text, no frame.`);
+    form.append('input_image_0', new Blob([input], { type: 'image/png' }), 'input.png');
+  }
   form.append('width', String(w));
   form.append('height', String(h));
   if (seed) form.append('seed', seed);
@@ -121,39 +191,59 @@ let files = [];
 try { files = (await listSources()).slice(0, count); } catch (e) { console.error(e.message); process.exit(1); }
 if (!files.length) { console.error('沒有可處理的圖片'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
-console.log(`模型 ${MODEL}｜${files.length} 張｜輸出 ${out}`);
+console.log(`模型 ${MODEL}｜${files.length} 個來源 × ${styles.length} 種風格｜輸出 ${out}`);
 const rows = [];
 let ok = 0;
+let total = 0;
+const multi = styles.length > 1;
 for (const src of files) {
   const { rel, name } = src;
+  let file = null;
+  let buf = null;
+  let ow = round16(size * 0.8);
+  let oh = round16(size);
   try {
-    const file = await src.load();
-    const { buf, w, h } = await prepInput(file);
-    const k = size / Math.max(w, h);
-    const ow = round16(w * k);
-    const oh = round16(h * k);
-    console.log(`- ${rel}（${w}x${h} → ${ow}x${oh}）`);
-    const img = await run(buf, ow, oh);
-    const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
-    fs.writeFileSync(path.join(out, `${name}.ai.${ext}`), img);
-    await sharp(file).png().toFile(path.join(out, `${name}.orig.png`));
-    rows.push(`| ${rel} | <img src="${name}.orig.png" width="200"> | <img src="${name}.ai.${ext}" width="200"> |`);
-    ok += 1;
+    if (!src.concept) {
+      file = await src.load();
+      const p = await prepInput(file);
+      buf = p.buf;
+      const k = size / Math.max(p.w, p.h);
+      ow = round16(p.w * k);
+      oh = round16(p.h * k);
+      await sharp(file).png().toFile(path.join(out, `${name}.orig.png`));
+    }
   } catch (e) {
     console.error(`  ✗ ${rel}：${e.message}`);
-    rows.push(`| ${rel} | 失敗 | ${String(e.message).replace(/\|/g, '/')} |`);
+    rows.push(`| ${rel} | | 失敗 | ${String(e.message).replace(/\|/g, '/')} |`);
+    total += styles.length;
+    continue;
+  }
+  for (const [sk, st] of styles) {
+    total += 1;
+    const tag = multi ? `.${sk}` : '';
+    try {
+      console.log(`- ${rel}${multi ? `｜${styleName(sk)}` : ''}（→ ${ow}x${oh}）`);
+      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null);
+      const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
+      fs.writeFileSync(path.join(out, `${name}${tag}.ai.${ext}`), img);
+      rows.push(`| ${rel} | ${styleName(sk)} | ${src.concept ? '（不參考現有圖片）' : `<img src="${name}.orig.png" width="200">`} | <img src="${name}${tag}.ai.${ext}" width="200"> |`);
+      ok += 1;
+    } catch (e) {
+      console.error(`  ✗ ${rel}${multi ? `｜${styleName(sk)}` : ''}：${e.message}`);
+      rows.push(`| ${rel} | ${styleName(sk)} | 失敗 | ${String(e.message).replace(/\|/g, '/')} |`);
+    }
   }
 }
 fs.writeFileSync(path.join(out, 'README.md'), `# AI 美化結果（${stamp}）
 
 - 模型：\`${MODEL}\`
-- 風格：${style}
+- 風格：${styles.map(([k, v]) => `${styleName(k)}：${v}`).join('<br>')}
 - 輸出長邊：${size}px${seed ? `｜種子：${seed}` : ''}
-- 成功 ${ok} / ${files.length} 張；原圖未修改
+- 成功 ${ok} / ${total} 張；原圖未修改
 
-| 原檔 | 原圖 | 美化後 |
-|---|---|---|
+| 來源 | 風格 | 原圖 | 結果 |
+|---|---|---|---|
 ${rows.join('\n')}
 `);
-console.log(`完成：成功 ${ok} / ${files.length}`);
+console.log(`完成：成功 ${ok} / ${total}`);
 if (!ok) process.exit(1);
