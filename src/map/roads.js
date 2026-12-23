@@ -242,7 +242,7 @@ export function roadRoute(from, to, opts = {}) {
   const speedOf = (e) => {
     let k = 1;
     if (opts.vehicle && e.main) k *= ROADS.mainSpeed;
-    if (opts.vehicle && damaged.has(e.id)) k *= ROAD_EVENT.damageSpeed;
+    if (damaged.has(e.id)) k *= opts.vehicle ? ROAD_EVENT.damageSpeed : ROAD_EVENT.damageWalk;
     return k;
   };
   // v19.2：地圖範圍外的路段成本加重（盡量不走），最後的路線再收進地圖範圍內

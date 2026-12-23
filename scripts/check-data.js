@@ -2464,6 +2464,9 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const fast = rd.roadRoute(ln[0], ln[1], { vehicle: true });
   const slow = rd.roadRoute(ln[0], ln[1], { vehicle: true, damaged: new Set([dm.edge]) });
   assert(slow.costM > fast.costM || slow.lengthM > fast.lengthM, `損壞路段載具較慢（${Math.round(fast.costM)} → ${Math.round(slow.costM)}）`);
+  const walk0 = rd.roadRoute(ln[0], ln[1], {});
+  const walk1 = rd.roadRoute(ln[0], ln[1], { damaged: new Set([dm.edge]) });
+  assert(walk1.costM > walk0.costM || walk1.lengthM > walk0.lengthM, `損壞路段步行也較慢（${Math.round(walk0.costM)} → ${Math.round(walk1.costM)}）`);
   // 派隊清除路障：抵達後 1 分鐘清除，得到獎勵，路段恢復通行
   const blk = by('block')[0];
   const ids = [gr.survivors.leader().id];
