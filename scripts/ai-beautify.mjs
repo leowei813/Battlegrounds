@@ -66,7 +66,7 @@ const CONCEPTS = {
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
   infected: 'a zombie wearing a torn grey hoodie with the hood down and ripped jeans, rotting grey-green face and hands with dark veins, glowing red eyes, snarling open mouth showing teeth, dirty bandage wrapped around one forearm, staggering forward with both arms reaching out',
   tank: 'a huge hulking brute zombie, massive swollen muscles, tiny head, torn construction worker overalls, heavy stomping stance',
-  berserker: 'a frenzied undead zombie in a blood-red torn tank top, rotting grey-green skin with open wounds, wild messy hair, glowing yellow eyes, snarling mouth full of jagged teeth, long dirty claw-like fingernails, lunging forward in a furious sprint',
+  berserker: 'a furious zombie wearing a torn dark red tank top and ripped black shorts, grey-green rotting skin with dark veins, spiky wild black hair, glowing yellow eyes, snarling mouth showing sharp teeth, long claw-like fingernails, muscular arms, charging forward in an angry sprint',
   climber: 'a lanky long-limbed climber zombie, thin stretched body, crouched on all fours ready to leap, torn teal shirt',
   night: 'a night stalker undead zombie, gaunt grey-green rotting body, bat-like torn ears, glowing cyan eyes, long fangs in a decayed mouth, ragged tattered purple cloak hanging like broken wings, long bony clawed fingers, crouched creeping pose',
   mutant: 'a cartoon mutant zombie, purple-grey rotting skin with glowing green spots, a lumpy oversized head bump, one huge oversized mutated arm much bigger than the other, empty glowing green eyes, crooked open mouth, torn rags, shambling pose',
