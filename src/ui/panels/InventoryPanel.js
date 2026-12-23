@@ -16,7 +16,7 @@ import {
 } from '../../config/supplies.js';
 import { STACK_MAX } from '../../config/equipment.js';
 import { DG_GEAR } from '../../config/dungeons.js';
-import { iconImg, gearIcon, gearIconKey, SUPPLY_CAT_ICON, svIcon, vehicleIcon } from '../itemIcons.js';
+import { iconImg, gearIcon, gearIconKey, svIcon, vehicleIcon } from '../itemIcons.js';
 
 /** 設計圖的裝備部位標籤（遠程武器另外標示槍種） */
 function slotTag(type, slot = ITEM_TYPES[type]?.slot) {
@@ -47,7 +47,7 @@ export class InventoryPanel {
         if (m?.el?.querySelector('.qd-max-sel')) m.update(this.renderItems());
       });
     }
-    this.filter = 'all';
+    this.filter = 'gear'; // 倉庫分類
     this.rarityFilter = 'all';
     this.sort = 'power';
     this.craftCat = 'melee';
@@ -214,28 +214,6 @@ export class InventoryPanel {
     }));
     const help = `<div>目前醫療站 Lv${this.game.equipment.clinicLevel()}，依等級解鎖：${Object.entries(MED_RECIPES).map(([k, rc]) => `Lv${rc.clinic} ${SUPPLIES[k].name}`).join('、')}。</div><div>大型醫藥箱不能製作，只能探索取得。</div><div>藍色標示的是當作材料的藥品，投入的回復量不超過做出來的 6 成，製作一定划算。</div>`;
     return this.craftPage({ key: 'meds', title: '💊 藥品', help, items, empty: '沒有符合的項目。' });
-  }
-
-  /** 倉庫裝備（從避難所頁開啟） */
-  openStorage() {
-    this.sel = null;
-    this.dropQty = 1;
-    this.filter = 'all';
-    const m = this.ui.modal.open({
-      title: `🗄️ 物品倉庫（裝備 ${this.game.equipment.storeItems().length} 件）`,
-      wide: true,
-      body: this.renderItems(),
-      live: () => this.renderItems(),
-      onAction: (action, data, modal) => {
-        const input = modal.el?.querySelector('#inv-drop-qty');
-        if (input) this.dropQty = Number(input.value) || 1;
-        this.onAction(action, data);
-        if (this.ui.modal.current === modal) modal.update(this.renderItems());
-        // 手機上詳細資訊在格子下方：選取後捲動到可見位置
-        if (action === 'selSupply' || action === 'selItem') modal.el?.querySelector('.inv-detail')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      },
-    });
-    m.el?.addEventListener('input', (e) => { if (e.target.id === 'inv-drop-qty') this.dropQty = Number(e.target.value) || 1; });
   }
 
   /** 車庫：小卡片列表＋一張詳細卡（維修、升星、上鎖、拆解） */
@@ -420,98 +398,91 @@ export class InventoryPanel {
     });
   }
 
-  /** 倉庫頁顯示的裝備：不含隊員身上已裝備的物品 */
-  storedItems() {
-    const eq = this.game.equipment;
-    return this.game.state.inventory.items.filter((i) => !eq.equippedBy(i.id));
-  }
-
-  /** 倉庫格子：材料依種類（零件→布料→藥品→彈藥）、階級排列，每 9999 個一格；裝備依部位、品級、戰力排列 */
-  storeCells() {
+  /** 倉庫某一類的內容：材料依階級排列（同一種合併成一張）；裝備依部位、品級、戰力排列 */
+  storeList(cat) {
     const g = this.game;
-    const sup = g.state.supplies || {};
-    const catOrder = Object.keys(SUPPLY_CATS);
-    const cells = [];
-    SUPPLY_KEYS.filter((k) => sup[k] > 0)
-      .sort((a, b) => catOrder.indexOf(SUPPLIES[a].cat) - catOrder.indexOf(SUPPLIES[b].cat) || SUPPLIES[a].tier - SUPPLIES[b].tier || SUPPLY_KEYS.indexOf(a) - SUPPLY_KEYS.indexOf(b))
-      .forEach((k) => {
-        let left = sup[k];
-        let i = 0;
-        while (left > 0) {
-          const n = Math.min(STACK_MAX, left);
-          cells.push({ kind: 'supply', key: k, qty: n, cat: SUPPLIES[k].cat, idx: i });
-          left -= n;
-          i += 1;
-        }
-      });
-    const slotOrder = Object.keys(SLOTS);
-    g.equipment.storeItems()
-      .sort((a, b) => slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot) || rarityIndex(b.rarity) - rarityIndex(a.rarity) || b.power - a.power)
-      .forEach((it) => cells.push({ kind: 'gear', item: it, cat: 'gear' }));
-    return cells;
-  }
-
-  /** 選取的格子詳細資訊與操作（點選格子才顯示） */
-  renderSelected() {
-    const g = this.game;
-    const sel = this.sel;
-    if (!sel) return '<p class="muted inv-hint">👆 點選格子查看物品資訊，可以丟棄或交給隊員（出售請找流浪商人）。</p>';
-    if (sel.kind === 'supply') {
-      const sp = SUPPLIES[sel.key];
-      const have = g.state.supplies?.[sel.key] || 0;
-      if (!sp || have <= 0) { this.sel = null; return this.renderSelected(); }
-      const qty = Math.min(have, Math.max(1, Math.floor(this.dropQty || 1)));
-      return `<div class="card inv-detail">
-        <div class="row-between"><b>${icoOf(sel.key, 22)} ${sp.name}</b><span class="muted">共 ${have} 個・佔 ${Math.ceil(have / STACK_MAX)} 格</span></div>
-        <small class="muted block">${iconImg(SUPPLY_CAT_ICON[sp.cat], 16, SUPPLY_CATS[sp.cat].icon, 'ic-inline')} ${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier || 1)}${sp.heal ? `・回復 ${Math.round(sp.heal * 100)}% 生命` : ''}</small>
-        <div class="inv-drop">🗑️ 丟棄數量
-          <input id="inv-drop-qty" type="number" min="1" max="${have}" value="${qty}" inputmode="numeric">
-          ${btn('丟棄', 'dropSupply', { key: sel.key }, { cls: 'btn-sm btn-danger' })}
-          ${btn(`全部丟棄（${have}）`, 'dropSupplyAll', { key: sel.key }, { cls: 'btn-sm btn-ghost' })}</div>
-      </div>`;
+    if (cat === 'gear') {
+      const slotOrder = Object.keys(SLOTS);
+      return g.equipment.storeItems()
+        .sort((a, b) => slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot) || rarityIndex(b.rarity) - rarityIndex(a.rarity) || b.power - a.power);
     }
-    const it = g.equipment.getItem(sel.id);
-    if (!it || !g.equipment.storeItems().includes(it)) { this.sel = null; return this.renderSelected(); }
-    const actions = [
-      btn('裝備', 'equipTo', { id: it.id }, { cls: 'btn-xs btn-primary' }),
-      btn('交給隊員', 'toBag', { id: it.id }, { cls: 'btn-xs' }),
-      btn('⭐ 升星', 'starUpItem', { id: it.id }, { cls: 'btn-xs' }),
-      btn(it.locked ? '🔓 解鎖' : '🔒 上鎖', 'lock', { id: it.id }, { cls: 'btn-xs btn-ghost' }),
-      btn('拆解', 'dismantle', { id: it.id }, { cls: 'btn-xs btn-ghost', disabled: it.locked }),
-      btn('🗑️ 丟棄', 'dropItem', { id: it.id }, { cls: 'btn-xs btn-danger', disabled: it.locked }),
-    ].join('');
-    return `<div class="inv-detail">${itemCard(it, { actions, ammoWarn: this.game.equipment.ammoWarn(it) })}<small class="muted">💰 想換錢請在流浪商人出現時，到「回收」分頁賣給他。</small></div>`;
+    const sup = g.state.supplies || {};
+    return SUPPLY_KEYS.filter((k) => sup[k] > 0 && SUPPLIES[k].cat === cat).sort((a, b) => SUPPLIES[a].tier - SUPPLIES[b].tier || SUPPLY_KEYS.indexOf(a) - SUPPLY_KEYS.indexOf(b));
   }
 
+  /** 倉庫：分類、小卡片列表＋一張詳細卡（手機版詳細卡固定在上方） */
   renderItems() {
     const g = this.game;
     const eq = g.equipment;
     const used = eq.storeUsed();
     const cap = eq.storeCap();
-    const all = this.storeCells();
-    const cats = [['all', '全部'], ...Object.entries(SUPPLY_CATS).map(([k, c]) => [k, `${iconImg(SUPPLY_CAT_ICON[k], 16, c.icon, 'ic-inline')}${c.name}`]), ['gear', `${iconImg('katana', 16, '⚔️', 'ic-inline')}裝備`]];
-    const filters = cats.map(([k, n]) => `<button class="chip ${this.filter === k ? 'active' : ''}" data-action="filter" data-f="${k}">${n}</button>`).join('');
-    if (!cats.some(([k]) => k === this.filter)) this.filter = 'all';
-    const shown = this.filter === 'all' ? all : all.filter((c) => c.cat === this.filter);
-    const isSel = (c) => (this.sel && (c.kind === 'supply' ? this.sel.kind === 'supply' && this.sel.key === c.key : this.sel.kind === 'gear' && this.sel.id === c.item.id));
-    const cellHtml = shown.map((c) => {
-      if (c.kind === 'supply') {
-        const sp = SUPPLIES[c.key];
-        return `<button class="inv-cell cat-${c.cat} ${isSel(c) ? 'sel' : ''}" data-action="selSupply" data-key="${c.key}" title="${sp.name} ×${c.qty}">
-          <span class="inv-ic">${iconImg(c.key, 30, sp.icon)}</span><span class="inv-nm">${sp.name}</span><b class="inv-qty">${c.qty}</b></button>`;
-      }
-      const it = c.item;
-      const r = RARITIES[it.rarity];
-      return `<button class="inv-cell gear r-${it.rarity} ${isSel(c) ? 'sel' : ''}" style="--rc:${r.color}" data-action="selItem" data-id="${it.id}" title="${escapeHtml(it.name)}">
-        <span class="inv-ic">${gearIcon(it, 30, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span><span class="inv-nm">${escapeHtml(it.name)}</span>${it.locked ? '<i class="inv-lock">🔒</i>' : ''}<b class="inv-qty">Lv${it.level}</b></button>`;
-    }).join('');
-    const empty = this.filter === 'all' ? Math.max(0, cap - all.length) : 0;
-    return `
-      <p>🗄️ 物品倉庫空間 <b class="${used >= cap ? 'neg' : ''}">${used} / ${cap}</b> 格</p>
-      <div class="row-between"><div class="chips">${filters}</div>${this.qdToolHtml()}</div>
-      <div class="inv-grid">${cellHtml}${'<div class="inv-cell empty"></div>'.repeat(empty)}</div>
-      ${shown.length ? '' : '<p class="muted">這個分類沒有物品。</p>'}
-      ${this.renderSelected()}`;
+    const cats = [['gear', '裝備'], ...Object.entries(SUPPLY_CATS).map(([k, c]) => [k, c.name])];
+    if (!cats.some(([k]) => k === this.filter)) this.filter = 'gear';
+    const cat = this.filter;
+    const gear = cat === 'gear';
+    const list = this.storeList(cat);
+    const tabs = cats.map(([k, n]) => `<button class="chip ${cat === k ? 'active' : ''}" data-action="filter" data-f="${k}">${n} ${this.storeList(k).length}</button>`).join('');
+    const help = `<div>點選物品查看詳細資料與出售。出售價格和黑市回收相同，會隨研究「以物易物」與交易所等級提高。</div><div>同一種材料每 ${STACK_MAX.toLocaleString()} 個佔 1 格；大型裝備會佔 2 格以上。</div><div>快速拆解：拆掉倉庫裡選定品級的裝備，上鎖的不會拆。</div>`;
+    const head = `<div class="cg-head">🗄️ 倉庫 <span class="${used >= cap ? 'neg' : ''}">${used}/${cap}</span>${helpQ(help, 'store')}${gear ? `<span class="cg-r">${this.qdToolHtml()}</span>` : ''}</div>`;
+    let body = '<p class="muted">這個分類沒有物品。</p>';
+    if (list.length) {
+      const sel = gear ? list.find((i) => i.id === this.sel?.id) || list[0] : list.includes(this.sel?.key) ? this.sel.key : list[0];
+      const cells = gear
+        ? list.map((it) => `<button class="st-cell ${it === sel ? 'sel' : ''}" style="--rc:${RARITIES[it.rarity].color}" data-action="selItem" data-id="${it.id}" title="${escapeHtml(it.name)}">
+          ${it.locked || it.star ? `<i class="st-tl">${it.locked ? '🔒' : ''}${starTag(it.star)}</i>` : ''}<b>Lv${it.level}</b>${gearIcon(it, 34, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}<span>${escapeHtml(it.dg ? it.name.split('・').pop() : ITEM_MODELS[it.model]?.name || it.name)}</span></button>`)
+        : list.map((k) => `<button class="st-cell cat-${cat} ${k === sel ? 'sel' : ''}" data-action="selSupply" data-key="${k}" title="${SUPPLIES[k].name}">
+          <b>${formatNumber(g.state.supplies[k])}</b>${iconImg(k, 34, SUPPLIES[k].icon)}<span>${SUPPLIES[k].name}</span></button>`);
+      body = `<div class="cg-lay st-lay"><div class="st-grid ${gear || cat === 'part' || cat === 'fabric' ? '' : 'roomy'}">${cells.join('')}</div>${gear ? this.gearDetail(sel) : this.supplyDetail(sel)}</div>`;
+    }
+    return `<div class="cg st">${head}<div class="st-tabs">${tabs}</div>${body}</div>`;
+  }
+
+  /** 選取的裝備：能力與操作 */
+  gearDetail(it) {
+    const g = this.game;
+    const lockTip = it.locked ? '已上鎖，請先解鎖' : '';
+    return `<aside class="cg-detail st-gear" style="--rc:${RARITIES[it.rarity].color}">${itemCard(it, { ammoWarn: g.equipment.ammoWarn(it) })}
+      <div class="st-acts">${[
+    btn('裝備', 'equipTo', { id: it.id }, { cls: 'btn-sm btn-primary' }),
+    btn('交給隊員', 'toBag', { id: it.id }, { cls: 'btn-sm' }),
+    btn('⭐ 升星', 'starUpItem', { id: it.id }, { cls: 'btn-sm' }),
+    btn(it.locked ? '🔓 解鎖' : '🔒 上鎖', 'lock', { id: it.id }, { cls: 'btn-sm' }),
+    btn('拆解', 'dismantle', { id: it.id }, { cls: 'btn-sm', disabled: it.locked, title: lockTip }),
+    btn(`出售 💰${g.blackMarket.gearBuyback(it).toLocaleString()}`, 'sellGear', { id: it.id }, { cls: 'btn-sm bp-sell', disabled: it.locked, title: lockTip }),
+  ].join('')}</div></aside>`;
+  }
+
+  /** 出售數量：預設 100 個（不足時全部） */
+  sellCount(key) {
+    const have = this.game.state.supplies?.[key] || 0;
+    return Math.min(have, Math.max(1, Math.floor(this.sellQty || 100)));
+  }
+
+  /** 選取的材料：數量與出售 */
+  supplyDetail(key) {
+    const g = this.game;
+    const sp = SUPPLIES[key];
+    const have = g.state.supplies[key];
+    const n = this.sellCount(key);
+    const price = g.blackMarket.buybackPrice(key, n);
+    const all = g.blackMarket.buybackPrice(key, have);
+    // 太少、整批都不值錢的材料黑市不收：改成可以直接清掉，避免一直佔一格
+    const sell = all > 0
+      ? `<div class="st-sell"><input id="inv-sell-qty" data-key="${key}" type="number" min="1" max="${have}" value="${n}" inputmode="numeric" aria-label="出售數量">${btn(`出售 💰${price.toLocaleString()}`, 'sellSupply', { key }, { cls: 'btn-sm btn-primary', disabled: price <= 0, title: price <= 0 ? '數量太少，賣不到錢' : '' })}${btn(`全部 💰${all.toLocaleString()}`, 'sellSupplyAll', { key }, { cls: 'btn-sm bp-sell' })}</div>`
+      : `<div class="st-sell"><small class="muted">數量太少，賣不到錢</small>${btn('清掉', 'dropSupplyAll', { key }, { cls: 'btn-sm btn-ghost' })}</div>`;
+    return `<aside class="cg-detail veh"><div class="cg-top">${iconImg(key, 44, sp.icon)}<div class="grow"><b>${sp.name}</b><small>${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier || 1)}${sp.heal ? `・回復 ${Math.round(sp.heal * 100)}%` : ''}・佔 ${Math.ceil(have / STACK_MAX)} 格</small></div><b>${have.toLocaleString()}</b></div>${sell}</aside>`;
+  }
+
+  /** 輸入出售數量時即時更新價格（輸入中面板不會重畫） */
+  onSellInput(input) {
+    this.sellQty = Number(input.value) || 0;
+    const { key } = input.dataset;
+    const b = input.parentElement.querySelector('[data-action="sellSupply"]');
+    if (!b) return;
+    const n = input.value === '' ? 0 : this.sellCount(key);
+    const price = this.game.blackMarket.buybackPrice(key, n);
+    b.textContent = `出售 💰${price.toLocaleString()}`;
+    b.disabled = price <= 0;
   }
 
   /** v19.4：快速拆解只針對裝備：下拉選單選品級（會記住），按鈕直接拆解該品級以下的裝備（上鎖的不算） */
@@ -529,7 +500,7 @@ export class InventoryPanel {
     const cur = this.qdMax();
     const opts = RARITY_ORDER.map((r, i) => `<option value="${r}" ${cur === r ? 'selected' : ''}>${RARITIES[r].name}${i ? '以下' : ''}</option>`).join('');
     const n = this.qdTargets().length;
-    return `<div class="qd-tool"><select class="keep-min qd-max-sel" aria-label="快速拆解的品級">${opts}</select>${btn(`🔨 快速拆解${n ? ` ${n} 件` : ''}`, 'qdConfirm', {}, { cls: 'btn-sm btn-danger', disabled: !n, title: n ? `拆解倉庫裡${RARITIES[cur].name}${RARITY_ORDER.indexOf(cur) ? '以下' : ''}的裝備（上鎖的不會拆）` : '倉庫裡沒有符合品級的裝備' })}</div>`;
+    return `<div class="qd-tool"><select class="keep-min qd-max-sel" aria-label="快速拆解的品級">${opts}</select>${btn(`🔨 拆解${n ? ` ${n}` : ''}`, 'qdConfirm', {}, { cls: 'btn-sm btn-danger', disabled: !n, title: n ? `拆解倉庫裡${RARITIES[cur].name}${RARITY_ORDER.indexOf(cur) ? '以下' : ''}的裝備（上鎖的不會拆）` : '倉庫裡沒有符合品級的裝備' })}</div>`;
   }
 
   /** 快速拆解的確認視窗 */
@@ -565,18 +536,26 @@ export class InventoryPanel {
       case 'craftOnlyOk': this.onlyOk = !this.onlyOk; this.craftSel = {}; break;
       case 'filter': this.filter = data.f; break;
       case 'selSupply':
-        this.sel = this.sel?.kind === 'supply' && this.sel.key === data.key ? null : { kind: 'supply', key: data.key };
-        this.dropQty = 1;
+        this.sel = { kind: 'supply', key: data.key };
+        this.sellQty = 0;
         break;
-      case 'selItem': this.sel = this.sel?.kind === 'gear' && this.sel.id === data.id ? null : { kind: 'gear', id: data.id }; break;
+      case 'selItem': this.sel = { kind: 'gear', id: data.id }; break;
       case 'qdConfirm': this.qdConfirm(); break;
-      case 'dropSupply': this.ui.result(g.equipment.discardSupply(data.key, this.dropQty)); break;
-      case 'dropSupplyAll':
-        if (confirm(`確定丟棄全部 ${SUPPLIES[data.key]?.name || ''}？丟棄後無法復原。`)) this.ui.result(g.equipment.discardSupply(data.key, Infinity));
+      case 'sellSupply':
+        this.sel = { kind: 'supply', key: data.key };
+        this.ui.result(g.blackMarket.sell(data.key, this.sellCount(data.key)));
         break;
-      case 'dropItem': {
+      case 'sellSupplyAll': {
+        const have = g.state.supplies?.[data.key] || 0;
+        if (confirm(`出售全部 ${SUPPLIES[data.key]?.name || ''} ×${have.toLocaleString()}，得到 💰${g.blackMarket.buybackPrice(data.key, have).toLocaleString()}？`)) this.ui.result(g.blackMarket.sell(data.key, have));
+        break;
+      }
+      case 'dropSupplyAll':
+        if (confirm(`清掉 ${SUPPLIES[data.key]?.name || ''}？數量太少賣不到錢，清掉後無法復原。`)) this.ui.result(g.equipment.discardSupply(data.key, Infinity));
+        break;
+      case 'sellGear': {
         const it = g.equipment.getItem(data.id);
-        if (it && confirm(`確定丟棄「${it.name}」？丟棄後無法復原。`)) this.ui.result(g.equipment.discardItem(data.id));
+        if (it && confirm(`出售「${it.name}」，得到 💰${g.blackMarket.gearBuyback(it).toLocaleString()}？`)) this.ui.result(g.blackMarket.sellItem(data.id));
         break;
       }
       case 'sort': this.sort = data.s; break;
