@@ -696,7 +696,8 @@ export class RallySystem {
         g.npcs.destroy(n, now);
         res.summary = `🏆 集結攻陷 NPC 據點「${n.name}」（${people} 人參戰）`;
       } else {
-        if (result) g.npcs.assaultWound(n, result.kills.length, now); // 沒打破圍牆就沒有擊倒守軍
+        // v19.21：據點只能一次打下，失敗不留傷亡、不給經驗
+        res.noXp = true;
         res.summary = `💀 集結攻打「${n.name}」失敗（${as.breached ? '與守軍交戰落敗' : '沒能打破圍牆'}）`;
       }
     } else if (d.target.kind === 'ad') {
@@ -777,8 +778,8 @@ export class RallySystem {
     }
     void randInt;
     // v15.6.1：集結戰鬥的經驗：擊倒敵人的經驗平均分給所有參戰隊員，打贏每人再 +5（和一般戰鬥相同）
-    const xpTotal = result?.xp || 0;
-    const xpEach = Math.round(xpTotal / Math.max(1, people)) + (res.victory ? 5 : 0);
+    const xpTotal = res.noXp ? 0 : result?.xp || 0;
+    const xpEach = res.noXp ? 0 : Math.round(xpTotal / Math.max(1, people)) + (res.victory ? 5 : 0);
     Object.values(res.teams).forEach((t) => { t.xpEach = xpEach; });
     return res;
   }
