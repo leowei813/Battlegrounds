@@ -64,16 +64,16 @@ const style = styles.map(([, v]) => v).join(' / ');
 /** 重新設計用的殭屍設定（只描述角色，不參考現有圖片） */
 const CONCEPTS = {
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
-  infected: 'a freshly infected survivor turning into a zombie, ripped hoodie, bandaged bitten arm, pale veiny skin, twitching hunched pose',
+  infected: 'an undead zombie that was recently a survivor, clearly dead: grey-green rotting skin with dark veins, sunken glowing red eyes, open mouth with exposed teeth, torn bloody hoodie, bandaged bitten arm hanging limp, hunched staggering pose with arms reaching forward',
   tank: 'a huge hulking brute zombie, massive swollen muscles, tiny head, torn construction worker overalls, heavy stomping stance',
   berserker: 'a frenzied berserker zombie, wild hair, glowing yellow eyes, blood-red tank top, lunging forward with clawed hands',
   climber: 'a lanky long-limbed climber zombie, thin stretched body, crouched on all fours ready to leap, torn teal shirt',
   night: 'a night stalker zombie with bat-like pointed ears, glowing cyan eyes, tattered purple cloak spread like wings, sharp fangs',
   mutant: 'a mutated zombie with a bulging growth on its head, one long pink tentacle arm, purple-tinted skin with glowing green spots',
   armored: 'an armored zombie wearing a dented riot helmet and police body armor plates, grey-green skin, red glowing eyes',
-  exploder: 'a bloated exploder zombie with a swollen glowing orange belly about to burst, ticking yellow pustules, stubby legs',
+  exploder: 'a bloated undead zombie with rotting grey-green skin, glowing yellow sunken eyes, drooling mouth with broken teeth, a huge swollen belly glowing orange from inside with cracked skin and bubbling pustules, ragged torn shirt barely covering it, shambling forward with arms out',
   screamer: 'a screamer zombie with a huge gaping mouth mid-scream, long black hair, torn pink dress, sound waves around its head',
-  breaker: 'a breaker zombie carrying a heavy sledgehammer, broad shoulders, ragged brown work clothes, green skin, determined stomp',
+  breaker: 'a hulking undead zombie dragging a heavy rusty sledgehammer, rotting grey-green skin with exposed wounds, blank glowing white eyes, slack jaw with exposed teeth, shredded bloody work clothes, hunched lumbering zombie walk',
 };
 const seed = env.AI_SEED && /^\d+$/.test(env.AI_SEED) ? env.AI_SEED : '';
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
