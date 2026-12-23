@@ -4,6 +4,14 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
 import { btn, helpQ, helpRow } from './components.js';
 import { zombieImg } from './zombieArt.js';
+/** v19.18：5 種賽道的 AI 場景底圖（依當天賽道切換） */
+const ZR_BG = {
+  straight: new URL('../assets/scenes/zr-straight.webp', import.meta.url).href,
+  long: new URL('../assets/scenes/zr-long.webp', import.meta.url).href,
+  obstacle: new URL('../assets/scenes/zr-obstacle.webp', import.meta.url).href,
+  chaos: new URL('../assets/scenes/zr-chaos.webp', import.meta.url).href,
+  night: new URL('../assets/scenes/zr-night.webp', import.meta.url).href,
+};
 import { ZRACE, ZTRACKS, ZSPECIES, zRarityName, zRarityColor } from '../config/zombiePen.js';
 import { ZombieRaceSystem } from '../systems/ZombieRaceSystem.js';
 
@@ -130,7 +138,7 @@ function lanesHtml(data, p) {
   const cs = castOf(data, fr, p);
   const castDelay = done ? -after : -(fr.castSec || 0);
   return `<div class="zr-cast" data-k="${escapeHtml(cs.k)}"><span class="zr-ct ${cs.cls}" style="animation-delay:${Math.min(0, castDelay).toFixed(2)}s">${cs.html}</span></div>
-    <div class="zr-track">${lanes}<div class="zr-goal"></div>${conf}</div>`;
+    <div class="zr-track${ZR_BG[data.track] ? ' zr-bg' : ''}" style="${ZR_BG[data.track] ? `--zr-bg:url(${ZR_BG[data.track]})` : ''}">${lanes}<div class="zr-goal"></div>${conf}</div>`;
 }
 
 /** 套用某個時間點的畫面（位置、動作、撲咬、播報）；只在狀態改變時換 class，動畫用負延遲從中間接續 */

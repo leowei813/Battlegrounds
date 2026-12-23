@@ -6,7 +6,7 @@ import { SUPPLIES } from '../config/supplies.js';
 import { RESOURCES } from '../config/constants.js';
 import { PosDefSystem, pointsOf } from '../systems/PosDefSystem.js';
 import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js';
-import { fieldScene, facIcon, baseIcon } from '../map/defenseArt.js';
+import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { zombieArtCanvas } from './zombieArt.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
@@ -138,14 +138,37 @@ function header(ui, v) {
 
 // ---------- 戰場畫布 ----------
 
+/** v19.18：AI 夜晚場景底圖。背景圖只等比例縮放不變形；改由三組對應點（遊戲座標 → 圖上像素）
+ *  算出投影，讓格子、設施與殭屍順著圖上的透視角度擺放 */
+const BG_PTS = [[[-15, 19], [262, 392]], [[15, 19], [548, 612]], [[-15, -48], [640, 236]]];
+function artScene(px) {
+  const base = fieldScene(px);
+  const k = px / PD_BG.w;
+  const [[x1, y1], [x2, y2], [x3, y3]] = BG_PTS.map((p) => p[0]);
+  const det = x1 * (y2 - y3) - y1 * (x2 - x3) + (x2 * y3 - x3 * y2);
+  const solve = (r1, r2, r3) => [
+    (r1 * (y2 - y3) - y1 * (r2 - r3) + (r2 * y3 - r3 * y2)) / det,
+    (x1 * (r2 - r3) - r1 * (x2 - x3) + (x2 * r3 - x3 * r2)) / det,
+    (x1 * (y2 * r3 - y3 * r2) - y1 * (x2 * r3 - x3 * r2) + r1 * (x2 * y3 - x3 * y2)) / det,
+  ];
+  const [a, c, e] = solve(...BG_PTS.map((p) => p[1][0]));
+  const [b, d, f] = solve(...BG_PTS.map((p) => p[1][1]));
+  // 高度（z）沿用原本場景「高度 / 一格寬」的比例，換算到新圖的一格寬
+  const bx = Math.hypot(...[0, 1].map((i) => base.proj(1, 0)[i] - base.proj(0, 0)[i]));
+  const bz = Math.abs(base.proj(0, 0, 1)[1] - base.proj(0, 0, 0)[1]);
+  const zk = (bz / bx) * Math.hypot(a, b) * k;
+  return { src: PD_BG.src, w: px, h: Math.round(px * PD_BG.h / PD_BG.w), proj: (x, y, z = 0) => [k * (a * x + c * y + e), k * (b * x + d * y + f) - z * zk] };
+}
+const bgHtml = (sc) => `<div class="pd-bg" style="width:${sc.w}px;height:${sc.h}px"><img src="${PD_BG.src}" style="width:${sc.w}px;height:${sc.h}px" alt="" draggable="false"></div>`;
+
 function mountBoard(ui, v) {
   const left = v.root.querySelector('.pd-left');
   const px = v.mobile ? Math.min(560, window.innerWidth - 36) : 600;
-  const sc = fieldScene(px);
+  const sc = artScene(px);
   const VW = sc.w;
   const VH = v.mobile ? Math.round(sc.h * 1.02) : sc.h;
-  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px"><img src="${sc.src}" width="${sc.w}" height="${sc.h}" alt="" draggable="false"><canvas width="${sc.w * 2}" height="${sc.h * 2}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
-  <div class="pd-mini"><img src="${sc.src}" alt=""><i></i></div><div class="pd-zlv"></div><div class="pd-zctl"><button data-action="pdZoom" data-d="1">＋</button><button data-action="pdZoom" data-d="-1">－</button><button data-action="pdZoom" data-d="0">⟲</button></div><div class="pd-pop" hidden></div><div class="pd-banners"></div></div>`;
+  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px">${bgHtml(sc)}<canvas width="${sc.w * 2}" height="${sc.h * 2}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
+  <div class="pd-mini"><div class="pd-mini-in" style="width:${sc.w}px;height:${sc.h}px;transform:scale(${(86 / sc.w).toFixed(4)},${(58 / sc.h).toFixed(4)})">${bgHtml(sc)}</div><i></i></div><div class="pd-zlv"></div><div class="pd-zctl"><button data-action="pdZoom" data-d="1">＋</button><button data-action="pdZoom" data-d="-1">－</button><button data-action="pdZoom" data-d="0">⟲</button></div><div class="pd-pop" hidden></div><div class="pd-banners"></div></div>`;
   const vp = left.querySelector('.pd-vp');
   const cv = left.querySelector('canvas');
   v.board = { sc, VW, VH, vp, cv, ctx: cv.getContext('2d'), zm: left.querySelector('.pd-zm'), mini: left.querySelector('.pd-mini i'), miniBox: left.querySelector('.pd-mini'), zlv: left.querySelector('.pd-zlv'), pop: left.querySelector('.pd-pop'), banners: left.querySelector('.pd-banners'), cache: null };
@@ -401,7 +424,7 @@ function draw(ui, v, t) {
     items.push([x + y, () => {
       const im = facImg(s.t, s.lv);
       if (!im.complete || !im.naturalWidth) return;
-      const fw = fwBase * (s.t === 'light' ? 0.8 : 1) * (1 + (s.lv - 1) * 0.05);
+      const fw = fwBase * 0.62 * (s.t === 'light' ? 0.75 : 1) * (1 + (s.lv - 1) * 0.06);
       const fh = fw * (im.ar || 1);
       const [a, q] = sc.proj(x, y);
       ctx.save();

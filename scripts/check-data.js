@@ -9668,7 +9668,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   // 圖像
   const fsc = fieldScene(400);
   assert(fsc.w === 400 && fsc.h > 0 && /^data:image\/svg/.test(fsc.src) && fsc.proj(0, 0).length === 2, '陣地防線：戰場圖與座標換算');
-  assert(PCFG.PDEF_FAC_KEYS.every((k) => /^data:image\/svg/.test(facIcon(k, 3).src)) && ['radar', 'heli', 'ammo', 'eng'].every((k) => /^data:image\/svg/.test(baseIcon(k))), '陣地防線：設施與基地建築圖示');
+  assert(PCFG.PDEF_FAC_KEYS.every((k) => [1, 2, 3].every((lv) => /fac-.+\.webp/.test(facIcon(k, lv).src))) && ['radar', 'heli', 'ammo', 'eng'].every((k) => /base-.+\.webp/.test(baseIcon(k))), '陣地防線：設施與基地建築圖示');
   // 兩位玩家：建造、捐獻、投票、求援、修復、戰術卡、結算
   const mkP = (name, id) => {
     const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });

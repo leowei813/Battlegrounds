@@ -26,7 +26,17 @@ const FAC = {
     if (lv >= 2) { const [cx, cy] = S.P(x, y - 1.3, z + 4.4); S.poly(g, [[cx - 1, cy], [cx + 0.4, cy - 1.6], [cx, cy - 0.4], [cx + 1, cy - 0.6], [cx - 0.4, cy + 1.2], [cx, cy]], '#ffeb3b', { deco: true }); } },
 };
 function sandbagRing(S, x, y, z) { [[-2.6, 1.6], [-0.2, 1.6], [1.6, -0.6]].forEach(([dx, dy], i) => box(S, { x: x + dx, y: y + dy, w: 2.2, d: 1.2, h: 0.9, z, wall: '#c8a96e', roof: '#d7bd85', depth: x + y + 61 + i * 0.01 })); }
-export function facIcon(t, lv = 2, px = 160) { const S = new Scene(`fac${t}${lv}`); S.k = 2.4; FAC[t](S, 0, 0, 0, lv); if (!S.ground.length) S.ground.push(S.P(-2, -2), S.P(2, 2)); const svg = S.svg(px, true); return { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, w: S.crop.w, h: S.crop.h, ay: S.crop.ay }; }
+/** v19.18：設施與基地建築改用手繪圖（去背 webp）；AR 為高寬比 */
+const PD_AR = {"base-ammo": 0.94, "base-eng": 0.883, "base-heli": 0.787, "base-radar": 2.326, "fac-fence-1": 1.0, "fac-fence-2": 0.797, "fac-fence-3": 1.034, "fac-fire-1": 1.01, "fac-fire-2": 1.136, "fac-fire-3": 0.873, "fac-light-1": 2.113, "fac-light-2": 1.695, "fac-light-3": 1.554, "fac-mg-1": 1.099, "fac-mg-2": 1.103, "fac-mg-3": 1.083, "fac-mine-1": 0.67, "fac-mine-2": 0.713, "fac-mine-3": 0.847, "fac-spike-1": 0.797, "fac-spike-2": 0.86, "fac-spike-3": 0.817};
+const pdArt = (k) => new URL(`../assets/pdef/${k}.webp`, import.meta.url).href;
+/** 陣地防線夜晚場景底圖；FIELD 為圖上空地三個角（像素），對應遊戲座標的防線左端、防線右端、遠方左端 */
+export const PD_BG = { src: new URL('../assets/scenes/pd-night.webp', import.meta.url).href, w: 1232, h: 768 };
+export function facIcon(t, lv = 2, px = 160) {
+  const k = `fac-${t}-${Math.max(1, Math.min(3, lv))}`;
+  if (PD_AR[k]) return { src: pdArt(k), w: px, h: Math.round(px * PD_AR[k]), ay: 0.86 };
+  return facIconVox(t, lv, px);
+}
+export function facIconVox(t, lv = 2, px = 160) { const S = new Scene(`fac${t}${lv}`); S.k = 2.4; FAC[t](S, 0, 0, 0, lv); if (!S.ground.length) S.ground.push(S.P(-2, -2), S.P(2, 2)); const svg = S.svg(px, true); return { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, w: S.crop.w, h: S.crop.h, ay: S.crop.ay }; }
 
 
 function ruin(S, x, y, w, d, h, c = '#9e9a92') { const b = box(S, { x, y, w, d, h, wall: c, roof: lt(c, 0.2) }); windows(S, b, 'L', Math.max(1, Math.floor(h / 3.2)), Math.max(1, Math.floor(w / 2.6)), { color: '#3e3a36' }); windows(S, b, 'R', Math.max(1, Math.floor(h / 3.2)), Math.max(1, Math.floor(d / 2.6)), { color: '#3e3a36' }); rubble(S, x + w + 1, y + d / 2, 4, c); }
@@ -74,4 +84,8 @@ const BASEB = {
   ammo(S) { box(S, { x: -5, y: -4, w: 10, d: 8, h: 4, wall: '#6d7b5a', roof: '#8a9a72', roofType: 'gable', rh: 3 }); const b = box(S, { x: 1, y: 3.6, w: 3, d: 2.4, h: 1.6, wall: '#8d6e63', roof: '#a1887f' }); box(S, { x: 1.4, y: 3.8, w: 2.2, d: 2, h: 1.4, z: 1.6, wall: '#795548', roof: '#a1887f' }); box(S, { x: -4, y: 4, w: 3, d: 2, h: 1.6, wall: '#6d4c41', roof: '#8d6e63' }); cyl(S, 6, 2, 1.2, 2.6, '#c62828', { band: '#7f0000', top: '#ef5350' }); },
   eng(S) { box(S, { x: -5, y: -3, w: 10, d: 6, h: 2, wall: '#556b2f', roof: '#6b8e23', roofType: 'gableY', rh: 3.6 }); box(S, { x: 4, y: 3, w: 4, d: 2, h: 1.2, wall: '#ffb300', roof: '#ffca28' }); box(S, { x: -6, y: 3.5, w: 1.2, d: 1.2, h: 3.6, wall: '#90a4ae' }); box(S, { x: -6.8, y: 3.5, w: 3, d: 0.6, h: 0.6, z: 3.6, wall: '#90a4ae', depth: 9 }); rubble(S, 1, 5, 4, '#9e9a92'); },
 };
-export function baseIcon(t, px = 200) { const S = new Scene(`bb${t}`); S.k = 1.8; BASEB[t](S); const svg = S.svg(px, true); return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; }
+export function baseIcon(t, px = 200) {
+  if (PD_AR[`base-${t}`]) return pdArt(`base-${t}`);
+  return baseIconVox(t, px);
+}
+export function baseIconVox(t, px = 200) { const S = new Scene(`bb${t}`); S.k = 1.8; BASEB[t](S); const svg = S.svg(px, true); return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; }
