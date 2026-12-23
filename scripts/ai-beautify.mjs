@@ -44,11 +44,13 @@ const STYLE_PRESETS = {
   B: ['美式漫畫', 'bold western comic book illustration, heavy black ink outlines, flat cel shading with halftone accents, punchy limited palette, dynamic graphic poster look'],
   C: ['黑暗寫實', 'dark gritty semi-realistic concept art, detailed anatomy and torn clothing, dramatic low-key lighting, muted desaturated palette with sickly green accents, AAA horror game character sheet quality'],
   D: ['可愛Q版', 'cute chibi vector game character, big head small body, rounded shapes, clean smooth outlines, soft gradient shading, bright friendly colors, sticker style, funny rather than scary'],
+  E: ['日式動畫', 'Japanese anime illustration, crisp clean lineart, two-tone cel shading with sharp shadow edges, expressive eyes, vivid colors, polished anime game character key art'],
+  F: ['日式黑白漫畫', 'Japanese manga panel art, black and white ink drawing, detailed hatching and screentone shading, dramatic speed lines, high contrast, horror manga atmosphere'],
 };
 const styleIn = (env.AI_STYLE || '').trim();
 const styles = !styleIn ? [['default', DEFAULT_STYLE]]
-  : /^presets?$/i.test(styleIn) ? Object.entries(STYLE_PRESETS).map(([k, [, v]]) => [k, v])
-    : /^[A-D](\s*,\s*[A-D])*$/i.test(styleIn) ? styleIn.toUpperCase().split(',').map((k) => [k.trim(), STYLE_PRESETS[k.trim()][1]])
+  : /^presets?$/i.test(styleIn) ? Object.entries(STYLE_PRESETS).filter(([k]) => 'ABCD'.includes(k)).map(([k, [, v]]) => [k, v])
+    : /^[A-F](\s*,\s*[A-F])*$/i.test(styleIn) ? styleIn.toUpperCase().split(',').map((k) => [k.trim(), STYLE_PRESETS[k.trim()][1]])
       : styleIn.split('||').map((v, i) => [`S${i + 1}`, v.trim()]).filter(([, v]) => v);
 const styleName = (k) => (STYLE_PRESETS[k] ? `${k} ${STYLE_PRESETS[k][0]}` : k);
 const style = styles.map(([, v]) => v).join(' / ');

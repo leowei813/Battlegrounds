@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       style:
-        description: 風格：presets＝4 種預設畫風各一張、A,C＝指定預設、或自訂英文描述（多組用 || 分隔）；留空用預設
+        description: 風格：presets＝A～D 預設畫風各一張、A,E＝指定預設（A 手繪厚塗 B 美式漫畫 C 黑暗寫實 D 可愛Q版 E 日式動畫 F 日式黑白漫畫）、或自訂英文描述（多組用 || 分隔）；留空用預設
         required: false
         default: ''
       count:
