@@ -299,7 +299,7 @@ export class MapService {
       }
       // v19.10：屍王改用各自的方塊造型
       const im = d.kind === 'boss'
-        ? { html: `<img class="map-svg wb-vox" src="${zombieDataUrl(d.art || 'wb0', 96, '#b71c1c')}" alt="" style="height:84px;width:auto" draggable="false">`, h: 84, ay: 74 }
+        ? { html: `<img class="map-svg wb-vox" src="${zombieDataUrl(d.art || 'wb0', 96, '#b71c1c')}" alt="" style="height:84px;width:auto" draggable="false">`, h: 84, ay: 78 }
         : poiIconImg('blockade', 'zone', 56);
       const html = d.kind === 'boss'
         ? `<div class="wb-pin"><span class="ic">${im.html}</span><span class="hp"><b style="width:${Math.round(d.pct * 100)}%"></b></span><i>${escapeHtml(d.label)}</i></div>`

@@ -63,17 +63,55 @@ const style = styles.map(([, v]) => v).join(' / ');
 
 /** 重新設計用的殭屍設定（只描述角色，不參考現有圖片） */
 const CONCEPTS = {
+  wb0: 'a cartoon undead skeleton king boss, big cracked bone skull with glowing red eye sockets and a jagged rusty gold crown, tattered dark red royal cape, bony body in broken black iron armor, holding a huge long rusty broadsword in both hands raised in front, menacing commanding pose',
+  wb1: 'a cartoon colossus zombie boss, towering giant zombie with grey-green rotting skin partly covered by cracked mossy stone armor slabs on shoulders, chest and arms like a living statue, glowing red eyes, big jaw with broken teeth, huge stone fists, heavy stomping pose',
+  wb2: 'a cartoon demon zombie boss, dark red rotting skin, two curved black horns, glowing orange eyes, wide fanged grin, torn black loincloth, long clawed hands, hunched aggressive pose',
+  wb3: 'a giant zombie gorilla boss, rotting grey fur with patches of exposed green skin, glowing red eyes, huge fists knuckles on the ground, open roaring mouth with fangs, scars across chest, powerful hunched ape pose',
+  wb4: 'a cartoon zombie octopus mother boss, a big round rotting purple-grey head with glowing green spots and two angry glowing yellow eyes, a wide mouth with sharp teeth, six long curling octopus arms with suckers spread around it, slimy green drips',
+  wb5: 'a giant cartoon zombie dinosaur boss, rotting grey-green scaly skin, exposed rib bones on its side, glowing red eyes, big jaws full of teeth, small arms, stomping forward',
+  wb6: 'a cartoon zombie spider queen boss, large dark purple spider body with eight long legs, a rotting grey-green zombie woman upper body with long black hair and a tiny crown, glowing red eyes, fanged mouth',
+  wb7: 'a cartoon zombie eyeball boss, a big floating rotting grey-green fleshy eyeball with red veins and stitched patches, one giant glowing red eye with a slit pupil, heavy droopy eyelid, small bone spikes on top, several long dangling octopus-like arms below',
+  scene1: 'a zombie defense battlefield in daylight: lower-left corner is a fortified military base with a long concrete and sandbag defense wall running diagonally, green army tents, a helipad and a radar dish; the middle is a wide open flat dirt and grass field with a faint square tile grid for building turrets; upper-right is a cracked asphalt road leading out of a ruined overgrown city with broken buildings and abandoned cars where the horde will come from',
+  scene2: 'a zombie defense battlefield at sunset with warm orange sky light: lower-left corner is a fortified military base behind a long diagonal concrete wall with barbed wire, sandbags, watchtowers, tents and a helipad; the middle is a wide empty muddy field with a faint square tile grid; upper-right is a burning ruined city street with wrecked cars, smoke and red glow where the horde will come from',
+  scene3: 'a zombie defense battlefield at night lit by moonlight and searchlights: lower-left corner is a fortified military base behind a long diagonal concrete wall with floodlights, sandbags, watchtowers, tents and a helipad; the middle is a wide empty dark grass field with a faint glowing square tile grid; upper-right is a foggy ruined city with dark broken buildings, toxic green mist and abandoned cars where the horde will come from',
+  'scene-zr-straight': 'top-down view, flat orthographic top-down view from directly above with no perspective and no isometric angle, the race track runs perfectly horizontally from the left edge to the right edge of the image and fills the middle, a straight cracked asphalt highway with faded white dashed lane lines, a checkered finish line across the track near the right edge, rusty guard rails, dry grass and traffic cones along the top and bottom edges',
+  'scene-zr-long': 'top-down view of a zombie race track: a long dusty dirt country road running left to right across a dry wasteland, tire tracks, distance marker posts and dead shrubs along the top and bottom edges, a checkered finish line near the right edge',
+  'scene-zr-obstacle': 'top-down view of a zombie race track: a junkyard obstacle course running left to right, gravel ground with scattered small tires, wooden planks and puddles, stacked crates, barricades and scrap metal piles along the top and bottom edges, a checkered finish line near the right edge',
+  'scene-zr-chaos': 'top-down view, flat orthographic top-down view from directly above with no perspective and no isometric angle, the race track runs perfectly horizontally from the left edge to the right edge of the image and fills the middle, a ruined city plaza with broken grey paving stones, cracks and small rubble, a checkered finish line across the track near the right edge, burning barrels, broken fences and graffiti walls along the top and bottom edges',
+  'scene-zr-night': 'top-down view, flat orthographic top-down view from directly above with no perspective and no isometric angle, the race track runs perfectly horizontally from the left edge to the right edge of the image and fills the middle, a dark city street at night with wet asphalt and white dashed lane lines, a checkered finish line across the track near the right edge, street lamps casting round pools of warm light, sidewalks and dark rooftops along the top and bottom edges, dark blue moody lighting',
+  'fac-mg-1': 'a simple lv1 machine gun turret: a big black heavy machine gun with a long barrel and a curved ammo belt, mounted on a small wooden swivel stand, a few sandbags around the base, the gun is the main large clearly visible part',
+  'fac-mg-2': 'a machine gun turret emplacement with a mounted heavy machine gun and ammo belt, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-mg-3': 'a machine gun turret emplacement with a mounted heavy machine gun and ammo belt, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-fire-1': 'a flamethrower turret with fuel tanks and a nozzle with a small pilot flame, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-fire-2': 'a flamethrower turret with fuel tanks and a nozzle with a small pilot flame, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-fire-3': 'an elite lv3 military flamethrower turret: armored dark steel turret with a wide nozzle shooting a big bright orange and yellow flame jet forward, red fuel tanks with warning stripes on the back, concrete base',
+  'fac-light-1': 'a tall searchlight tower with a big round spotlight casting a light beam, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-light-2': 'a tall searchlight tower with a big round spotlight casting a light beam, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-light-3': 'a tall searchlight tower with a big round spotlight casting a light beam, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-spike-1': 'a spike trap patch of ground with rows of sharp metal spikes and barbed wire, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-spike-2': 'a spike trap patch of ground with rows of sharp metal spikes and barbed wire, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-spike-3': 'a spike trap patch of ground with rows of sharp metal spikes and barbed wire, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-mine-1': 'a minefield patch of dirt with several buried landmines and small warning flags, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-mine-2': 'a minefield patch of dirt with several buried landmines and small warning flags, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-mine-3': 'a minefield patch of dirt with several buried landmines and small warning flags, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'fac-fence-1': 'an electric fence section with metal posts, wires and crackling blue sparks, a makeshift lv1 version built from scrap wood, sandbags and rusty parts',
+  'fac-fence-2': 'an electric fence section with metal posts, wires and crackling blue sparks, an upgraded lv2 version reinforced with riveted steel plates, sandbags and a sturdier base',
+  'fac-fence-3': 'an electric fence section with metal posts, wires and crackling blue sparks, an elite lv3 military version with polished dark steel armor, warning stripes, glowing indicator lights and a concrete base',
+  'base-radar': 'a military radar station: a small concrete bunker with a huge white rotating radar dish antenna on a tall metal lattice mast on top, cables and a satellite dish, army green colors',
+  'base-heli': 'a military helipad: a square concrete landing pad with a big bold white letter H painted in a circle, a small green military helicopter with rotor blades parked on it, landing lights on the corners',
+  'base-ammo': 'a military ammunition depot bunker with stacked ammo crates outside',
+  'base-eng': 'a military engineering workshop: an open-sided green army canvas shelter over a workbench with a vise, saws and welding sparks, a stack of wooden planks and steel beams, a yellow tool cart and a small yellow crane arm beside it',
   walker: 'a classic shambling zombie in a torn dirty office shirt and tie, greenish rotting skin, arms reaching forward, slow limping walk',
-  infected: 'a freshly infected survivor turning into a zombie, ripped hoodie, bandaged bitten arm, pale veiny skin, twitching hunched pose',
-  tank: 'a huge hulking brute zombie, massive swollen muscles, tiny head, torn construction worker overalls, heavy stomping stance',
-  berserker: 'a frenzied berserker zombie, wild hair, glowing yellow eyes, blood-red tank top, lunging forward with clawed hands',
-  climber: 'a lanky long-limbed climber zombie, thin stretched body, crouched on all fours ready to leap, torn teal shirt',
-  night: 'a night stalker zombie with bat-like pointed ears, glowing cyan eyes, tattered purple cloak spread like wings, sharp fangs',
-  mutant: 'a mutated zombie with a bulging growth on its head, one long pink tentacle arm, purple-tinted skin with glowing green spots',
+  infected: 'a zombie wearing a torn grey hoodie with the hood down and ripped jeans, rotting grey-green face and hands with dark veins, glowing red eyes, snarling open mouth showing teeth, dirty bandage wrapped around one forearm, staggering forward with both arms reaching out',
+  tank: 'a huge hulking undead zombie brute, massive swollen grey-green rotting muscles with dark veins and stitched scars, small head sunk between shoulders, glowing red eyes, slack jaw with broken teeth, torn construction worker overalls with one strap snapped, heavy stomping stance with giant fists',
+  berserker: 'a furious zombie wearing a torn dark red tank top and ripped black shorts, grey-green rotting skin with dark veins, spiky wild black hair, glowing yellow eyes, snarling mouth showing sharp teeth, long claw-like fingernails, muscular arms, charging forward in an angry sprint',
+  climber: 'a lanky long-limbed undead zombie crawling on all fours, thin stretched grey-green rotting body with visible ribs, long bony clawed fingers and toes, sunken glowing yellow eyes, wide grinning mouth with sharp teeth, torn teal shirt, crouched ready to leap',
+  night: 'a night stalker undead zombie, gaunt grey-green rotting body, bat-like torn ears, glowing cyan eyes, long fangs in a decayed mouth, ragged tattered purple cloak hanging like broken wings, long bony clawed fingers, crouched creeping pose',
+  mutant: 'a cartoon mutant zombie, purple-grey rotting skin with glowing green spots, a lumpy oversized head bump, one huge oversized mutated arm much bigger than the other, empty glowing green eyes, crooked open mouth, torn rags, shambling pose',
   armored: 'an armored zombie wearing a dented riot helmet and police body armor plates, grey-green skin, red glowing eyes',
-  exploder: 'a bloated exploder zombie with a swollen glowing orange belly about to burst, ticking yellow pustules, stubby legs',
-  screamer: 'a screamer zombie with a huge gaping mouth mid-scream, long black hair, torn pink dress, sound waves around its head',
-  breaker: 'a breaker zombie carrying a heavy sledgehammer, broad shoulders, ragged brown work clothes, green skin, determined stomp',
+  exploder: 'a bloated undead zombie with rotting grey-green skin, glowing yellow sunken eyes, drooling mouth with broken teeth, a huge swollen belly glowing orange from inside with cracked skin and bubbling pustules, ragged torn shirt barely covering it, shambling forward with arms out',
+  screamer: 'an undead zombie woman screaming, rotting grey-green skin, long tangled black hair, sunken glowing white eyes, jaw stretched unnaturally wide open showing rotten teeth, torn faded pink dress with dirt stains, bony arms, sound wave rings around her head',
+  breaker: 'a hulking undead zombie dragging a heavy rusty sledgehammer, rotting grey-green skin with exposed wounds, blank glowing white eyes, slack jaw with exposed teeth, shredded bloody work clothes, hunched lumbering zombie walk',
 };
 const seed = env.AI_SEED && /^\d+$/.test(env.AI_SEED) ? env.AI_SEED : '';
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
@@ -155,9 +193,20 @@ async function styleRef() {
   return refCache;
 }
 
-async function run(input, w, h, st, concept, ref = null) {
+async function run(input, w, h, st, concept, ref = null, scene = false, prop = false) {
   const form = new FormData();
-  if (concept && ref) {
+  if (concept && prop) {
+    form.append('prompt', `Original isometric game building asset: ${concept}. ${ref ? 'Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look). ' : ''}Art style: ${st}. A single object only, seen from the same isometric angle as image 0, centered, sitting on a small patch of ground, plain solid light gray background, no characters, no text, no frame.`);
+    if (ref) form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
+  } else
+  if (concept && scene && /top-down/.test(concept)) {
+    // 正俯視場景：不帶斜角參考圖，畫風去掉 2.5D 斜角描述
+    const flat = st.replace(/isometric 2\.5D /g, '').replace(/lighter top-facing surfaces and darker side surfaces/g, 'subtle soft shading');
+    form.append('prompt', `Original 2D game background, ${concept}. Art style: ${flat}, thick dark outlines, flat colors. Seen straight down from directly above like a map, orthographic, no perspective, no 3D side walls visible, no isometric angle. The track is a wide horizontal band crossing the entire image from the left edge to the right edge. No characters, no zombies, no people, no text, no UI, no frame.`);
+  } else if (concept && scene) {
+    form.append('prompt', `Original game battlefield background scene: ${concept}. ${ref ? 'Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look). ' : ''}Art style: ${st}. ${/top-down/.test(concept) ? 'Wide landscape top-down view, the middle area left clear and evenly textured for racing lanes' : 'Wide landscape isometric diorama seen from above at 45 degrees'}, no characters, no zombies, no people, no text, no UI, no frame.`);
+    if (ref) form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
+  } else if (concept && ref) {
     form.append('prompt', `Original game character design: ${concept}. Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look), but as a smooth rounded organic character, not made of blocks. Art style: ${st}. Single character only, full body, three-quarter view facing right, centered, plain solid light gray background, no buildings, no text, no frame.`);
     form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
   } else if (concept) {
@@ -200,7 +249,9 @@ for (const src of files) {
   const { rel, name } = src;
   let file = null;
   let buf = null;
-  let ow = round16(size * 0.8);
+  const scene = name.startsWith('concept-scene');
+  const prop = /^concept-(fac|base)-/.test(name);
+  let ow = round16(scene ? size * 1.6 : prop ? size : size * 0.8);
   let oh = round16(size);
   try {
     if (!src.concept) {
@@ -223,7 +274,7 @@ for (const src of files) {
     const tag = multi ? `.${sk}` : '';
     try {
       console.log(`- ${rel}${multi ? `｜${styleName(sk)}` : ''}（→ ${ow}x${oh}）`);
-      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null);
+      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null, scene, prop);
       const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
       fs.writeFileSync(path.join(out, `${name}${tag}.ai.${ext}`), img);
       rows.push(`| ${rel} | ${styleName(sk)} | ${src.concept ? '（不參考現有圖片）' : `<img src="${name}.orig.png" width="200">`} | <img src="${name}${tag}.ai.${ext}" width="200"> |`);

@@ -220,9 +220,63 @@ export function zombieSvg(sp, px = 72, glow = '#9e9e9e') {
   return cache.get(k);
 }
 
+/** v19.18：11 種殭屍與 8 種世界 BOSS 改用手繪圖（去背 webp）；方塊圖保留給測試與 AI 工具 */
+export const ZOMBIE_ART = {
+  walker: new URL('../assets/zombies/walker.webp', import.meta.url).href,
+  infected: new URL('../assets/zombies/infected.webp', import.meta.url).href,
+  tank: new URL('../assets/zombies/tank.webp', import.meta.url).href,
+  berserker: new URL('../assets/zombies/berserker.webp', import.meta.url).href,
+  climber: new URL('../assets/zombies/climber.webp', import.meta.url).href,
+  night: new URL('../assets/zombies/night.webp', import.meta.url).href,
+  mutant: new URL('../assets/zombies/mutant.webp', import.meta.url).href,
+  armored: new URL('../assets/zombies/armored.webp', import.meta.url).href,
+  exploder: new URL('../assets/zombies/exploder.webp', import.meta.url).href,
+  screamer: new URL('../assets/zombies/screamer.webp', import.meta.url).href,
+  breaker: new URL('../assets/zombies/breaker.webp', import.meta.url).href,
+  wb0: new URL('../assets/zombies/wb0.webp', import.meta.url).href,
+  wb1: new URL('../assets/zombies/wb1.webp', import.meta.url).href,
+  wb2: new URL('../assets/zombies/wb2.webp', import.meta.url).href,
+  wb3: new URL('../assets/zombies/wb3.webp', import.meta.url).href,
+  wb4: new URL('../assets/zombies/wb4.webp', import.meta.url).href,
+  wb5: new URL('../assets/zombies/wb5.webp', import.meta.url).href,
+  wb6: new URL('../assets/zombies/wb6.webp', import.meta.url).href,
+  wb7: new URL('../assets/zombies/wb7.webp', import.meta.url).href,
+};
+/** 手繪圖腳底位置（圖高的比例），畫布對齊用 */
+const ART_FOOT = 0.93;
+
+const artCanvas = new Map();
+/** 畫布用：手繪圖＋腳下光圈，載入完成前回傳 null。glow 為 null 時不畫光圈 */
+export function zombieArtCanvas(sp, glow = null) {
+  const k = `${sp}|${glow}`;
+  if (!artCanvas.has(k)) {
+    if (typeof Image === 'undefined' || !ZOMBIE_ART[sp]) return null;
+    const rec = { cv: null };
+    artCanvas.set(k, rec);
+    const im = new Image();
+    im.onload = () => {
+      const w = im.naturalWidth, h = im.naturalHeight;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      if (glow) {
+        const rx = Math.min(w * 0.42, h * 0.3), ry = rx * 0.32, cy = h * ART_FOOT;
+        c.save(); c.globalAlpha = 0.5; c.fillStyle = glow;
+        c.beginPath(); c.ellipse(w / 2, cy, rx, ry, 0, 0, Math.PI * 2); c.fill(); c.restore();
+      }
+      c.drawImage(im, 0, 0);
+      cv.foot = ART_FOOT;
+      rec.cv = cv;
+    };
+    im.src = ZOMBIE_ART[sp];
+  }
+  return artCanvas.get(k).cv;
+}
+
 const imgCache = new Map();
 /** 圖案的 data URL（給 <img> 或 canvas 使用） */
 export function zombieDataUrl(sp, px = 72, glow = '#9e9e9e') {
+  if (ZOMBIE_ART[sp]) return ZOMBIE_ART[sp];
   const k = `${sp}|${px}|${glow}`;
   if (!imgCache.has(k)) {
     const svg = zombieSvg(sp, px, glow).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
@@ -232,5 +286,6 @@ export function zombieDataUrl(sp, px = 72, glow = '#9e9e9e') {
 }
 /** 用 <img> 顯示（圖案很多小方塊，用圖片比較省效能） */
 export function zombieImg(sp, px = 72, glow = '#9e9e9e', cls = '') {
+  if (ZOMBIE_ART[sp]) return `<span class="zb-img zb-art ${cls}" style="--zw:${px}px;--zg:${glow}"><img src="${ZOMBIE_ART[sp]}" alt="" draggable="false"></span>`;
   return `<img class="zb-img ${cls}" src="${zombieDataUrl(sp, px, glow)}" alt="" width="${px}" draggable="false">`;
 }

@@ -1,0 +1,824 @@
+import {
+  PDEF, PDEF_FACS, PDEF_FAC_KEYS, PDEF_FAC_UP, PDEF_BRANCH, PDEF_COMBOS, PDEF_WALL, PDEF_BASE, PDEF_RADAR,
+  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM,
+} from '../config/posDefense.js';
+import { SUPPLIES } from '../config/supplies.js';
+import { RESOURCES } from '../config/constants.js';
+import { PosDefSystem, pointsOf } from '../systems/PosDefSystem.js';
+import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js';
+import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
+import { zombieArtCanvas } from './zombieArt.js';
+import { helpQ } from './components.js';
+import { escapeHtml } from '../utils/dom.js';
+import { formatDuration } from '../utils/math.js';
+import { amountOf } from '../systems/costUtils.js';
+
+const RAR = { 1: '普通', 2: '稀有', 3: '史詩' };
+const LANE_KEYS = ['L', 'M', 'R'];
+const ZART = { walker: 'walker', runner: 'berserker', armored: 'armored', climber: 'climber' };
+const fmt = (n) => Math.round(n).toLocaleString();
+const mobileNow = () => window.innerWidth < 700;
+const pdHelp = (k, html) => helpQ(html, `pd-${k}`);
+const nm = (k) => { const x = SUPPLIES[k] || RESOURCES[k]; return x ? `${x.icon}${x.name}` : k; };
+
+/** 圖片快取（Image 物件，給畫布用） */
+const IMG = new Map();
+function img(key, make) {
+  if (!IMG.has(key)) { const im = new Image(); im.src = make(); IMG.set(key, im); }
+  return IMG.get(key);
+}
+const facImg = (t, lv) => { const k = `f${t}${Math.min(3, lv)}`; if (!IMG.has(k)) { const r = facIcon(t, Math.min(3, lv)); const im = new Image(); im.src = r.src; im.ar = r.h / r.w; IMG.set(k, im); } return IMG.get(k); };
+/** 殭屍手繪圖（畫布，載入中為 null）；draw 以腳底為基準、等比縮放、面向左 */
+const zImg = (sp) => zombieArtCanvas(sp, '#e53935');
+function drawZ(ctx, sp, a, q, hh) {
+  const im = zImg(sp); if (!im) return;
+  const w = hh * im.width / im.height;
+  ctx.save(); ctx.translate(a, 0); ctx.scale(-1, 1); ctx.translate(-a, 0);
+  ctx.drawImage(im, a - w / 2, q - hh * im.foot, w, hh);
+  ctx.restore();
+}
+
+// ---------- 地圖左上角入口 ----------
+
+export function pdHudHtml(g, now = Date.now()) {
+  if (!g.pdef || !g.shared) return '';
+  const st = g.pdef.state;
+  const ph = g.pdef.phase(now);
+  const day = PosDefSystem.cycle(now);
+  const t = PosDefSystem.times(day);
+  const right = ph === 'live' ? '<b class="pd-live">● 直播中</b>' : `⏱ ${formatDuration(t.battle - now)}`;
+  const flags = g.pdef.flags(st).length;
+  return `<button class="pd-hud ${ph === 'live' ? 'on' : ''}" data-action="pdOpen"><span>🏰 陣地防線</span>${st.streak ? `<span class="pd-st">🔥${st.streak}</span>` : ''}${flags ? `<span class="pd-fl">🚩${flags}</span>` : ''}<span class="push">${right}</span></button>`;
+}
+
+// ---------- 主視窗 ----------
+
+export function openPosDef(ui, tab = '') {
+  const g = ui.game;
+  const now = Date.now();
+  const v = {
+    tab: tab || (g.pdef.phase(now) === 'live' ? 'live' : 'build'),
+    sel: null, fac: 'mg', card: null, trig: 'w4', lane: 'M', amt: 100, wave: 3,
+    z: 1, tx: 0, ty: 0, replayAt: 0, mobile: mobileNow(), sig: '',
+  };
+  const m = ui.modal.open({ title: '🏰 陣地防線', body: '<div class="pd-root"></div>', wide: true, onAction: (a, d, h, el) => onAction(ui, v, a, d, el), onClose: () => stop(v) });
+  m.el.querySelector('.modal')?.classList.add('pd-modal');
+  v.m = m;
+  v.root = m.body.querySelector('.pd-root');
+  v.root.addEventListener('change', (e) => { const k = e.target?.dataset?.pd; if (k) v[k] = e.target.value; });
+  layout(ui, v);
+  v.timer = setInterval(() => { if (!document.body.contains(v.root)) { stop(v); return; } tick(ui, v); }, 1000);
+  const onChange = () => refresh(ui, v);
+  g.bus?.on?.('pdef:changed', onChange);
+  v.off = () => g.bus?.off?.('pdef:changed', onChange);
+  return m;
+}
+
+function stop(v) {
+  clearInterval(v.timer);
+  cancelAnimationFrame(v.raf);
+  v.off?.();
+  v.stopped = true;
+}
+
+function showBoard(v) {
+  return !(v.mobile && (v.tab === 'base' || v.tab === 'tac'));
+}
+
+/** 整個版面（切換分頁或手機／網頁時重建；戰場畫布保留） */
+function layout(ui, v) {
+  const g = ui.game;
+  v.mobile = mobileNow();
+  const flags = g.pdef.flags().length;
+  const tabs = [['build', '🛠️ 建造'], ['base', '🏕️ 基地'], ['tac', '🃏 戰術卡'], ['live', '📺 觀戰']]
+    .map(([k, n]) => `<button class="pd-tab ${k === v.tab ? 'on' : ''}" data-action="pdTab" data-tab="${k}">${n}${k === 'build' && flags ? `<span class="dot">${flags}</span>` : ''}</button>`).join('');
+  v.root.innerHTML = `<div class="pd-hdr"></div><div class="pd-tabs">${tabs}</div><div class="pd-lay ${v.mobile ? 'mob' : ''}">${showBoard(v) ? '<div class="pd-left"></div>' : ''}<div class="pd-side"></div></div>`;
+  v.sig = '';
+  if (showBoard(v)) mountBoard(ui, v); else { cancelAnimationFrame(v.raf); v.board = null; }
+  refresh(ui, v);
+}
+
+function tick(ui, v) {
+  if (v.mobile !== mobileNow()) { layout(ui, v); return; }
+  header(ui, v);
+  refresh(ui, v);
+}
+
+/** 只有資料改變時才重繪側欄 */
+function refresh(ui, v) {
+  if (v.stopped) return;
+  const g = ui.game;
+  const now = Date.now();
+  header(ui, v);
+  const st = g.pdef.state;
+  const sig = JSON.stringify([v.tab, v.sel, v.fac, v.card, v.trig, v.lane, v.amt, v.wave, v.replayAt ? 1 : 0, g.pdef.phase(now), st, g.pdef.st.hand, g.pdef.st.today, g.pdef.st.free, Math.floor(now / 30000), g.state.player?.tokens, v.tab === 'tac' || v.tab === 'live' ? g.pdef.contrib(PosDefSystem.cycle(now)) : 0, v.tab === 'live' ? liveSig(g, v, now) : 0]);
+  if (sig === v.sig) return;
+  v.sig = sig;
+  const side = v.root.querySelector('.pd-side');
+  if (!side) return;
+  const html = v.tab === 'base' ? baseTab(ui, v) : v.tab === 'tac' ? tacTab(ui, v) : v.tab === 'live' ? liveTab(ui, v) : buildTab(ui, v);
+  const top = v.m.body.scrollTop;
+  side.innerHTML = html;
+  v.m.body.scrollTop = top;
+  v.board && (v.board.dirty = true);
+}
+
+function header(ui, v) {
+  const g = ui.game;
+  const now = Date.now();
+  const el = v.root.querySelector('.pd-hdr');
+  if (!el) return;
+  const st = g.pdef.state;
+  const intel = g.pdef.intel(now);
+  const ph = g.pdef.phase(now);
+  const t = PosDefSystem.times(PosDefSystem.cycle(now));
+  const tm = ph === 'live' ? '<span class="chip hot">● 直播中</span>' : `<span class="chip">⏱ ${formatDuration(t.battle - now)} 後開戰</span>`;
+  el.innerHTML = `<span class="chip">🪖 舊橋軍事基地</span><span class="chip ok">🔥 ${st.streak} 連勝</span><span class="chip hot">🧟 今晚 5 波・約 ${fmt(Math.round(intel.total / 50) * 50)} 隻</span>${tm}${pdHelp('main', '全服玩家一起在舊橋軍事基地建造防禦設施，每晚 20:00 屍潮從右上方湧向左下的防線。<br>・每人每天可以建造 1 座設施，捐獻材料可以升級設施、防線與基地建築<br>・相鄰的設施會觸發組合技<br>・守住越多晚連勝越高，屍潮越強、獎勵也越多<br>・戰鬥結束後依貢獻發放防線補給箱、戰術卡與兌換幣')}`;
+}
+
+// ---------- 戰場畫布 ----------
+
+/** v19.18：AI 夜晚場景底圖。背景圖只等比例縮放不變形；改由三組對應點（遊戲座標 → 圖上像素）
+ *  算出投影，讓格子、設施與殭屍順著圖上的透視角度擺放 */
+const BG_PTS = [[[-15, 19], [262, 392]], [[15, 19], [548, 612]], [[-15, -48], [640, 236]]];
+/** 畫布解析度：螢幕倍率 × 2，放大到 200% 仍清楚（上限 4 倍） */
+const CV_R = Math.min(4, (typeof window !== 'undefined' && window.devicePixelRatio || 1) * 2);
+function artScene(px) {
+  const base = fieldScene(px);
+  const k = px / PD_BG.w;
+  const [[x1, y1], [x2, y2], [x3, y3]] = BG_PTS.map((p) => p[0]);
+  const det = x1 * (y2 - y3) - y1 * (x2 - x3) + (x2 * y3 - x3 * y2);
+  const solve = (r1, r2, r3) => [
+    (r1 * (y2 - y3) - y1 * (r2 - r3) + (r2 * y3 - r3 * y2)) / det,
+    (x1 * (r2 - r3) - r1 * (x2 - x3) + (x2 * r3 - x3 * r2)) / det,
+    (x1 * (y2 * r3 - y3 * r2) - y1 * (x2 * r3 - x3 * r2) + r1 * (x2 * y3 - x3 * y2)) / det,
+  ];
+  const [a, c, e] = solve(...BG_PTS.map((p) => p[1][0]));
+  const [b, d, f] = solve(...BG_PTS.map((p) => p[1][1]));
+  // 高度（z）沿用原本場景「高度 / 一格寬」的比例，換算到新圖的一格寬
+  const bx = Math.hypot(...[0, 1].map((i) => base.proj(1, 0)[i] - base.proj(0, 0)[i]));
+  const bz = Math.abs(base.proj(0, 0, 1)[1] - base.proj(0, 0, 0)[1]);
+  const zk = (bz / bx) * Math.hypot(a, b) * k;
+  return { src: PD_BG.src, w: px, h: Math.round(px * PD_BG.h / PD_BG.w), proj: (x, y, z = 0) => [k * (a * x + c * y + e), k * (b * x + d * y + f) - z * zk] };
+}
+const bgHtml = (sc) => `<div class="pd-bg" style="width:${sc.w}px;height:${sc.h}px"><img src="${PD_BG.src}" style="width:${sc.w}px;height:${sc.h}px" alt="" draggable="false"></div>`;
+
+function mountBoard(ui, v) {
+  const left = v.root.querySelector('.pd-left');
+  const px = v.mobile ? Math.min(560, window.innerWidth - 36) : 600;
+  const sc = artScene(px);
+  const VW = sc.w;
+  const VH = v.mobile ? Math.round(sc.h * 1.02) : sc.h;
+  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px">${bgHtml(sc)}<canvas width="${Math.round(sc.w * CV_R)}" height="${Math.round(sc.h * CV_R)}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
+  <div class="pd-mini"><div class="pd-mini-in" style="width:${sc.w}px;height:${sc.h}px;transform:scale(${(86 / sc.w).toFixed(4)},${(58 / sc.h).toFixed(4)})">${bgHtml(sc)}</div><i></i></div><div class="pd-zlv"></div><div class="pd-zctl"><button data-action="pdZoom" data-d="1">＋</button><button data-action="pdZoom" data-d="-1">－</button><button data-action="pdZoom" data-d="0">⟲</button></div><div class="pd-pop" hidden></div><div class="pd-banners"></div></div>`;
+  const vp = left.querySelector('.pd-vp');
+  const cv = left.querySelector('canvas');
+  v.board = { sc, VW, VH, vp, cv, ctx: cv.getContext('2d'), zm: left.querySelector('.pd-zm'), mini: left.querySelector('.pd-mini i'), miniBox: left.querySelector('.pd-mini'), zlv: left.querySelector('.pd-zlv'), pop: left.querySelector('.pd-pop'), banners: left.querySelector('.pd-banners'), cache: null };
+  v.board.ctx.scale(CV_R, CV_R);
+  // 建造時預設放大到可建造的區域；觀戰時看整片戰場
+  if (v.tab === 'live') { v.z = 1; v.tx = 0; v.ty = 0; } else if (!v.zoomed) {
+    const [gx, gy] = sc.proj(0, 6, 0);
+    v.z = 1.6; v.tx = VW / 2 - gx * v.z; v.ty = VH * 0.55 - gy * v.z;
+  }
+  applyZoom(v);
+  bindGestures(ui, v);
+  const loop = (t) => { if (v.stopped || !document.body.contains(cv)) return; draw(ui, v, t); v.raf = requestAnimationFrame(loop); };
+  cancelAnimationFrame(v.raf);
+  v.raf = requestAnimationFrame(loop);
+}
+
+function clampView(v) {
+  const b = v.board;
+  v.z = Math.max(1, Math.min(3, v.z));
+  v.tx = Math.min(0, Math.max(b.VW - b.sc.w * v.z, v.tx));
+  v.ty = Math.min(0, Math.max(b.VH - b.sc.h * v.z, v.ty));
+}
+
+function applyZoom(v) {
+  const b = v.board;
+  if (!b) return;
+  clampView(v);
+  b.zm.style.transform = `translate(${v.tx}px,${v.ty}px) scale(${v.z})`;
+  b.zlv.textContent = `🔍 ${Math.round(v.z * 100)}%`;
+  b.miniBox.hidden = v.z <= 1.01;
+  Object.assign(b.mini.style, { left: `${(-v.tx / v.z / b.sc.w) * 100}%`, top: `${(-v.ty / v.z / b.sc.h) * 100}%`, width: `${(b.VW / v.z / b.sc.w) * 100}%`, height: `${(b.VH / v.z / b.sc.h) * 100}%` });
+  b.pop.hidden = true;
+}
+
+function zoomAt(v, k, cx, cy) {
+  v.zoomed = true;
+  const z0 = v.z;
+  const z1 = Math.max(1, Math.min(3, z0 * k));
+  v.tx = cx - ((cx - v.tx) / z0) * z1;
+  v.ty = cy - ((cy - v.ty) / z0) * z1;
+  v.z = z1;
+  applyZoom(v);
+}
+
+function bindGestures(ui, v) {
+  const b = v.board;
+  const vp = b.vp;
+  const pts = new Map();
+  let start = null;
+  let moved = 0;
+  let lastTap = 0;
+  const local = (e) => { const r = vp.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  vp.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = local(e); zoomAt(v, e.deltaY < 0 ? 1.15 : 1 / 1.15, x, y); }, { passive: false });
+  vp.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.pd-zctl,.pd-pop')) return;
+    vp.setPointerCapture?.(e.pointerId);
+    pts.set(e.pointerId, local(e));
+    moved = 0;
+    start = { tx: v.tx, ty: v.ty, z: v.z, p: [...pts.values()].map((p) => [...p]) };
+  });
+  vp.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId) || !start) return;
+    pts.set(e.pointerId, local(e));
+    const p = [...pts.values()];
+    if (p.length >= 2 && start.p.length >= 2) {
+      const d0 = Math.hypot(start.p[0][0] - start.p[1][0], start.p[0][1] - start.p[1][1]) || 1;
+      const d1 = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
+      const cx = (p[0][0] + p[1][0]) / 2; const cy = (p[0][1] + p[1][1]) / 2;
+      const z1 = Math.max(1, Math.min(3, start.z * (d1 / d0)));
+      const c0x = (start.p[0][0] + start.p[1][0]) / 2; const c0y = (start.p[0][1] + start.p[1][1]) / 2;
+      v.tx = cx - ((c0x - start.tx) / start.z) * z1;
+      v.ty = cy - ((c0y - start.ty) / start.z) * z1;
+      v.z = z1;
+      moved = 99;
+    } else {
+      const dx = p[0][0] - start.p[0][0]; const dy = p[0][1] - start.p[0][1];
+      moved = Math.max(moved, Math.hypot(dx, dy));
+      v.tx = start.tx + dx; v.ty = start.ty + dy;
+      v.zoomed = true;
+    }
+    applyZoom(v);
+  });
+  const up = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId);
+    pts.delete(e.pointerId);
+    if (pts.size) { start = { tx: v.tx, ty: v.ty, z: v.z, p: [...pts.values()].map((q) => [...q]) }; return; }
+    start = null;
+    if (moved > 6) return;
+    const now = Date.now();
+    if (now - lastTap < 300) { lastTap = 0; zoomAt(v, v.z >= 2.4 ? 1 / v.z : 1.6, p[0], p[1]); return; }
+    lastTap = now;
+    clickCell(ui, v, (p[0] - v.tx) / v.z, (p[1] - v.ty) / v.z);
+  };
+  vp.addEventListener('pointerup', up);
+  vp.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); start = null; });
+}
+
+/** 點戰場：找最近的格子 */
+function clickCell(ui, v, x, y) {
+  const b = v.board;
+  let best = null;
+  let bd = 1e9;
+  COLS.forEach((cx, c) => ROWS.forEach((cy, r) => {
+    const [a, q] = b.sc.proj(cx, cy, 1);
+    const d = Math.hypot(a - x, q - y);
+    if (d < bd) { bd = d; best = `${c},${r}`; }
+  }));
+  const lim = (b.sc.w / 700) * 34;
+  if (!best || bd > lim) { v.sel = null; b.pop.hidden = true; refresh(ui, v); return; }
+  v.sel = best;
+  if (v.tab !== 'build') { v.tab = 'build'; layout(ui, v); }
+  showPop(ui, v);
+  refresh(ui, v);
+}
+
+function showPop(ui, v) {
+  const b = v.board;
+  const g = ui.game;
+  const st = g.pdef.state;
+  const s = st.slots[v.sel];
+  const [c, r] = cellOf(v.sel);
+  const [a, q] = b.sc.proj(COLS[c], ROWS[r], 3);
+  const open = g.pdef.openRows(st).includes(r);
+  let html;
+  if (s) {
+    const need = PosDefSystem.needOf(v.sel, st);
+    html = `<b>${PDEF_FACS[s.t].icon} ${branchName(s) || PDEF_FACS[s.t].name} Lv${s.lv}</b><div class="mu">第 ${r + 1} 排・第 ${c + 1} 格${need ? `・升級 ${Math.round(((s.pts || 0) / need) * 100)}%` : '・已滿級'}</div>${s.dmg ? '<div class="bad">⚠️ 受損（效果減半）</div>' : ''}
+      <div class="btns">${s.dmg ? `<button class="btn sm r" data-action="pdRepair" data-k="${v.sel}">🔧 修復</button>` : need ? `<button class="btn sm p" data-action="pdDonate" data-t="${v.sel}">捐獻 ${v.amt}</button>` : ''}${s.fl ? '' : `<button class="btn sm" data-action="pdFlag" data-k="${v.sel}">🚩 求援</button>`}<button class="btn sm" data-action="pdPopClose">✕</button></div>`;
+  } else {
+    html = `<b>空地</b><div class="mu">第 ${r + 1} 排・第 ${c + 1} 格</div>${open ? '<div>在右側選擇要建造的設施</div>' : `<div class="bad">🔒 升級防線後開放</div>`}<div class="btns"><button class="btn sm" data-action="pdPopClose">✕</button></div>`;
+  }
+  b.pop.innerHTML = html;
+  b.pop.hidden = false;
+  const x = v.tx + a * v.z;
+  const y = v.ty + q * v.z;
+  b.pop.style.left = `${Math.min(b.VW - 196, Math.max(6, x - 95))}px`;
+  b.pop.style.top = `${Math.max(6, y - 130)}px`;
+}
+
+function branchName(s) {
+  if (!s.br) return '';
+  return (PDEF_BRANCH[s.t] || []).find((x) => x.id === s.br)?.name || '';
+}
+
+/** 組合技連線（相鄰設施） */
+function combosOf(slots) {
+  const out = [];
+  Object.entries(slots).forEach(([k, s]) => {
+    const [c, r] = cellOf(k);
+    [[1, 0], [0, 1]].forEach(([dc, dr]) => {
+      const k2 = `${c + dc},${r + dr}`;
+      const s2 = slots[k2];
+      if (!s2) return;
+      const cb = PDEF_COMBOS.find((x) => (x.a === s.t && x.b === s2.t) || (x.b === s.t && x.a === s2.t));
+      if (cb) out.push([k, k2, cb]);
+    });
+  });
+  return out;
+}
+
+function live(g, v, now = Date.now()) {
+  const ph = g.pdef.phase(now);
+  const d = Math.floor((now + 8 * 3600000) / 86400000);
+  if (ph === 'live') return { rep: g.pdef.report(d), t0: PosDefSystem.times(d).battle, day: d };
+  if (v.replayAt) {
+    if (now - v.replayAt > PDEF.replayMs) { v.replayAt = 0; return null; }
+    const day = g.pdef.state.day;
+    return { rep: g.pdef.report(day), t0: v.replayAt, day };
+  }
+  return null;
+}
+
+function liveSig(g, v, now) {
+  const L = live(g, v, now);
+  if (!L?.rep) return [L ? 'wait' : 'none', g.pdef.state.day];
+  const p = Math.min(1, (now - L.t0) / PDEF.replayMs);
+  return [Math.floor(p * 40)];
+}
+
+/** 重播進度：第幾波、波內進度 */
+function progress(L, now) {
+  const p = Math.max(0, Math.min(0.9999, (now - L.t0) / PDEF.replayMs));
+  const n = L.rep.waves.length || 1;
+  const w = Math.min(n - 1, Math.floor(p * 5));
+  const f = p * 5 - w;
+  return { p, w, f, over: w >= n - 1 && f > 0.98 && !L.rep.held, done: (now - L.t0) >= PDEF.replayMs };
+}
+
+function draw(ui, v, t) {
+  const g = ui.game;
+  const b = v.board;
+  const { sc, ctx } = b;
+  const now = Date.now();
+  const st = g.pdef.state;
+  const mob = v.mobile;
+  const k = sc.w / 700;
+  ctx.clearRect(0, 0, sc.w, sc.h);
+  // 屍潮來源的紅光
+  const [ex, ey] = sc.proj(0, -50, 0);
+  const rg = ctx.createRadialGradient(ex, ey, 0, ex, ey, sc.w * 0.25);
+  rg.addColorStop(0, `rgba(229,57,53,${0.35 + 0.1 * Math.sin(t / 400)})`);
+  rg.addColorStop(1, 'rgba(229,57,53,0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, sc.w, sc.h);
+  const L = v.tab === 'live' ? live(g, v, now) : null;
+  const pr = L?.rep ? progress(L, now) : null;
+  const open = g.pdef.openRows(st);
+  // 格子
+  const diamond = (x, y, h, stroke, fill, dash) => {
+    const p = [sc.proj(x - h, y - h), sc.proj(x + h, y - h), sc.proj(x + h, y + h), sc.proj(x - h, y + h)];
+    ctx.beginPath(); p.forEach(([a, q], i) => (i ? ctx.lineTo(a, q) : ctx.moveTo(a, q))); ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.setLineDash(dash || []); ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([]); }
+  };
+  ctx.lineWidth = 1;
+  COLS.forEach((x, c) => ROWS.forEach((y, r) => {
+    const key = `${c},${r}`;
+    if (key === v.sel) { ctx.save(); ctx.lineWidth = 2.2; ctx.shadowColor = '#ffab00'; ctx.shadowBlur = 8 + 5 * Math.sin(t / 250); ctx.lineDashOffset = -t / 60; diamond(x, y, 1.9, '#ffb300', '#ffca2840', [4, 3]); ctx.restore(); return; }
+    if (L) return;
+    if (!open.includes(r)) { diamond(x, y, 1.6, null, '#00000014'); return; }
+    diamond(x, y, 1.8, st.slots[key] ? null : '#4a3b2f55', st.slots[key] ? '#4a3b2f18' : null, [3, 3]);
+  }));
+  // 組合技連線
+  const cbs = combosOf(st.slots);
+  if (!L) cbs.forEach(([a, c2]) => { const [x1, y1] = cellOf(a); const [x2, y2] = cellOf(c2); const [p, q] = sc.proj(COLS[x1], ROWS[y1], 1); const [u, w] = sc.proj(COLS[x2], ROWS[y2], 1); ctx.save(); ctx.strokeStyle = '#4dd0e1'; ctx.lineWidth = 3 * k + 0.6; ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 10; ctx.setLineDash([6, 4]); ctx.lineDashOffset = -t / 50; ctx.beginPath(); ctx.moveTo(p, q); ctx.lineTo(u, w); ctx.stroke(); ctx.restore(); });
+  // 雷達 Lv3：進攻列紅色箭頭
+  const intel = g.pdef.intel(now);
+  if (v.tab === 'build' && intel.radar >= 3) {
+    const [l0, l1] = intel.waves[v.wave].lanes;
+    for (let c = l0; c <= l1; c += 1) {
+      const x = COLS[c];
+      for (let j = 0; j < 4; j += 1) {
+        const y = -40 + j * 7 + ((t / 40) % 7);
+        const [a1, b1] = sc.proj(x - 1.4, y - 1.5); const [a2, b2] = sc.proj(x, y + 1.5); const [a3, b3] = sc.proj(x + 1.4, y - 1.5);
+        ctx.strokeStyle = `rgba(229,57,53,${0.25 + j * 0.18})`; ctx.lineWidth = mob ? 2.5 : 4 * k + 0.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(a1, b1); ctx.lineTo(a2, b2); ctx.lineTo(a3, b3); ctx.stroke();
+      }
+    }
+    const [la, lb] = sc.proj(COLS[Math.round((l0 + l1) / 2)], -16, 1);
+    const tx2 = `第 ${v.wave + 1} 波・${intel.waves[v.wave].name}`;
+    ctx.font = `800 ${mob ? 9 : 12}px sans-serif`;
+    const w2 = ctx.measureText(tx2).width + 12;
+    ctx.fillStyle = '#b71c1cee'; ctx.beginPath(); ctx.roundRect(la - w2 / 2, lb - 10, w2, mob ? 14 : 18, 6); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(tx2, la, lb + (mob ? 1 : 3));
+  }
+  const items = [];
+  const fwBase = (mob ? 30 : 42) * k * (mob ? 1.6 : 1.3);
+  const smashed = new Set(pr ? L.rep.smashed || [] : []);
+  Object.entries(st.slots).forEach(([key, s]) => {
+    const [c, r] = cellOf(key);
+    const x = COLS[c]; const y = ROWS[r];
+    items.push([x + y, () => {
+      const im = facImg(s.t, s.lv);
+      if (!im.complete || !im.naturalWidth) return;
+      const fw = fwBase * 0.62 * (s.t === 'light' ? 0.75 : 1) * (1 + (s.lv - 1) * 0.06);
+      const fh = fw * (im.ar || 1);
+      const [a, q] = sc.proj(x, y);
+      ctx.save();
+      if (s.dmg || (pr && smashed.has(key) && pr.w >= 4)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
+      ctx.drawImage(im, a - fw / 2, q - fh * 0.82, fw, fh);
+      ctx.restore();
+      if (s.dmg && !L) { ctx.font = `${Math.round(11 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - fh * 0.85); }
+      ctx.fillStyle = '#1E1E24ee'; ctx.beginPath(); ctx.roundRect(a + fw * 0.3, q - 5, 11, 10, 3); ctx.fill();
+      ctx.fillStyle = s.lv >= 3 ? '#ffd54f' : '#e0e0e0'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.lv, a + fw * 0.3 + 5.5, q + 2.5);
+      if (s.fl && !L) {
+        const fx = a - fw * 0.35; const fy = q - fh * 0.9;
+        ctx.strokeStyle = '#eceff1'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(fx, fy + 16); ctx.lineTo(fx, fy - 2); ctx.stroke();
+        ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.moveTo(fx, fy - 2); ctx.lineTo(fx + 11, fy + 2 + Math.sin(t / 150) * 1.5); ctx.lineTo(fx, fy + 6); ctx.fill();
+      }
+    }]);
+  });
+  // 殭屍
+  const zw = (mob ? 15 : 20) * k * (mob ? 1.3 : 1);
+  const shots = [];
+  if (pr && L.rep.waves[pr.w]) {
+    const W = L.rep.waves[pr.w];
+    const cap = mob ? 120 : 250;
+    const N = Math.max(6, Math.min(cap, Math.round(W.n / 2)));
+    const lanes = L.rep.plan.lanes[pr.w] || [0, 6];
+    const killRate = W.n ? W.kills / W.n : 1;
+    const R = (i, kk) => { const s0 = Math.sin(i * 127.1 + kk * 311.7 + pr.w * 17.3) * 43758.5453; return s0 - Math.floor(s0); };
+    const mix = Object.keys(PDEF_ZT);
+    for (let i = 0; i < N; i += 1) {
+      const sp = ZART[mix[Math.floor(R(i, 7) * (pr.w === 2 ? 3 : pr.w === 1 ? 2 : 4))]] || 'walker';
+      const ph0 = R(i, 2) * 0.25;
+      const p = Math.max(0, (pr.f - ph0) / 0.72) * (0.85 + R(i, 3) * 0.3);
+      if (p <= 0) continue;
+      const dies = R(i, 4) < killRate;
+      const dieAt = 0.6 + R(i, 5) * 0.38;
+      const col = lanes[0] + R(i, 1) * (lanes[1] - lanes[0] + 1);
+      const x0 = -14 + col * 4 + Math.sin(t / 700 + i) * 0.4;
+      const yy = Y0 + Math.min(p, 1) * (YW - Y0);
+      if (dies && p > dieAt) {
+        const kk = (p - dieAt) / 0.08;
+        if (kk < 1) { const [a, q] = sc.proj(x0, Y0 + dieAt * (YW - Y0)); items.push([x0 + yy, () => { ctx.globalAlpha = 1 - kk; ctx.fillStyle = '#8d6e63'; for (let j = 0; j < 5; j += 1) { ctx.beginPath(); ctx.arc(a + Math.cos(j * 1.3) * kk * 10, q - 6 - Math.sin(j * 1.7) * kk * 10, 2.4, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }]); }
+        continue;
+      }
+      const atWall = p >= 1;
+      const [a, q] = sc.proj(x0, Math.min(yy, YW - 0.5));
+      const bob = atWall ? Math.sin(t / 80 + i) * 2 : Math.sin(t / 120 + i) * 1.2;
+      items.push([x0 + yy, () => { drawZ(ctx, sp, a, q + bob, zw * 1.1); }]);
+      if (yy > -14 && yy < YW && (i + Math.floor(t / 140)) % 9 === 0) shots.push([x0, yy]);
+    }
+    if (pr.w === 4) {
+      const B = L.rep.plan.boss;
+      const bp = Math.min(1, pr.f * 1.1);
+      const bk = L.rep.waves[4]?.leak > 0 ? 1 : 0.8;
+      if (bp < bk || L.rep.held === false) {
+        const bx = COLS[(L.rep.plan.lanes[4] || [2])[0] + 1] || 0;
+        const by = Y0 + Math.min(bp, 1) * (YW - Y0);
+        const [ba, bb] = sc.proj(bx, Math.min(by, YW - 0.5));
+        items.push([bx + by, () => { drawZ(ctx, PDEF_BOSS[B]?.art || 'tank', ba, bb, zw * 2.3); }]);
+      }
+    }
+  } else if (v.tab !== 'live' || !L) {
+    // 平時：遠方徘徊的屍群
+    const N = mob ? 18 : 30;
+    for (let i = 0; i < N; i += 1) {
+      const R = (kk) => { const s0 = Math.sin(i * 127.1 + kk * 311.7) * 43758.5453; return s0 - Math.floor(s0); };
+      const sp = ['walker', 'walker', 'berserker', 'armored', 'climber'][i % 5];
+      const p = ((t / 60000) * (0.75 + R(3) * 0.5) + R(2)) % 1;
+      const x0 = -13.5 + R(1) * 27 + Math.sin(t / 900 + i) * 0.5;
+      const yy = Y0 + p * 0.3 * (YW - Y0);
+      const [a, q] = sc.proj(x0, yy);
+      items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = Math.min(1, p * 6, (1 - p) * 6); drawZ(ctx, sp, a, q, zw * 1.1); ctx.restore(); }]);
+    }
+  }
+  items.sort((p, q) => p[0] - q[0]).forEach(([, f]) => f());
+  // 槍線
+  if (shots.length) {
+    const mgs = Object.entries(st.slots).filter(([, s]) => s.t === 'mg' && !s.dmg).map(([key]) => { const [c, r] = cellOf(key); return [COLS[c], ROWS[r]]; });
+    if (mgs.length) {
+      ctx.save(); ctx.lineWidth = 1.3; ctx.strokeStyle = '#fff59d'; ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 5;
+      shots.forEach(([x, y]) => { const m0 = mgs.reduce((m, q) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(m[0] - x, m[1] - y) ? q : m)); const [a, q] = sc.proj(m0[0], m0[1], 2.5); const [c, d] = sc.proj(x, y, 1.5); ctx.beginPath(); ctx.moveTo(a, q); ctx.lineTo(c, d); ctx.stroke(); });
+      ctx.restore();
+    }
+  }
+  // 組合技標籤
+  if (!L && (!mob || v.z > 1.4)) cbs.forEach(([a, c2, cb]) => { const [x1, y1] = cellOf(a); const [x2, y2] = cellOf(c2); const [p, q] = sc.proj((COLS[x1] + COLS[x2]) / 2, (ROWS[y1] + ROWS[y2]) / 2, 3); const n = `${cb.icon} ${cb.name}`; ctx.font = `800 ${mob ? 8 : 10.5}px sans-serif`; const w = ctx.measureText(n).width + 10; ctx.fillStyle = '#006064ee'; ctx.strokeStyle = '#4dd0e1'; ctx.beginPath(); ctx.roundRect(p - w / 2, q - 9, w, mob ? 13 : 16, 6); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e0f7fa'; ctx.textAlign = 'center'; ctx.fillText(n, p, q + (mob ? 1 : 3)); });
+  // 防線標籤
+  const wl = pr ? Math.round(waveWall(L.rep, pr)) : st.wall.hp;
+  const wm = pr ? L.rep.wallMax : g.pdef.wallMax(st);
+  const [wa, wb] = sc.proj(-11, 21, 7);
+  ctx.font = `800 ${mob ? 9 : 11.5}px sans-serif`;
+  const wt = `防線 Lv${pr ? L.rep.wallLv : st.wall.lv}`;
+  const ww = Math.max(ctx.measureText(wt).width + 12, 64);
+  ctx.fillStyle = '#1E1E24e6'; ctx.beginPath(); ctx.roundRect(wa - ww / 2, wb - 22, ww, 22, 7); ctx.fill();
+  ctx.fillStyle = '#efebe9'; ctx.textAlign = 'center'; ctx.fillText(wt, wa, wb - 11);
+  ctx.fillStyle = '#000'; ctx.fillRect(wa - ww / 2 + 5, wb - 7, ww - 10, 3.5);
+  ctx.fillStyle = wl / wm < 0.3 ? '#ef5350' : '#66bb6a'; ctx.fillRect(wa - ww / 2 + 5, wb - 7, (ww - 10) * Math.max(0, Math.min(1, wl / wm)), 3.5);
+  // 戰況橫幅
+  if (pr) banners(v, L, pr);
+  else if (b.banners.innerHTML) b.banners.innerHTML = '';
+}
+
+function waveWall(rep, pr) {
+  const W = rep.waves[pr.w];
+  if (!W) return rep.wallEnd;
+  return W.wallBefore + (W.wall - W.wallBefore) * Math.min(1, pr.f);
+}
+
+function banners(v, L, pr) {
+  const b = v.board;
+  const W = L.rep.waves[pr.w];
+  const start = pr.f < 0.12 && W ? [[pr.w, 0, `☣ 第 ${pr.w + 1} 波・${W.name} ${fmt(W.n)} 隻來襲`, pr.w === 4 ? 'boss' : '']] : [];
+  const evs = [...start, ...(L.rep.events || []).filter((e) => e[0] === pr.w && pr.f >= e[1] && pr.f - e[1] < 0.18)].slice(-2);
+  const html = evs.map((e, i) => `<div class="pd-ban ${e[3]} ${i ? 'b2' : ''}">${escapeHtml(e[2])}</div>`).join('');
+  if (b.banners.dataset.h !== html) { b.banners.innerHTML = html; b.banners.dataset.h = html; }
+}
+
+// ---------- 分頁：建造 ----------
+
+function intelCard(ui, v) {
+  const g = ui.game;
+  const it = g.pdef.intel();
+  const RL = it.radar;
+  const lk = (lv) => `<span class="lk">🔒 Lv${lv}</span>`;
+  const traits = it.plan.traits.map((k) => `<span>${PDEF_TRAITS[k].icon} ${PDEF_TRAITS[k].name}${RL >= 2 ? `・${PDEF_TRAITS[k].desc}` : ''}</span>`).join('');
+  const B = PDEF_BOSS[it.plan.boss];
+  const nx = RL >= 5 ? `<span>🔮 明晚：${it.next.traits.map((k) => PDEF_TRAITS[k].name).join('、')}・${PDEF_BOSS[it.next.boss].name}</span>` : '<span class="lk dash">🔒 Lv5 首領目標・明晚預告</span>';
+  const rows = it.waves.map((w, i) => {
+    const comp = w.mix.map(([z, p]) => `<i style="width:${p * 100}%;background:${PDEF_ZT[z].color}" title="${PDEF_ZT[z].name}"></i>`).join('');
+    const lane = w.lanes[0] === 0 && w.lanes[1] === 6 ? '全線' : `第 ${w.lanes[0] + 1}～${w.lanes[1] + 1} 列`;
+    const trait = i === 4 ? `首領：${B.name}` : w.mix.some(([z]) => z === 'climber') ? '攀爬者越過電網' : w.mix.some(([z]) => z === 'armored') ? '需要穿透' : w.mix.some(([z]) => z === 'runner') ? '速度快' : '—';
+    return `<tr class="${i === 4 ? 'boss' : ''} ${i === v.wave ? 'sel' : ''}" data-action="pdWave" data-w="${i}"><td>${i + 1} ${w.name}</td><td>${RL >= 4 ? `<b>${fmt(w.n)}</b> 隻` : `約 ${fmt(Math.max(50, Math.round(w.n / 50) * 50))}`}</td><td>${RL >= 4 ? `<div class="comp">${comp}</div>` : lk(4)}</td><td>${RL >= 3 ? `<span class="lane">${lane}</span>` : lk(3)}</td><td class="hide-m">${RL >= 2 ? trait : lk(2)}</td></tr>`;
+  }).join('');
+  return `<div class="pd-card"><h4>📡 今晚情報${pdHelp('intel', '雷達站等級越高，看到的情報越詳細：<br>Lv1 波數、總數概略、天氣、首領<br>Lv2 每波特性<br>Lv3 每波進攻列（戰場上的紅色箭頭，點表格切換波次）<br>Lv4 精確數量與組成<br>Lv5 首領目標、明晚預告<br>Lv6 所有設施傷害 +5%')}<span class="lvl">雷達站 <b>Lv${RL}</b></span></h4>
+  <div class="rtop">${traits}<span class="bad">💀 首領：${B.name}${RL >= 5 ? `・${B.skill}` : ''}</span>${nx}</div>
+  <table class="wv"><tr><th>波次</th><th>數量</th><th>組成</th><th>進攻列</th><th class="hide-m">特性</th></tr>${rows}</table></div>`;
+}
+
+function costHtml(g, cost) {
+  return Object.entries(cost).map(([k, n]) => { const have = Math.floor(amountOf(g.state, k)); return `<span class="${have < n ? 'bad' : ''}">${nm(k)} ${n}<small>／${fmt(have)}</small></span>`; }).join('');
+}
+
+function donateBox(ui, v, target, need) {
+  const g = ui.game;
+  const max = g.pdef.maxDonation();
+  const amt = Math.min(v.amt, max);
+  const pick = g.pdef.pickDonation(amt);
+  const use = Object.entries(pick.use).map(([k, n]) => `${nm(k)}×${n}`).join('、') || '沒有可以捐的材料';
+  const amts = [50, 100, 200, 500].map((n) => `<button class="pd-amt ${v.amt === n ? 'on' : ''}" data-action="pdAmt" data-n="${n}">${n}</button>`).join('');
+  return `<div class="pd-don"><div class="pd-amts">捐獻點數 ${amts}<button class="pd-amt ${v.amt >= 99999 ? 'on' : ''}" data-action="pdAmt" data-n="99999">全部 ${fmt(max)}</button></div>
+  <div class="mu">會用掉：${use}</div><div class="btns"><button class="btn p" data-action="pdDonate" data-t="${target}" ${pick.pts > 0 && need ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點</button></div></div>`;
+}
+
+function facDetail(ui, v, key) {
+  const g = ui.game;
+  const st = g.pdef.state;
+  const s = st.slots[key];
+  const [c, r] = cellOf(key);
+  const F = PDEF_FACS[s.t];
+  const need = PosDefSystem.needOf(key, st);
+  const rep = g.pdef.report(st.day);
+  const kills = rep?.facKills?.[key] || 0;
+  const im = facIcon(s.t, Math.min(3, s.lv)).src;
+  const cb = combosOf(st.slots).filter(([a, b]) => a === key || b === key).map(([, , x]) => `<span class="combo">${x.icon} ${x.name}：${x.desc}</span>`).join('');
+  const br = PDEF_BRANCH[s.t];
+  let vote = '';
+  if (s.lv === 2 && !s.br) {
+    const my = g.pdef.myVote(key, st);
+    vote = `<div class="pd-sub">Lv3 進化方向（升到 Lv3 時由票數多的決定）</div><div class="br">${br.map((x, i) => { const side = i ? 'b' : 'a'; const n = (i ? s.vb : s.va) || 0; return `<button class="bo ${my === side ? 'sel' : ''}" data-action="pdVote" data-k="${key}" data-s="${side}" ${my ? 'disabled' : ''}><b>${x.icon} ${x.name}</b><small>${x.desc}</small><small class="vt">目前 ${n} 票${my === side ? '・你投這個' : ''}</small></button>`; }).join('')}</div>`;
+  } else if (s.br) {
+    const x = br.find((y) => y.id === s.br);
+    vote = `<div class="combo">${x.icon} 已進化：${x.name}・${x.desc}</div>`;
+  }
+  const repair = s.dmg ? `<div class="pd-sub bad">⚠️ 受損中：效果減半</div><div class="cost">修復：${costHtml(g, g.pdef.repairCost(key, st))}</div><div class="btns"><button class="btn r" data-action="pdRepair" data-k="${key}">🔧 修復${s.fl === 'fix' ? `（回應求援 +${PDEF.helpBonus}）` : ''}</button></div>` : '';
+  return `<div class="pd-card"><h4>${F.icon} ${branchName(s) || F.name} Lv${s.lv}${pdHelp(`f${s.t}`, `${F.name}：${F.desc}。<br>捐獻材料可以升級（最高 Lv5），Lv3 依投票進化成兩種方向之一。<br>被首領摧毀或失守時會受損，修復前效果減半。`)}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格</span></h4>
+  <div class="fd"><img src="${im}" alt=""><div class="t"><b>${escapeHtml(s.bn || '倖存者')} 建造</b><small>${rep ? `昨晚擊殺 ${fmt(kills)} 隻` : '尚未參戰'}・等級倍率 ×${PDEF_LVM[s.lv]}</small>${s.fl ? `<small class="bad">🚩 ${escapeHtml(s.fn || '')} 插旗求援：${s.fl === 'fix' ? '需要修復' : '需要升級'}</small>` : ''}</div></div>
+  ${cb}
+  ${need ? `<div class="pd-bar"><i style="width:${Math.min(100, ((s.pts || 0) / need) * 100)}%"></i><span>升級 Lv${s.lv + 1}：${fmt(s.pts || 0)} / ${fmt(need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}
+  ${vote}${repair}
+  ${need && !s.dmg ? donateBox(ui, v, key, need) : ''}
+  ${s.fl ? '' : `<div class="btns"><button class="btn" data-action="pdFlag" data-k="${key}">🚩 插旗求援</button></div>`}</div>`;
+}
+
+function buildCard(ui, v, key) {
+  const g = ui.game;
+  const st = g.pdef.state;
+  const [c, r] = cellOf(key);
+  if (!g.pdef.openRows(st).includes(r)) return `<div class="pd-card"><h4>🔒 第 ${r + 1} 排・第 ${c + 1} 格</h4><div class="mu">升級防線可以開放更多排（目前開放 ${PDEF_WALL.rows[st.wall.lv]} 排）</div></div>`;
+  const td = g.pdef.today();
+  const left = PDEF.buildPerDay - td.built;
+  const F = PDEF_FACS[v.fac];
+  const facs = PDEF_FAC_KEYS.map((k) => `<button class="fc ${v.fac === k ? 'sel' : ''}" data-action="pdFac" data-f="${k}"><img src="${facIcon(k, 1).src}" alt="">${PDEF_FACS[k].name}<small>${PDEF_FACS[k].desc}</small></button>`).join('');
+  const nb = PDEF_COMBOS.filter((x) => x.a === v.fac || x.b === v.fac).map((x) => `<span class="combo">${x.icon} 與${PDEF_FACS[x.a === v.fac ? x.b : x.a].name}相鄰：${x.name}</span>`).join('');
+  const why = g.pdef.canBuild(key, v.fac);
+  return `<div class="pd-card"><h4>➕ 建造設施${pdHelp('build', '每人每天可以建造 1 座設施，用的是自己倉庫的材料。<br>建造後全服玩家都可以捐獻升級；相鄰的特定設施會觸發組合技。')}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格・今天還能建 <b>${Math.max(0, left)}</b> 座</span></h4>
+  <div class="facs">${facs}</div>${nb}<div class="cost">${costHtml(g, F.cost)}<span>貢獻 +${pointsOf(F.cost)}</span></div>
+  <div class="btns"><button class="btn p" data-action="pdBuild" data-k="${key}" ${why ? 'disabled' : ''}>建造${F.name}</button>${why ? `<span class="mu">${escapeHtml(why)}</span>` : ''}</div></div>`;
+}
+
+function wallCard(ui, v, compact = false) {
+  const g = ui.game;
+  const st = g.pdef.state;
+  const max = g.pdef.wallMax(st);
+  const need = PosDefSystem.needOf('wall', st);
+  const gap = max - st.wall.hp;
+  return `<div class="pd-card"><h4>🧱 防線 Lv${st.wall.lv}${pdHelp('wall', `防線被殭屍衝破就失守。<br>捐獻時先修復耐久（1 點修 ${PDEF_WALL.repairPer}），滿了才累積升級。<br>升級會提高耐久並開放更多排可以建造（Lv6 開放全部 6 排）。<br>每晚守住後自動回復 ${Math.round(PDEF.wallRegen * 100)}%。`)}<span class="lvl">開放 ${PDEF_WALL.rows[st.wall.lv]} / 6 排</span></h4>
+  <div class="pd-bar hp"><i style="width:${(st.wall.hp / max) * 100}%"></i><span>耐久 ${fmt(st.wall.hp)} / ${fmt(max)}</span></div>
+  ${need ? `<div class="pd-bar"><i style="width:${(st.wall.pts / need) * 100}%"></i><span>升級 Lv${st.wall.lv + 1}：${fmt(st.wall.pts)} / ${fmt(need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}
+  ${compact ? '<div class="btns"><button class="btn p" data-action="pdBsel" data-k="wall">捐獻防線</button></div>' : donateBox(ui, v, 'wall', need || gap > 0)}</div>`;
+}
+
+function flagsCard(ui) {
+  const g = ui.game;
+  const fl = g.pdef.flags();
+  if (!fl.length) return '';
+  return `<div class="pd-card"><h4>🚩 求援中${pdHelp('flag', `任何人都可以為設施插旗求援。<br>回應求援（修復或為插旗的設施捐獻）多記 ${PDEF.helpBonus} 點貢獻。`)}</h4><div class="help">${fl.map((f) => { const [c, r] = cellOf(f.key); return `<div class="hp1">🚩 <span><b>${PDEF_FACS[f.t].name} Lv${f.lv}</b>・第 ${r + 1} 排第 ${c + 1} 格・${f.fl === 'fix' ? '<span class="bad">需要修復</span>' : '需要升級'}（${escapeHtml(f.fn || '')}）</span><button class="btn sm ${f.fl === 'fix' ? 'r' : 'p'}" data-action="pdSel" data-k="${f.key}">${f.fl === 'fix' ? '🔧 修復' : '⬆ 捐獻'}</button></div>`; }).join('')}</div></div>`;
+}
+
+function myCard(ui) {
+  const g = ui.game;
+  const td = g.pdef.today();
+  return `<div class="pd-card mine"><b>今天的貢獻</b><span>💠 ${fmt(td.pts)} 點</span><span>🏗️ 建造 ${td.built} / ${PDEF.buildPerDay}</span><span>🃏 預約 ${td.cards.length} / ${g.pdef.heliCards()}</span>${td.dirty ? '<span class="mu">⏳ 同步中</span>' : ''}</div>`;
+}
+
+function buildTab(ui, v) {
+  const g = ui.game;
+  const st = g.pdef.state;
+  let sel = '';
+  if (v.sel) sel = st.slots[v.sel] ? facDetail(ui, v, v.sel) : buildCard(ui, v, v.sel);
+  else sel = `<div class="pd-card hint">👆 點戰場上的格子：空地可以建造，已有的設施可以捐獻升級、投票進化或插旗求援。</div>`;
+  return `${myCard(ui)}${sel}${flagsCard(ui)}${intelCard(ui, v)}${v.sel ? '' : wallCard(ui, v)}`;
+}
+
+// ---------- 分頁：基地 ----------
+
+function baseTab(ui, v) {
+  const g = ui.game;
+  const st = g.pdef.state;
+  const RL = st.base.radar.lv;
+  const rNeed = PosDefSystem.needOf('radar', st);
+  const lad = PDEF_RADAR.slice(1).map((d, i) => { const lv = i + 1; return `<div class="ld ${lv <= RL ? 'on' : lv === RL + 1 ? 'nx' : 'off'}"><b>Lv${lv}</b><span>${d}</span>${lv <= RL ? '✓' : ''}</div>`; }).join('');
+  const radar = `<div class="pd-card"><h4>📡 雷達站 Lv${RL}${pdHelp('radar', '雷達站等級越高，建造分頁的今晚情報越詳細，Lv6 另外讓所有設施傷害 +5%。')}</h4>
+  <div class="fd"><img src="${baseIcon('radar')}" alt=""><div class="t" style="flex:1">${rNeed ? `<div class="pd-bar"><i style="width:${(st.base.radar.pts / rNeed) * 100}%"></i><span>Lv${RL + 1}：${fmt(st.base.radar.pts)} / ${fmt(rNeed)}</span></div>` : '<b>已達最高等級</b>'}</div></div>
+  <div class="lad">${lad}</div>${rNeed ? (v.bsel === 'radar' ? donateBox(ui, v, 'radar', rNeed) : '<div class="btns"><button class="btn p" data-action="pdBsel" data-k="radar">捐獻升級</button></div>') : ''}</div>`;
+  const bb = ['heli', 'ammo', 'eng'].map((k) => {
+    const B = PDEF_BASE[k];
+    const b = st.base[k];
+    const need = PosDefSystem.needOf(k, st);
+    const eff = k === 'heli' ? `每人每晚可用 ${PDEF_CARD.perNight[b.lv]} 張戰術卡` : k === 'ammo' ? `所有設施傷害 +${b.lv * 3}%` : `修復花費 -${b.lv * 10}%${b.lv >= 2 ? '・一次修 2 座' : ''}`;
+    return `<div class="bcard"><div class="top"><img src="${baseIcon(k)}" alt=""><div><b>${B.icon} ${B.name} Lv${b.lv}</b><small>${B.desc}</small><small class="ok">目前：${eff}</small></div></div>
+    ${need ? `<div class="pd-bar"><i style="width:${(b.pts / need) * 100}%"></i><span>Lv${b.lv + 1}：${fmt(b.pts)} / ${fmt(need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}
+    ${need ? (v.bsel === k ? donateBox(ui, v, k, need) : `<div class="btns"><button class="btn sm p" data-action="pdBsel" data-k="${k}">捐獻升級</button></div>`) : ''}</div>`;
+  }).join('');
+  const s = st.streak;
+  const mul = (d) => Math.min(PDEF_REWARD.streakMax, 1 + PDEF_REWARD.streakStep * d);
+  const sk = [1, 2, 3, 4, 5, 6, 7].map((i) => { const d = Math.max(1, s - 2) + i - 1; return `<div class="sk ${d > s + 1 ? 'off' : ''} ${d === s + 1 ? 'now' : ''}"><i style="height:${14 + Math.min(10, d) * 6}px"></i>${d === s + 1 ? '今晚' : `第 ${d} 晚`}<br>×${mul(d).toFixed(1)}</div>`; }).join('');
+  const streak = `<div class="pd-card"><h4>🔥 連勝與獎勵${pdHelp('streak', '每守住一晚連勝 +1：屍潮變強、補給箱倍率也提高（最多 ×2）。<br>失守時連勝歸零、防線剩一半耐久、部分設施受損，補給箱只剩 3 成且沒有戰術卡與兌換幣。')}<span class="lvl">目前 <b>${s}</b> 連勝</span></h4><div class="streak">${sk}</div>
+  <div class="mu">今晚守住：補給箱 <b class="gold">×${mul(s + 1).toFixed(1)}</b>・失守：連勝歸零</div></div>`;
+  return `${wallCard(ui, v, v.bsel !== 'wall')}${radar}<div class="pd-card"><h4>🏕️ 基地建築${pdHelp('base', '全服一起捐獻升級，效果所有人共享。')}</h4><div class="bb">${bb}</div></div>${streak}`;
+}
+
+// ---------- 分頁：戰術卡 ----------
+
+function tacTab(ui, v) {
+  const g = ui.game;
+  const p = g.pdef.st;
+  const si = g.pdef.seasonInfo();
+  const keys = [...PDEF_CARD_KEYS, 'season'];
+  const tok = Number(g.state.player?.tokens) || 0;
+  const cards = keys.map((k) => {
+    const C = g.pdef.cardInfo(k);
+    const n = p.hand[k] || 0;
+    return `<button class="tc r${C.r} ${v.card === k ? 'sel' : ''} ${n ? '' : 'none'}" data-action="pdCard" data-k="${k}"><span class="rar">${k === 'season' ? '限定' : RAR[C.r]}</span>${n ? `<span class="cnt">×${n}</span>` : ''}<div class="art">${C.icon}</div><b>${C.name}</b><small>${C.desc}</small></button>`;
+  }).join('');
+  const td = g.pdef.today();
+  const max = g.pdef.heliCards();
+  const locked = g.pdef.phase() !== 'build';
+  let act = '';
+  if (v.card) {
+    const C = g.pdef.cardInfo(v.card);
+    const n = p.hand[v.card] || 0;
+    const trig = Object.entries(PDEF_TRIGGERS).map(([k, t]) => `<option value="${k}" ${v.trig === k ? 'selected' : ''}>${t}</option>`).join('');
+    const lane = LANE_KEYS.map((k) => `<option value="${k}" ${v.lane === k ? 'selected' : ''}>${LANE_NAMES[k]}</option>`).join('');
+    const price = PDEF_CARD.price[C.r];
+    act = `<div class="trig"><b>${C.icon} ${C.name}</b><label>時機 <select data-pd="trig">${trig}</select></label><label>位置 <select data-pd="lane">${lane}</select></label>
+    <button class="btn p" data-action="pdBook" ${n && !locked && td.cards.length < max ? '' : 'disabled'}>預約今晚使用</button>${v.card !== 'season' ? `<button class="btn" data-action="pdBuy" ${tok >= price ? '' : 'disabled'}>🎟️${price} 換一張</button>` : ''}</div>`;
+  }
+  const booked = td.cards.map((c, i) => { const C = g.pdef.cardInfo(c[0]); return `<div class="hp1 ok">${C.icon} <span><b>${C.name}</b>・${PDEF_TRIGGERS[c[1]]}・${LANE_NAMES[c[2]]}</span>${locked ? '' : `<button class="btn sm" data-action="pdUnbook" data-i="${i}">取消</button>`}</div>`; }).join('') || '<div class="mu">還沒有預約</div>';
+  // 全服排程
+  const day = PosDefSystem.cycle();
+  const all = Object.values(g.pdef.contrib(day));
+  const byW = [[], [], [], [], [], []];
+  all.forEach((a) => (Array.isArray(a?.[4]) ? a[4] : []).forEach((c) => {
+    const C = g.pdef.cardInfo(c[0]);
+    if (!C) return;
+    const w = /^w[1-5]$/.test(c[1]) ? Number(c[1][1]) - 1 : c[1] === 'boss' ? 4 : 5;
+    byW[w].push(`${escapeHtml(String(a[0] || ''))} ${C.icon}`);
+  }));
+  const tl = ['1 普通', '2 疾奔', '3 裝甲', '4 大群', '5 首領', '特殊'].map((w, i) => `<div class="tw ${i === 4 ? 'boss' : ''}"><b>${w}</b>${byW[i].slice(0, 5).map((x) => `<span class="tk2">${x}</span>`).join('')}${byW[i].length > 5 ? `<span class="tk2">+${byW[i].length - 5}</span>` : ''}</div>`).join('');
+  const nAll = byW.reduce((s, x) => s + x.length, 0);
+  return `<div class="pd-card"><h4>🃏 我的手牌${pdHelp('hand', `手牌最多 ${PDEF_CARD.hand} 張、同一種最多 ${PDEF_CARD.perKind} 張，超過上限自動換成兌換幣。<br>每晚可以預約的張數＝直升機坪等級。同一波同一種卡疊加時效果遞減（第 2 張 70%、第 3 張起 50%）。<br>每月一個賽季，賽季結束未使用的卡換成少量兌換幣。<br>19:55 後不能再預約或取消。`)}<span class="lvl">手牌 <b>${g.pdef.handCount()} / ${PDEF_CARD.hand}</b>・今晚可用 <b>${max}</b> 張・🎟️${fmt(tok)}</span></h4>
+  <div class="rtop"><span>🏆 賽季 ${si.key}</span><span>⏳ 剩 ${Math.max(0, Math.ceil((si.end - Date.now()) / 86400000))} 天</span><span class="bad">${si.card.icon} 限定：${si.card.name}</span></div>
+  <div class="tcs">${cards}</div>${act || '<div class="mu" style="margin-top:8px">點一張卡選擇觸發時機與位置</div>'}</div>
+  <div class="pd-card"><h4>📋 今晚預約 ${td.cards.length} / ${max}</h4><div class="help">${booked}</div></div>
+  <div class="pd-card"><h4>🎴 取得卡牌</h4><div class="help">
+  <div class="hp1 ok">🎁 <span><b>每日免費</b>・普通卡 1 張</span><button class="btn sm p" data-action="pdFree" ${g.pdef.canFree() ? '' : 'disabled'}>${g.pdef.canFree() ? '領取' : '已領'}</button></div>
+  <div class="hp1 dim">🏆 <span><b>守住後抽卡</b>・貢獻前 10% 抽 3 張、前 50% 抽 2 張、其他 1 張</span></div>
+  <div class="hp1 dim">🎟️ <span><b>兌換幣換卡</b>・普通 ${PDEF_CARD.price[1]}・稀有 ${PDEF_CARD.price[2]}・史詩 ${PDEF_CARD.price[3]}（選卡後兌換）</span></div></div></div>
+  <div class="pd-card"><h4>🗓️ 全服戰術排程<span class="lvl">已預約 ${nAll} 張</span></h4><div class="tl">${tl}</div></div>`;
+}
+
+// ---------- 分頁：觀戰 ----------
+
+function liveTab(ui, v) {
+  const g = ui.game;
+  const now = Date.now();
+  const L = live(g, v, now);
+  const st = g.pdef.state;
+  const last = g.pdef.report(st.day);
+  if (L && !L.rep) return '<div class="pd-card"><div class="live"><i></i>屍潮來襲中・戰報計算中，請稍候…</div></div>';
+  if (L) {
+    const pr = progress(L, now);
+    const rep = L.rep;
+    const W = rep.waves[pr.w];
+    const wl = waveWall(rep, pr);
+    const sums = rep.waves.slice(0, pr.w).map((w, i) => [i, 1, `✅ 第 ${i + 1} 波・${w.name}：擊殺 ${fmt(w.kills)} / ${fmt(w.n)}${w.leak ? `・${fmt(w.leak)} 隻衝到防線` : ''}`, 'win']);
+    const feed = [...(rep.events || []).filter((e) => e[0] < pr.w || (e[0] === pr.w && e[1] <= pr.f)), ...sums].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(-8).reverse().map((e) => `<div class="fe ${e[3]}">${escapeHtml(e[2])}</div>`).join('') || '<div class="mu">屍潮逼近中…</div>';
+    const shown = rep.waves.slice(0, pr.w).reduce((s, w) => s + w.kills, 0) + Math.round((W?.kills || 0) * Math.min(1, pr.f));
+    const end = pr.done ? `<div class="pd-card ${rep.held ? 'win' : 'lose'}"><h4>${rep.held ? '🎉 守住了！' : '☠️ 防線失守'}</h4><div class="mu">擊殺 ${fmt(rep.kills)} / ${fmt(rep.total)} 隻・獎勵已自動發放（見事件紀錄與報告）</div></div>` : '';
+    return `<div class="pd-card status"><div><div class="live"><i></i>${v.replayAt ? '重播' : '直播中'}・第 ${pr.w + 1} / 5 波・${W?.name || ''}</div><small>參與 ${rep.players} 人・擊殺 ${fmt(shown)} 隻</small></div><div style="flex:1;margin-left:10px"><small>防線耐久</small><div class="hpbig"><i style="width:${Math.max(0, (wl / rep.wallMax) * 100)}%"></i><span>${fmt(wl)} / ${fmt(rep.wallMax)}</span></div></div></div>
+    ${end}<div class="pd-card"><h4>📣 戰況</h4><div class="feed">${feed}</div></div>${rankCard(g, rep)}`;
+  }
+  const t = PosDefSystem.times(PosDefSystem.cycle(now));
+  const next = `<div class="pd-card status"><div><b>下一場</b><small>今晚 20:00 開戰・19:55 鎖定戰術卡</small></div><div class="clock">${formatDuration(t.battle - now)}</div></div>`;
+  if (!last) return `${next}<div class="pd-card"><div class="mu">還沒有戰報。建造第一座設施，今晚 20:00 一起守住陣地！</div></div>`;
+  const me = g.pdef.myRank(last);
+  return `${next}<div class="pd-card ${last.held ? 'win' : 'lose'}"><h4>${last.held ? '🎉 上一場守住了' : '☠️ 上一場失守'}<span class="lvl">${last.streak + (last.held ? 1 : 0)} 連勝</span></h4>
+  <div class="mu">擊殺 ${fmt(last.kills)} / ${fmt(last.total)} 隻・防線剩 ${fmt(last.wallEnd)} / ${fmt(last.wallMax)}・參與 ${last.players} 人${me ? `・你第 ${me.rank} 名（${fmt(me.score)} 點）` : ''}</div>
+  <div class="wvr">${last.waves.map((w, i) => `<span>${i + 1} ${w.name}<b>${fmt(w.kills)}/${fmt(w.n)}</b></span>`).join('')}</div>
+  <div class="btns"><button class="btn p" data-action="pdReplay">▶ 重看戰鬥</button></div></div>${rankCard(g, last)}
+  <div class="pd-card"><h4>🎁 獎勵</h4><div class="mu">參與者（當天建造或捐獻）依貢獻名次獲得：防線補給箱（連勝越高越多）、戰術卡、前 10 名兌換幣，擊殺的殭屍掉落腐肉依貢獻分配。</div></div>`;
+}
+
+function rankCard(g, rep) {
+  const bh = g.pdef.short();
+  const rows = (rep.rank || []).slice(0, 10).map((r, i) => `<span class="n">${i + 1}</span><span class="${r[0] === bh ? 'me' : ''}">${escapeHtml(r[1])}</span><span class="h">☠ ${fmt(r[3])}</span><span class="${r[0] === bh ? 'me' : ''}">${fmt(r[2])}</span>`).join('');
+  return rows ? `<div class="pd-card"><h4>🏅 貢獻排行${pdHelp('rank', `貢獻＝當天建造、捐獻、修復的點數＋自己建造的設施與戰術卡擊殺 ×${PDEF.killPts}。`)}</h4><div class="rk">${rows}</div></div>` : '';
+}
+
+// ---------- 操作 ----------
+
+async function onAction(ui, v, a, d, el) {
+  const g = ui.game;
+  const toast = (r) => { if (!r) return; ui.toastEl?.show?.(r.ok ? r.msg : r.reason, r.ok ? 'success' : 'danger'); };
+  const redo = () => { v.sig = ''; refresh(ui, v); if (v.board && v.sel && !v.board.pop.hidden) showPop(ui, v); };
+  switch (a) {
+    case 'pdTab': v.tab = d.tab; v.bsel = null; if (v.board) v.board.pop.hidden = true; layout(ui, v); return;
+    case 'pdWave': v.wave = Number(d.w) || 0; redo(); return;
+    case 'pdZoom': if (v.board) { if (d.d === '0') { v.z = 1; v.tx = 0; v.ty = 0; applyZoom(v); } else zoomAt(v, d.d === '1' ? 1.3 : 1 / 1.3, v.board.VW / 2, v.board.VH / 2); } return;
+    case 'pdPopClose': if (v.board) v.board.pop.hidden = true; v.sel = null; redo(); return;
+    case 'pdSel': v.sel = d.k; if (v.tab !== 'build') { v.tab = 'build'; layout(ui, v); } else redo(); return;
+    case 'pdFac': v.fac = d.f; redo(); return;
+    case 'pdAmt': v.amt = Number(d.n) || 100; redo(); return;
+    case 'pdBsel': v.bsel = d.k; redo(); return;
+    case 'pdCard': v.card = v.card === d.k ? null : d.k; redo(); return;
+    case 'pdReplay': v.replayAt = Date.now(); v.tab = 'live'; layout(ui, v); return;
+    case 'pdFree': toast(g.pdef.claimFree()); redo(); return;
+    case 'pdBuy': toast(g.pdef.buyCard(v.card)); redo(); return;
+    case 'pdBook': {
+      const box = v.root;
+      v.trig = box.querySelector('[data-pd="trig"]')?.value || v.trig;
+      v.lane = box.querySelector('[data-pd="lane"]')?.value || v.lane;
+      toast(g.pdef.book(v.card, v.trig, v.lane));
+      redo();
+      return;
+    }
+    case 'pdUnbook': toast(g.pdef.unbook(Number(d.i))); redo(); return;
+    default: break;
+  }
+  if (!['pdBuild', 'pdDonate', 'pdRepair', 'pdVote', 'pdFlag'].includes(a)) return;
+  if (v.busy) return;
+  v.busy = true;
+  if (el) el.disabled = true;
+  try {
+    let r;
+    if (a === 'pdBuild') r = await g.pdef.build(d.k, v.fac);
+    if (a === 'pdDonate') r = await g.pdef.donate(d.t, v.amt >= 99999 ? 1e9 : v.amt);
+    if (a === 'pdRepair') r = await g.pdef.repair(d.k);
+    if (a === 'pdVote') r = await g.pdef.vote(d.k, d.s);
+    if (a === 'pdFlag') r = await g.pdef.flag(d.k);
+    toast(r);
+    if (r?.ok) g.requestSave?.();
+  } finally {
+    v.busy = false;
+    redo();
+  }
+}
