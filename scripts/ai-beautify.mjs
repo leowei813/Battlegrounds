@@ -38,6 +38,10 @@ if (!account || !token) {
 }
 const count = Math.max(1, Math.min(50, Number.parseInt(env.AI_COUNT || '1', 10) || 1));
 const size = Math.max(256, Math.min(1920, Number.parseInt(env.AI_SIZE || '768', 10) || 768));
+/** 目前遊戲地圖圖示的畫風（G、H 用；H 另外附上地圖圖示當風格參考圖） */
+const GAME_STYLE = 'isometric 2.5D casual strategy game icon art, thick rounded dark charcoal outline around the whole silhouette, flat two-tone cel shading with lighter top-facing surfaces and darker side surfaces, clean saturated colors, simple bold readable shapes, soft rounded organic forms (not blocky, not voxel), small soft contact shadow, readable at small icon size';
+const REF_STYLES = new Set(['H']);
+
 /** 預設畫風（重新設計用） */
 const STYLE_PRESETS = {
   A: ['手繪厚塗', 'stylized hand-painted 3D game character, chunky exaggerated proportions, thick painterly textures, soft rim light, vibrant saturated colors, polished mobile strategy game splash art quality'],
@@ -45,12 +49,14 @@ const STYLE_PRESETS = {
   C: ['黑暗寫實', 'dark gritty semi-realistic concept art, detailed anatomy and torn clothing, dramatic low-key lighting, muted desaturated palette with sickly green accents, AAA horror game character sheet quality'],
   D: ['可愛Q版', 'cute chibi vector game character, big head small body, rounded shapes, clean smooth outlines, soft gradient shading, bright friendly colors, sticker style, funny rather than scary'],
   E: ['日式動畫', 'Japanese anime illustration, crisp clean lineart, two-tone cel shading with sharp shadow edges, expressive eyes, vivid colors, polished anime game character key art'],
+  G: ['遊戲同款', GAME_STYLE],
+  H: ['遊戲同款＋參考圖', GAME_STYLE],
   F: ['日式彩色漫畫', 'full-color Japanese manga illustration, bold expressive ink lineart with subtle screentone texture, vibrant colors with cel shading, dramatic horror manga atmosphere, colored manga cover art quality'],
 };
 const styleIn = (env.AI_STYLE || '').trim();
 const styles = !styleIn ? [['default', DEFAULT_STYLE]]
   : /^presets?$/i.test(styleIn) ? Object.entries(STYLE_PRESETS).filter(([k]) => 'ABCD'.includes(k)).map(([k, [, v]]) => [k, v])
-    : /^[A-F](\s*,\s*[A-F])*$/i.test(styleIn) ? styleIn.toUpperCase().split(',').map((k) => [k.trim(), STYLE_PRESETS[k.trim()][1]])
+    : /^[A-H](\s*,\s*[A-H])*$/i.test(styleIn) ? styleIn.toUpperCase().split(',').map((k) => [k.trim(), STYLE_PRESETS[k.trim()][1]])
       : styleIn.split('||').map((v, i) => [`S${i + 1}`, v.trim()]).filter(([, v]) => v);
 const styleName = (k) => (STYLE_PRESETS[k] ? `${k} ${STYLE_PRESETS[k][0]}` : k);
 const style = styles.map(([, v]) => v).join(' / ');
@@ -135,9 +141,26 @@ async function prepInput(file) {
 }
 
 /** 呼叫 Workers AI；錯誤訊息只輸出 API 回傳的錯誤內容，不含網址與金鑰 */
-async function run(input, w, h, st, concept) {
+/** 風格參考圖：用遊戲程式畫出幾個地圖地點圖示拼成一張（小於 512x512） */
+let refCache = null;
+async function styleRef() {
+  if (refCache) return refCache;
+  const { poiIconSvg } = await import('../src/map/poiIcons.js');
+  const use = ['hospital', 'military', 'supermarket', 'school', 'police', 'residential'];
+  const tiles = await Promise.all(use.map((t) => sharp(Buffer.from(poiIconSvg(t, 'large', { px: 160 })))
+    .resize(160, 160, { fit: 'contain', background: '#e6e6e6' }).flatten({ background: '#e6e6e6' }).png().toBuffer()));
+  refCache = await sharp({ create: { width: 500, height: 340, channels: 3, background: '#e6e6e6' } })
+    .composite(tiles.map((b, i) => ({ input: b, left: (i % 3) * 165 + 5, top: Math.floor(i / 3) * 165 + 5 }))).png().toBuffer();
+  fs.writeFileSync(path.join(out, 'style-ref.png'), refCache);
+  return refCache;
+}
+
+async function run(input, w, h, st, concept, ref = null) {
   const form = new FormData();
-  if (concept) {
+  if (concept && ref) {
+    form.append('prompt', `Original game character design: ${concept}. Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look), but as a smooth rounded organic character, not made of blocks. Art style: ${st}. Single character only, full body, three-quarter view facing right, centered, plain solid light gray background, no buildings, no text, no frame.`);
+    form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
+  } else if (concept) {
     form.append('prompt', `Original game character design: ${concept}. Art style: ${st}. Single character, full body, three-quarter view facing right, centered, plain solid light gray background, no text, no logo, no frame.`);
   } else {
     form.append('prompt', `Redraw image 0 as the same subject with the same composition, camera angle, silhouette and colors, but in this style: ${st}. Keep it a single game asset centered on a plain solid light gray background, no text, no frame.`);
@@ -200,7 +223,7 @@ for (const src of files) {
     const tag = multi ? `.${sk}` : '';
     try {
       console.log(`- ${rel}${multi ? `｜${styleName(sk)}` : ''}（→ ${ow}x${oh}）`);
-      const img = await run(buf, ow, oh, st, src.concept);
+      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null);
       const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
       fs.writeFileSync(path.join(out, `${name}${tag}.ai.${ext}`), img);
       rows.push(`| ${rel} | ${styleName(sk)} | ${src.concept ? '（不參考現有圖片）' : `<img src="${name}.orig.png" width="200">`} | <img src="${name}${tag}.ai.${ext}" width="200"> |`);
