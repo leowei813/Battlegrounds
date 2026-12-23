@@ -9626,6 +9626,131 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(mg.vehicles?.[0]?.locked === true && !mg.vehicles?.[1]?.locked, '遷移：已升星的載具自動上鎖');
 }
 
+// v19.18：陣地防線
+const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood: 1, nail: 2, scrap: 2, glass: 2, bulb: 2, ironWire: 2, ironPlate: 6, switch: 6, battery: 6, hinge: 6, rebar: 6, steelPipe: 12, firingPin: 12, aluminum: 12, circuit: 12 }[k] || 1) * v, 0);
+{
+  const { MemoryObjects: MOP } = await import('../src/multiplayer/SharedWorld.js');
+  const { SUPPLIES } = await import('../src/config/supplies.js');
+  const { PosDefSystem: PDS } = await import('../src/systems/PosDefSystem.js');
+  const PSIM = await import('../src/systems/posDefSim.js');
+  const PCFG = await import('../src/config/posDefense.js');
+  const { fieldScene, facIcon, baseIcon } = await import('../src/map/defenseArt.js');
+  // 設定
+  assert(PCFG.PDEF_FAC_KEYS.every((k) => PCFG.PDEF_BRANCH[k]?.length === 2 && Object.keys(PCFG.PDEF_FACS[k].cost).every((m) => SUPPLIES[m] || m === 'wood' || m === 'fuel')), '陣地防線：6 種設施都有花費與兩種 Lv3 進化');
+  assert(PCFG.PDEF_WALL.hp.length === 7 && PCFG.PDEF_WALL.rows[6] === 6 && PCFG.PDEF_WALL.up.length === 5, '陣地防線：防線 6 級、Lv6 開放全部 6 排');
+  assert(Object.keys(PCFG.PDEF_POINTS).every((k) => k === 'wood' || SUPPLIES[k]), '陣地防線：捐獻材料都存在');
+  assert(PCFG.PDEF_CARD_KEYS.length === 9 && [1, 2, 3].every((r) => PCFG.PDEF_CARD_KEYS.filter((k) => PCFG.PDEF_CARDS[k].r === r).length === 3) && Object.keys(PCFG.PDEF_SEASON_CARD).length === 12, '陣地防線：9 種戰術卡（普通／稀有／史詩各 3）＋每月限定卡');
+  // 模擬：固定種子、強度隨評分與連勝提高
+  const board = (n, lv) => { const o = {}; let i = 0; const T = ['mg', 'mg', 'mg', 'fire', 'fire', 'spike', 'mine', 'fence', 'light']; for (let r = 5; r >= 0 && i < n; r -= 1) for (let c = 0; c < 7 && i < n; c += 1, i += 1) o[`${c},${r}`] = { t: T[i % T.length], lv }; return o; };
+  const inp = { day: 21000, slots: board(28, 2), wallLv: 3, wallHp: 2300, base: {}, streak: 2, players: 20, cards: [{ pid: 'a', k: 'heli', trig: 'w4', lane: 'M', name: 'A' }] };
+  const r1 = PSIM.simulate(inp);
+  const r2 = PSIM.simulate(JSON.parse(JSON.stringify(inp)));
+  assert(JSON.stringify(r1) === JSON.stringify(r2), '陣地防線：同樣的輸入算出同樣的戰鬥（所有玩家看同一場）');
+  assert(r1.waves.length >= 1 && r1.waves.length <= 5 && r1.kills > 0 && r1.total === PSIM.hordeSize(2, 20), '陣地防線：戰鬥有波次與擊殺');
+  assert(r1.cardKills.a > 0 && r1.events.some((e) => e[2].includes('直升機')), '陣地防線：戰術卡在指定波次發動並計入擊殺');
+  assert(PSIM.hordeSize(0, 1) === 500 && PSIM.hordeSize(99, 999) === Math.round(500 * 1.8 * 1.3), '陣地防線：屍潮數量 500 起、連勝與人數加成有上限');
+  assert(PSIM.hpMulOf(60, 5) > PSIM.hpMulOf(60, 0) && PSIM.hpMulOf(80, 0) > PSIM.hpMulOf(40, 0), '陣地防線：連勝越高、防線越強，屍潮越強');
+  let held = 0;
+  for (let d = 0; d < 12; d += 1) if (PSIM.simulate({ ...inp, day: 22000 + d, streak: 0, cards: [] }).held) held += 1;
+  assert(held >= 9, `陣地防線：一般陣地 0 連勝大多守得住（${held}/12）`);
+  const st0 = { 0: 0 };
+  assert(PSIM.ratingOf({ a: { lv: 2 }, b: { lv: 1, dmg: 1 } }) === 1.6 + 0.5 && st0[0] === 0, '陣地防線：受損設施評分減半');
+  // 圖像
+  const fsc = fieldScene(400);
+  assert(fsc.w === 400 && fsc.h > 0 && /^data:image\/svg/.test(fsc.src) && fsc.proj(0, 0).length === 2, '陣地防線：戰場圖與座標換算');
+  assert(PCFG.PDEF_FAC_KEYS.every((k) => /^data:image\/svg/.test(facIcon(k, 3).src)) && ['radar', 'heli', 'ammo', 'eng'].every((k) => /^data:image\/svg/.test(baseIcon(k))), '陣地防線：設施與基地建築圖示');
+  // 兩位玩家：建造、捐獻、投票、求援、修復、戰術卡、結算
+  const mkP = (name, id) => {
+    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
+    gx.world = { ...(gx.world || {}), myId: id };
+    gx.state.resources.wood = 20000;
+    gx.state.resources.fuel = 2000;
+    gx.equipment.addSupplies({ nail: 400, scrap: 400, rebar: 40, glass: 100, steelPipe: 20, bulb: 100, ironWire: 200, battery: 40, switch: 20, firingPin: 20, ironPlate: 20 });
+    return gx;
+  };
+  const pA = mkP('DefA', 'pdA');
+  const pB = mkP('DefB', 'pdB');
+  const storeP = new MOP();
+  pA.shared.backend = storeP;
+  pB.shared.backend = storeP;
+  const now0 = PDS.times(PDS.cycle(Date.now())).start + 10 * 3600000;
+  const dayP = PDS.cycle(now0);
+  assert(pA.pdef.phase(now0) === 'build' && pA.pdef.phase(PDS.times(dayP).book + 1000) === 'lock' && pA.pdef.phase(PDS.times(dayP).battle + 1000) === 'live', '陣地防線：時程（建造、19:55 鎖卡、20:00 開戰）');
+  assert(PDS.cycle(PDS.times(dayP).battle + 1000) === dayP + 1, '陣地防線：20:00 後的貢獻算明晚');
+  assert(pA.pdef.canBuild('0,0', 'mg', now0).includes('還沒開放'), '陣地防線：防線 Lv1 只開放最靠近防線的 2 排');
+  const wood0 = pA.state.resources.wood;
+  let rr = await pA.pdef.build('0,5', 'mg', now0);
+  assert(rr.ok && pA.pdef.state.slots['0,5']?.t === 'mg' && pA.state.resources.wood === wood0 - 60, '陣地防線：建造機槍塔並扣材料');
+  assert(!(await pA.pdef.build('1,5', 'fire', now0)).ok, '陣地防線：每人每天只能建 1 座');
+  assert(!(await pB.pdef.build('0,5', 'fire', now0)).ok, '陣地防線：已有設施的格子不能再蓋');
+  assert((await pB.pdef.build('0,4', 'light', now0)).ok, '陣地防線：另一位玩家建造');
+  assert(pA.pdef.today(now0).pts === pointsOfCost(PCFG.PDEF_FACS.mg.cost), '陣地防線：建造記入貢獻點數');
+  rr = await pB.pdef.vote('0,5', 'b', now0);
+  assert(!rr.ok, '陣地防線：Lv1 設施還不能投票');
+  rr = await pA.pdef.donate('0,5', 1500, now0);
+  assert(rr.ok && pA.pdef.state.slots['0,5'].lv === 2, '陣地防線：捐獻升級設施（Lv2）');
+  const syncP = async () => { await pA.shared.poll(); await pB.shared.poll(); };
+  await syncP();
+  assert((await pB.pdef.vote('0,5', 'b', now0)).ok && !(await pB.pdef.vote('0,5', 'a', now0)).ok, '陣地防線：Lv2 投票進化方向（每人一票）');
+  rr = await pA.pdef.donate('0,5', 4000, now0);
+  assert(rr.ok && pA.pdef.state.slots['0,5'].lv === 3 && pA.pdef.state.slots['0,5'].br === 'shot', '陣地防線：升到 Lv3 依票數進化（散彈塔）');
+  await syncP();
+  assert((await pB.pdef.flag('0,5', now0)).ok, '陣地防線：插旗求援');
+  await syncP();
+  assert(pA.pdef.flags().length === 1, '陣地防線：其他玩家看得到求援旗');
+  const ptsB = pB.pdef.today(now0).pts;
+  assert((await pB.pdef.donate('0,5', 100, now0)).ok && pB.pdef.today(now0).pts === ptsB + 100 + PCFG.PDEF.helpBonus, '陣地防線：回應求援多記貢獻');
+  const wl0 = pA.pdef.state.wall.pts;
+  assert((await pA.pdef.donate('wall', 300, now0)).ok && pA.pdef.state.wall.pts === wl0 + 300, '陣地防線：捐獻防線');
+  assert((await pA.pdef.donate('radar', 200, now0)).ok && pA.pdef.state.base.radar.pts === 200, '陣地防線：捐獻基地建築');
+  const pk = pA.pdef.pickDonation(100);
+  assert(pk.pts <= 100 && pk.pts > 90 && Object.keys(pk.use).every((k) => PCFG.PDEF_POINTS[k]), '陣地防線：自動挑選捐獻材料');
+  // 戰術卡
+  assert(pA.pdef.claimFree(now0).ok && !pA.pdef.claimFree(now0).ok && pA.pdef.handCount() === 1, '陣地防線：每日免費普通卡');
+  pA.state.player.tokens = 500;
+  assert(pA.pdef.buyCard('heli', now0).ok && pA.state.player.tokens === 500 - PCFG.PDEF_CARD.price[2], '陣地防線：兌換幣換卡');
+  assert(pA.pdef.book('heli', 'w4', 'M', now0).ok && !(pA.pdef.st.hand.heli > 0), '陣地防線：預約戰術卡（從手牌扣除）');
+  pA.pdef.st.hand.repair = 1;
+  assert(!pA.pdef.book('repair', 'low', 'M', now0).ok, '陣地防線：每晚可用張數受直升機坪等級限制');
+  assert(pA.pdef.unbook(0, now0).ok && pA.pdef.st.hand.heli === 1 && pA.pdef.book('heli', 'w4', 'M', now0).ok, '陣地防線：取消預約退回手牌');
+  assert(!pA.pdef.book('repair', 'low', 'M', PDS.times(dayP).book + 1000).ok, '陣地防線：19:55 後不能預約');
+  pA.pdef.st.hand = { repair: 3 };
+  const tk0 = pA.state.player.tokens;
+  assert(pA.pdef.addCard('repair', now0) === PCFG.PDEF_CARD.overflow[1] && pA.state.player.tokens === tk0 + PCFG.PDEF_CARD.overflow[1], '陣地防線：同種卡超過 3 張換成兌換幣');
+  pA.pdef.st.season = '2000-01';
+  pA.pdef.checkSeason(now0);
+  assert(!pA.pdef.handCount() && pA.state.player.tokens > tk0 + PCFG.PDEF_CARD.overflow[1], '陣地防線：賽季結束未用的卡換成兌換幣');
+  await new Promise((r) => setTimeout(r, 0));
+  await syncP();
+  const cb = pA.pdef.contrib(dayP);
+  assert(Object.keys(cb).length === 2 && cb.pdA?.[4]?.[0]?.[0] === 'heli', '陣地防線：當天貢獻與預約寫進共用資料');
+  // 20:00 結算
+  const tB = PDS.times(dayP).battle + 2000;
+  assert(pA.pdef.busy(tB), '陣地防線：結算前鎖住操作');
+  await pA.pdef.settle(tB);
+  const repP = pA.pdef.report(dayP);
+  assert(repP && repP.day === dayP && pA.pdef.state.day === dayP && repP.rank.length === 2, '陣地防線：20:00 後第一位上線的玩家寫入戰報');
+  await syncP();
+  await pB.pdef.settle(tB);
+  assert(JSON.stringify(pB.pdef.report(dayP)) === JSON.stringify(repP), '陣地防線：其他玩家讀到同一份戰報');
+  assert(pA.pdef.state.streak === (repP.held ? 1 : 0), '陣地防線：守住連勝 +1、失守歸零');
+  const meat0 = pA.state.resources.meat || 0;
+  pA.pdef.claim(PDS.times(dayP).battle + 60000);
+  assert(!pA.pdef.st.done.includes(dayP), '陣地防線：戰鬥播完前不發獎勵');
+  const sup0 = JSON.stringify(pA.state.supplies);
+  pA.pdef.claim(PDS.times(dayP).end + 1000);
+  assert(pA.pdef.st.done.includes(dayP) && JSON.stringify(pA.state.supplies) !== sup0 && (pA.state.reports || []).some((x) => String(x.poiName).includes('陣地防線')), '陣地防線：播完後發放防線補給箱與報告');
+  assert(!repP.held || pA.pdef.handCount() > 0, '陣地防線：守住後抽戰術卡');
+  pA.pdef.claim(PDS.times(dayP).end + 2000);
+  assert(pA.pdef.st.done.filter((d) => d === dayP).length === 1 && (pA.state.resources.meat || 0) >= meat0, '陣地防線：獎勵只發一次');
+  // 失守：防線剩一半、部分設施受損
+  const lose = pA.pdef.computeReport(dayP + 1, { ...PDS.fresh(), slots: { '0,5': { t: 'light', lv: 1 }, '1,5': { t: 'fence', lv: 1 } }, wall: { lv: 1, hp: 300, pts: 0 }, streak: 4 }, {});
+  assert(!lose.held, '陣地防線：防線太弱會失守');
+  // 存檔遷移
+  const mgP = SaveManager.migrate({ version: 58 });
+  assert(mgP.pdef && typeof mgP.pdef === 'object', '遷移：陣地防線存檔欄位');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);

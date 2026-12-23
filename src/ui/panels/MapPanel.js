@@ -7,6 +7,7 @@ import { DungeonSystem } from '../../systems/DungeonSystem.js';
 import {
   DG_PIN_SVG, hudHtml, hudOpen, openStatus, openDungeon,
 } from '../DungeonView.js';
+import { pdHudHtml, openPosDef } from '../PosDefView.js';
 import { MapService } from '../../map/MapService.js';
 import { poiIconUrl, poiIconImg } from '../../map/poiIcons.js';
 import { POI_TYPES, LOOT_CATS } from '../../config/poiTypes.js';
@@ -392,7 +393,7 @@ export class MapPanel {
         ${btn(`${mapIc('Home', '🏠')}<small class="home-lbl ${this.game.autoHome.on() ? 'on' : ''}">${this.game.autoHome.on() ? `${AUTO_HOME_LABEL} 回家` : '關閉'}</small>`, 'autoHome', {}, { cls: `btn-icon home-btn ${this.game.autoHome.on() ? 'on' : ''}`, title: this.game.autoHome.on() ? `自動回家：遊戲時間 ${AUTO_HOME_LABEL} 所有外派隊伍自動回家（按一下關閉）` : '自動回家已關閉（按一下打開）' })}
         ${btn(mapIc('Legend', '🧾'), 'legend', {}, { cls: 'btn-icon', title: '圖例' })}
       </div>
-      <div class="map-topleft">${hudHtml(this.game)}${this.siegeBanner()}${this.feedHtml()}</div>
+      <div class="map-topleft">${hudHtml(this.game)}${pdHudHtml(this.game)}${this.siegeBanner()}${this.feedHtml()}</div>
       ${this.scanning ? `<div class="scan-progress">📡 掃描建築中 ${this.scanProgress || ''}</div>` : ''}
       ${this.worldChip()}
       ${mevListHtml(this)}
@@ -679,6 +680,7 @@ export class MapPanel {
     const sh = this.game.shelter.primary();
     if (action === 'dgStatus') { openStatus(this.ui, data.dg); return; }
     if (action === 'dgOpen') { openDungeon(this.ui, data.dg); return; }
+    if (action === 'pdOpen') { openPosDef(this.ui); return; }
     if (action === 'dgFold') {
       const st = this.game.state;
       st.settings = st.settings || {};
