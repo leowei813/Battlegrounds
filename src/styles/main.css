@@ -2617,3 +2617,32 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .zr-track.zr-bg { background: linear-gradient(#00000059, #00000059), var(--zr-bg) center top / 100% auto repeat-y; }
 .zr-track.zr-bg .zr-lane { border-bottom-color: #ffffff2e; }
 .zr-track.zr-bg .zr-nm, .zr-track.zr-bg .zr-no { text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+/* v19.19：陣地防線基地頁籤（建築小卡＋詳細區）、捐獻排除材料 */
+.pd-lb { font-size: 12px; color: #bcaaa4; margin: 4px 0 4px; }
+.pd-mats { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.pd-mat { padding: 3px 9px; border-radius: 12px; border: 1px solid #8d6e6366; background: #3e2f2366; color: #efebe9; font-size: 12px; cursor: pointer; }
+.pd-mat.off { opacity: .45; text-decoration: line-through; }
+.bt-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.bt-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; padding: 7px 7px 8px; border-radius: 12px; border: 2px solid #ffffff14; background: #ffffff08; color: #efebe9; cursor: pointer; text-align: center; font: inherit; }
+.bt-tile.sel { border-color: #ffca28; box-shadow: 0 0 0 2px #ffca2833; background: #ffca280f; }
+.bt-im { height: 64px; display: flex; align-items: flex-end; justify-content: center; }
+.bt-im img { max-height: 64px; max-width: 100%; object-fit: contain; } .bt-im i { font-style: normal; font-size: 40px; line-height: 1; }
+.bt-tile b { display: flex; justify-content: center; align-items: baseline; gap: 4px; font-size: 13px; white-space: nowrap; min-width: 0; }
+.bt-tile b span { overflow: hidden; text-overflow: ellipsis; } .bt-tile b em { font-style: normal; color: #ffca28; flex: none; }
+.bt-bar { height: 6px; border-radius: 4px; background: #0008; overflow: hidden; } .bt-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb300, #ffd54f); }
+.bt-bar.hp i { background: linear-gradient(90deg, #43a047, #9ccc65); } .bt-bar.max i { background: #8d6e63; }
+.bt-tile small { font-size: 11px; color: #bcaaa4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt-up { position: absolute; right: 4px; top: 4px; z-index: 1; padding: 0 6px; border-radius: 8px; background: #43a047; color: #fff; font-size: 10.5px; font-weight: 700; }
+.bt-det { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.bt-det .pd-don { margin-top: 0; padding-top: 0; border-top: 0; }
+.bt-ef { font-size: 13px; line-height: 1.8; margin-bottom: 6px; } .bt-ef .now { color: #aed581; } .bt-ef .nx { color: #ffcc80; }
+.bt-streak { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; }
+.bt-streak .dots { display: flex; gap: 4px; } .bt-streak .dots i { width: 20px; height: 7px; border-radius: 4px; background: #ffffff1a; }
+.bt-streak .dots i.on { background: #ff7043; } .bt-streak .dots i.nx { background: #ffca28; }
+@media (max-width: 720px) {
+  .bt-tiles { gap: 4px; } .bt-tile { padding: 5px 2px 6px; border-radius: 10px; }
+  .bt-im { height: 40px; } .bt-im img { max-height: 40px; } .bt-im i { font-size: 30px; }
+  .bt-tile b { flex-direction: column; align-items: center; gap: 0; font-size: 11px; line-height: 1.25; } .bt-tile b span { max-width: 100%; }
+  .bt-tile small { display: none; } .bt-up { font-size: 9px; padding: 0 3px; right: 1px; top: 1px; }
+  .bt-det { grid-template-columns: 1fr; gap: 6px; }
+}

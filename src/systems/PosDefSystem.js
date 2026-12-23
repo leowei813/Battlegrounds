@@ -43,6 +43,7 @@ export class PosDefSystem {
     if (!p.hand || typeof p.hand !== 'object') p.hand = {};
     if (!Array.isArray(p.done)) p.done = [];
     if (!p.votes || typeof p.votes !== 'object') p.votes = {};
+    if (!Array.isArray(p.ex)) p.ex = [];
     return p;
   }
 
@@ -265,7 +266,8 @@ export class PosDefSystem {
   /** 依數量自動挑選要捐的材料（存量越多越先用） */
   pickDonation(points) {
     const s = this.game.state;
-    const list = Object.keys(PDEF_POINTS).map((k) => ({ k, v: PDEF_POINTS[k], have: Math.floor(amountOf(s, k)) }))
+    const ex = this.st.ex;
+    const list = Object.keys(PDEF_POINTS).filter((k) => !ex.includes(k)).map((k) => ({ k, v: PDEF_POINTS[k], have: Math.floor(amountOf(s, k)) }))
       .filter((x) => x.have > 0).sort((a, b) => b.have * b.v - a.have * a.v);
     const out = {};
     let left = Math.max(0, Math.floor(points));
@@ -279,6 +281,14 @@ export class PosDefSystem {
       }
     }
     return { use: out, pts: pointsOf(out) };
+  }
+
+  /** 捐獻時排除／恢復某種材料（v19.19） */
+  toggleEx(k) {
+    if (!PDEF_POINTS[k]) return;
+    const ex = this.st.ex;
+    const i = ex.indexOf(k);
+    if (i >= 0) ex.splice(i, 1); else ex.push(k);
   }
 
   /** 可以捐的最多點數 */

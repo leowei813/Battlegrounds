@@ -1,5 +1,5 @@
 import {
-  PDEF, PDEF_FACS, PDEF_FAC_KEYS, PDEF_FAC_UP, PDEF_BRANCH, PDEF_COMBOS, PDEF_WALL, PDEF_BASE, PDEF_RADAR,
+  PDEF, PDEF_FACS, PDEF_FAC_KEYS, PDEF_FAC_UP, PDEF_BRANCH, PDEF_COMBOS, PDEF_WALL, PDEF_BASE, PDEF_BASE_KEYS, PDEF_RADAR,
   PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM,
 } from '../config/posDefense.js';
 import { SUPPLIES } from '../config/supplies.js';
@@ -572,10 +572,12 @@ function donateBox(ui, v, target, need) {
   const max = g.pdef.maxDonation();
   const amt = Math.min(v.amt, max);
   const pick = g.pdef.pickDonation(amt);
-  const use = Object.entries(pick.use).map(([k, n]) => `${nm(k)}×${n}`).join('、') || '沒有可以捐的材料';
+  const ex = g.pdef.st.ex;
+  const chips = [...Object.entries(pick.use).map(([k, n]) => `<button class="pd-mat" data-action="pdEx" data-k="${k}">${nm(k)}×${n}</button>`),
+    ...ex.map((k) => `<button class="pd-mat off" data-action="pdEx" data-k="${k}">${nm(k)}</button>`)].join('') || '<span class="mu">沒有可以捐的材料</span>';
   const amts = [50, 100, 200, 500].map((n) => `<button class="pd-amt ${v.amt === n ? 'on' : ''}" data-action="pdAmt" data-n="${n}">${n}</button>`).join('');
-  return `<div class="pd-don"><div class="pd-amts">捐獻點數 ${amts}<button class="pd-amt ${v.amt >= 99999 ? 'on' : ''}" data-action="pdAmt" data-n="99999">全部 ${fmt(max)}</button></div>
-  <div class="mu">會用掉：${use}</div><div class="btns"><button class="btn p" data-action="pdDonate" data-t="${target}" ${pick.pts > 0 && need ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點</button></div></div>`;
+  return `<div class="pd-don"><div class="pd-lb">捐獻點數</div><div class="pd-amts">${amts}<button class="pd-amt ${v.amt >= 99999 ? 'on' : ''}" data-action="pdAmt" data-n="99999">全部 ${fmt(max)}</button></div>
+  <div class="pd-lb">使用材料（點一下可排除）</div><div class="pd-mats">${chips}</div><div class="btns"><button class="btn p" data-action="pdDonate" data-t="${target}" ${pick.pts > 0 && need ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點</button></div></div>`;
 }
 
 function facDetail(ui, v, key) {
@@ -624,18 +626,6 @@ function buildCard(ui, v, key) {
   <div class="btns"><button class="btn p" data-action="pdBuild" data-k="${key}" ${why ? 'disabled' : ''}>建造${F.name}</button>${why ? `<span class="mu">${escapeHtml(why)}</span>` : ''}</div></div>`;
 }
 
-function wallCard(ui, v, compact = false) {
-  const g = ui.game;
-  const st = g.pdef.state;
-  const max = g.pdef.wallMax(st);
-  const need = PosDefSystem.needOf('wall', st);
-  const gap = max - st.wall.hp;
-  return `<div class="pd-card"><h4>🧱 防線 Lv${st.wall.lv}${pdHelp('wall', `防線被殭屍衝破就失守。<br>捐獻時先修復耐久（1 點修 ${PDEF_WALL.repairPer}），滿了才累積升級。<br>升級會提高耐久並開放更多排可以建造（Lv6 開放全部 6 排）。<br>每晚守住後自動回復 ${Math.round(PDEF.wallRegen * 100)}%。`)}<span class="lvl">開放 ${PDEF_WALL.rows[st.wall.lv]} / 6 排</span></h4>
-  <div class="pd-bar hp"><i style="width:${(st.wall.hp / max) * 100}%"></i><span>耐久 ${fmt(st.wall.hp)} / ${fmt(max)}</span></div>
-  ${need ? `<div class="pd-bar"><i style="width:${(st.wall.pts / need) * 100}%"></i><span>升級 Lv${st.wall.lv + 1}：${fmt(st.wall.pts)} / ${fmt(need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}
-  ${compact ? '<div class="btns"><button class="btn p" data-action="pdBsel" data-k="wall">捐獻防線</button></div>' : donateBox(ui, v, 'wall', need || gap > 0)}</div>`;
-}
-
 function flagsCard(ui) {
   const g = ui.game;
   const fl = g.pdef.flags();
@@ -655,7 +645,7 @@ function buildTab(ui, v) {
   let sel = '';
   if (v.sel) sel = st.slots[v.sel] ? facDetail(ui, v, v.sel) : buildCard(ui, v, v.sel);
   else sel = `<div class="pd-card hint">👆 點戰場上的格子：空地可以建造，已有的設施可以捐獻升級、投票進化或插旗求援。</div>`;
-  return `${myCard(ui)}${sel}${flagsCard(ui)}${intelCard(ui, v)}${v.sel ? '' : wallCard(ui, v)}`;
+  return `${myCard(ui)}${sel}${flagsCard(ui)}${intelCard(ui, v)}`;
 }
 
 // ---------- 分頁：基地 ----------
@@ -663,27 +653,48 @@ function buildTab(ui, v) {
 function baseTab(ui, v) {
   const g = ui.game;
   const st = g.pdef.state;
-  const RL = st.base.radar.lv;
-  const rNeed = PosDefSystem.needOf('radar', st);
-  const lad = PDEF_RADAR.slice(1).map((d, i) => { const lv = i + 1; return `<div class="ld ${lv <= RL ? 'on' : lv === RL + 1 ? 'nx' : 'off'}"><b>Lv${lv}</b><span>${d}</span>${lv <= RL ? '✓' : ''}</div>`; }).join('');
-  const radar = `<div class="pd-card"><h4>📡 雷達站 Lv${RL}${pdHelp('radar', '雷達站等級越高，建造分頁的今晚情報越詳細，Lv6 另外讓所有設施傷害 +5%。')}</h4>
-  <div class="fd"><img src="${baseIcon('radar')}" alt=""><div class="t" style="flex:1">${rNeed ? `<div class="pd-bar"><i style="width:${(st.base.radar.pts / rNeed) * 100}%"></i><span>Lv${RL + 1}：${fmt(st.base.radar.pts)} / ${fmt(rNeed)}</span></div>` : '<b>已達最高等級</b>'}</div></div>
-  <div class="lad">${lad}</div>${rNeed ? (v.bsel === 'radar' ? donateBox(ui, v, 'radar', rNeed) : '<div class="btns"><button class="btn p" data-action="pdBsel" data-k="radar">捐獻升級</button></div>') : ''}</div>`;
-  const bb = ['heli', 'ammo', 'eng'].map((k) => {
+  const keys = ['wall', ...PDEF_BASE_KEYS];
+  const sel = keys.includes(v.bsel) ? v.bsel : 'wall';
+  const info = (k) => {
+    if (k === 'wall') {
+      const max = g.pdef.wallMax(st);
+      const need = PosDefSystem.needOf('wall', st);
+      return { name: '防線', icon: '🧱', lv: st.wall.lv, pts: st.wall.pts, need, max, hp: st.wall.hp };
+    }
     const B = PDEF_BASE[k];
-    const b = st.base[k];
-    const need = PosDefSystem.needOf(k, st);
-    const eff = k === 'heli' ? `每人每晚可用 ${PDEF_CARD.perNight[b.lv]} 張戰術卡` : k === 'ammo' ? `所有設施傷害 +${b.lv * 3}%` : `修復花費 -${b.lv * 10}%${b.lv >= 2 ? '・一次修 2 座' : ''}`;
-    return `<div class="bcard"><div class="top"><img src="${baseIcon(k)}" alt=""><div><b>${B.icon} ${B.name} Lv${b.lv}</b><small>${B.desc}</small><small class="ok">目前：${eff}</small></div></div>
-    ${need ? `<div class="pd-bar"><i style="width:${(b.pts / need) * 100}%"></i><span>Lv${b.lv + 1}：${fmt(b.pts)} / ${fmt(need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}
-    ${need ? (v.bsel === k ? donateBox(ui, v, k, need) : `<div class="btns"><button class="btn sm p" data-action="pdBsel" data-k="${k}">捐獻升級</button></div>`) : ''}</div>`;
+    return { name: B.name, icon: B.icon, lv: st.base[k].lv, pts: st.base[k].pts, need: PosDefSystem.needOf(k, st), img: baseIcon(k) };
+  };
+  const effOf = (k, lv) => {
+    if (k === 'wall') return `耐久上限 ${fmt(PDEF_WALL.hp[lv] || 0)}・開放 ${PDEF_WALL.rows[lv] || 0} / 6 排`;
+    if (k === 'radar') return PDEF_RADAR[lv] || '';
+    if (k === 'heli') return `每人每晚可用 ${PDEF_CARD.perNight[lv]} 張戰術卡`;
+    if (k === 'ammo') return `所有設施傷害 +${lv * 3}%`;
+    return `修復花費 -${lv * 10}%${lv >= 2 ? '・一次修 2 座' : ''}`;
+  };
+  const tiles = keys.map((k) => {
+    const x = info(k);
+    const bar = k === 'wall'
+      ? `<div class="bt-bar hp"><i style="width:${(x.hp / x.max) * 100}%"></i></div><small>耐久 ${fmt(x.hp)} / ${fmt(x.max)}</small>`
+      : x.need ? `<div class="bt-bar"><i style="width:${(x.pts / x.need) * 100}%"></i></div><small>Lv${x.lv + 1}：${fmt(x.pts)} / ${fmt(x.need)}</small>` : '<div class="bt-bar max"><i style="width:100%"></i></div><small>已達最高</small>';
+    const near = x.need && x.pts / x.need >= 0.9;
+    return `<button class="bt-tile ${k === sel ? 'sel' : ''}" data-action="pdBsel" data-k="${k}">${near ? '<span class="bt-up">可升級</span>' : ''}<span class="bt-im">${x.img ? `<img src="${x.img}" alt="">` : `<i>${x.icon}</i>`}</span><b><span>${x.name}</span> <em>Lv${x.lv}</em></b>${bar}</button>`;
   }).join('');
+  const x = info(sel);
+  const help = sel === 'wall'
+    ? `防線被殭屍衝破就失守。<br>捐獻時先修復耐久（1 點修 ${PDEF_WALL.repairPer}），滿了才累積升級。<br>升級會提高耐久並開放更多排可以建造（Lv6 開放全部 6 排）。<br>每晚守住後自動回復 ${Math.round(PDEF.wallRegen * 100)}%。`
+    : sel === 'radar' ? `雷達站等級越高，建造分頁的今晚情報越詳細：<br>${PDEF_RADAR.slice(1).map((d, i) => `Lv${i + 1}：${d}`).join('<br>')}`
+      : `${PDEF_BASE[sel].desc}。全服一起捐獻升級，效果所有人共享。`;
+  const gap = sel === 'wall' ? x.max - x.hp : 0;
+  const cur = x.lv > 0 ? `<div class="now">✓ 目前：${effOf(sel, x.lv)}</div>` : '<div class="mu">尚未建造</div>';
+  const nx = x.need ? `<div class="nx">▶ Lv${x.lv + 1}：${effOf(sel, x.lv + 1)}</div>` : '';
+  const bars = `${sel === 'wall' ? `<div class="pd-bar hp"><i style="width:${(x.hp / x.max) * 100}%"></i><span>耐久 ${fmt(x.hp)} / ${fmt(x.max)}</span></div>` : ''}${x.need ? `<div class="pd-bar"><i style="width:${(x.pts / x.need) * 100}%"></i><span>升級 Lv${x.lv + 1}：${fmt(x.pts)} / ${fmt(x.need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}`;
+  const det = `<div class="pd-card bt-det"><div class="bt-l"><h4>${x.icon} ${x.name} Lv${x.lv}${pdHelp(`b-${sel}`, help)}</h4><div class="bt-ef">${cur}${nx}</div>${bars}</div>
+  <div class="bt-r">${x.need || gap > 0 ? donateBox(ui, v, sel, x.need || gap > 0) : '<div class="pd-sub">已達最高等級</div>'}</div></div>`;
   const s = st.streak;
   const mul = (d) => Math.min(PDEF_REWARD.streakMax, 1 + PDEF_REWARD.streakStep * d);
-  const sk = [1, 2, 3, 4, 5, 6, 7].map((i) => { const d = Math.max(1, s - 2) + i - 1; return `<div class="sk ${d > s + 1 ? 'off' : ''} ${d === s + 1 ? 'now' : ''}"><i style="height:${14 + Math.min(10, d) * 6}px"></i>${d === s + 1 ? '今晚' : `第 ${d} 晚`}<br>×${mul(d).toFixed(1)}</div>`; }).join('');
-  const streak = `<div class="pd-card"><h4>🔥 連勝與獎勵${pdHelp('streak', '每守住一晚連勝 +1：屍潮變強、補給箱倍率也提高（最多 ×2）。<br>失守時連勝歸零、防線剩一半耐久、部分設施受損，補給箱只剩 3 成且沒有戰術卡與兌換幣。')}<span class="lvl">目前 <b>${s}</b> 連勝</span></h4><div class="streak">${sk}</div>
-  <div class="mu">今晚守住：補給箱 <b class="gold">×${mul(s + 1).toFixed(1)}</b>・失守：連勝歸零</div></div>`;
-  return `${wallCard(ui, v, v.bsel !== 'wall')}${radar}<div class="pd-card"><h4>🏕️ 基地建築${pdHelp('base', '全服一起捐獻升級，效果所有人共享。')}</h4><div class="bb">${bb}</div></div>${streak}`;
+  const dots = Array.from({ length: 7 }, (_, i) => `<i class="${i < Math.min(s, 6) ? 'on' : i === Math.min(s, 6) ? 'nx' : ''}"></i>`).join('');
+  const streak = `<div class="pd-card bt-streak"><b>🔥 ${s} 連勝</b><span class="dots">${dots}</span><span>今晚守住補給箱 <b class="gold">×${mul(s + 1).toFixed(1)}</b></span>${pdHelp('streak', '每守住一晚連勝 +1：屍潮變強、補給箱倍率也提高（最多 ×2）。<br>失守時連勝歸零、防線剩一半耐久、部分設施受損，補給箱只剩 3 成且沒有戰術卡與兌換幣。')}</div>`;
+  return `<div class="bt-tiles">${tiles}</div>${det}${streak}`;
 }
 
 // ---------- 分頁：戰術卡 ----------
@@ -789,6 +800,7 @@ async function onAction(ui, v, a, d, el) {
     case 'pdFac': v.fac = d.f; redo(); return;
     case 'pdAmt': v.amt = Number(d.n) || 100; redo(); return;
     case 'pdBsel': v.bsel = d.k; redo(); return;
+    case 'pdEx': g.pdef.toggleEx(d.k); g.save?.(); redo(); return;
     case 'pdCard': v.card = v.card === d.k ? null : d.k; redo(); return;
     case 'pdReplay': v.replayAt = Date.now(); v.tab = 'live'; layout(ui, v); return;
     case 'pdFree': toast(g.pdef.claimFree()); redo(); return;

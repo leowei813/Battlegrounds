@@ -9715,6 +9715,12 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert((await pA.pdef.donate('radar', 200, now0)).ok && pA.pdef.state.base.radar.pts === 200, '陣地防線：捐獻基地建築');
   const pk = pA.pdef.pickDonation(100);
   assert(pk.pts <= 100 && pk.pts > 90 && Object.keys(pk.use).every((k) => PCFG.PDEF_POINTS[k]), '陣地防線：自動挑選捐獻材料');
+  const exK = Object.keys(pk.use)[0];
+  pA.pdef.toggleEx(exK);
+  const pk2 = pA.pdef.pickDonation(100);
+  assert(pA.pdef.st.ex.includes(exK) && !pk2.use[exK], '陣地防線：排除的材料不會被拿去捐獻');
+  pA.pdef.toggleEx(exK);
+  assert(!pA.pdef.st.ex.includes(exK), '陣地防線：再點一次恢復使用該材料');
   // 戰術卡
   assert(pA.pdef.claimFree(now0).ok && !pA.pdef.claimFree(now0).ok && pA.pdef.handCount() === 1, '陣地防線：每日免費普通卡');
   pA.state.player.tokens = 500;
