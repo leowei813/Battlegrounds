@@ -343,7 +343,7 @@ export class UIManager {
     if (this.tab === 'market' && panel.sub === 'exchange' && panel.exForm?.view === 'market'
       && Date.now() - (this.mkAutoAt || 0) > 30000 && this.game.market) {
       this.mkAutoAt = Date.now();
-      this.game.market.refresh().then(() => this.refresh(true));
+      this.game.market.refresh().then(() => this.refresh()); // 正在輸入搜尋或數量時不打斷
     }
     if (this.tab === 'map') {
       panel.renderOverlay();

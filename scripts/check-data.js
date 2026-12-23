@@ -7421,6 +7421,33 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(/× 3\.5/.test(exchangePreview(ge, { want: b, give: a })), '交換說明顯示目前的倍率');
 }
 
+// ---- v19.23：市場改成圖示格＋詳細卡 ----
+{
+  const { blackMarketBody: bmBody, blackMarketAction: bmAct, sellGrid: bmGrid } = await import('../src/ui/BlackMarketView.js');
+  const { cardShopBody: shopBody } = await import('../src/ui/CardShopView.js');
+  const { pickOf } = await import('../src/ui/marketParts.js');
+  const gm = Game.newGame({ playerName: 'MK', classId: 'warrior', lat: 25, lon: 121 });
+  const uim = { game: gm, result: (r) => r, refresh() {}, renderBadges() {} };
+  const count = (h) => (h.match(/data-action="bmPick"/g) || []).length;
+  assert(count(bmBody(uim, 'buy')) === gm.blackMarket.shelf(Date.now()).length, '黑市購買：每件商品各一格');
+  uim.bmPick = '已換貨的商品';
+  assert(!/data-action="bmBuy"/.test(bmBody(uim, 'buy')), '黑市購買：選的商品換貨後不會自動換成別的商品');
+  const [k1, k2] = Object.keys((await import('../src/config/supplies.js')).SUPPLIES).filter((k) => gm.blackMarket.buybackPrice(k, 100) > 0);
+  Object.keys(gm.state.supplies).forEach((k) => { gm.state.supplies[k] = 0; });
+  gm.state.supplies[k1] = 100; gm.state.supplies[k2] = 100;
+  uim.bmSel = `s:${k1}`; uim.bmQty = { [k1]: 40 };
+  const paid = gm.blackMarket.buybackPrice(k1, 40);
+  const c0 = gm.state.player.coins;
+  assert(bmBody(uim, 'sell').includes(`賣出 40 個　💰${paid.toLocaleString()}`), '黑市出售：詳細卡顯示數量與金額');
+  bmAct(uim, 'bmSellQ', { kind: 's', key: k1 });
+  assert(gm.state.supplies[k1] === 60 && gm.state.player.coins === c0 + paid, '黑市出售：只賣出選擇的數量');
+  uim.bmSellCat = 'gear'; uim.bmSearch = (await import('../src/config/supplies.js')).SUPPLIES[k2].name;
+  assert(bmGrid(uim).includes(`s:${k2}`), '黑市出售：搜尋時找全部分類');
+  gm.casino.cards[(await import('../src/config/casino.js')).CARD_KEYS[0]] = 12;
+  assert(/持有 <b>12<\/b>/.test(shopBody(uim)), '兌換所：卡片直接顯示持有數');
+  assert(pickOf(undefined, ['a', 'b']) === 'a' && pickOf('a', ['b']) === null, '市場選取：賣完或下架後清空，不跳到下一項');
+}
+
 // ---- v15.11：研究「重傷護理」改版（倒下有機率只受輕傷、重傷扣經驗減少）、「戰利品搜刮」 ----
 {
   const { RESEARCH: R11 } = await import('../src/config/research.js');

@@ -1,24 +1,26 @@
 import { SUPPLIES, SUPPLY_CATS } from '../config/supplies.js';
-import { RARITIES, rarityIndex, ITEM_TYPES, ITEM_MODELS } from '../config/equipment.js';
+import { RARITIES, rarityIndex, ITEM_TYPES } from '../config/equipment.js';
 import { BLACK_MARKET, EXCHANGE, RESOURCE_BUYBACK } from '../systems/BlackMarketSystem.js';
 import { RESOURCES } from '../config/constants.js';
 import { escapeHtml } from '../utils/dom.js';
-import { formatDuration, formatNumber } from '../utils/math.js';
+import { formatNumber } from '../utils/math.js';
 import { LOCK_ITEM } from '../config/rebirth.js';
-import { btn, itemCard, icoOf, helpQ } from './components.js';
-import { iconImg, gearIcon } from './itemIcons.js';
+import {
+  btn, itemCard, icoOf, helpQ,
+} from './components.js';
+import { iconImg } from './itemIcons.js';
+import {
+  subTabs, catChips, goodCell, gearCell, goodMeta, itemIc, detailTop, emptyDetail, qtyRow, pickOf,
+} from './marketParts.js';
 
 /** 依階級與名稱排序（不依數量，賣出一部分後順序不會跳動） */
 const supplyOrder = (a, b) => SUPPLIES[b].tier - SUPPLIES[a].tier || SUPPLIES[a].name.localeCompare(SUPPLIES[b].name, 'zh-Hant') || a.localeCompare(b);
 
-/** v12.2.1 清單式一行：圖示、名稱、說明，右側動作 */
-const bmRow = ({ icon, name, color, sub, right, cls = '' }) => `<div class="bm-row ${cls}"><span class="bm-ic">${icon}</span><span class="bm-nm"><b${color ? ` style="color:${color}"` : ''}>${name}</b><small>${sub}</small></span><span class="bm-act">${right}</span></div>`;
-
-/** 裝備一行，點一下展開完整能力（和裝備卡片相同） */
-const gearRow = (it, right, cls = '') => {
+/** 裝備的詳細卡：摘要、主要按鈕、完整能力 */
+const gearDetail = (it, act, note = '') => {
   const r = RARITIES[it.rarity] || RARITIES.common;
-  const icon = gearIcon(it, 20, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔');
-  return `<div class="bm-gear ${cls}" data-action="bmGearInfo" data-id="${it.id}">${bmRow({ icon, name: escapeHtml(it.name), color: r.color, sub: `${r.name} ${ITEM_TYPES[it.type]?.name || ''}${it.tier ? ` T${it.tier}` : ''}・Lv${it.level}・戰力 ${it.power}・ⓘ`, right })}</div>`;
+  return `<aside class="cg-detail mq-d">${detailTop(itemIc(it, 44), `<span style="color:${r.color}">${escapeHtml(it.name)}</span>`, `${r.name} ${ITEM_TYPES[it.type]?.name || ''}${it.tier ? ` T${it.tier}` : ''}・Lv${it.level}・戰力 ${it.power}${note}`)}
+    <div class="mq-acts">${act}${btn('ⓘ 能力', 'bmGearInfo', { id: it.id })}</div></aside>`;
 };
 
 /** v19.14：出售頁每一項可賣的數量上限與價格 */
@@ -32,93 +34,132 @@ export function sellInfo(g, kind, key) {
   return { max, price: (n) => bm.buybackPrice(key, Math.max(0, Math.min(max, n))) };
 }
 
-const SELL_CATS = [['all', '全部'], ['res', '基礎'], ...Object.entries(SUPPLY_CATS).map(([k, c]) => [k, c.name]), ['gear', '裝備']];
+const SELL_CATS = [['res', '基礎'], ...Object.entries(SUPPLY_CATS).map(([k, c]) => [k, c.name]), ['gear', '裝備']];
+const sellCatOf = (ui) => (SELL_CATS.some(([k]) => k === ui.bmSellCat) ? ui.bmSellCat : 'part');
 
-/** v19.14：精簡出售頁（搜尋、分類、每項一行：數量框＋賣出） */
-function sellHtml(ui) {
+/** 出售頁目前列出的項目（有搜尋文字時找全部分類）；id 為「種類:代號」 */
+function sellList(ui) {
+  const g = ui.game;
+  const cat = sellCatOf(ui);
+  const q = (ui.bmSearch || '').trim();
+  const show = (c, name) => (q ? name.includes(q) : cat === c);
+  const sup = g.state.supplies || {};
+  return [
+    ...Object.keys(RESOURCE_BUYBACK.price).filter((k) => show('res', RESOURCES[k].name) && sellInfo(g, 'r', k).max > 0).map((k) => ({ id: `r:${k}`, kind: 'r', key: k })),
+    ...Object.keys(sup).filter((k) => SUPPLIES[k] && sup[k] > 0 && show(SUPPLIES[k].cat, SUPPLIES[k].name)).sort(supplyOrder).map((k) => ({ id: `s:${k}`, kind: 's', key: k })),
+    ...g.equipment.storeItems().filter((it) => show('gear', it.name))
+      .sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity) || b.power - a.power || String(a.id).localeCompare(String(b.id)))
+      .map((it) => ({ id: `g:${it.id}`, kind: 'g', key: it.id, item: it })),
+  ];
+}
+
+/** 出售頁的圖示格（搜尋時只重畫這一塊，輸入框不會失去焦點） */
+export function sellGrid(ui, list = sellList(ui)) {
   const g = ui.game;
   const bm = g.blackMarket;
-  const cat = ui.bmSellCat || 'all';
-  const q = (ui.bmSearch || '').trim();
-  const hit = (name) => !q || name.includes(q);
-  const show = (c) => cat === 'all' || cat === c;
-  ui.bmQty = ui.bmQty || {};
-  const qtyRow = (kind, key, icon, name) => {
+  const cells = list.map((x) => {
+    const o = { action: 'bmPickSell', data: { id: x.id }, sel: ui.bmSel === x.id };
+    if (x.item) return gearCell(x.item, { ...o, price: x.item.locked ? '🔒' : `💰${bm.gearBuyback(x.item).toLocaleString()}` });
+    const { max, price } = sellInfo(g, x.kind, x.key);
+    return goodCell(x.key, { ...o, n: formatNumber(max), price: `💰${formatNumber(price(max))}` });
+  }).join('');
+  return cells ? `<div class="mq-g">${cells}</div>` : `<p class="muted">${ui.bmSearch ? '找不到符合的物品。' : '這個分類沒有可以出售的東西。'}</p>`;
+}
+
+function sellDetail(ui) {
+  const g = ui.game;
+  const bm = g.blackMarket;
+  const [kind, key] = [String(ui.bmSel || '').slice(0, 1), String(ui.bmSel || '').slice(2)];
+  if (kind === 'g') {
+    const it = g.equipment.getItem(key);
+    if (it) return gearDetail(it, btn(it.locked ? '🔒 已上鎖' : `賣出　💰${bm.gearBuyback(it).toLocaleString()}`, 'bmSellItem', { id: it.id }, { cls: 'btn-primary', disabled: it.locked }));
+  } else if (kind) {
+    const m = goodMeta(key);
     const { max, price } = sellInfo(g, kind, key);
-    const n = Math.min(max, ui.bmQty[key] ?? max);
-    const p = price(n);
-    return `<div class="bm-srow" data-nm="${escapeHtml(name)}"${hit(name) ? '' : ' hidden'}><span class="bm-ic">${icon}</span><span class="bm-snm">${name}<small>${formatNumber(Math.floor(kind === 'r' ? g.state.resources[key] || 0 : max))}</small></span>`
-      + `<input class="bm-q" type="number" inputmode="numeric" min="0" max="${max}" value="${n}" data-role="bmQ" data-kind="${kind}" data-key="${key}">`
-      + `${btn(`💰${p.toLocaleString()}`, 'bmSellQ', { kind, key }, { cls: 'btn-xs btn-primary bm-sbtn', disabled: p <= 0 })}</div>`;
-  };
-  const res = show('res') ? Object.keys(RESOURCE_BUYBACK.price).map((k) => qtyRow('r', k, iconImg(k, 20, RESOURCES[k].icon), RESOURCES[k].name)).join('') : '';
-  const sup = g.state.supplies || {};
-  const mats = Object.keys(sup).filter((k) => SUPPLIES[k] && sup[k] > 0 && show(SUPPLIES[k].cat)).sort(supplyOrder)
-    .map((k) => qtyRow('s', k, iconImg(k, 20, SUPPLIES[k].icon), SUPPLIES[k].name)).join('');
-  const gear = show('gear') ? g.equipment.storeItems()
-    .sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity) || b.power - a.power || String(a.id).localeCompare(String(b.id)))
-    .map((it) => {
-      const r = RARITIES[it.rarity] || RARITIES.common;
-      const icon = gearIcon(it, 20, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔');
-      return `<div class="bm-srow bm-gear" data-action="bmGearInfo" data-id="${it.id}" data-nm="${escapeHtml(it.name)}"${hit(it.name) ? '' : ' hidden'}><span class="bm-ic">${icon}</span><span class="bm-snm" style="color:${r.color}">${escapeHtml(it.name)}<small>Lv${it.level}・戰力 ${it.power}</small></span>`
-        + `${btn(it.locked ? '🔒' : `💰${bm.gearBuyback(it)}`, 'bmSellItem', { id: it.id }, { cls: 'btn-xs btn-primary bm-sbtn', disabled: it.locked })}</div>`;
-    }).join('') : '';
-  const chips = SELL_CATS.map(([k, l]) => `<button class="chip ${cat === k ? 'active' : ''}" data-action="bmSellCat" data-v="${k}">${l}</button>`).join('');
-  const sec = (title, body, extra = '') => (body ? `<h4 class="bm-sh">${title}${extra}</h4><div class="bm-slist">${body}</div>` : '');
-  return `<div class="bm-sbar"><input class="bm-search" type="search" placeholder="🔍 搜尋" value="${escapeHtml(q)}" data-role="bmSearch"><div class="chips bm-scats">${chips}</div></div>
-    ${sec('基礎物資', res)}${sec('材料', mats)}${sec('裝備', gear, btn('一鍵賣出劣質/一般', 'bmSellCommon', {}, { cls: 'btn-xs btn-ghost' }))}
-    ${res || mats || gear ? '' : '<p class="muted">沒有可以出售的東西。</p>'}`;
+    if (max > 0) {
+      const n = Math.min(max, ui.bmQty?.[key] ?? max);
+      const p = price(n);
+      return `<aside class="cg-detail mq-d">${detailTop(iconImg(key, 44, m.icon), m.name, `${kind === 'r' ? '基礎物資' : `${SUPPLY_CATS[m.cat].name}・${'★'.repeat(m.tier)}`}・倉庫 ${max.toLocaleString()}`)}
+        ${qtyRow('bmQ', n, { max, attrs: `data-kind="${kind}" data-key="${key}"` })}
+        ${btn(sellText(n, p), 'bmSellQ', { kind, key }, { cls: 'btn-primary bm-sbtn', disabled: p <= 0 })}</aside>`;
+    }
+  }
+  return emptyDetail('點一格選擇要賣的東西');
+}
+export const sellText = (n, p) => `賣出 ${n.toLocaleString()} 個　💰${p.toLocaleString()}`;
+
+/** v19.23：出售頁（搜尋、分類、圖示格，數量與賣出在詳細卡） */
+function sellHtml(ui) {
+  const list = sellList(ui);
+  const cat = sellCatOf(ui);
+  if (ui.bmSel === undefined) ui.bmSel = pickOf(undefined, list.map((x) => x.id));
+  const q = ui.bmSearch || '';
+  return `<div class="mq-f"><input type="search" placeholder="🔍 搜尋" value="${escapeHtml(q)}" data-role="bmSearch" aria-label="搜尋"><div class="chips mq-fc">${catChips(SELL_CATS, q ? '' : cat, 'bmSellCat')}</div></div>
+    <div class="cg-lay st-lay mq-lay"><div class="mq-col">${cat === 'gear' ? `<div class="mq-right">${btn('一鍵賣出劣質/一般', 'bmSellCommon', {}, { cls: 'btn-xs btn-ghost' })}</div>` : ''}<div class="mq-box">${sellGrid(ui, list)}</div></div>${sellDetail(ui)}</div>`;
+}
+
+const BM_VIEWS = [['buy', '購買'], ['sell', '出售'], ['ex', '交換'], ['sp', '特殊品']];
+
+/** 購買頁：20 格商品＋詳細卡 */
+function buyHtml(ui, boughtIds, bought) {
+  const g = ui.game;
+  const bm = g.blackMarket;
+  const shelf = bm.shelf(Date.now());
+  const gone = (x) => x.soldTo || boughtIds.includes(x.id);
+  // 選取的商品換貨後就不在架上：清空選取，不自動換成別的商品
+  ui.bmPick = ui.bmPick === undefined ? pickOf(undefined, shelf.filter((x) => !gone(x)).map((x) => x.id)) : pickOf(ui.bmPick, shelf.map((x) => x.id));
+  const cells = shelf.map((x) => {
+    const mine = boughtIds.includes(x.id);
+    const o = {
+      action: 'bmPick', data: { id: x.id }, sel: ui.bmPick === x.id, off: gone(x), price: mine ? '✅ 已買' : x.soldTo ? '已售出' : `💰${x.price.toLocaleString()}`,
+    };
+    return x.kind === 'gear' ? gearCell(x.item, o) : goodCell(x.key, { ...o, n: `×${x.qty}` });
+  }).join('');
+  const x = shelf.find((y) => y.id === ui.bmPick);
+  let detail = emptyDetail('點一格查看商品');
+  if (x) {
+    const act = boughtIds.includes(x.id) ? btn('✅ 你買了', 'bmBuy', {}, { disabled: true })
+      : x.soldTo ? btn(`已被 ${escapeHtml(String(x.soldTo).slice(0, 8))} 買走`, 'bmBuy', {}, { disabled: true })
+        : bought ? btn('本輪已購買', 'bmBuy', {}, { disabled: true })
+          : btn(`購買　${x.basePrice ? `<s class="muted">${x.basePrice.toLocaleString()}</s> ` : ''}💰${x.price.toLocaleString()}`, 'bmBuy', { id: x.id }, { cls: 'btn-primary', disabled: g.state.player.coins < x.price || ui.bmBusy === x.id });
+    if (x.kind === 'gear') detail = gearDetail(x.item, act);
+    else {
+      const sp = SUPPLIES[x.key];
+      detail = `<aside class="cg-detail mq-d">${detailTop(iconImg(x.key, 44, sp.icon), `${sp.name} ×${x.qty}`, `${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier)}${sp.heal ? `・回復 ${Math.round(sp.heal * 100)}%` : ''}・倉庫 ${(g.state.supplies?.[x.key] || 0).toLocaleString()}`)}${act}</aside>`;
+    }
+  }
+  return `<div class="cg-lay st-lay mq-lay"><div class="mq-g">${cells}</div>${detail}</div>`;
 }
 
 /**
- * 黑市分頁（避難所頁）：全體玩家共用的 20 格商品＋回收。
+ * 黑市分頁：全體玩家共用的 20 格商品、出售、交換、特殊品。
  * @param {object} ui
- * @param {'buy'|'sell'} view
+ * @param {'buy'|'sell'|'ex'|'sp'} view
  */
 export function blackMarketBody(ui, view = 'buy') {
   const g = ui.game;
   const bm = g.blackMarket;
   const now = Date.now();
-  const next = bm.nextRotate(now);
   // 打開黑市：這一輪已經看過（導覽列的市場呼吸光停止）
   g.state.settings = g.state.settings || {};
   if (g.state.settings.bmSeenTick !== bm.tick(now)) {
     g.state.settings.bmSeenTick = bm.tick(now);
     ui.renderBadges?.();
   }
-  const tab = (v, label) => `<button class="chip ${(view || 'buy') === v ? 'active' : ''}" data-action="bmView" data-v="${v}">${label}</button>`;
-  const tabs = `<div class="chips">${tab('buy', '🛒 購買')}${tab('sell', '♻️ 出售')}${tab('ex', '🔄 交換')}${tab('sp', '✨ 特殊品')}</div>`;
+  const v = BM_VIEWS.some(([k]) => k === view) ? view : 'buy';
+  const tabs = (right) => subTabs(BM_VIEWS, v, 'bmView', right);
+  if (v === 'ex') {
+    const rate = exNum(bm.exchangeRate());
+    return tabs(`同價值 ${rate} 換 1${helpQ(`用倉庫裡的零件或布料，換成同類別的其他材料。黑市抽成很重：同價值 ${rate} 換 1，用低一階的材料換再 ×${EXCHANGE.crossMul}。只能用同階或低一階的材料交換，${'★'.repeat(EXCHANGE.maxTier + 1)} 最高階不開放。`, 'bmx-rule')}`) + exchangeHtml(ui);
+  }
+  if (v === 'sp') return tabs(helpQ(`黑市商人私藏的稀有貨，常駐販售、不會隨換貨下架，也不佔每輪 ${BLACK_MARKET.perRound} 件的購買額度。每天限購，台灣時間 00:00 重置。`, 'bm-sp')) + specialHtml(ui);
+  if (v === 'sell') return tabs('') + sellHtml(ui);
   const boughtIds = bm.boughtIds(now);
   const bought = bm.boughtThisRound(now);
   const per = BLACK_MARKET.perRound;
-  const t = new Date(next.at);
-  const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-  const quota = bought ? `<span class="bm-quota used">本輪已購買 ${per} / ${per} 件・下次換貨後可再買</span>` : `<span class="bm-quota">本輪已購買 ${boughtIds.length} / ${per} 件・還可以買 ${per - boughtIds.length} 件</span>`;
-  const head = `<div class="bm-bar">🕶️ 所有倖存者共用的黑市：${BLACK_MARKET.slots} 項商品<b>每 ${Math.round(BLACK_MARKET.rotateMs / 60000)} 分鐘全部換新</b>・下次換貨 <b>${hm}</b>（約 ${formatDuration(Math.max(0, next.at - now))}）・先搶先贏，每輪每人限買 ${per} 件<br>${quota}</div>
-    <p>💰 你的金錢：<b>${g.state.player.coins}</b>${g.shared.online ? '' : ' <small class="muted">（目前未連線：只有自己看得到購買紀錄）</small>'}</p>${tabs}`;
-  if (view === 'ex') return `${head}${exchangeHtml(ui)}`;
-  if (view === 'sp') return `${head}${specialHtml(ui)}`;
-  if (view === 'sell') return `${head}${sellHtml(ui)}`;
-  const rows = bm.shelf(now).map((x) => {
-    const afford = g.state.player.coins >= x.price;
-    const mine = boughtIds.includes(x.id);
-    const soldTag = mine ? '<span class="bm-tag mine">✅ 你買了</span>' : x.soldTo ? `<span class="bm-tag">已被 ${escapeHtml(String(x.soldTo).slice(0, 8))} 買走</span>` : '';
-    const buyBtn = x.soldTo || mine ? '' : bought ? btn('本輪已購買', 'bmBuy', { id: x.id }, { cls: 'btn-xs', disabled: true })
-      : btn(`${x.basePrice ? `<s class="muted">${x.basePrice}</s> ` : ""}💰${x.price} 購買`, 'bmBuy', { id: x.id }, { cls: 'btn-xs btn-primary', disabled: !afford || ui.bmBusy === x.id });
-    // 已售出的裝備沒有購買鈕，把「已被買走」放進卡片內，避免掉到格子外面
-    const cls = mine ? 'bm-mine' : x.soldTo ? 'sold-out' : '';
-    const right = x.soldTo || mine ? soldTag : buyBtn;
-    // v12.2.1：清單式一行、照原本的順序打散排列（不分類別）；裝備點一下展開完整能力
-    if (x.kind === 'gear') return gearRow(x.item, right, cls);
-    const sp = SUPPLIES[x.key];
-    const r = RARITIES[x.rarity];
-    return bmRow({
-      icon: iconImg(x.key, 20, sp.icon), name: `${sp.name} ×${x.qty}`, color: r?.color || '', cls,
-      sub: `${SUPPLY_CATS[sp.cat].name}・${'★'.repeat(sp.tier)}${sp.heal ? `・回復 ${Math.round(sp.heal * 100)}%` : ''}・倉庫 ${g.state.supplies?.[x.key] || 0}`,
-      right,
-    });
-  }).join('');
-  return `${head}<div class="bm-list">${rows}</div>`;
+  const min = Math.max(1, Math.ceil((bm.nextRotate(now).at - now) / 60000));
+  return tabs(`⏱ ${min} 分後換貨・${bought ? '本輪已買' : `還可買 <b>${per - boughtIds.length}</b> 件`}${helpQ(`所有倖存者共用的黑市：${BLACK_MARKET.slots} 項商品每 ${Math.round(BLACK_MARKET.rotateMs / 60000)} 分鐘全部換新，先搶先贏，每輪每人限買 ${per} 件。${g.shared.online ? '' : '<br>目前未連線：只有自己看得到購買紀錄。'}`, 'bm-rule')}`)
+    + buyHtml(ui, boughtIds, bought);
 }
 
 const exNum = (v) => (Number.isInteger(v) ? v : Number(v.toFixed(2)));
@@ -155,39 +196,32 @@ export function exchangeReady(g, f) {
   return !!(f.want && f.give && (f.get || 0) > 0 && exchangeNeed(g, f) <= (g.state.supplies?.[f.give] || 0));
 }
 
+/** 交換的「給出 ➜ 換到」與試算文字（數量輸入時只更新這一塊） */
+export function exchangeSwap(g, f) {
+  const need = exchangeNeed(g, f);
+  const none = '<div class="st-cell mq-c mq-ph"><span>點 ② 選材料</span></div>';
+  return `<div class="mq-swap">${f.give ? goodCell(f.give, { action: 'bmExNone', n: `−${need.toLocaleString()}` }) : none}<b>➜</b>${goodCell(f.want, { action: 'bmExNone', n: `+${(f.get || 0).toLocaleString()}` })}</div>${f.give ? exchangePreview(g, f) : ''}`;
+}
+
 /** 🔄 交換：用倉庫裡的零件或布料換成想要的材料 */
 function exchangeHtml(ui) {
   const g = ui.game;
   const bm = g.blackMarket;
   const sup = g.state.supplies || {};
-  const f = ui.bmEx || (ui.bmEx = { cat: 'part', tier: 1, want: null, give: null, qty: 0 });
-  const chip = (act, val, label, on) => `<button class="chip ${on ? 'active' : ''}" data-action="${act}" data-v="${val}">${label}</button>`;
-  const cell = (k, act, cls = '', disabled = false, note = '') => {
-    const sp = SUPPLIES[k];
-    return `<button class="bmx-it ${cls}" data-action="${act}" data-key="${k}" ${disabled ? 'disabled' : ''}><b>${icoOf(k)} ${sp.name}</b>
-      <small><span class="bmx-st">${'★'.repeat(sp.tier)}</span> 倉庫 ${sup[k] || 0}・價值 ${exNum(EXCHANGE.value[k])}${note}</small></button>`;
-  };
+  const f = ui.bmEx || (ui.bmEx = { cat: 'part', tier: 1, want: null, give: null, get: 0 });
+  const cell = (k, action, sel) => goodCell(k, { action, data: { key: k }, sel, n: formatNumber(sup[k] || 0) });
   // 固定順序（階級高的在前，再依價值、名稱），不依倉庫數量排序，交換後順序不會跳動；兩排的排法一致
   const exOrder = (a, b) => SUPPLIES[b].tier - SUPPLIES[a].tier || EXCHANGE.value[b] - EXCHANGE.value[a] || supplyOrder(a, b);
-  const wants = Object.keys(EXCHANGE.value).filter((k) => bm.exchangeable(k) && SUPPLIES[k].cat === f.cat && SUPPLIES[k].tier === f.tier)
-    .sort((a, b) => exOrder(a, b));
-  const sources = f.want ? bm.exchangeSources(f.want).sort(exOrder) : [];
+  const wants = Object.keys(EXCHANGE.value).filter((k) => bm.exchangeable(k) && SUPPLIES[k].cat === f.cat && SUPPLIES[k].tier === f.tier).sort(exOrder);
   // 只列出倉庫裡有的材料（沒有的不列，清單才不會太長）
-  const giveList = sources.filter((k) => sup[k] > 0).map((k) => cell(k, 'bmExGive', `give ${f.give === k ? 'on' : ''}`)).join('')
-    || '<p class="muted">倉庫裡沒有可以拿來換的材料。</p>';
-  return `<p class="muted bmx-rule"><b class="bmx-rate">同價值 ${exNum(ui.game.blackMarket.exchangeRate())} 換 1</b>${helpQ(`用倉庫裡的零件或布料，換成同類別的其他材料。黑市抽成很重：同價值 ${exNum(ui.game.blackMarket.exchangeRate())} 換 1，用低一階的材料換再 ×${EXCHANGE.crossMul}。只能用同階或低一階的材料交換，${'★'.repeat(EXCHANGE.maxTier + 1)} 最高階不開放。`, 'bmx-rule')}</p>
-    <h4>① 想換到什麼</h4>
-    <div class="chips bmx-cats">${chip('bmExCat', 'part', '🔩 零件', f.cat === 'part')}${chip('bmExCat', 'fabric', '🧵 布料', f.cat === 'fabric')}
-      ${[1, 2, 3, 4].map((t) => chip('bmExTier', t, `★${t}`, f.tier === t)).join('')}</div>
-    <div class="bmx-grid">${wants.map((k) => cell(k, 'bmExWant', `want ${f.want === k ? 'on' : ''}`)).join('') || '<p class="muted">這一階沒有可以交換的材料。</p>'}</div>
-    ${f.want ? `<h4>② 用什麼換 <small class="muted">（只列出 ${'★'.repeat(SUPPLIES[f.want].tier)}${SUPPLIES[f.want].tier > 1 ? ` 與 ${'★'.repeat(SUPPLIES[f.want].tier - 1)}` : ''} 的${SUPPLY_CATS[f.cat].name}，倉庫裡有的才會列出）</small></h4>
-    <div class="bmx-grid">${giveList}</div>` : ''}
-    ${f.want && f.give ? `<div class="bmx-sum">
-      <div class="bmx-q">想換到 <b class="bmx-get">${icoOf(f.want)} ${SUPPLIES[f.want].name}</b>
-        <span class="bmx-qn">${btn('−1', 'bmExQty', { d: -1 }, { cls: 'btn-xs' })}<input type="number" min="0" step="1" data-role="bmExQty" value="${f.get || 0}">${btn('＋1', 'bmExQty', { d: 1 }, { cls: 'btn-xs' })}${btn('＋10', 'bmExQty', { d: 10 }, { cls: 'btn-xs' })}${btn(`最多（${exchangeMax(g, f)}）`, 'bmExQty', { max: 1 }, { cls: 'btn-xs' })}</span></div>
-      <div class="bmx-preview">${exchangePreview(g, f)}</div>
-      <div class="bmx-go">${btn('🔄 交換', 'bmExDo', {}, { cls: 'btn-primary', disabled: !exchangeReady(g, f) })}</div>
-    </div>` : ''}`;
+  const gives = f.want ? bm.exchangeSources(f.want).filter((k) => sup[k] > 0).sort(exOrder) : [];
+  const detail = f.want ? `<aside class="cg-detail mq-d"><div class="bmx-preview">${exchangeSwap(g, f)}</div>
+      ${f.give ? `${qtyRow('bmExQty', f.get || 0, { max: exchangeMax(g, f), hard: 99999 })}${btn('🔄 交換', 'bmExDo', {}, { cls: 'btn-primary', disabled: !exchangeReady(g, f) })}` : ''}</aside>` : emptyDetail('先點 ① 選想換到的材料');
+  return `<div class="cg-lay st-lay mq-lay"><div class="mq-col">
+      <div class="mq-f"><b>① 想換到</b><div class="chips mq-fc">${catChips([['part', '零件'], ['fabric', '布料']], f.cat, 'bmExCat')}${catChips([1, 2, 3, 4].map((t) => [t, `★${t}`]), f.tier, 'bmExTier')}</div></div>
+      ${wants.length ? `<div class="mq-g">${wants.map((k) => cell(k, 'bmExWant', f.want === k)).join('')}</div>` : '<p class="muted">這一階沒有可以交換的材料。</p>'}
+      ${f.want ? `<b class="mq-h">② 用什麼換</b>${gives.length ? `<div class="mq-g">${gives.map((k) => cell(k, 'bmExGive', f.give === k)).join('')}</div>` : '<p class="muted">倉庫裡沒有可以拿來換的材料。</p>'}` : ''}
+    </div>${detail}</div>`;
 }
 
 /** ✨ 特殊品：常駐販售、不佔每輪購買額度、每天限購（台灣時間 00:00 重置） */
@@ -196,8 +230,7 @@ function specialHtml(ui) {
   const rb = g.rebirth;
   const left = rb.bmLeft();
   const afford = g.state.player.coins >= LOCK_ITEM.bmPrice;
-  return `<div class="card bm-sp-head">✨ <b>特殊品</b>：黑市商人私藏的稀有貨，<b>常駐販售</b>、不會隨每 ${Math.round(BLACK_MARKET.rotateMs / 60000)} 分鐘換貨下架，也<b>不佔每輪 ${BLACK_MARKET.perRound} 件</b>的購買額度。每天限購，台灣時間 00:00 重置。</div>
-    <div class="bm-sp-item">
+  return `<div class="bm-sp-item">
       <div class="bm-sp-ic">${LOCK_ITEM.icon}</div>
       <div class="bm-sp-mid"><b class="bm-sp-nm">${LOCK_ITEM.name}</b>
         <small class="muted block">持有 ${rb.locks()}${helpQ('在「脫胎換骨還你漂漂重生器」超渡倖存者時，鎖住 1 種素質不改變（每鎖 1 種消耗 1 個）。', 'bm-lock')}</small>
@@ -236,7 +269,7 @@ export function blackMarketAction(ui, action, data) {
   const g = ui.game;
   const bm = g.blackMarket;
   if (action === 'bmGearInfo') {
-    // 點裝備那一行（不是按鈕）：彈出完整能力
+    // 彈出完整能力
     const it = bm.shelf(Date.now()).find((x) => x.kind === 'gear' && x.item.id === data.id)?.item || g.equipment.getItem(data.id);
     if (it) ui.modal.open({ title: it.name, body: itemCard(it) });
     return true;
@@ -252,8 +285,9 @@ export function blackMarketAction(ui, action, data) {
     bm.buy(data.id).then((r) => { ui.bmBusy = null; ui.result(r); ui.refresh(true); });
     return true;
   }
-  if (action === 'bmSell') { ui.result(bm.sell(data.key, Number(data.qty))); return true; }
-  if (action === 'bmSellCat') { ui.bmSellCat = data.v; return true; }
+  if (action === 'bmPick') { ui.bmPick = data.id; return true; }
+  if (action === 'bmPickSell') { ui.bmSel = data.id; return true; }
+  if (action === 'bmSellCat') { ui.bmSellCat = data.v; ui.bmSearch = ''; ui.bmSel = undefined; return true; }
   if (action === 'bmSellQ') {
     const { max } = sellInfo(g, data.kind, data.key);
     const n = Math.min(max, ui.bmQty?.[data.key] ?? max);
@@ -261,7 +295,6 @@ export function blackMarketAction(ui, action, data) {
     if (ui.bmQty) delete ui.bmQty[data.key];
     return true;
   }
-  if (action === 'bmSellRes') { ui.result(bm.sellResource(data.key, Number(data.qty))); return true; }
   if (action === 'bmSpBuy') { openSpecialBuy(ui); return true; }
   const f = ui.bmEx || (ui.bmEx = { cat: 'part', tier: 1, want: null, give: null, get: 0 });
   if (action === 'bmExCat') { f.cat = data.v; f.want = null; f.give = null; f.get = 0; return true; }
@@ -271,11 +304,6 @@ export function blackMarketAction(ui, action, data) {
     f.give = data.key;
     // 預設換 1 個（材料不夠時為 0）
     f.get = Math.min(1, exchangeMax(g, f));
-    return true;
-  }
-  if (action === 'bmExQty') {
-    const max = exchangeMax(g, f);
-    f.get = data.max ? max : Math.max(0, Math.min(max, (f.get || 0) + Number(data.d || 0)));
     return true;
   }
   if (action === 'bmExDo') {

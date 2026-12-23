@@ -168,7 +168,7 @@ export function petAction(ui, action, data) {
   } else if (action === 'petSell') {
     ui.switchTab('market');
     const mp = ui.panels.market;
-    if (mp) { mp.sub = 'exchange'; mp.exForm = { ...(mp.exForm || {}), view: 'post', side: 'sell' }; }
+    if (mp) { mp.sub = 'exchange'; mp.exForm = { ...(mp.exForm || {}), view: 'post', side: 'sell', cat: 'pet' }; }
   } else if (action === 'petStray') openStray(ui, data.id);
   else if (action === 'petPick') { ui.result(g.pets.assign(data.pet, data.sv)); }
   ui.refresh(true);

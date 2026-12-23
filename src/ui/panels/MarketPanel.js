@@ -1,8 +1,13 @@
-import { cardShopBody, cardShopAction } from '../CardShopView.js';
-import { exchangeBody, exchangeAction, exchangeForm } from '../ExchangeDialog.js';
+import { cardShopBody, cardShopHead, cardShopAction } from '../CardShopView.js';
+import {
+  exchangeBody, exchangeAction, exchangeForm, exchangeTotal, marketList,
+} from '../ExchangeDialog.js';
 import { casinoBody, casinoAction } from '../CasinoView.js';
 import { raceBody, raceAction } from '../ZombieRaceView.js';
-import { blackMarketBody, blackMarketAction, exchangePreview, exchangeReady, sellInfo } from '../BlackMarketView.js';
+import {
+  blackMarketBody, blackMarketAction, exchangeSwap, exchangeReady, sellInfo, sellGrid, sellText,
+} from '../BlackMarketView.js';
+import { subTabs, syncQty } from '../marketParts.js';
 
 /**
  * 市場分頁（導覽列「🏪 市場」）：交易所（玩家之間的刊登）、黑市、地下賭場（v19.4）。
@@ -35,13 +40,12 @@ export class MarketPanel {
   render() {
     const ui = this.ui;
     const n = this.listingCount();
-    const tab = (id, label, extra = '') => `<button class="chip ${this.sub === id ? 'active' : ''}" data-action="marketSub" data-t="${id}">${label}${extra}</button>`;
+    const tab = (id, label, extra = '') => `<button class="${this.sub === id ? 'on' : ''}" data-action="marketSub" data-t="${id}">${label}${extra}</button>`;
     const cs = ['race', 'shop'].includes(ui.csSub) ? ui.csSub : 'slot';
-    const csTabs = `<div class="chips cs-subs">${[['slot', '🎰 廢墟小瑪莉'], ['race', '🧟 殭屍競賽'], ['shop', '🎟️ 兌換所']].map(([k, l]) => `<button class="chip ${cs === k ? 'active' : ''}" data-action="csSub" data-t="${k}">${l}</button>`).join('')}</div>`;
-    const body = this.sub === 'blackmarket' ? blackMarketBody(ui, ui.bmView) : this.sub === 'casino' ? csTabs + (cs === 'race' ? raceBody(ui) : cs === 'shop' ? cardShopBody(ui) : casinoBody(ui)) : exchangeBody(ui, this.exForm || {});
+    const csTabs = () => subTabs([['slot', '廢墟小瑪莉'], ['race', '殭屍競賽'], ['shop', '兌換所']], cs, 'csSub', cs === 'shop' ? cardShopHead(ui) : '');
+    const body = this.sub === 'blackmarket' ? blackMarketBody(ui, ui.bmView) : this.sub === 'casino' ? csTabs() + (cs === 'race' ? raceBody(ui) : cs === 'shop' ? cardShopBody(ui) : casinoBody(ui)) : exchangeBody(ui, this.exForm || {});
     return `<div class="market-page">
-      <h3>🏪 市場</h3>
-      <div class="chips market-subs">${tab('exchange', '🏪 交易所', n ? ` <span class="cnt-badge">${n}</span>` : '')}${tab('blackmarket', '🕶️ 黑市')}${tab('casino', '🎰 地下賭場')}</div>
+      <div class="mq-main">${tab('exchange', '🏪 交易所', n ? ` <span class="cnt-badge">${n}</span>` : '')}${tab('blackmarket', '🕶️ 黑市')}${tab('casino', '🎰 地下賭場')}</div>
       ${body}
     </div>`;
   }
@@ -57,7 +61,7 @@ export class MarketPanel {
     }
     const root = this.ui.panelEl;
     if (this.sub === 'casino' && action === 'csSub') {
-      this.ui.csSub = ['race', 'shop'].includes(data.t) ? data.t : 'slot';
+      this.ui.csSub = ['race', 'shop'].includes(data.v) ? data.v : 'slot';
       this.game.casino?.collect();
       this.ui.refresh(true);
       return;
@@ -81,32 +85,45 @@ export class MarketPanel {
     this.boundEl = el;
     const save = (e) => {
       if (this.ui.tab !== 'market') return;
-      if (e.target.closest?.('.demand-form') || e.target.classList?.contains('d-gear-price')) this.exForm = exchangeForm(el, this.exForm || {});
-      // v19.14：黑市出售數量：只更新該行的賣出金額（不重畫）
-      if (e.target.dataset?.role === 'bmQ') {
-        const { kind, key } = e.target.dataset;
+      const t = e.target;
+      const role = t.dataset?.role;
+      // 搜尋框離開焦點時不重畫，否則正要點的格子會被換掉
+      if (e.type === 'change' && t.type === 'search') return;
+      // 拖曳拉桿時暫停每秒重畫，避免拉桿被換掉
+      if (t.type === 'range') this.ui.hScrollAt = Date.now();
+      syncQty(t);
+      if (t.closest?.('.demand-form')) {
+        this.exForm = exchangeForm(el, this.exForm || {});
+        const tot = el.querySelector('.d-total');
+        if (tot) tot.textContent = exchangeTotal(this.exForm);
+      } else if (role === 'exSearch') {
+        this.exForm = { ...this.exForm, q: t.value.trim() };
+        const box = el.querySelector('.mq-box');
+        if (box) box.innerHTML = marketList(this.ui, this.exForm);
+      } else if (role === 'bmQ') {
+        // 黑市出售數量：只更新賣出按鈕（不重畫）
+        const { kind, key } = t.dataset;
         const { max, price } = sellInfo(this.game, kind, key);
-        const n = Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0)));
+        const n = Math.max(0, Math.min(max, Math.floor(Number(t.value) || 0)));
         (this.ui.bmQty = this.ui.bmQty || {})[key] = n;
-        const b = e.target.parentElement?.querySelector('.bm-sbtn');
-        if (b) { const p = price(n); b.textContent = `💰${p.toLocaleString()}`; b.disabled = p <= 0; }
-      }
-      // v19.14：黑市出售搜尋：直接隱藏不符合的項目
-      if (e.target.dataset?.role === 'bmSearch') {
-        const q = e.target.value.trim();
-        this.ui.bmSearch = q;
-        el.querySelectorAll('.bm-srow').forEach((r) => { r.hidden = !!q && !(r.dataset.nm || '').includes(q); });
-      }
-      // 黑市交換：數量輸入時只更新試算（不重畫，避免打斷輸入）
-      if (e.target.dataset?.role === 'bmExQty' && this.ui.bmEx) {
-        // 想換到幾個（可以輸入超過材料的數量：會標紅並停用交換按鈕）
-        this.ui.bmEx.get = Math.max(0, Math.floor(Number(e.target.value) || 0));
+        const b = el.querySelector('.bm-sbtn');
+        if (b) { const p = price(n); b.textContent = sellText(n, p); b.disabled = p <= 0; }
+      } else if (role === 'bmSearch') {
+        // 黑市出售搜尋：找全部分類，只重畫圖示格
+        this.ui.bmSearch = t.value.trim();
+        const box = el.querySelector('.mq-box');
+        if (box) box.innerHTML = sellGrid(this.ui);
+      } else if (role === 'bmExQty' && this.ui.bmEx) {
+        // 黑市交換：想換到幾個（可以輸入超過材料的數量：會標紅並停用交換按鈕）
+        this.ui.bmEx.get = Math.max(0, Math.floor(Number(t.value) || 0));
         const pv = el.querySelector('.bmx-preview');
-        if (pv) pv.innerHTML = exchangePreview(this.game, this.ui.bmEx);
+        if (pv) pv.innerHTML = exchangeSwap(this.game, this.ui.bmEx);
         const go = el.querySelector('[data-action="bmExDo"]');
         if (go) go.disabled = !exchangeReady(this.game, this.ui.bmEx);
       }
     };
+    // 放開拉桿後移開焦點，畫面才會繼續每秒更新
+    el.addEventListener('pointerup', (e) => { if (e.target.type === 'range') setTimeout(() => e.target.blur(), 0); });
     el.addEventListener('input', save);
     el.addEventListener('change', save);
   }
