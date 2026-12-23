@@ -9584,6 +9584,34 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(near(C16.gapMiss(sv(20), sv(25)), 0.12) && C16.gapMiss({ level: 0 }, zb(60)) === 0, '等級壓制：倖存者之間照實際等級；沒有等級的單位不受影響');
 }
 
+// v19.17：殭屍名稱不重複、鎖定保護、訓練時數不超過上限
+{
+  const { ZOMBIE_NAMES, PET_NAMES, uniqueName } = await import('../src/config/names.js');
+  assert(new Set(ZOMBIE_NAMES).size === ZOMBIE_NAMES.length && ZOMBIE_NAMES.length >= 200, '殭屍名稱至少 200 種且不重複');
+  assert(new Set(PET_NAMES).size === PET_NAMES.length && PET_NAMES.length >= 200, '寵物名稱至少 200 種且不重複');
+  assert(uniqueName(['a', 'b'], ['a']) === 'b' && ['a', 'b'].includes(uniqueName(['a', 'b'], ['a', 'b'])), '名稱：優先挑還沒用過的，全用過才重複');
+  const gZ = Game.newGame({ playerName: 'ZN', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gZ.shelter.maxLevel = (k) => (k === 'zombiePen' ? 5 : 3);
+  const P = gZ.zpen;
+  const now = Date.now();
+  for (let i = 0; i < 30; i++) P.st.list.push(P.make('danger', 'school', now));
+  assert(new Set(P.st.list.map((z) => z.name)).size === 30, '場上已有的殭屍名稱不會重複出現');
+  const [z1, z2, z3] = P.st.list;
+  gZ.state.resources.meat = 9999;
+  assert(P.toggleLock(z2.id).ok && z2.locked, '鎖定殭屍');
+  assert(!P.release(z2.id).ok && P.get(z2.id), '鎖定的殭屍不能放生');
+  assert(!P.fuse(z1.id, z2.id).ok && P.get(z2.id), '鎖定的殭屍不能被吞噬');
+  P.toggleLock(z2.id);
+  assert(!z2.locked, '解除鎖定');
+  const cap = P.trainLeft(z1, 'spd');
+  z1.tr = { spd: cap - 2 };
+  assert(P.trainLeft(z1, 'spd') === 2, '剩餘可訓練量＝上限−已訓練');
+  assert(P.trainHourOk(z1, 'spd', 2, false) && !P.trainHourOk(z1, 'spd', 3, false), '不陪練：剩 2 點可練 2 小時、不能練 3 小時');
+  assert(P.trainHourOk(z1, 'spd', 1, true) && !P.trainHourOk(z1, 'spd', 2, true), '陪練 ×1.5：剩 2 點只能練 1 小時');
+  assert(!P.train(z1.id, 'spd', 2, z3.id, now).ok, '系統端擋下會練超過的時數');
+  assert(P.train(z1.id, 'spd', 1, z3.id, now).ok, '最短時數仍可練');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);

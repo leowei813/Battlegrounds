@@ -1,3 +1,4 @@
+import { uniqueName } from '../config/names.js';
 import {
   PET, PET_APT, PET_APT_ODDS, PET_RARITY, PET_SPECIES, PET_SPECIES_KEYS, PET_ENCOUNTER, PET_ODDS, PET_ZONE_ORDER, PET_NAMES,
   petRarityF, petRarityName, petXpToNext,
@@ -142,7 +143,7 @@ export class PetSystem {
     const rarity = weightedPick(Object.fromEntries(Object.entries(PET_ODDS[z]).filter(([, w]) => w > 0)));
     const species = pick(PET_SPECIES_KEYS);
     return {
-      id: uid('pet'), species, rarity, apt: this.rollApt(species), name: pick(PET_NAMES), level: 1, xp: 0, owner: null, ...extra,
+      id: uid('pet'), species, rarity, apt: this.rollApt(species), name: uniqueName(PET_NAMES, [...this.st.list, ...this.st.strays].map((x) => x.name)), level: 1, xp: 0, owner: null, ...extra,
     };
   }
 

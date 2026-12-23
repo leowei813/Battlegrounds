@@ -2122,7 +2122,25 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .zp-nb{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#7b1fa2;color:#fff;font-style:normal;font-size:11px;text-align:center}
 .zp-lay{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:start}
 .zp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:8px 0 12px}
+.zp-grid.zp-list{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
 .zp-card{display:flex;gap:8px;align-items:center;text-align:left;padding:6px 8px;border-radius:10px;background:#1b1d22;border:2px solid var(--rc);color:inherit;font:inherit;cursor:pointer}
+.zp-list .zp-card{position:relative;flex-direction:column;gap:1px;align-items:center;text-align:center;padding:16px 6px 8px;border:1px solid color-mix(in srgb,var(--rc) 55%,transparent);background:radial-gradient(circle at 50% 34%,color-mix(in srgb,var(--rc) 30%,transparent),transparent 62%),linear-gradient(180deg,#22252c,#17191d);box-shadow:inset 0 1px 0 #ffffff10,0 2px 6px #0006;transition:transform .12s,box-shadow .12s}
+.zp-list .zp-card:hover{transform:translateY(-2px);box-shadow:0 0 0 1px var(--rc),0 6px 14px #0008}
+.zp-list .zp-card.sel{box-shadow:0 0 0 2px #ffca28,0 0 14px #ffca2855;background:radial-gradient(circle at 50% 34%,color-mix(in srgb,var(--rc) 38%,transparent),transparent 62%),linear-gradient(180deg,#2a2720,#1c1a15)}
+.zp-list .zp-ic{width:auto;filter:drop-shadow(0 3px 4px #000a)}
+.zp-list .zb-img{width:52px;height:auto}
+.zp-lv{position:absolute;top:4px;left:6px;font-size:10.5px;font-weight:700;color:#fff;background:#000a;border:1px solid var(--rc);border-radius:6px;padding:0 5px;line-height:15px}
+.zp-dot{position:absolute;top:-6px;right:-6px;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;font-style:normal;font-size:13px;line-height:1;border:2px solid #fff;box-shadow:0 2px 6px #000a;z-index:1}
+.zp-dot.tr{background:#1565c0;animation:zpPulse 1.6s ease-in-out infinite}.zp-dot.rc{background:#ef6c00}.zp-dot.inj{background:#c62828}.zp-dot.rs{background:#5e35b1}
+@keyframes zpPulse{0%,100%{box-shadow:0 0 0 0 #42a5f5aa}50%{box-shadow:0 0 0 5px #42a5f500}}
+.zp-lock{position:absolute;top:21px;left:4px;font-style:normal;font-size:11px;line-height:16px;padding:0 3px;border-radius:5px;background:#ffca28;box-shadow:0 1px 3px #000a}
+.zp-st{margin-top:5px;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.zp-st.tr{background:#1565c044;color:#90caf9}.zp-st.rc{background:#ef6c0044;color:#ffcc80}.zp-st.inj{background:#c6282844;color:#ef9a9a}.zp-st.rs{background:#5e35b144;color:#d1c4e9}
+.zp-nm{color:var(--rc);font-size:12.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.zp-sp{color:#9e9e9e;font-size:10.5px;white-space:nowrap}
+.zp-dc{display:block;width:78%;height:4px;margin-top:4px;border-radius:2px;background:#000;overflow:hidden}
+.zp-dc i{display:block;height:100%;background:linear-gradient(90deg,#8bc34a,#cddc39)}
+.zp-dc.hi i{background:linear-gradient(90deg,#ff7043,#e53935)}
 .zp-card.sel{box-shadow:0 0 0 2px #ffca28 inset;background:#24221c}
 .zp-card.zp-pend{border-style:dashed;cursor:default}
 .zp-ic{flex:none;width:56px;display:flex;justify-content:center}
@@ -2142,7 +2160,9 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .zp-dn{color:var(--rc);font-size:17px}
 .zp-xp{margin-top:6px}
 .zp-stats{margin:10px 0 4px;display:flex;flex-direction:column;gap:5px}
-.zp-stat{display:grid;grid-template-columns:64px 1fr 16px 30px 34px;gap:6px;align-items:center}
+.zp-stat{display:grid;grid-template-columns:64px 1fr 16px 30px 34px 62px;gap:6px;align-items:center}
+.zp-rem{font-style:normal;font-size:11.5px;font-weight:700;text-align:center;border-radius:6px;padding:1px 4px;background:#1565c033;color:#90caf9;white-space:nowrap}
+.zp-rem.full{background:#ffffff10;color:#9e9e9e;font-weight:400}
 .zp-stat i{font-style:normal;font-weight:700;text-align:center}
 .zp-stat b{text-align:right}
 .zp-line{margin:8px 0 0;font-size:12.5px;line-height:1.7}
@@ -2155,7 +2175,7 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .zp-row span:last-child{display:flex;gap:4px;flex:none}
 .zb-img{display:block;height:auto}
 @media (max-width:900px){.zp-lay{grid-template-columns:1fr}.zp-detail{position:static}}
-@media (max-width:600px){.zp-grid{grid-template-columns:1fr}.zp-row{flex-wrap:wrap}}
+@media (max-width:600px){.zp-grid{grid-template-columns:1fr}.zp-grid.zp-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.zp-list .zp-card{padding:14px 4px 6px}.zp-list .zb-img{width:44px}.zp-row{flex-wrap:wrap}}
 
 /* v19.4：殭屍競賽 */
 .cs-subs { margin: 0 0 10px; }

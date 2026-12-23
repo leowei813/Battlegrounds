@@ -138,7 +138,7 @@ export const ZSPECIES_KEYS = Object.keys(ZSPECIES);
 /** 升到下一級需要的經驗 */
 export const zXpToNext = (lv) => Math.round(30 * lv ** 1.4);
 
-export const ZNAMES = ['阿怪', '小綠', '咬咬', '鐵皮', '疾風', '老腐', '黑皮', '大嘴', '歪頭', '跛腳', '阿呆', '肉球', '刺蝟', '影子', '餓鬼', '爛牙', '跳跳', '鈍刀', '石頭', '夜貓'];
+export { ZOMBIE_NAMES as ZNAMES } from './names.js'; // v19.17：200 種以上
 
 /** 新材料（不佔物品倉庫，放在圈養欄） */
 export const ZITEMS = {

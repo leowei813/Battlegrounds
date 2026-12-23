@@ -423,6 +423,7 @@ export class ShelterPanel {
           const id = this.game.zpen?.st?.sel || null;
           if (this.ui.zpFormId !== id) { this.ui.zpForm = {}; this.ui.zpFormId = id; }
           this.ui.zpForm[cls] = e.target.value;
+          if (cls === 'zp-tr-stat' || cls === 'zp-tr-p') this.ui.refresh(true); // v19.17：時數選項依能力、陪練重算
           return;
         }
       }

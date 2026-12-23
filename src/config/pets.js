@@ -133,4 +133,4 @@ export const PET_ZONE_ORDER = ['safe', 'normal', 'alert', 'danger', 'lethal', 'a
 export const petXpToNext = (lv) => Math.round(150 * lv ** 1.7 * (1 + (lv / 15) ** 2));
 
 /** 寵物的名字 */
-export const PET_NAMES = ['阿黃', '小黑', '疾風', '咪咪', '大石', '追風', '豆豆', '旺財', '雪球', '閃電', '小虎', '可樂', '布丁', '老大', '黑糖', '饅頭', '鐵頭', '影子', '烈焰', '奶茶', '阿福', '月光', '團子', '小白'];
+export { PET_NAMES } from './names.js'; // v19.17：200 種以上
