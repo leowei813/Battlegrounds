@@ -2580,6 +2580,8 @@ body.fx-on .ev-halo::after { animation: ev-halo 2.4s ease-out infinite; }
 .sc-l2 b { color: #fff; }
 .sc-l3 { font-size: 10.5px; color: #cfd8dc; gap: 4px; }
 .sc-l3 .sv-mini-hp { flex: 1; min-width: 20px; overflow: hidden; }
+/* 右側固定寬度（最長「59分 59秒」）：血條才會每張一樣長，倒數時也不會變動 */
+.sc-side { flex: 0 0 69px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .sc-st { color: #81d4fa; }
 .sc-st.hurt { color: #ef9a9a; font-weight: 700; }
 .sc-st.gene { color: #ce93d8; }
