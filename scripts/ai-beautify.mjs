@@ -5,7 +5,10 @@
  *
  * 環境變數：
  *   CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN（必填，只從 GitHub Secrets 讀取，不會輸出）
- *   AI_SOURCE  要處理的圖片：檔案或資料夾，逗號分隔（預設 src/assets/buildings）
+ *   AI_SOURCE  要處理的圖片，逗號分隔（預設 zombies）：
+ *              zombies               遊戲內所有殭屍（程式繪製，先輸出成 PNG 再送去美化）
+ *              zombies:walker+tank   指定殭屍種類（用 + 分隔）
+ *              src/assets/buildings  專案內的圖片檔或資料夾
  *   AI_COUNT   處理張數（預設 1）
  *   AI_STYLE   風格描述（英文效果最好）
  *   AI_SIZE    輸出長邊像素（256～1920，預設 768）
@@ -39,19 +42,40 @@ const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').
 const out = env.AI_OUT || path.join('ai-art', stamp);
 const root = process.cwd();
 
-/** 列出要處理的圖片（只接受專案內的路徑） */
-function listSources() {
-  const items = (env.AI_SOURCE || 'src/assets/buildings').split(',').map((s) => s.trim()).filter(Boolean);
+/** 程式繪製的殭屍：輸出成 PNG（不含腳下光圈） */
+async function zombieSources(spec) {
+  const { zombieSvg, ENEMY_ART } = await import('../src/ui/zombieArt.js');
+  const { ZSPECIES_KEYS } = await import('../src/config/zombiePen.js');
+  const all = [...new Set([...ZSPECIES_KEYS, ...Object.values(ENEMY_ART)])];
+  const want = spec ? spec.split('+').map((x) => x.trim()).filter(Boolean) : all;
+  const bad = want.filter((k) => !all.includes(k));
+  if (bad.length) throw new Error(`沒有這種殭屍：${bad.join('、')}（可用：${all.join('、')}）`);
+  return want.map((k) => ({
+    rel: `殭屍 ${k}（src/ui/zombieArt.js）`,
+    name: `zombie-${k}`,
+    load: async () => sharp(Buffer.from(zombieSvg(k, 480, 'none').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')), { density: 144 }).png().toBuffer(),
+  }));
+}
+
+/** 列出要處理的圖片（殭屍或專案內的圖片檔） */
+async function listSources() {
+  const items = (env.AI_SOURCE || 'zombies').split(',').map((s) => s.trim()).filter(Boolean);
   const files = [];
   for (const it of items) {
+    const z = /^zombies?(?::(.*))?$/i.exec(it);
+    if (z) { files.push(...(await zombieSources(z[1]))); continue; }
     const abs = path.resolve(root, it);
     if (!abs.startsWith(root + path.sep)) throw new Error(`路徑必須在專案內：${it}`);
     if (!fs.existsSync(abs)) throw new Error(`找不到：${it}`);
     if (fs.statSync(abs).isDirectory()) {
-      fs.readdirSync(abs).filter((f) => EXT.test(f)).sort().forEach((f) => files.push(path.join(abs, f)));
-    } else if (EXT.test(abs)) files.push(abs);
+      fs.readdirSync(abs).filter((f) => EXT.test(f)).sort().forEach((f) => files.push(fileSource(path.join(abs, f))));
+    } else if (EXT.test(abs)) files.push(fileSource(abs));
   }
-  return [...new Set(files)];
+  return files.filter((f, i) => files.findIndex((x) => x.name === f.name) === i);
+}
+
+function fileSource(abs) {
+  return { rel: `\`${path.relative(root, abs)}\``, name: path.basename(abs).replace(EXT, ''), load: async () => fs.readFileSync(abs) };
 }
 
 const round16 = (n) => Math.max(256, Math.min(1920, Math.round(n / 16) * 16));
@@ -94,16 +118,16 @@ async function run(input, w, h) {
 }
 
 let files = [];
-try { files = listSources().slice(0, count); } catch (e) { console.error(e.message); process.exit(1); }
+try { files = (await listSources()).slice(0, count); } catch (e) { console.error(e.message); process.exit(1); }
 if (!files.length) { console.error('沒有可處理的圖片'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 console.log(`模型 ${MODEL}｜${files.length} 張｜輸出 ${out}`);
 const rows = [];
 let ok = 0;
-for (const file of files) {
-  const rel = path.relative(root, file);
-  const name = path.basename(file).replace(EXT, '');
+for (const src of files) {
+  const { rel, name } = src;
   try {
+    const file = await src.load();
     const { buf, w, h } = await prepInput(file);
     const k = size / Math.max(w, h);
     const ow = round16(w * k);
@@ -113,11 +137,11 @@ for (const file of files) {
     const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
     fs.writeFileSync(path.join(out, `${name}.ai.${ext}`), img);
     await sharp(file).png().toFile(path.join(out, `${name}.orig.png`));
-    rows.push(`| \`${rel}\` | <img src="${name}.orig.png" width="200"> | <img src="${name}.ai.${ext}" width="200"> |`);
+    rows.push(`| ${rel} | <img src="${name}.orig.png" width="200"> | <img src="${name}.ai.${ext}" width="200"> |`);
     ok += 1;
   } catch (e) {
     console.error(`  ✗ ${rel}：${e.message}`);
-    rows.push(`| \`${rel}\` | 失敗 | ${String(e.message).replace(/\|/g, '/')} |`);
+    rows.push(`| ${rel} | 失敗 | ${String(e.message).replace(/\|/g, '/')} |`);
   }
 }
 fs.writeFileSync(path.join(out, 'README.md'), `# AI 美化結果（${stamp}）
