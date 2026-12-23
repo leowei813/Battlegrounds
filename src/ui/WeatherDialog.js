@@ -61,6 +61,7 @@ export function openWeek(ui) {
     onAction: (action, _d, m) => {
       if (action !== 'goWeek') return;
       m.close();
+      ui.panels.quests.tab = 'week';
       ui.switchTab('quests');
     },
   });
