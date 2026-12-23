@@ -1,3 +1,4 @@
+import { uniqueName } from '../config/names.js';
 import {
   ZPEN, ZSTAT_KEYS, ZSTATS, ZAPT, ZAPT_KEYS, ZAPT_ODDS, ZRARITY, ZRARITY_KEYS, ZRARITY_ODDS, ZSPECIES, ZSPECIES_KEYS,
   ZNAMES, ZITEMS, TISSUE, ZRACE, zXpToNext, zRarityName, zTrainCap,
@@ -143,7 +144,7 @@ export class ZombiePenSystem {
     const r = weightedPick(ZRARITY_ODDS[zone] || ZRARITY_ODDS.normal) || 'common';
     const apt = Object.fromEntries(ZSTAT_KEYS.map((k) => [k, weightedPick(ZAPT_ODDS) || 'C']));
     const z = {
-      id: uid('zb'), sp, r, name: pick(ZNAMES), lv: 1, xp: 0, xpTot: 0, apt,
+      id: uid('zb'), sp, r, name: uniqueName(ZNAMES, [...(this.st.list || []), ...(this.st.pending || [])].map((x) => x.name)), lv: 1, xp: 0, xpTot: 0, apt,
       tr: Object.fromEntries(ZSTAT_KEYS.map((k) => [k, 0])), born: now,
       life: Math.round((ZPEN.lifeDays[0] + Math.random() * (ZPEN.lifeDays[1] - ZPEN.lifeDays[0])) * DAY),
       pres: 0, anti: 0, serum: 0, train: null,
@@ -230,9 +231,18 @@ export class ZombiePenSystem {
     return { ok: true, msg: `放生了${this.name(p)}` };
   }
 
+  /** v19.17：上鎖保護（不會被吞噬、不能放生） */
+  toggleLock(id) {
+    const z = this.get(id);
+    if (!z) return { ok: false, reason: '找不到這隻殭屍' };
+    z.locked = !z.locked;
+    return { ok: true, msg: z.locked ? `🔒 已鎖定${this.name(z)}：不會被吞噬、不能放生` : `🔓 已解除${this.name(z)}的鎖定` };
+  }
+
   release(id) {
     const z = this.get(id);
     if (!z) return { ok: false, reason: '找不到這隻殭屍' };
+    if (z.locked) return { ok: false, reason: '已鎖定的殭屍不能放生，請先解除鎖定' };
     if (this.busy(z)) return { ok: false, reason: '訓練中，不能放生' };
     if (this.raceLock(z)) return { ok: false, reason: this.raceLock(z) };
     this.remove(z.id);
@@ -407,6 +417,21 @@ export class ZombiePenSystem {
     return z && this.game.zrace?.lockedId?.() === z.id ? '已報名殭屍競賽，開賽結算前不能這樣做' : '';
   }
 
+  /** v19.17：某項能力還能再訓練多少（這個等級的上限扣掉已訓練的） */
+  trainLeft(z, stat) {
+    if (!z || !ZSTATS[stat]) return 0;
+    return Math.max(0, Math.round((zTrainCap(z.lv) - (z.tr?.[stat] || 0)) * 10) / 10);
+  }
+
+  /** v19.17：這個時數會不會練超過上限（陪練 ×1.5 也算進去；最短的時數一律可以，避免剩一點點練不滿） */
+  trainHourOk(z, stat, hours, withPartner = false) {
+    const left = this.trainLeft(z, stat);
+    if (left <= 0) return false;
+    const h = +hours;
+    if (h === ZPEN.trainHours[0]) return true;
+    return h * ZPEN.trainPtPerHour * (withPartner ? ZPEN.spar.mainMul : 1) <= left + 1e-9;
+  }
+
   canTrain(z, now = Date.now()) {
     if (!z) return '找不到這隻殭屍';
     if (this.raceLock(z)) return '已報名殭屍競賽';
@@ -435,6 +460,7 @@ export class ZombiePenSystem {
       const pw = this.canTrain(partner, now);
       if (pw) return { ok: false, reason: `陪練的殭屍${pw}` };
     }
+    if (!this.trainHourOk(z, stat, h, !!partner)) return { ok: false, reason: `${ZSTATS[stat].name}只剩 +${this.trainLeft(z, stat)} 就滿了，${h} 小時會練超過，請選短一點` };
     const meat = ZPEN.trainMeatPerHour * h;
     if ((g.state.resources.meat || 0) < meat) return { ok: false, reason: `🍖腐肉不足（需要 ${meat}）` };
     g.state.resources.meat -= meat;
@@ -490,6 +516,7 @@ export class ZombiePenSystem {
     if (this.busy(z) || this.partnerOf(z.id)) return { ok: false, reason: '主殭屍正在訓練中' };
     if (this.raceLock(z) || this.raceLock(o)) return { ok: false, reason: '已報名殭屍競賽的殭屍，開賽結算前不能融合' };
     if (this.busy(o) || this.partnerOf(o.id)) return { ok: false, reason: '被吞噬的殭屍正在訓練中' };
+    if (o.locked) return { ok: false, reason: '已鎖定的殭屍不能被吞噬，請先解除鎖定' };
     const xp = Math.round((o.xpTot || 0) * ZPEN.fuseXpPct + ZPEN.fuseRarityXp * (ZRARITY_KEYS.indexOf(o.r) + 1));
     const better = ZSTAT_KEYS.filter((k) => ZAPT_KEYS.indexOf(o.apt?.[k]) > ZAPT_KEYS.indexOf(z.apt?.[k]));
     let inherited = null;

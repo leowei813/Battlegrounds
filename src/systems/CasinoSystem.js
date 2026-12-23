@@ -50,6 +50,11 @@ export class CasinoSystem {
     return Math.max(0, CASINO.dailyMax - this.st.wagered);
   }
 
+  /** v19.17：這局還能再押多少（今日剩餘額度扣掉這局已押的） */
+  betRoom() {
+    return Math.max(0, this.dailyLeft() - this.betTotal());
+  }
+
   /** 在某個圖案加注（chip＝每次加多少） */
   addBet(key, chip) {
     if (!SLOT_SYMBOLS[key]) return { ok: false, reason: '沒有這個圖案' };
@@ -57,11 +62,18 @@ export class CasinoSystem {
     const cur = Number(st.bets[key]) || 0;
     const add = Math.min(Number(chip) || 0, CASINO.betMax - cur);
     if (add <= 0) return { ok: false, reason: `每種圖案最多押 💰${CASINO.betMax}` };
+    // v19.17：押注不能超過今天剩下的下注額度（扣掉這局已押的）
+    const room = this.betRoom();
+    if (add > room) return { ok: false, reason: room > 0 ? `今日下注額度只剩 💰${room.toLocaleString()}，無法再下注` : '今日下注額度已用完，明天 00:00 重置' };
     st.bets = { ...st.bets, [key]: cur + add };
     return { ok: true };
   }
 
   addAll(chip) {
+    // v19.17：額度不夠全部押就不押，並提醒剩餘額度
+    const need = SLOT_KEYS.reduce((a, k) => a + Math.max(0, Math.min(Number(chip) || 0, CASINO.betMax - (Number(this.st.bets[k]) || 0))), 0);
+    const room = this.betRoom();
+    if (need > room) return { ok: false, reason: room > 0 ? `今日下注額度只剩 💰${room.toLocaleString()}，無法全部押 +${chip}` : '今日下注額度已用完，明天 00:00 重置' };
     SLOT_KEYS.forEach((k) => this.addBet(k, chip));
     return { ok: true };
   }
@@ -182,9 +194,9 @@ export class CasinoSystem {
     if (!info.ok) return { ok: false, reason: `${UPGRADE_CARDS[info.key].name}升級卡不足（${info.have}/${info.need}）` };
     this.cards[info.key] -= info.need;
     target.star = info.cur + 1;
-    // 升過星的裝備自動上鎖，避免被拆解或賣掉
+    // 升過星的裝備與載具自動上鎖，避免被拆解或賣掉
+    target.locked = true;
     if (!isVehicle) {
-      target.locked = true;
       target.power = this.game.equipment.itemPower(target);
     }
     if (isVehicle) {

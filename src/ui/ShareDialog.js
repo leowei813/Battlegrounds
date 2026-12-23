@@ -3,7 +3,7 @@ import {
   parseShare, shareReportText, shareDefenseText, isShared, markShared, SHARE_NOTE_MAX,
   SHARE_OBJ_KIND, SHARE_QUERY_KM, shareCoord, shareDetail,
 } from '../multiplayer/ReportShare.js';
-import { btn, flagText } from './components.js';
+import { btn, flagText, helpRow } from './components.js';
 import { reportCardHtml } from './MessageDialog.js';
 
 /** 分享卡片（聊天室與分享前預覽共用） */
@@ -82,7 +82,7 @@ export function openShareDialog(ui, kind, id) {
     <div class="share-preview">${shareCardHtml(text())}</div>
     <label class="share-note"><small class="muted">附加一句話（選填，最多 ${SHARE_NOTE_MAX} 字）</small>
       <input type="text" class="share-note-in" maxlength="${SHARE_NOTE_MAX}" value="${escapeHtml(note)}" placeholder="例如：運氣不錯！"></label>
-    <small class="muted block">只會分享地點名稱與結果，不會公開你的避難所位置與倉庫數量；其他玩家可以點卡片查看這份紀錄的詳細內容。每份報告只能分享一次。</small>
+    ${helpRow('只會分享地點名稱與結果，不會公開你的避難所位置與倉庫數量；其他玩家可以點卡片查看這份紀錄的詳細內容。每份報告只能分享一次。', '分享說明')}
     <div class="btn-row end">${btn('取消', 'shareCancel', {}, { cls: 'btn-ghost' })}${btn(busy ? '分享中…' : '💬 分享', 'shareSend', {}, { cls: 'btn-primary', disabled: busy })}</div>`;
   const modal = ui.modal.open({
     title: '💬 分享到聊天室',

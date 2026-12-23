@@ -1,7 +1,7 @@
 import { CASINO, SLOT_SYMBOLS, SLOT_KEYS, SLOT_RING, UPGRADE_CARDS, cardChance } from '../config/casino.js';
 import { fmtTok } from '../systems/CasinoSystem.js';
 import { upgradeCard } from './cardArt.js';
-import { btn } from './components.js';
+import { btn, helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { sfx, csMuted, csSetMuted } from './casinoSfx.js';
 
@@ -101,12 +101,12 @@ export function casinoBody(ui) {
   const chips = CASINO.chips.map((c) => `<button class="chip ${c === chip ? 'active' : ''}" data-action="csChip" data-c="${c}">💰${c}</button>`).join('');
   const pct = Math.min(100, (st.wagered / CASINO.dailyMax) * 100);
   const pay = [...SLOT_KEYS].map((k) => `<tr><td>${SLOT_SYMBOLS[k].icon} ${SLOT_SYMBOLS[k].name}</td><td>×${SLOT_SYMBOLS[k].mul}</td></tr>`).join('');
-  return `<p class="muted cs-intro">🎰 <b>廢墟小瑪莉</b>：選籌碼後點圖案押注，按「開始」燈會繞圈跑，停在你押的圖案就依倍數贏得獎金，獎金換成 🎟️ 兌換幣（每 💰${fmt(CASINO.tokenRate)} = 🎟️1）。每種圖案最多押 💰${CASINO.betMax}・今天已下注 💰${fmt(st.wagered)} / ${fmt(CASINO.dailyMax)}</p>
+  return `<p class="muted cs-intro">🎰 <b>廢墟小瑪莉</b>${helpQ(`選籌碼後點圖案押注，按「開始」燈會繞圈跑，停在你押的圖案就依倍數贏得獎金，獎金換成 🎟️ 兌換幣（每 💰${fmt(CASINO.tokenRate)} = 🎟️1）。每種圖案最多押 💰${CASINO.betMax}，每天最多下注 💰${fmt(CASINO.dailyMax)}。`, 'cs-intro')}・今天已下注 💰${fmt(st.wagered)} / ${fmt(CASINO.dailyMax)}</p>
   <div class="cs-layout">
     <div class="cs-machine ${busy ? 'spin' : ''} ${fxOn && fx.big && st.last?.win > 0 ? 'jack' : ''}"><i class="cs-bulbs"></i>
       <div class="cs-marq"><span>🎰 廢墟小瑪莉 🎰</span><button class="cs-mute" data-action="csMute" title="音效">${csMuted() ? '🔇' : '🔊'}</button></div>
       <div class="cs-ring">${ring}<div class="cs-center">${screenHtml(ui, anim)}</div></div>
-      <div class="chips cs-chips"><small class="muted">籌碼</small>${chips}</div>
+      <div class="chips cs-chips"><small class="muted">籌碼</small>${chips}<span class="cs-quota ${cs.betRoom() < chip ? 'low' : ''}">今日額度剩 <b>💰${fmt(cs.betRoom())}</b></span></div>
       <div class="cs-bets">${bets}</div>
       <div class="cs-ctrl">${btn(`全部押 +${chip}`, 'csAll', {}, { cls: 'btn-sm', disabled: busy })}${btn('清除', 'csClear', {}, { cls: 'btn-sm btn-ghost', disabled: busy || !total })}${btn(`▶ 開始${total ? `（💰${fmt(total)}）` : ''}`, 'csSpin', {}, { cls: 'btn-danger cs-go', disabled: busy || !can.ok, title: can.ok ? '' : can.reason })}</div>
       ${!busy && !can.ok && total ? `<small class="neg">${can.reason}</small>` : ''}
@@ -114,8 +114,8 @@ export function casinoBody(ui) {
     <div class="cs-side">
       <div class="cs-card"><h4>💰 你的金錢 ${fmt(g.state.player.coins)}</h4>本局押注 💰${fmt(total)}・待領 🎟️${fmtTok(view.pending)}<div>🎟️ 兌換幣 <b class="cs-tokn">${fmtTok(cs.tokens)}</b></div>
         <div class="cs-lbl" style="margin-top:6px">小瑪莉今日下注額度（每天 00:00 重置）</div><div class="cs-bar"><i style="width:${pct}%"></i></div></div>
-      <div class="cs-card"><h4>📋 倍數表</h4><table class="cs-pay">${pay}</table>
-        <small class="muted block">🃏 升級卡：停到就送 1 張隨機升級卡，機率依這局押注總額（每 💰1,000 約 ${(CASINO.cardPer1000 * 100).toFixed(1)}%，這局 ${(cardChance(total) * 100).toFixed(2)}%）<br>💀 殭屍：這局全輸・🍀 好運燈：再送 1～3 盞燈</small></div>
+      <div class="cs-card"><h4>📋 倍數表${helpQ(`🃏 升級卡：停到就送 1 張隨機升級卡，機率依這局押注總額（每 💰1,000 約 ${(CASINO.cardPer1000 * 100).toFixed(1)}%）<br>💀 殭屍：這局全輸<br>🍀 好運燈：再送 1～3 盞燈`, 'cs-pay')}</h4><table class="cs-pay">${pay}</table>
+        <small class="muted block">🃏 這局升級卡機率 ${(cardChance(total) * 100).toFixed(2)}%</small></div>
       <div class="cs-card"><h4>🕘 最近紀錄</h4><div class="cs-log">${(view.log || []).map((l) => `<div>${escapeHtml(l)}</div>`).join('') || '<small class="muted">還沒玩過</small>'}</div></div>
     </div>
   </div>`;
@@ -208,7 +208,7 @@ export function casinoAction(ui, action, data) {
     case 'csChip': ui.csChip = Number(data.c) || CASINO.chips[0]; return true;
     case 'csBet': if (!busy) { const c = ui.csChip || CASINO.chips[0]; const r = cs.addBet(data.k, c); if (!r.ok) ui.result(r); else { ui.csPop = { k: data.k, n: c, t: Date.now() }; sfx.bet(); } } return true;
     case 'csMute': csSetMuted(!csMuted()); return true;
-    case 'csAll': if (!busy) cs.addAll(ui.csChip || CASINO.chips[0]); return true;
+    case 'csAll': if (!busy) { const r = cs.addAll(ui.csChip || CASINO.chips[0]); if (!r.ok) ui.result(r); else sfx.bet(); } return true;
     case 'csClear': if (!busy) cs.clearBets(); return true;
     case 'csSpin': {
       if (busy) return true;

@@ -786,6 +786,10 @@ export class SaveManager {
       if (c.last && c.last.kind === 'gear') c.last = null;
     }
     if (v < 54) clampResearchLevels(data); // v19.7：車庫擴建、精工、老手等級上限降低，多升的等級退還材料
+    if (v < 58 && Array.isArray(data.vehicles)) {
+      // v19.17：載具可以上鎖；已升星的載具比照裝備自動上鎖
+      data.vehicles.forEach((x) => { if (x && Number(x.star) > 0 && x.locked == null) x.locked = true; });
+    }
     data.version = SAVE_VERSION;
     return data;
   }

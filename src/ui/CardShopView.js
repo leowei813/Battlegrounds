@@ -1,6 +1,6 @@
 import { UPGRADE_CARDS, CARD_KEYS, STAR_UP, starCost } from '../config/casino.js';
 import { fmtTok } from '../systems/CasinoSystem.js';
-import { btn } from './components.js';
+import { btn, helpQ } from './components.js';
 import { upgradeCard } from './cardArt.js';
 
 /** v19.16：兌換所（用兌換幣換升級卡）＋卡片蒐集冊 */
@@ -19,7 +19,7 @@ export function cardShopBody(ui) {
     <div class="cs-card"><h4>🃏 兌換升級卡</h4><div class="xc-grid">${shop}</div></div>
     <div class="cs-side">
       <div class="cs-card"><h4>📖 卡片蒐集冊</h4><div class="xc-grid xc-book">${book}</div></div>
-      <div class="cs-card"><h4>⭐ 升星需求</h4><table class="cs-pay">${need}</table><small class="muted block">每顆星全能力 +${Math.round(STAR_UP.pct * 100)}%，★${STAR_UP.max} 共 +${Math.round(STAR_UP.pct * STAR_UP.max * 100)}%。到倉庫的裝備詳情或車庫按「⭐ 升星」；升過星的裝備會自動上鎖。</small></div>
+      <div class="cs-card"><h4>⭐ 升星需求${helpQ(`每顆星全能力 +${Math.round(STAR_UP.pct * 100)}%，★${STAR_UP.max} 共 +${Math.round(STAR_UP.pct * STAR_UP.max * 100)}%。到倉庫的裝備詳情或車庫按「⭐ 升星」；升過星的裝備會自動上鎖。`, 'star-need')}</h4><table class="cs-pay">${need}</table></div>
     </div>
   </div>`;
 }

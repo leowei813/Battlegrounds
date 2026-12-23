@@ -2,7 +2,7 @@ import { toTokens } from '../config/casino.js';
 import { fmtTok } from '../systems/CasinoSystem.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn } from './components.js';
+import { btn, helpQ, helpRow } from './components.js';
 import { zombieImg } from './zombieArt.js';
 import { ZRACE, ZTRACKS, ZSPECIES, zRarityName, zRarityColor } from '../config/zombiePen.js';
 import { ZombieRaceSystem } from '../systems/ZombieRaceSystem.js';
@@ -212,8 +212,7 @@ function rewardsHtml() {
     const place = from === r.to ? `第 ${r.to} 名` : `第 ${from}～${r.to} 名`;
     return `<tr><td>${place}</td><td>💰${fmt(r.coins)}${r.parts ? `・⚙️${r.parts}` : ''}${r.tissue ? `・🧠${r.tissue}` : ''}</td><td>⭐${r.xp}</td></tr>`;
   }).join('');
-  return `<div class="cs-card"><h4>🏆 名次獎勵（每組）</h4><table class="cs-pay zr-rw">${rows}</table>
-    <small class="muted block">比賽後殭屍要休息 ${ZRACE.restDays} 天（裝甲殭屍 ${ZRACE.armoredRestDays} 天）；被咬可能受傷 ${ZRACE.injureDays[0]}～${ZRACE.injureDays[1]} 天，帶傷出賽能力 −${Math.round((1 - ZRACE.injuredMul) * 100)}%、有 ${Math.round(ZRACE.injuredDeathP * 100)}% 機率死亡。</small></div>`;
+  return `<div class="cs-card"><h4>🏆 名次獎勵（每組）${helpQ(`比賽後殭屍要休息 ${ZRACE.restDays} 天（裝甲殭屍 ${ZRACE.armoredRestDays} 天）；被咬可能受傷 ${ZRACE.injureDays[0]}～${ZRACE.injureDays[1]} 天，帶傷出賽能力 −${Math.round((1 - ZRACE.injuredMul) * 100)}%、有 ${Math.round(ZRACE.injuredDeathP * 100)}% 機率死亡。`, 'zr-rest')}</h4><table class="cs-pay zr-rw">${rows}</table></div>`;
 }
 
 function rosterHtml(ui, R, day, gi, canBet) {
@@ -278,8 +277,7 @@ export function raceBody(ui) {
     ${known ? `<span class="zr-trk">${trk.icon} ${trk.name}賽道：${trk.desc}・有利：${trk.fav}</span>` : '<span class="muted">賽道於 17:00 公布</span>'}</div>
     ${schedule(day, phase, now)}`;
   const mySig = `<div class="cs-card"><h4>📝 我的報名</h4>${sig ? `${sz ? `${zombieImg(sz.sp, 40, zRarityColor(sz.r))} <b>${escapeHtml(sz.name)}</b> Lv${sz.lv}` : '已報名'}・${sig.ok ? '✅ 已送出' : '⏳ 傳送中'}` : '<span class="muted">今天還沒報名</span>'}
-    <div class="btn-row">${btn('到殭屍圈養欄報名', 'zrGoPen', {}, { cls: 'btn-xs' })}</div>
-    <small class="muted block">每天 00:00～17:00 在殭屍圈養欄的殭屍詳細資料報名，每人 1 隻。</small></div>`;
+    <div class="btn-row">${btn('到殭屍圈養欄報名', 'zrGoPen', {}, { cls: 'btn-xs' })}${helpQ('每天 00:00～17:00 在殭屍圈養欄的殭屍詳細資料報名，每人 1 隻。', 'zr-sign')}</div></div>`;
   // 主畫面
   let main;
   const play = ui.zrPlay && now - ui.zrPlay.start < ZRACE.replayMs + 4000 ? ui.zrPlay : null;
@@ -293,7 +291,7 @@ export function raceBody(ui) {
     main = `<div class="cs-card zr-wait"><h4>📝 報名中</h4>
       <div class="zr-count"><small>報名截止倒數</small><b>${clock(t.lock - now)}</b><small>${hm(t.lock)} 截止・21:00 開賽</small></div>
       <p>目前已有 <b>${n}</b> 位玩家報名</p>
-      <p class="muted">截止後每組 ${ZRACE.size} 隻（超過 ${ZRACE.size} 人自動分組，不足由 NPC 殭屍補滿），公布賽道與賠率。沒有玩家報名的日子不開賽。</p></div>`;
+      ${helpRow(`截止後每組 ${ZRACE.size} 隻（超過 ${ZRACE.size} 人自動分組，不足由 NPC 殭屍補滿），公布賽道與賠率。沒有玩家報名的日子不開賽。`, '分組說明')}</div>`;
   } else if (!groups.length) {
     main = `<div class="cs-card zr-wait"><h4>😴 今天沒有比賽</h4><p class="muted">今天沒有玩家報名${R.synced(day) ? '' : '（名單同步中…）'}。明天 00:00 開放報名。</p></div>`;
   } else {

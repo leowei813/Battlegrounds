@@ -8,6 +8,7 @@ import { escapeHtml } from '../../utils/dom.js';
 import { battlesSectionHtml } from '../BattleLog.js';
 import {
   btn, costHtml, needHtml, timerBar, progressBar, metaOf, icoOf, affordable, pawBadge, zombieBadge,
+  helpQ, helpRow,
 } from '../components.js';
 import { formatDuration, formatNumber, haversine } from '../../utils/math.js';
 import { BROADCAST, BROADCAST_LEVELS } from '../../config/broadcast.js';
@@ -70,9 +71,7 @@ export class ShelterPanel {
           <span>☠ 據點危險度 <b>${danger}</b>・<span class="zone-tag" style="--zc:${siege.zone().color}">${siege.zone().name}</span></span>
           <small class="muted">${siege.active() ? `殭屍 Lv${siege.zombieLevel()}・每波約 ${Math.round(siege.waveSize())} 隻` : `22:00 屍潮來襲・殭屍約 Lv${Math.min(SIEGE_SCALING.maxZombieLevel ?? Infinity, siege.zombieLevel() + 1)}`}</small>
         </div>
-        <details class="civ-more" ${this.civOpen ? 'open' : ''}><summary>計算方式</summary>
-          <p class="muted">屍潮強度隨文明度提升（殭屍 +${civ.levelBonus()} 級、頻率 ×${civ.spawnMul().toFixed(2)}），與天數無關；避難所屍潮倍率 ×${siege.sizeMul().toFixed(2)}（所有避難所相同）。危險度 = 建築基礎 ${baseDanger} + 文明度 ${b.total} × ${PRIMARY_DANGER_COEF}${isPrimary ? '' : '（前哨站不受文明度加成）'}；危險度越高，殭屍等級與屍潮頻率越高。</p>
-        </details>
+        ${helpRow(`屍潮強度隨文明度提升（殭屍 +${civ.levelBonus()} 級、頻率 ×${civ.spawnMul().toFixed(2)}），與天數無關；避難所屍潮倍率 ×${siege.sizeMul().toFixed(2)}（所有避難所相同）。危險度 = 建築基礎 ${baseDanger} + 文明度 ${b.total} × ${PRIMARY_DANGER_COEF}${isPrimary ? '' : '（前哨站不受文明度加成）'}；危險度越高，殭屍等級與屍潮頻率越高。`, '計算方式')}
       </section>`;
   }
 
@@ -164,7 +163,7 @@ export class ShelterPanel {
       return `<button class="chip ${b.id === sh.id ? 'active' : ''}" data-action="viewBase" data-id="${b.id}">${g.shelter.isPrimary(b) ? '⭐' : '🏴'} ${escapeHtml(b.name)}</button>`;
     }).join('');
     const baseActions = g.shelter.isPrimary(sh)
-      ? `<small class="muted">⭐ 避難所：倖存者居住、生產、探索出發、駐守倖存者防衛於此。</small>${btn('🚚 搬遷', 'abandon', {}, { cls: 'btn-sm btn-ghost' })}`
+      ? `${helpQ('⭐ 避難所：倖存者居住、生產、探索出發、駐守倖存者防衛於此。')}${btn('🚚 搬遷', 'abandon', {}, { cls: 'btn-sm btn-ghost' })}`
       : `<small class="muted">🏴 前哨站：只有防禦功能，不能生產。</small>${btn('🏚️ 放棄前哨站', 'abandon', {}, { cls: 'btn-sm btn-ghost' })}`;
     const queue = sh.buildQueue.map((q, i) => {
       const name = q.kind === 'facility' ? FACILITIES[q.id].name : `${DEFENSES[q.id].name}（槽位 ${q.slot + 1}）`;
@@ -264,7 +263,7 @@ export class ShelterPanel {
           ${this.renderCivilization(sh)}
         </div>
         ${queue ? queueBox : ''}
-        <div class="sh-foot"><small class="muted">${g.shelter.isPrimary(sh) ? '⭐ 避難所：倖存者居住、生產、探索出發、駐守倖存者防衛於此。' : '🏴 前哨站：只有防禦功能，不能生產。'}</small>${btn(g.shelter.isPrimary(sh) ? '🚚 搬遷' : '🏚️ 放棄前哨站', 'abandon', {}, { cls: 'btn-xs btn-ghost' })}</div>`,
+        <div class="sh-foot"><small class="muted">${g.shelter.isPrimary(sh) ? '⭐ 避難所' : '🏴 前哨站'}${helpQ(g.shelter.isPrimary(sh) ? '倖存者居住、生產、探索出發、駐守倖存者防衛於此。' : '只有防禦功能，不能生產。', 'sh-foot')}</small>${btn(g.shelter.isPrimary(sh) ? '🚚 搬遷' : '🏚️ 放棄前哨站', 'abandon', {}, { cls: 'btn-xs btn-ghost' })}</div>`,
       facilities: `<div class="sh-fac">
         <div class="sh-fac-main">
           <div class="chips fac-filter">${[['all', '全部'], ['ready', '可升級'], ['built', '已建造'], ['unbuilt', '未建造']].map(([k, l]) => `<button class="chip ${facFilter === k ? 'active' : ''}" data-action="facFilter" data-f="${k}">${l}</button>`).join('')}</div>
@@ -272,7 +271,7 @@ export class ShelterPanel {
         </div>
         <aside class="sh-fac-side">${queueBox}${ratesBox}</aside>
       </div>`,
-      defense: `<p class="muted">${z.name}據點・防禦欄位 ${z.slots}・共可建造 ${z.total} 棟建築。空地按「建造」選擇要蓋的防禦建築，已建造的可直接升級、拆除或派人駐守。</p>
+      defense: `<p class="muted">${z.name}據點・防禦欄位 ${z.slots}・共可建造 ${z.total} 棟建築 ${helpQ('空地按「建造」選擇要蓋的防禦建築，已建造的可直接升級、拆除或派人駐守。')}</p>
         <div class="kpi-grid def-kpis"><div class="kpi"><small>防禦 DPS</small><b class="big">${siege.defenseDps()}</b></div><div class="kpi"><small>欄位</small><b>${sh.defenses.filter((d) => d.type).length}/${sh.defenses.length}</b></div><div class="kpi"><small>屍潮</small><b>${this.waveText(siege)}</b></div></div>
         <div class="fac-grid def-grid">${sh.defenses.map((d, i) => this.defCard(sh, i)).join('')}</div>
         ${queue ? queueBox : ''}`,
@@ -400,14 +399,6 @@ export class ShelterPanel {
     el.querySelector('.civ-more')?.addEventListener('toggle', (e) => { this.civOpen = e.target.open; });
     if (this.boundEl === el) return;
     this.boundEl = el;
-    // v19.5：圈養欄工坊的問號說明，重繪時保持展開（一次只開一個）
-    el.addEventListener('toggle', (e) => {
-      const d = e.target;
-      if (!d.classList?.contains('zp-help')) return;
-      const k = d.querySelector('summary')?.dataset.k;
-      if (d.open) this.ui.zpHelp = k; else if (this.ui.zpHelp === k) this.ui.zpHelp = null;
-      if (d.open) el.querySelectorAll('details.zp-help[open]').forEach((x) => { if (x !== d) x.open = false; });
-    }, true);
     el.addEventListener('change', (e) => {
       // v19.2：寵物的探索遇到留存品級
       if (this.ui.tab === 'shelter' && e.target.classList?.contains('pet-keep-min')) {
@@ -423,6 +414,7 @@ export class ShelterPanel {
           const id = this.game.zpen?.st?.sel || null;
           if (this.ui.zpFormId !== id) { this.ui.zpForm = {}; this.ui.zpFormId = id; }
           this.ui.zpForm[cls] = e.target.value;
+          if (cls === 'zp-tr-stat' || cls === 'zp-tr-p') this.ui.refresh(true); // v19.17：時數選項依能力、陪練重算
           return;
         }
       }

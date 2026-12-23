@@ -7197,6 +7197,23 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   C.addBet('can', 600);
   assert(C.st.bets.can === CA.betMax, `每種圖案最多押 💰${CA.betMax}`);
   C.clearBets();
+  {
+    // v19.17：押注不能超過今日剩餘額度；清除會補回；全部押額度不夠就整次不押
+    const w0 = C.st.wagered;
+    C.st.wagered = CA.dailyMax - 300;
+    C.addBet('gold', 200);
+    assert(C.betRoom() === 100, '押注後剩餘額度立即扣掉這局已押的');
+    const no = C.addBet('can', 200);
+    assert(!no.ok && /只剩 💰100/.test(no.reason) && !C.st.bets.can, '超過剩餘額度不能押，提醒剩餘額度');
+    assert(C.addBet('can', 100).ok && C.betRoom() === 0 && !C.addBet('radio', 10).ok, '剛好押滿額度後不能再押');
+    C.clearBets();
+    assert(C.betRoom() === 300, '清除押注後額度補回');
+    const all = C.addAll(50);
+    assert(!all.ok && C.betTotal() === 0, '全部押額度不夠時整次不押');
+    assert(C.addAll(10).ok && C.betTotal() === 80, '額度夠時全部押正常');
+    C.clearBets();
+    C.st.wagered = w0;
+  }
   // 固定停在罐頭格（權重依這局押注總額）
   const at = (k, total) => {
     const ww = slotWeights(total);
@@ -9565,6 +9582,48 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(near(C16.gapCrit(sv(30), zb(25)), 0.09) && C16.gapCrit(sv(30), zb(28)) === 0, '等級壓制：高 5 級暴擊 +9%、高 2 級沒有加成');
   assert(C16.gapMiss(sv(50), zb(75)) === 0 && C16.gapCrit(zb(75), sv(50)) === 0 && near(C16.gapMiss(sv(45), zb(75)), 0.12), '等級壓制：殭屍超過 Lv50 的部分不算（滿級打 Lv75 算同級）');
   assert(near(C16.gapMiss(sv(20), sv(25)), 0.12) && C16.gapMiss({ level: 0 }, zb(60)) === 0, '等級壓制：倖存者之間照實際等級；沒有等級的單位不受影響');
+}
+
+// v19.17：殭屍名稱不重複、鎖定保護、訓練時數不超過上限
+{
+  const { ZOMBIE_NAMES, PET_NAMES, uniqueName } = await import('../src/config/names.js');
+  assert(new Set(ZOMBIE_NAMES).size === ZOMBIE_NAMES.length && ZOMBIE_NAMES.length >= 200, '殭屍名稱至少 200 種且不重複');
+  assert(new Set(PET_NAMES).size === PET_NAMES.length && PET_NAMES.length >= 200, '寵物名稱至少 200 種且不重複');
+  assert(uniqueName(['a', 'b'], ['a']) === 'b' && ['a', 'b'].includes(uniqueName(['a', 'b'], ['a', 'b'])), '名稱：優先挑還沒用過的，全用過才重複');
+  const gZ = Game.newGame({ playerName: 'ZN', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  gZ.shelter.maxLevel = (k) => (k === 'zombiePen' ? 5 : 3);
+  const P = gZ.zpen;
+  const now = Date.now();
+  for (let i = 0; i < 30; i++) P.st.list.push(P.make('danger', 'school', now));
+  assert(new Set(P.st.list.map((z) => z.name)).size === 30, '場上已有的殭屍名稱不會重複出現');
+  const [z1, z2, z3] = P.st.list;
+  gZ.state.resources.meat = 9999;
+  assert(P.toggleLock(z2.id).ok && z2.locked, '鎖定殭屍');
+  assert(!P.release(z2.id).ok && P.get(z2.id), '鎖定的殭屍不能放生');
+  assert(!P.fuse(z1.id, z2.id).ok && P.get(z2.id), '鎖定的殭屍不能被吞噬');
+  P.toggleLock(z2.id);
+  assert(!z2.locked, '解除鎖定');
+  const cap = P.trainLeft(z1, 'spd');
+  z1.tr = { spd: cap - 2 };
+  assert(P.trainLeft(z1, 'spd') === 2, '剩餘可訓練量＝上限−已訓練');
+  assert(P.trainHourOk(z1, 'spd', 2, false) && !P.trainHourOk(z1, 'spd', 3, false), '不陪練：剩 2 點可練 2 小時、不能練 3 小時');
+  assert(P.trainHourOk(z1, 'spd', 1, true) && !P.trainHourOk(z1, 'spd', 2, true), '陪練 ×1.5：剩 2 點只能練 1 小時');
+  assert(!P.train(z1.id, 'spd', 2, z3.id, now).ok, '系統端擋下會練超過的時數');
+  assert(P.train(z1.id, 'spd', 1, z3.id, now).ok, '最短時數仍可練');
+}
+
+// v19.17：載具上鎖
+{
+  const gL = Game.newGame({ playerName: 'VL', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const v = gL.vehicles.create('car');
+  gL.vehicles.add(v);
+  assert(gL.vehicles.toggleLock(v.id).ok && v.locked, '載具上鎖');
+  assert(!gL.vehicles.scrap(v.id).ok && gL.vehicles.get(v.id), '上鎖的載具不能拆解');
+  gL.vehicles.toggleLock(v.id);
+  assert(!v.locked && gL.vehicles.scrap(v.id).ok, '解鎖後可以拆解');
+  const old = { version: 57, vehicles: [{ id: 'a', type: 'car', star: 2 }, { id: 'b', type: 'car', star: 0 }] };
+  const mg = SaveManager.migrate(JSON.parse(JSON.stringify(old)));
+  assert(mg.vehicles?.[0]?.locked === true && !mg.vehicles?.[1]?.locked, '遷移：已升星的載具自動上鎖');
 }
 
 if (failures) {

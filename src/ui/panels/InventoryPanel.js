@@ -7,6 +7,7 @@ import {
 import { escapeHtml } from '../../utils/dom.js';
 import {
   btn, itemCard, costHtml, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
+  helpQ, helpRow,
 } from '../components.js';
 import { VEHICLES, VEHICLE_CATS, VEHICLE_TRAITS } from '../../config/vehicles.js';
 import {
@@ -170,8 +171,7 @@ export class InventoryPanel {
     })).join('');
     const per = Object.entries(AMMO_FOR).map(([t, a]) => `${ITEM_TYPES[t].name} ${a.perFight}`).join('、');
     return `<div class="sh-fac"><div class="sh-fac-main">
-      <h3 class="sh-title">🎯 彈藥與箭矢</h3>
-      <details class="civ-more"><summary>說明</summary><p class="muted">槍械需要彈藥、弓弩需要箭矢；沒有彈藥時改用近戰武器。每場戰鬥消耗：${per}。子彈以彈殼製作：戰鬥勝利與屍潮防守後會回收約 ${Math.round(AMMO_RECOVER * 100)}% 的彈殼（箭矢直接回收），也能用廢鐵壓製，或在警察局、軍事基地、回收站找到。</p></details>
+      <h3 class="sh-title">🎯 彈藥與箭矢${helpQ(`槍械需要彈藥、弓弩需要箭矢；沒有彈藥時改用近戰武器。每場戰鬥消耗：${per}。子彈以彈殼製作：戰鬥勝利與屍潮防守後會回收約 ${Math.round(AMMO_RECOVER * 100)}% 的彈殼（箭矢直接回收），也能用廢鐵壓製，或在警察局、軍事基地、回收站找到。`)}</h3>
       ${this.filterChips()}
       <div class="fac-grid">${cards || '<p class="muted">沒有符合的項目。</p>'}</div>
     </div>${this.craftSide()}</div>`;
@@ -189,7 +189,7 @@ export class InventoryPanel {
     return `<div class="sh-fac"><div class="sh-fac-main">
       <h3 class="sh-title">💊 藥品</h3>
       <small class="muted block">🏥 醫療站 Lv${eq.clinicLevel()}・等級越高可製作的藥品越好</small>
-      <details class="civ-more"><summary>說明</summary><p class="muted">依醫療站等級解鎖：Lv1 紗布、繃帶／Lv3 維他命／Lv5 止痛藥／Lv7 抗生素／Lv9 小型醫藥箱／Lv12 中型醫藥箱。大型醫藥箱不能製作，只能探索取得。藍色標示的是當作材料的藥品，投入的回復量不超過做出來的 6 成，製作一定划算。</p></details>
+      ${helpRow(`依醫療站等級解鎖：Lv1 紗布、繃帶／Lv3 維他命／Lv5 止痛藥／Lv7 抗生素／Lv9 小型醫藥箱／Lv12 中型醫藥箱。大型醫藥箱不能製作，只能探索取得。藍色標示的是當作材料的藥品，投入的回復量不超過做出來的 6 成，製作一定划算。`, '藥品解鎖')}
       ${this.filterChips()}
       <div class="fac-grid">${cards || '<p class="muted">沒有符合的項目。</p>'}</div>
     </div>${this.craftSide()}</div>`;
@@ -244,7 +244,7 @@ export class InventoryPanel {
       const ratio = v.durability / max;
       const cost = vs.repairCostOf(v);
       return `<div class="card vehicle-card ${vs.isBroken(v) ? 'broken' : ''}">
-        <div class="row-between"><b>${vehicleIcon(v, 28, def.icon, 'ic-inline')} ${def.name}${starTag(v.star)}</b>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}<span class="grow"></span><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
+        <div class="row-between"><b>${v.locked ? '🔒 ' : ''}${vehicleIcon(v, 28, def.icon, 'ic-inline')} ${def.name}${starTag(v.star)}</b>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}<span class="grow"></span><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
         <small class="muted block">🪑 ${def.seats} 座・🏎️ 速度 ×${vs.speedOf(v)}・📦 運載 ${vs.cargoOf(v)}・⛽ ${def.fuelPerKm ? `${def.fuelPerKm}/公里` : '不耗油'}</small>
         ${progressBar(ratio, ratio < 0.3 ? 'danger' : '', `耐久 ${v.durability}/${max}`)}
         <div class="row-between">${Object.keys(cost).length ? `<div class="costs">${costHtml(g.state, cost)}</div>` : '<span></span>'}
@@ -252,7 +252,7 @@ export class InventoryPanel {
     cls: 'btn-xs btn-primary',
     disabled: !Object.keys(cost).length || v.status !== 'idle' || !affordable(g.state, cost),
     title: !Object.keys(cost).length ? '耐久已滿' : v.status === 'reserved' ? '已指定給臨時小隊，無法維修' : v.status !== 'idle' ? '出勤中不能維修' : !affordable(g.state, cost) ? '材料不足' : '',
-  })}${btn('⭐ 升星', 'starUpVeh', { id: v.id }, { cls: 'btn-xs' })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-xs btn-ghost', disabled: v.status !== 'idle' })}</span></div>
+  })}${btn('⭐ 升星', 'starUpVeh', { id: v.id }, { cls: 'btn-xs' })}${btn(v.locked ? '🔓 解鎖' : '🔒 上鎖', 'vehLock', { id: v.id }, { cls: 'btn-xs', title: '上鎖後不能拆解' })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-xs btn-ghost', disabled: v.status !== 'idle' || !!v.locked, title: v.locked ? '已上鎖，請先解鎖' : '' })}</span></div>
       </div>`;
     };
     const cards = groups.map(([c, l]) => `<h4 class="vh-cat">${VEHICLE_CATS[c].icon} ${VEHICLE_CATS[c].name} <small class="muted">${l.length} 台</small></h4><div class="grid">${l.map(card).join('')}</div>`).join('');
@@ -332,7 +332,7 @@ export class InventoryPanel {
       ${this.filterChips()}
       ${this.bpAutoHtml()}
       <div class="fac-grid">${cards || '<p class="muted">沒有設計圖。探索時有機會找到，用設計圖製作時保底品級。</p>'}</div>
-      <small class="muted">設計圖也可以在交易所的交易市場刊登，賣給其他玩家。</small>
+      ${helpRow('設計圖也可以在交易所的交易市場刊登，賣給其他玩家。')}
     </div>${this.craftSide()}</div>`;
   }
 
@@ -348,7 +348,7 @@ export class InventoryPanel {
       <span class="bp-or">或</span>
       <label class="bp-dd">星級 <select class="keep-min bp-auto-sel" data-k="s" aria-label="自動出售的星級">${sopts}</select></label>
       ${btn('一鍵出售', 'bpSellRule', {}, { cls: 'btn-sm btn-primary', disabled: !on, title: on ? '把現有符合條件的設計圖一起賣掉' : '設定品級或星級後才能使用' })}
-      <small class="muted">設定品級或星級任一項就啟用（兩項都設定時，符合其中一項就賣）：之後拿到符合的設計圖會自動賣；按「一鍵出售」才會賣掉現有符合的設計圖（副本圖紙、交易所買來或撤回的不會賣）。</small></div>`;
+      ${helpQ('設定品級或星級任一項就啟用（兩項都設定時，符合其中一項就賣）：之後拿到符合的設計圖會自動賣；按「一鍵出售」才會賣掉現有符合的設計圖（副本圖紙、交易所買來或撤回的不會賣）。')}</div>`;
   }
 
   /** 下拉選單變更：只記住設定（之後新拿到的設計圖適用），不賣任何東西 */
@@ -556,7 +556,7 @@ export class InventoryPanel {
       <h3 class="sh-title">${iconImg(gearIconKey(null, this.craftCat, t.slot), 24, t.icon, 'ic-inline')} ${t.name}</h3>
       ${this.filterChips()}
       <div class="fac-grid">${cards || '<p class="muted">沒有符合的型號。</p>'}</div>
-      <small class="muted">能力為製作出來的範圍（最低～最高，已含品級差異；另有依品級隨機出現的詞綴）。槍械另需研究「槍械製造」。空間不足時無法製作。</small>
+      ${helpRow('能力為製作出來的範圍（最低～最高，已含品級差異；另有依品級隨機出現的詞綴）。槍械另需研究「槍械製造」。空間不足時無法製作。')}
     </div>${this.craftSide()}</div>`;
   }
 
@@ -628,6 +628,7 @@ export class InventoryPanel {
       case 'toStore': this.ui.result(g.equipment.moveToStore(data.id)); break;
       case 'toBag': this.pickSurvivor(data.id, 'carry'); break;
       case 'repair': this.ui.result(g.vehicles.repair(data.id)); break;
+      case 'vehLock': this.ui.result(g.vehicles.toggleLock(data.id)); break;
       case 'scrap': if (confirm('確定拆解這台載具？會回收部分零件。')) this.ui.result(g.vehicles.scrap(data.id)); break;
       case 'craftVehicle': this.ui.result(g.vehicles.craft(data.type)); break;
       default: break;

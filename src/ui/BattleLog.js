@@ -1,3 +1,4 @@
+import { helpRow } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 
 const hhmm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -12,7 +13,7 @@ export function battleHtml(b, open) {
     </div>
     <small class="muted">我方：${b.team.map((u) => `${escapeHtml(u.name)} ${u.dealt}`).join('、')}</small>
     ${open ? `${table(b.team, '📊 我方傷害統計')}${table(b.foes, '📊 敵方')}
-      <small class="muted block">承受傷害是整場戰鬥被打的總量；醫生急救、吸血與藥品會在戰鬥中補回生命，所以戰後生命可能比「戰前 − 承受傷害」高。守城時的傷勢另計。</small>
+      ${helpRow('承受傷害是整場戰鬥被打的總量；醫生急救、吸血與藥品會在戰鬥中補回生命，所以戰後生命可能比「戰前 − 承受傷害」高。守城時的傷勢另計。', '承受傷害說明')}
       ${b.log?.length ? `<h5>📜 戰鬥過程</h5><ol class="battle-log">${b.log.map((l) => `<li class="bl-${l.type}">${l.t >= 0 ? `<time>${l.t}s</time>` : ''}${escapeHtml(l.msg)}</li>`).join('')}</ol>` : '<small class="muted block">（較早的戰鬥只保留統計，沒有逐筆過程）</small>'}` : ''}
   </div>`;
 }

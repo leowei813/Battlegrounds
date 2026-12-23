@@ -1,7 +1,7 @@
 import { EXPLORE_DURATIONS, MAX_TEAM_SIZE } from '../config/constants.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration, haversine } from '../utils/math.js';
-import { survivorStatus, geneStar } from './components.js';
+import { survivorStatus, geneStar, helpQ, helpRow } from './components.js';
 import { VEHICLES, VEHICLE_TRAITS } from '../config/vehicles.js';
 import { ROADS } from '../config/roads.js';
 const traitChips = (def) => (def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('');
@@ -49,7 +49,7 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
     : all.length && !st.seated ? '<span class="neg">座位不足，全隊仍以步行速度移動</span>' : '';
   const fuelWarn = st.fuel > game.state.resources.fuel ? '<span class="neg">（燃料不足）</span>' : '';
   const note = !squad ? '' : locked ? '<small class="block muted">🔒 這支小隊已指定載具，回到避難所後下一次出門時生效，無法取消或變更。</small>'
-    : '<small class="block muted">選擇的載具會在小隊回到避難所後、下一次出門時自動生效；確認後無法取消或變更，期間其他人不能選用，也不能維修或拆解；回程時損壞會自動解除指定。</small>';
+    : helpRow('選擇的載具會在小隊回到避難所後、下一次出門時自動生效；確認後無法取消或變更，期間其他人不能選用，也不能維修或拆解；回程時損壞會自動解除指定。', '指定載具說明');
   return `<div class="label pk-label">🚗 載具（選填）<span class="pk-r">已選 ${all.length} 台・運載量 ${st.cargo}</span></div><div class="pick-list pk-cars">${rows}</div>
     <p class="muted">速度 ×${st.speed}・運載量 <b>${st.cargo}</b>・耗油 ${st.fuel}${fuelWarn} ${warn}</p>${note}`;
 }
@@ -172,10 +172,10 @@ export function openTeamPicker(ui, opts) {
     return `${opts.intro}
       <div class="label">選擇隊員（最多 ${opts.maxPick || MAX_TEAM_SIZE} 人）・隊伍戰力 <b>${power}</b></div>
       <div class="pick-list">${rows || '<p class="muted">沒有可派出的倖存者</p>'}</div>
-      ${squads.length ? `<div class="label">🧭 臨時小隊 <small class="muted">（加入該小隊的探索佇列；與勾選個別人員互斥）</small></div><div class="pick-list">${squadRows}</div>` : ''}
+      ${squads.length ? `<div class="label">🧭 臨時小隊${helpQ('加入該小隊的探索佇列；與勾選個別人員互斥。', 'tp-squad')}</div><div class="pick-list">${squadRows}</div>` : ''}
       ${vehicles}
       ${opts.routeOption && !squad ? routeHtml(game, opts.trip, ids, vids, route) : ''}
-      ${opts.routeOption ? '<small class="muted block">🛡️ 路線會自動繞開 NPC、敵對與中立玩家據點的警戒範圍；友好玩家的範圍可以直接通過。</small>' : ''}
+      ${opts.routeOption ? helpRow('🛡️ 路線會自動繞開 NPC、敵對與中立玩家據點的警戒範圍；友好玩家的範圍可以直接通過。', '路線說明', 'tp-route') : ''}
       ${durs}
       <div class="pick-foot"><div class="pk-sum">${footHtml(game, opts.trip, ids, vids, avoidHostile, power, squad, opts.routeOption ? route : {})}${ids.length && opts.footNote ? `<br>${opts.footNote(ids, vids)}` : ''}</div>
         ${opts.quickQueue ? (() => { const on = game.exploration.quickQueueOn(); return `<button class="pk-qq ${on ? 'on' : ''}" data-action="qqToggle" title="出發時自動把附近的探索點加入佇列（最多 ${game.exploration.queueLimit()} 個）">⚡ 快速佇列<small>${on ? `開・最多 ${game.exploration.queueLimit()} 個` : '關'}</small></button>`; })() : ''}

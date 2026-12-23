@@ -1,3 +1,4 @@
+import { helpQ } from './components.js';
 import {
   COLLECT, COLLECT_BUILDINGS, COLLECT_TIERS, collectiblesOf, collectFxText,
 } from '../config/collectibles.js';
@@ -31,11 +32,10 @@ export function collectTabHtml(ui) {
     return `<div class="cl-group ${full ? 'full' : ''}"><div class="cl-gh"><span>${pt.icon} ${pt.name} <small>${n}/${list.length}</small></span>${full ? '<span class="set">✨ 套組：多 1 種物資</span>' : '<small>集滿 3 件：多 1 種物資</small>'}</div><div class="cl-row">${tiles}</div></div>`;
   }).join('');
   const chip = (k, l) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="colFilter" data-f="${k}">${l}</button>`;
-  return `<h3 class="sh-title">🏆 收藏冊 <small class="muted">探索搜刮建築時，有極低機率找到蒐集品；同一種建築的蒐集品，搜刮那種建築時自動生效</small></h3>
+  return `<h3 class="sh-title">🏆 收藏冊${helpQ(`探索搜刮建築時，有極低機率找到蒐集品；同一種建築的蒐集品，搜刮那種建築時自動生效。<br>重複找到同一件會升一星（最高 ★${COLLECT.maxStar}）；滿星後再找到改得金錢。危險的區域與少見的建築比較容易找到。蒐集品不能交易。`, 'col-intro')}</h3>
     <div class="cl-sum"><span class="pill">已收集 <b>${sum.found}</b>/${sum.total}</span><span class="pill">總星數 <b>${sum.stars}</b>/${sum.maxStars}</span><span class="pill">✨ 完成套組 <b>${sum.sets}</b>/${COLLECT_BUILDINGS.length}</span></div>
     <div class="chips">${chip('all', '全部')}${chip('found', '已收集')}${chip('missing', '未收集')}</div>
-    <div class="cl-grid">${groups || '<p class="muted">沒有符合的蒐集品。</p>'}</div>
-    <p class="muted cl-note">重複找到同一件會升一星（最高 ★${COLLECT.maxStar}）；滿星後再找到改得金錢。危險的區域與少見的建築比較容易找到。蒐集品不能交易。</p>`;
+    <div class="cl-grid">${groups || '<p class="muted">沒有符合的蒐集品。</p>'}</div>`;
 }
 
 export function collectAction(ui, action, data) {

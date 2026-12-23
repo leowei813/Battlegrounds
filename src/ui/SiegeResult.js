@@ -1,5 +1,5 @@
 import { escapeHtml } from '../utils/dom.js';
-import { metaOf, icoOf } from './components.js';
+import { metaOf, icoOf, helpQ, helpRow } from './components.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RARITIES } from '../config/equipment.js';
 import { SIEGE_VARIANTS } from '../config/enemies.js';
@@ -98,7 +98,7 @@ function recordDetailHtml(e) {
     ${groupRow('🧰 材料', sum(s.materials), plainList(s.materials, '−'))}
     ${groupRow('🏚️ 防禦設施', null, (e.damaged || []).map(escapeHtml).join('・'))}
     ${groupRow('🩹 駐守人員', null, hurt)}
-    <small class="muted block">撐過 ${Math.max(0, s.wave - 1)}/${s.maxWaves} 波・資源損失 55%（第 1 波被破）→ 約 26%（最後一波才破），地窖內不受影響</small>
+    <small class="muted block">撐過 ${Math.max(0, s.wave - 1)}/${s.maxWaves} 波${helpQ('資源損失 55%（第 1 波被破）→ 約 26%（最後一波才破），地窖內不受影響。', 'sg-loss')}</small>
   </div>`;
 }
 
@@ -145,7 +145,7 @@ export function siegeDetailHtml(e, compact = false) {
       <div><b>${Math.max(0, s.wave - 1)}/${s.maxWaves}</b><small>撐過波數</small></div>
       <div><b><span class="sr-grade g-barely">−${s.lossPct}%</span></b><small>資源損失</small></div>
     </div>
-    <small class="muted block">資源損失 55%（第 1 波被破）→ 約 26%（撐到最後一波才破），地窖內不受影響</small>
+    ${helpRow('資源損失 55%（第 1 波被破）→ 約 26%（撐到最後一波才破），地窖內不受影響。', '資源損失說明', 'sg-loss2')}
     <div class="sr-sec">📉 資源損失（${s.lossPct}%）</div><div class="sr-items">${lost.join('') || '<span class="muted">（沒有可損失的資源）</span>'}</div>
     ${mats.length ? `<div class="sr-sec">🧰 材料損失（部分零件、布料被奪走或損壞）</div><div class="sr-items">${mats.join('')}</div>` : ''}
     ${recoveredChips(s) ? `<div class="sr-sec">🥉 戰後回收</div><div class="sr-items">${recoveredChips(s)}</div>` : ''}
@@ -184,7 +184,7 @@ export function raidRewardHtml(e, mode = 'popup') {
       ${groupRow('🎁 裝備', r.gear.length, r.gear.map((x) => `${escapeHtml(RARITIES[x.rarity]?.name || '')} ${escapeHtml(x.name)}${x.kept ? '' : '（空間不足）'}`).join('・') || '（這次沒有掉落）')}
       ${groupRow('🎖️ 防守經驗', null, r.xp.map((x) => `${escapeHtml(x.name)} Lv${x.level} <span class="pos">+${x.xp}</span>`).join('・'))}
       ${groupRow('🩹 傷勢', null, r.hurt.map((x) => `${escapeHtml(x.name)} ${hurtText(x)}`).join('・'))}
-      <small class="muted block">賞金 = 擊倒 ${r.downed} 人 × Lv${r.level} × 0.5・首領 30%、每名掠奪者 5% 機率遺落裝備</small>
+      ${helpRow(`賞金 = 擊倒 ${r.downed} 人 × Lv${r.level} × 0.5・首領 30%、每名掠奪者 5% 機率遺落裝備`, '賞金說明', 'sg-bounty')}
     </div>`;
   }
   return `<div class="sr-stats">

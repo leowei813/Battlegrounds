@@ -1,3 +1,4 @@
+import { helpRow } from './components.js';
 import { WORLD_EVENTS, WORLD_EVENT_KEYS } from '../config/worldEvents.js';
 import { WEEK_THEMES, WEEK_THEME_KEYS } from '../config/weekly.js';
 import { formatDuration } from '../utils/math.js';
@@ -54,7 +55,7 @@ export function openWeek(ui) {
     title: `${t.icon} 本週主題：${t.name}`,
     body: `${weekHead(t, `${sp.range}・剩 ${sp.left}`)}
       <ul>${t.lines.map((x) => `<li>${x}</li>`).join('')}<li>本週目標包含「${g.weekly.goalName(t.goal)}」</li></ul>
-      <p class="muted">每週一 00:00 更換，所有玩家相同，效果和今天的天候（${badge('we', w.id, 16, w.icon)} ${w.name}）疊加。地下城不受影響。</p>
+      ${helpRow(`每週一 00:00 更換，所有玩家相同，效果和今天的天候（${w.icon} ${w.name}）疊加。地下城不受影響。`)}
       <div class="label">全部主題</div>${list}
       <div class="btn-row end"><button class="btn" data-action="goWeek">📅 查看本週目標</button><button class="btn btn-primary" data-action="close">知道了</button></div>`,
     onAction: (action, _d, m) => {
