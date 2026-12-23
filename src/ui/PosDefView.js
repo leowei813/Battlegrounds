@@ -141,6 +141,8 @@ function header(ui, v) {
 /** v19.18：AI 夜晚場景底圖。背景圖只等比例縮放不變形；改由三組對應點（遊戲座標 → 圖上像素）
  *  算出投影，讓格子、設施與殭屍順著圖上的透視角度擺放 */
 const BG_PTS = [[[-15, 19], [262, 392]], [[15, 19], [548, 612]], [[-15, -48], [640, 236]]];
+/** 畫布解析度：螢幕倍率 × 2，放大到 200% 仍清楚（上限 4 倍） */
+const CV_R = Math.min(4, (typeof window !== 'undefined' && window.devicePixelRatio || 1) * 2);
 function artScene(px) {
   const base = fieldScene(px);
   const k = px / PD_BG.w;
@@ -167,12 +169,12 @@ function mountBoard(ui, v) {
   const sc = artScene(px);
   const VW = sc.w;
   const VH = v.mobile ? Math.round(sc.h * 1.02) : sc.h;
-  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px">${bgHtml(sc)}<canvas width="${sc.w * 2}" height="${sc.h * 2}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
+  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px">${bgHtml(sc)}<canvas width="${Math.round(sc.w * CV_R)}" height="${Math.round(sc.h * CV_R)}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
   <div class="pd-mini"><div class="pd-mini-in" style="width:${sc.w}px;height:${sc.h}px;transform:scale(${(86 / sc.w).toFixed(4)},${(58 / sc.h).toFixed(4)})">${bgHtml(sc)}</div><i></i></div><div class="pd-zlv"></div><div class="pd-zctl"><button data-action="pdZoom" data-d="1">＋</button><button data-action="pdZoom" data-d="-1">－</button><button data-action="pdZoom" data-d="0">⟲</button></div><div class="pd-pop" hidden></div><div class="pd-banners"></div></div>`;
   const vp = left.querySelector('.pd-vp');
   const cv = left.querySelector('canvas');
   v.board = { sc, VW, VH, vp, cv, ctx: cv.getContext('2d'), zm: left.querySelector('.pd-zm'), mini: left.querySelector('.pd-mini i'), miniBox: left.querySelector('.pd-mini'), zlv: left.querySelector('.pd-zlv'), pop: left.querySelector('.pd-pop'), banners: left.querySelector('.pd-banners'), cache: null };
-  v.board.ctx.scale(2, 2);
+  v.board.ctx.scale(CV_R, CV_R);
   // 建造時預設放大到可建造的區域；觀戰時看整片戰場
   if (v.tab === 'live') { v.z = 1; v.tx = 0; v.ty = 0; } else if (!v.zoomed) {
     const [gx, gy] = sc.proj(0, 6, 0);
