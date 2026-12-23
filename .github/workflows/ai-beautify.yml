@@ -1,0 +1,86 @@
+# 手動執行：用 Cloudflare Workers AI（FLUX.2 [klein] 4B）美化遊戲圖片，結果放到 ai-art/ 新資料夾並開 PR 比對，不覆蓋原圖。
+#
+# 需要的 Secrets（Settings → Secrets and variables → Actions）：CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN
+# 開 PR 需要：Settings → Actions → General → Workflow permissions 勾選「Allow GitHub Actions to create and approve pull requests」
+name: AI 美化圖片
+
+on:
+  workflow_dispatch:
+    inputs:
+      style:
+        description: 風格描述（英文效果最好；留空用預設的精緻手繪 2.5D 遊戲風格）
+        required: false
+        default: ''
+      count:
+        description: 處理張數
+        required: false
+        default: '1'
+      source:
+        description: 要處理的圖片檔或資料夾（專案內路徑，逗號分隔）
+        required: false
+        default: src/assets/buildings
+      size:
+        description: 輸出長邊像素（256～1920）
+        required: false
+        default: '768'
+      seed:
+        description: 固定種子（選填，數字）
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ai-beautify
+  cancel-in-progress: false
+
+jobs:
+  beautify:
+    name: 美化並開 PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 安裝圖片處理工具
+        run: npm install --no-save --no-audit --no-fund sharp@0.34
+
+      - name: 呼叫 Workers AI
+        id: run
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AI_STYLE: ${{ inputs.style }}
+          AI_COUNT: ${{ inputs.count }}
+          AI_SOURCE: ${{ inputs.source }}
+          AI_SIZE: ${{ inputs.size }}
+          AI_SEED: ${{ inputs.seed }}
+          AI_OUT: ai-art/run-${{ github.run_id }}
+        run: node scripts/ai-beautify.mjs
+
+      - name: 開 PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          BASE: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          branch="ai-art/run-${RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "ai-art/run-${RUN_ID}"
+          git commit -q -m "AI 美化圖片（run ${RUN_ID}）"
+          git push -q origin "$branch"
+          # PR 內容的圖片改成指向分支上的檔案，才能直接在 PR 頁面比對
+          sed "s#src=\"#src=\"https://github.com/${REPO}/blob/${branch}/ai-art/run-${RUN_ID}/#g" \
+            "ai-art/run-${RUN_ID}/README.md" | sed 's#\.png"#.png?raw=true"#g; s#\.jpg"#.jpg?raw=true"#g; s#\.webp"#.webp?raw=true"#g' > "$RUNNER_TEMP/pr-body.md"
+          gh pr create --base "$BASE" --head "$branch" \
+            --title "AI 美化圖片（run ${RUN_ID}）" \
+            --body-file "$RUNNER_TEMP/pr-body.md"
