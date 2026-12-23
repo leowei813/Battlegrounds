@@ -9619,6 +9619,25 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(P.train(z1.id, 'spd', 1, z3.id, now).ok, '最短時數仍可練');
 }
 
+// 車庫：全部維修（耐久最低的先修，材料不夠的略過，出勤與已指定的不修）
+{
+  const gR = Game.newGame({ playerName: 'VR', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const VS = gR.vehicles;
+  const { amountOf: amountOfR } = await import('../src/systems/costUtils.js');
+  const [a, b, c, d, e] = ['car', 'car', 'bicycle', 'car', 'car'].map((t) => { const v = VS.create(t); VS.list.push(v); return v; });
+  a.durability = 100; b.durability = 0; d.durability = 10; d.status = 'out'; e.durability = 10; e.status = 'reserved';
+  const stock = (cost) => { ['supplies', 'player', 'resources'].forEach((k) => Object.keys(cost).forEach((x) => { if (k === 'supplies' ? !(x in gR.state.player) && !(x in gR.state.resources) : x in gR.state[k]) gR.state[k][x] = cost[x]; })); };
+  stock(Object.fromEntries(Object.keys(VS.repairAllPlan().cost).map((k) => [k, 0])));
+  assert(VS.repairAllPlan().list.map((v) => v.id).join() === [b.id, a.id].join() && !VS.repairAll().ok && b.durability === 0, '全部維修：只列在車庫且受損的載具（耐久低的優先），沒有材料時不修');
+  stock(VS.repairCostOf(b));
+  const r1 = VS.repairAll();
+  assert(r1.ok && r1.n === 1 && b.durability === VS.maxDurability(b) && a.durability === 100, `全部維修：材料只夠一台時先修耐久最低的（${r1.msg}）`);
+  const costA = VS.repairCostOf(a);
+  stock(costA);
+  assert(VS.repairAll().n === 1 && a.durability === VS.maxDurability(a) && Object.keys(costA).every((k) => amountOfR(gR.state, k) === 0), '全部維修：材料用量和逐台維修相同');
+  assert(!VS.repairAll().ok && d.durability === 10 && e.durability === 10 && c.durability === VS.maxDurability(c), '全部維修：出勤中與已指定的載具不會修');
+}
+
 // v19.17：載具上鎖
 {
   const gL = Game.newGame({ playerName: 'VL', classId: 'warrior', lat: 25.03, lon: 121.56 });

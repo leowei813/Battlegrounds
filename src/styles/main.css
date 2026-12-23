@@ -529,7 +529,6 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .npc-lv { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 6px; background: #b71c1c; color: #fff; white-space: nowrap; }
 .inf-pin { position: relative; display: block; cursor: pointer; }
 .inf-pur { position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 6px; background: #33691e; color: #fff; white-space: nowrap; }
-.vehicle-card.broken { opacity: .75; border-color: var(--danger); }
 /* 倖存者背包與倉庫（固定格子） */
 .bag-head { margin: 6px 0 2px; color: var(--muted); }
 .bag-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -1328,11 +1327,59 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .ov-stk.zero { opacity: .65; }
 .ov-stk.zero b { color: #ef5350; }
 @media (max-width: 899px) {
-  .sh-main:has(> .ov) { padding: 6px 12px; }
+  .sh-main:has(> .ov, > .cg) { padding: 6px 12px; }
   .ov, .ov-grid { gap: 8px; }
   .ov-card { gap: 5px; padding: 7px 11px; }
   .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .ov .btn { min-height: 36px; }
+}
+
+/* ---------- 寵物、車庫：小卡片列表＋一張詳細卡 ---------- */
+.cg { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cg .chips { margin: 0; }
+.cg-head { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: 16px; font-weight: 700; color: var(--accent); }
+.cg-head .help-q { margin-left: 0; }
+.cg-head .help-tip > div + div { margin-top: 6px; }
+.cg-r { margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.cg-lay { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; align-items: start; }
+.cg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.cg-card { --rc: #b0bec5; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 18px 5px 7px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--rc) 55%, transparent); background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--rc) 25%, transparent), transparent 62%), #1b1d22; color: inherit; font: inherit; cursor: pointer; }
+.cg-card:hover { border-color: var(--rc); }
+.cg-card.sel { box-shadow: 0 0 0 2px #ffca28; }
+.cg-card.new { border-style: dashed; }
+.cg-card.dim .ic-svg, .cg-card.dim b { opacity: .6; }
+.cg-card b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--rc); }
+.cg-card.veh b { color: var(--text); }
+.cg-card small { display: flex; align-items: center; justify-content: center; gap: 3px; max-width: 100%; font-size: 11px; color: #b0bec5; white-space: nowrap; }
+.cg-card small span { overflow: hidden; text-overflow: ellipsis; }
+.cg-card .bar { width: 80%; height: 6px; margin: 2px 0 1px; }
+.cg .bar.mid .bar-fill { background: linear-gradient(90deg, #ef6c00, #ffb74d); }
+.cg-tl, .cg-tr { position: absolute; top: 4px; padding: 0 5px; border-radius: 6px; font-size: 10.5px; font-weight: 700; line-height: 15px; background: #000a; color: #fff; }
+.cg-tl { left: 5px; }
+.cg-tr { right: 5px; }
+.cg-tr.new { background: #ef6c00; }
+.cg-tr.out { background: #1565c0; }
+.cg-tr.rsv { background: #8d6e00; }
+.cg-tr.bad { background: #c62828; }
+.cg-detail { --rc: #ffca2888; display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 11px 13px; border: 1px solid var(--rc); border-radius: 12px; background: var(--card); font-size: 13px; position: sticky; top: 8px; }
+.cg-detail .bar, .cg-detail .bar.xp { height: 16px; margin: 0; }
+.cg-detail .bar.xp span { font-size: 11px; }
+.cg-top { display: flex; align-items: center; gap: 10px; }
+.cg-top .grow { flex: 1; min-width: 0; }
+.cg-top b { font-size: 15px; color: var(--rc); }
+.cg-detail.veh .cg-top b { color: var(--text); }
+.cg-top small { display: block; color: var(--muted); }
+.cg-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cg-stats > div { padding: 5px 0; border-radius: 8px; background: var(--card2); text-align: center; }
+.cg-stats small { display: block; font-size: 11px; color: var(--muted); }
+.cg-btns { display: flex; gap: 6px; }
+.cg-btns .btn { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+@media (max-width: 899px) {
+  .cg { gap: 8px; }
+  .cg-lay { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cg-detail { order: -1; position: static; }
+  .cg-list { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 6px; }
+  .cg-head .btn, .cg-btns .btn { min-height: 36px; }
 }
 
 /* ---------- 地圖隊伍標籤：圖示快速定位、文字打開詳細 ---------- */
@@ -1972,7 +2019,6 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .pet-sk b{color:#ffe082}
 .pet-own{font-size:12.5px;color:#90caf9}
 .pet-card .btn-row{flex-wrap:wrap}
-.pet-intro{font-size:12.5px}
 .bar.xp{height:8px}
 .bar.xp .bar-fill{background:#ab47bc}
 .gear-cell.pet-cell{border-left:3px solid var(--rc)}
@@ -1990,12 +2036,6 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 .wb-head > p { margin: 0; }
 .dg-lamp i .ic-svg { display: block; }
 .vh-trait { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; padding: 0 6px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; background: rgba(255, 193, 7, .14); color: #ffd54f; border: 1px solid rgba(255, 193, 7, .35); vertical-align: middle; white-space: nowrap; }
-.vh-cat { margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
-.vh-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; font-size: 13px; }
-.vh-lg { white-space: nowrap; }
-.vh-lg .vh-trait { margin-left: 0; }
-.vehicle-card .row-between > b + .vh-trait { margin-left: 6px; }
-.vehicle-card .grow { flex: 1; }
 
 /* v19.2：待收養寵物的掌印數字徽章 */
 .badge.paw-b { background: none; width: 26px; height: 24px; padding: 0; top: 0; right: calc(50% - 30px); border-radius: 0; }

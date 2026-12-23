@@ -6,7 +6,7 @@ import {
 } from '../../config/equipment.js';
 import { escapeHtml } from '../../utils/dom.js';
 import {
-  btn, itemCard, costHtml, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
+  btn, itemCard, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
   helpQ, helpRow,
 } from '../components.js';
 import { VEHICLES, VEHICLE_CATS, VEHICLE_TRAITS } from '../../config/vehicles.js';
@@ -218,47 +218,74 @@ export class InventoryPanel {
     m.el?.addEventListener('input', (e) => { if (e.target.id === 'inv-drop-qty') this.dropQty = Number(e.target.value) || 1; });
   }
 
-  /** 車庫（從避難所頁開啟） */
-  openGarage() {
-    this.ui.modal.open({
-      title: `🚗 車庫 ${this.game.state.vehicles.length}/${this.game.vehicles.garageSize()}`,
-      wide: true,
-      body: this.renderGarage(),
-      live: () => this.renderGarage(),
-      onAction: (action, data, m) => {
-        this.onAction(action, data);
-        if (this.ui.modal.current === m) m.update(this.renderGarage());
-      },
-    });
-  }
-
-  /** 車庫：載具耐久、維修、拆解，以及工作台製作滑板車／腳踏車 */
+  /** 車庫：小卡片列表＋一張詳細卡（維修、升星、上鎖、拆解） */
   renderGarage() {
     const g = this.game;
     const vs = g.vehicles;
+    const cats = Object.keys(VEHICLE_CATS);
     const order = Object.keys(VEHICLES);
-    const groups = Object.keys(VEHICLE_CATS).map((c) => [c, g.state.vehicles.filter((v) => VEHICLES[v.type].cat === c).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type))]).filter(([, l]) => l.length);
-    const card = (v) => {
+    const list = [...g.state.vehicles].sort((a, b) => cats.indexOf(VEHICLES[a.type].cat) - cats.indexOf(VEHICLES[b.type].cat) || order.indexOf(a.type) - order.indexOf(b.type));
+    const help = `<div>點選載具查看詳細資料與維修。耐久歸零就不能出車。</div>${Object.values(VEHICLE_TRAITS).map((t) => `<div>${t.icon} <b>${t.name}</b>：${t.desc}</div>`).join('')}`;
+    const plan = vs.repairAllPlan();
+    const head = `<div class="cg-head">🚗 車庫 ${list.length}/${vs.garageSize()}${helpQ(help, 'garage')}${plan.list.length ? `<span class="cg-r">${btn(`🔧 全部維修 ${plan.list.length}`, 'repairAll', {}, { cls: 'btn-sm' })}</span>` : ''}</div>`;
+    if (!list.length) return `<div class="cg">${head}<p class="muted">車庫是空的。</p></div>`;
+    const sel = list.find((v) => v.id === this.vehSel) || list[0];
+    const barCls = (r) => (r < 0.3 ? 'danger' : r < 0.7 ? 'mid' : '');
+    const cards = list.map((v) => {
       const def = VEHICLES[v.type];
-      const max = vs.maxDurability(v);
-      const ratio = v.durability / max;
-      const cost = vs.repairCostOf(v);
-      return `<div class="card vehicle-card ${vs.isBroken(v) ? 'broken' : ''}">
-        <div class="row-between"><b>${v.locked ? '🔒 ' : ''}${vehicleIcon(v, 28, def.icon, 'ic-inline')} ${def.name}${starTag(v.star)}</b>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}<span class="grow"></span><span class="tag ${v.status === 'out' ? 'tag-blue' : v.status === 'reserved' ? 'tag-amber' : vs.isBroken(v) ? 'tag-red' : ''}">${v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '🔒 已指定給臨時小隊' : vs.isBroken(v) ? '🔧 損壞' : '可出車'}</span></div>
-        <small class="muted block">🪑 ${def.seats} 座・🏎️ 速度 ×${vs.speedOf(v)}・📦 運載 ${vs.cargoOf(v)}・⛽ ${def.fuelPerKm ? `${def.fuelPerKm}/公里` : '不耗油'}</small>
-        ${progressBar(ratio, ratio < 0.3 ? 'danger' : '', `耐久 ${v.durability}/${max}`)}
-        <div class="row-between">${Object.keys(cost).length ? `<div class="costs">${costHtml(g.state, cost)}</div>` : '<span></span>'}
-          <span>${btn('🔧 維修', 'repair', { id: v.id }, {
-    cls: 'btn-xs btn-primary',
-    disabled: !Object.keys(cost).length || v.status !== 'idle' || !affordable(g.state, cost),
-    title: !Object.keys(cost).length ? '耐久已滿' : v.status === 'reserved' ? '已指定給臨時小隊，無法維修' : v.status !== 'idle' ? '出勤中不能維修' : !affordable(g.state, cost) ? '材料不足' : '',
-  })}${btn('⭐ 升星', 'starUpVeh', { id: v.id }, { cls: 'btn-xs' })}${btn(v.locked ? '🔓 解鎖' : '🔒 上鎖', 'vehLock', { id: v.id }, { cls: 'btn-xs', title: '上鎖後不能拆解' })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-xs btn-ghost', disabled: v.status !== 'idle' || !!v.locked, title: v.locked ? '已上鎖，請先解鎖' : '' })}</span></div>
-      </div>`;
+      const r = v.durability / vs.maxDurability(v);
+      const st = v.status === 'out' ? ['出勤', 'out'] : v.status === 'reserved' ? ['已指定', 'rsv'] : vs.isBroken(v) ? ['損壞', 'bad'] : null;
+      return `<button class="cg-card veh ${v === sel ? 'sel' : ''} ${vs.isBroken(v) ? 'dim' : ''}" data-action="vehSel" data-id="${v.id}">
+        ${v.star || v.locked ? `<span class="cg-tl">${v.locked ? '🔒' : ''}${starTag(v.star)}</span>` : ''}${st ? `<span class="cg-tr ${st[1]}">${st[0]}</span>` : ''}
+        ${vehicleIcon(v, 44, def.icon)}<b>${def.name}</b>${progressBar(r, barCls(r))}</button>`;
+    }).join('');
+    return `<div class="cg">${head}<div class="cg-lay"><div class="cg-list">${cards}</div>${this.vehicleDetail(sel, barCls)}</div></div>`;
+  }
+
+  /** 選取的載具：數值、耐久與維修材料、操作按鈕 */
+  vehicleDetail(v, barCls) {
+    const g = this.game;
+    const vs = g.vehicles;
+    const def = VEHICLES[v.type];
+    const max = vs.maxDurability(v);
+    const cost = vs.repairCostOf(v);
+    const need = Object.keys(cost).length > 0;
+    const idle = v.status === 'idle';
+    const state = v.status === 'out' ? '出勤中' : v.status === 'reserved' ? '已指定給臨時小隊' : vs.isBroken(v) ? '<span class="neg">損壞，維修後才能出車</span>' : '可出車';
+    const why = !need ? '耐久已滿' : v.status === 'reserved' ? '已指定給臨時小隊，無法維修' : !idle ? '出勤中不能維修' : !affordable(g.state, cost) ? '材料不足' : '';
+    const cell = (k, x) => `<div><small>${k}</small><b>${x}</b></div>`;
+    return `<aside class="cg-detail veh">
+      <div class="cg-top">${vehicleIcon(v, 54, def.icon)}<div class="grow"><b>${def.name}</b>${starTag(v.star)}<small>${state}</small></div><span>${(def.traits || []).map((t) => `<span class="vh-trait" title="${VEHICLE_TRAITS[t].desc}">${VEHICLE_TRAITS[t].icon}${VEHICLE_TRAITS[t].name}</span>`).join('')}</span></div>
+      <div class="cg-stats">${cell('座位', def.seats)}${cell('速度', `×${vs.speedOf(v)}`)}${cell('運載', vs.cargoOf(v).toLocaleString())}${cell('油／公里', def.fuelPerKm || '不耗油')}</div>
+      ${progressBar(v.durability / max, barCls(v.durability / max), `耐久 ${v.durability}/${max}`)}
+      ${need ? `<div class="needs">${needHtml(g.state, cost)}</div>` : ''}
+      <div class="cg-btns">${btn('🔧 維修', 'repair', { id: v.id }, { cls: 'btn-sm btn-primary', disabled: !!why, title: why })}${btn('⭐ 升星', 'starUpVeh', { id: v.id }, { cls: 'btn-sm' })}${btn(v.locked ? '🔓 解鎖' : '🔒 上鎖', 'vehLock', { id: v.id }, { cls: 'btn-sm', title: '上鎖後不能拆解' })}${btn('拆解', 'scrap', { id: v.id }, { cls: 'btn-sm btn-ghost', disabled: !idle || !!v.locked, title: v.locked ? '已上鎖，請先解鎖' : '' })}</div>
+    </aside>`;
+  }
+
+  /** 全部維修：先列出台數與總材料，確認後才維修 */
+  openRepairAll() {
+    const g = this.game;
+    const body = () => {
+      const p = g.vehicles.repairAllPlan();
+      if (!p.list.length) return '<p class="muted">沒有需要維修的載具。</p>';
+      const short = p.ok.length < p.list.length;
+      return `<p>需要維修 <b>${p.list.length}</b> 台，總共需要（擁有/需要）：</p>
+        <div class="needs">${needHtml(g.state, p.cost)}</div>
+        ${short ? `<p class="${p.ok.length ? 'warn-text' : 'neg'}">${p.ok.length ? `材料只夠修 ${p.ok.length} 台，耐久最低的優先：${p.ok.map((v) => VEHICLES[v.type].name).join('、')}` : '材料不足，一台都不能修。'}</p>` : ''}
+        <div class="btn-row end">${btn('取消', 'close', {}, { cls: 'btn-ghost' })}${btn(`🔧 維修 ${p.ok.length} 台`, 'repairAllOk', {}, { cls: 'btn-primary', disabled: !p.ok.length })}</div>`;
     };
-    const cards = groups.map(([c, l]) => `<h4 class="vh-cat">${VEHICLE_CATS[c].icon} ${VEHICLE_CATS[c].name} <small class="muted">${l.length} 台</small></h4><div class="grid">${l.map(card).join('')}</div>`).join('');
-    const traitNote = `<div class="vh-legend muted">${Object.values(VEHICLE_TRAITS).map((t) => `<span class="vh-lg"><span class="vh-trait">${t.icon}${t.name}</span> ${t.desc}</span>`).join('')}</div>`;
-    return `
-      ${traitNote}${cards || '<p class="muted">車庫是空的。</p>'}`;
+    this.ui.modal.open({
+      title: '🔧 全部維修',
+      body: body(),
+      live: body,
+      onAction: (action, _d, m) => {
+        if (action !== 'repairAllOk') return;
+        this.ui.result(g.vehicles.repairAll());
+        m.close();
+        this.ui.refresh(true);
+      },
+    });
   }
 
   /** 載具製作 */
@@ -628,6 +655,8 @@ export class InventoryPanel {
       case 'toStore': this.ui.result(g.equipment.moveToStore(data.id)); break;
       case 'toBag': this.pickSurvivor(data.id, 'carry'); break;
       case 'repair': this.ui.result(g.vehicles.repair(data.id)); break;
+      case 'vehSel': this.vehSel = data.id; break;
+      case 'repairAll': this.openRepairAll(); break;
       case 'vehLock': this.ui.result(g.vehicles.toggleLock(data.id)); break;
       case 'scrap': if (confirm('確定拆解這台載具？會回收部分零件。')) this.ui.result(g.vehicles.scrap(data.id)); break;
       case 'craftVehicle': this.ui.result(g.vehicles.craft(data.type)); break;

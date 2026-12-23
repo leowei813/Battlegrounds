@@ -142,6 +142,34 @@ export class VehicleSystem {
     return { ok: true, msg: `${this.def(v).name} 已修好` };
   }
 
+  /**
+   * 全部維修的內容：在車庫裡需要維修的載具，耐久比例最低的先修；材料不夠時略過付不起的。
+   * @returns {{list:object[], cost:object, ok:object[], okCost:object}} 全部與材料足夠的載具、各自的總材料
+   */
+  repairAllPlan() {
+    const list = this.list.filter((v) => v.status === 'idle' && v.durability < this.maxDurability(v))
+      .sort((a, b) => a.durability / this.maxDurability(a) - b.durability / this.maxDurability(b));
+    const plus = (a, b) => Object.entries(b).reduce((o, [k, n]) => ({ ...o, [k]: (o[k] || 0) + n }), a);
+    let cost = {};
+    let okCost = {};
+    const ok = [];
+    list.forEach((v) => {
+      const c = this.repairCostOf(v);
+      cost = plus(cost, c);
+      const sum = plus(okCost, c);
+      if (canAfford(this.game.state, sum)) { okCost = sum; ok.push(v); }
+    });
+    return { list, cost, ok, okCost };
+  }
+
+  repairAll() {
+    const { list, ok } = this.repairAllPlan();
+    if (!list.length) return { ok: false, reason: '沒有需要維修的載具' };
+    const n = ok.filter((v) => this.repair(v.id).ok).length;
+    if (!n) return { ok: false, reason: '資源不足' };
+    return { ok: true, n, msg: `🔧 已修好 ${n} 台載具${n < list.length ? `，還有 ${list.length - n} 台材料不足` : ''}` };
+  }
+
   canCraft(type) {
     const c = VEHICLES[type].craft;
     if (!c) return { ok: false, reason: '無法製作' };
