@@ -164,6 +164,23 @@ function conceptSources(spec) {
   return want.map((k) => ({ rel: `重新設計 ${k}`, name: `concept-${k}`, concept: CONCEPTS[k] }));
 }
 
+/** 裝備、武器、道具、車具：items:rifle+smg（群組）或 items:ak47+deagle（單件），描述在 scripts/ai-items.txt */
+function itemSources(spec) {
+  const list = [];
+  let g = '';
+  fs.readFileSync(path.join(root, 'scripts', 'ai-items.txt'), 'utf8').split('\n').forEach((l) => {
+    const h = /^\[(\w+)\]/.exec(l);
+    const m = /^(\w+): (.+)$/.exec(l);
+    if (h) [, g] = h;
+    else if (m) list.push({ g, k: m[1], d: m[2] });
+  });
+  const want = (spec || '').split('+').map((x) => x.trim()).filter(Boolean);
+  const bad = want.filter((w) => !list.some((x) => x.g === w || `${x.g}.${x.k}` === w || x.k === w));
+  if (!want.length || bad.length) throw new Error(`沒有這個道具或群組：${bad.join('、') || '（未填）'}（群組：${[...new Set(list.map((x) => x.g))].join('、')}）`);
+  return list.filter((x) => want.some((w) => x.g === w || `${x.g}.${x.k}` === w || x.k === w))
+    .map((x) => ({ rel: `${x.g} ${x.k}`, name: `concept-item-${x.g}-${x.k}`, concept: { d: x.d, group: x.g } }));
+}
+
 /** 列出要處理的圖片（殭屍或專案內的圖片檔） */
 async function listSources() {
   const items = (env.AI_SOURCE || 'zombies').split(',').map((s) => s.trim()).filter(Boolean);
@@ -171,6 +188,8 @@ async function listSources() {
   for (const it of items) {
     const c = /^concepts?(?::(.*))?$/i.exec(it);
     if (c) { files.push(...conceptSources(c[1])); continue; }
+    const im = /^items:(.*)$/i.exec(it);
+    if (im) { files.push(...itemSources(im[1])); continue; }
     const z = /^zombies?(?::(.*))?$/i.exec(it);
     if (z) { files.push(...(await zombieSources(z[1]))); continue; }
     const abs = path.resolve(root, it);
@@ -230,6 +249,10 @@ async function run(input, w, h, st, concept, ref = null, scene = false, prop = f
     form.append('prompt', `Original 2D game background, ${concept}. Art style: ${flat}, thick dark outlines, flat colors. Seen straight down from directly above like a map, orthographic, no perspective, no 3D side walls visible, no isometric angle. The track is a wide horizontal band crossing the entire image from the left edge to the right edge. No characters, no zombies, no people, no text, no UI, no frame.`);
   } else if (concept && look === 'ui') {
     form.append('prompt', `Original 2D game user interface background art: ${concept}. Art style: ${st}, thick dark ink outlines, gritty grunge, desaturated grey and brown palette with deep blood red accents, very dark and oppressive horror mood. No characters, no text, no letters, no numbers.`);
+  } else if (concept && look === 'item') {
+    const g = concept.group;
+    const view = /^(crossbow|pistol|smg|shotgun|rifle|sniper|lmg)$/.test(g) ? 'exact flat side profile view with the muzzle pointing right, the whole weapon visible from stock to muzzle' : g === 'vehicle' ? 'three-quarter side view facing right, whole vehicle visible' : g === 'melee' ? 'shown diagonally from lower left to upper right' : 'front three-quarter view';
+    form.append('prompt', `Original game inventory icon: ${concept.d}. ${view}. Art style: ${st}, thick black ink outline around the whole silhouette, worn and scratched post-apocalyptic survivor gear, clearly distinct main colors, bright enough to read on a dark background, readable at very small size. A single item only with nobody wearing or holding it, centered, fills most of the frame, plain solid light gray background, no shadow on the ground, no text, no letters, no numbers, no logo, no frame.`);
   } else if (concept && look === 'sym') {
     form.append('prompt', `Original game icon: ${concept}. Art style: ${st}, thick black ink outline around the whole silhouette, gritty worn post-apocalyptic horror look, dirty desaturated colors with deep blood red accents, strong contrast, readable at small size. A single object only, front three-quarter view, centered, fills most of the frame, plain solid light gray background, no shadow on the ground, no text, no letters, no frame.`);
   } else if (concept && scene) {
@@ -286,7 +309,7 @@ for (const src of files) {
   const scene = name.startsWith('concept-scene');
   const arena = name.startsWith('concept-scene-arena'); // 用現有場地圖當構圖參考，場地位置才對得上座標
   const prop = /^concept-(fac|base)-/.test(name);
-  const look = /^concept-(ui|sym)-/.exec(name)?.[1] || '';
+  const look = /^concept-(ui|sym|item)-/.exec(name)?.[1] || '';
   let ow = round16(/slot-sign/.test(name) ? size * 2.4 : look ? size : scene ? size * 1.6 : prop ? size : size * 0.8);
   let oh = round16(size);
   try {

@@ -1,0 +1,255 @@
+# AI 產圖描述：群組以 [名稱] 開頭，每行「型號: 英文描述」（給 scripts/ai-beautify.mjs 的 items:群組 使用）
+[melee]
+knuckles: a pair of worn brass knuckles
+knife: a survival combat knife with a serrated back and wrapped handle
+cleaver: a wide rusty kitchen meat cleaver with a wooden handle
+bat: a wooden baseball bat with nails driven through the end and tape on the grip
+pipe: a bent rusty iron water pipe with a valve joint at the end used as a club
+shovel: a military shovel with a steel blade and wooden shaft
+machete: a long machete with a chipped blade and black grip
+axe: a red fire axe with a steel head and wooden handle
+katana: a japanese katana sword with a curved blade and black wrapped handle
+chainsaw: an orange gasoline chainsaw with a long toothed bar
+[crossbow]
+woodBow: a crude homemade wooden longbow with a rope string and one arrow
+recurve: a recurve bow with curved wooden limbs and one arrow
+huntXbow: a hunting crossbow with a wooden stock and a loaded bolt
+pistolXbow: a small one-handed pistol crossbow with a loaded bolt
+compound: a black compound bow with round cams and cables
+huntCompound: a camouflage hunting compound bow with sights, stabilizer and a side arrow quiver
+tacXbow: a black tactical crossbow with a red dot scope, rails and a loaded bolt
+repeater: an ancient style repeating crossbow with a wooden box magazine on top
+heavyXbow: a massive heavy steel crossbow with thick limbs and a crank
+carbonXbow: a futuristic carbon fiber compound crossbow with a scope and glowing green sight
+[pistol]
+revolver: a six-shot steel revolver with a wooden grip
+m1911: an M1911 pistol, steel slide with brown wooden grips
+m9: a Beretta M9 pistol, black with an open-top slide exposing the barrel
+glock17: a Glock 17 pistol, square black polymer
+usp: an HK USP pistol, chunky black polymer with a rail under the barrel
+p226: a SIG P226 pistol, dark steel with black textured grips
+cz75: a CZ 75 pistol, silver steel frame with black grips
+fiveSeven: an FN Five-seveN pistol, long slim tan polymer frame
+deagle: a huge Desert Eagle pistol, polished chrome with a triangular barrel
+glock18: a Glock 18C pistol with a very long extended magazine and compensator cuts on the slide
+[smg]
+mac10: a MAC-10 submachine gun, small boxy black body with a long magazine in the grip
+skorpion: a Skorpion vz61 submachine gun, tiny with a curved magazine and folded wire stock
+uzi: an UZI submachine gun, boxy black steel with a magazine in the pistol grip and folding stock
+thompson: a Thompson submachine gun with a round drum magazine, wooden stock and wooden foregrip
+bizon: a PP-19 Bizon submachine gun with a long cylindrical helical magazine under the barrel
+ump45: an HK UMP45 submachine gun, black polymer with a straight magazine and folding stock
+mp5: an HK MP5 submachine gun with a curved magazine and round front sight
+mp7: an HK MP7 compact submachine gun with a magazine in the grip and a folding foregrip
+p90: an FN P90 submachine gun, bullpup rounded body with a transparent magazine on top
+vector: a KRISS Vector submachine gun, angular futuristic body with a sloped lower receiver
+[shotgun]
+sawedOff: a sawed-off double barrel shotgun with a short wooden grip
+s1897: a Winchester 1897 pump-action shotgun with a long barrel, exposed hammer and wooden stock
+s686: an over-under double barrel shotgun with an engraved silver receiver and polished wooden stock
+m870: a Remington 870 pump-action shotgun, black with a synthetic stock
+m1014: a Benelli M4 semi-automatic shotgun, black tactical with a pistol grip and skeleton stock
+saiga: a Saiga-12 shotgun, AK-style body with a wide box magazine
+spas12: a SPAS-12 shotgun with a ventilated heat shield and folding metal stock with hook
+ksg: a KSG bullpup pump shotgun, compact black with twin magazine tubes and a top rail
+dbs: a DP-12 double barrel bullpup pump shotgun, two side by side barrels, black
+aa12: an AA-12 automatic shotgun, thick boxy black body with a big round drum magazine
+[rifle]
+mini14: a Ruger Mini-14 rifle with a wooden stock and a scope
+sks: an SKS carbine with a full wooden stock and folded bayonet
+ak47: an AK-47 assault rifle with a curved steel magazine and wooden stock and handguard
+m16: an M16A4 assault rifle, long black with a carry handle and fixed stock
+t91: a T91 assault rifle, black short carbine with a retractable stock and ribbed handguard
+qbz95: a QBZ-95 bullpup assault rifle, black with a carry handle and curved magazine behind the grip
+famas: a FAMAS bullpup assault rifle, black with a very long top carry handle
+g36c: an HK G36C compact assault rifle, black with a translucent curved magazine and top rail handle
+m4a1: an M4A1 carbine, black with a red dot sight, vertical foregrip and collapsible stock
+aug: a Steyr AUG bullpup assault rifle, olive green with an integrated scope and translucent magazine
+scarL: an FN SCAR-L assault rifle, desert tan with a boot-shaped folding stock and rail
+hk416: an HK416 assault rifle, black with a quad rail, holographic sight and foregrip
+[sniper]
+win94: a Winchester 1894 lever-action rifle with a wooden stock and lever loop
+mosin: a Mosin-Nagant bolt-action rifle with a very long wooden stock
+kar98k: a Karabiner 98k bolt-action rifle with a brown wooden stock and a scope
+svd: a Dragunov SVD sniper rifle with a skeleton wooden stock, long thin barrel and scope
+m24: an M24 bolt-action sniper rifle, olive green stock with a scope and bipod
+slr: an FN FAL SLR battle rifle, long black with a straight magazine and scope
+mk14: an Mk14 EBR rifle, metal chassis with a scope, bipod and pistol grip
+l96: an AWP L96A1 sniper rifle, green thumbhole stock, large scope and bipod
+awm: an AWM magnum sniper rifle, sand tan thumbhole stock, big scope, muzzle brake and bipod
+barrett: a Barrett M82 .50 caliber sniper rifle, huge black with a big arrow muzzle brake, scope and bipod
+[lmg]
+dp28: a DP-28 machine gun with a large flat round pan magazine on top, wooden stock and bipod
+mg3: an MG3 machine gun, long perforated barrel shroud, ammo belt and bipod
+rpk: an RPK machine gun, long AK-style with a drum magazine, wooden stock and bipod
+ultimax: an Ultimax 100 light machine gun, slim black with a round drum magazine and foregrip
+m249: an M249 light machine gun, black with a green ammo box, ammo belt and bipod
+negev: an IWI Negev light machine gun, short compact black with an ammo pouch and foregrip
+pkm: a PKM machine gun with a skeleton wooden stock, ammo belt box and bipod
+m60: an M60 machine gun, chunky black with a long ammo belt and bipod
+mg4: an HK MG4 machine gun, modern black with top rail sight, ammo box and bipod
+m134: an M134 minigun with six rotating barrels, spade handles and an ammo belt
+[helmet]
+cap: a faded dirty blue baseball cap
+bikeHelmet: a red full-face motorcycle helmet with a scratched visor
+hardHat: a yellow construction hard hat
+fireHelmet: a red firefighter helmet with a face shield and brim
+helmet1: a basic thin olive green steel military helmet with a chin strap
+riotHelmet: a black police riot helmet with a transparent face visor
+helmet2: a grey ballistic combat helmet with side ear covers and a cloth band
+tacHelmet: a tan tactical ops helmet with side rails, headset and front mount
+helmet3: a heavy black special forces ballistic helmet with a full welded steel face shield with an eye slit
+nvgHelmet: a black tactical helmet with green glowing four-lens night vision goggles mounted
+titanHelmet: a futuristic polished titanium full helmet with a glowing blue visor
+[armor]
+tshirt: a worn dirty white t-shirt
+hoodie: a grey hooded sweatshirt with patches
+leatherJacket: a black leather biker jacket with zippers
+coverall: a blue mechanic coverall uniform top with a name patch and oil stains
+stabVest: a slim black stab-proof vest with side straps
+vest1: a basic light olive green ballistic vest with straps
+tacVest: a tan tactical chest rig vest with many magazine pouches
+kevlar: a dark navy kevlar bulletproof vest
+vest2: a grey plate carrier vest with front pouches and shoulder pads
+vest3: a heavy black military plate armor vest with thick neck and shoulder protection
+ceramic: a plate carrier vest with visible thick ceramic armor plates on the chest, green
+eodSuit: a massive heavy green bomb disposal suit upper body with a high armored collar
+[legs]
+jeans: a pair of torn blue jeans
+sweatpants: a pair of grey sweatpants with a drawstring
+workPants: a pair of brown canvas work pants with tool pockets
+hikingPants: a pair of dark green hiking pants with zip pockets
+camoPants: a pair of woodland camouflage military pants
+kneePads: a pair of black pants with hard plastic motorcycle knee guards
+tacLegs: a pair of tan tactical pants with knee pads, a thigh holster and straps
+stabLegs: a pair of dark padded stab-proof leg guards with buckles
+lightArmorLegs: a pair of leg armor with light grey metal plates on thighs and shins
+riotLegs: a pair of heavy black riot police leg armor plates
+exoLegs: a pair of futuristic exoskeleton legs with steel pistons, joints and glowing blue lights
+[gloves]
+clothGloves: a pair of white cotton cloth gloves
+workGloves: a pair of yellow and grey work gloves with rubber palms
+leatherGloves: a pair of brown leather gloves
+wraps: a pair of fists wrapped in white boxing hand wraps with no person, only the wrapped shape
+bikeGloves: a pair of red and black motorcycle gloves with hard knuckles
+cutGloves: a pair of grey metal mesh cut-resistant gloves
+shootGloves: a pair of fingerless black shooting gloves
+tacGloves: a pair of tan tactical gloves with padded knuckles
+knuckleGloves: a pair of black leather gloves with steel spiked knuckles
+kevlarGloves: a pair of dark thick kevlar armored gloves with plates
+exoGloves: a pair of futuristic exoskeleton gauntlets with steel finger joints and glowing blue lights
+[boots]
+slippers: a pair of cheap blue plastic slippers
+sneakers: a pair of dirty white canvas sneakers
+rainBoots: a pair of tall yellow rubber rain boots
+runners: a pair of red and black running shoes
+safetyShoes: a pair of brown steel-toe safety shoes
+hikingBoots: a pair of brown hiking boots with red laces
+fireBoots: a pair of tall black firefighter boots with yellow stripes
+combatBoots: a pair of black leather combat boots
+tacBoots: a pair of tan short tactical boots with side zippers
+paraBoots: a pair of tall brown paratrooper jump boots with long laces
+exoBoots: a pair of futuristic exoskeleton boots with steel plates, springs and glowing blue lights
+[backpack]
+waistPack: a small black waist pack fanny bag
+schoolBag: a red school backpack with a keychain
+pack1: a small olive green canvas backpack
+hikingPack: a tall orange hiking backpack with a sleeping roll
+pack2: a medium grey tactical backpack with molle straps
+militaryPack: a large camouflage military rucksack with side pouches
+pack3: a huge black armored expedition backpack with many pouches, a rolled mat and metal frame
+[accessory]
+luckyCoin: a shiny worn gold coin with a clover engraving
+photo: a torn old family photograph with a bent corner, blurred silhouettes, held by tape
+amulet: a red cloth good luck charm amulet pouch with a gold cord
+dogTag: a pair of steel military dog tags on a ball chain
+compass: an open brass compass with a red needle
+radio: a handheld black walkie-talkie radio with an antenna
+gasMask: a black rubber gas mask with round lenses and a filter
+tacWatch: a rugged black tactical wrist watch with a glowing green dial
+nvg: a pair of military night vision goggles with green glowing lenses and head strap
+[vehicle]
+kickScooter: a foldable two-wheel kick scooter
+bicycle: an old rusty bicycle with a front basket
+moped50: a small light green 50cc retro moped scooter
+scooter100: a white 100cc city motor scooter with a rear box
+motorcycle150: a red 150cc street motorcycle
+heavyBike: a big black heavy cruiser motorcycle with chrome engine and saddle bags
+dirtBike: an orange off-road dirt bike with knobby tires
+car: a small worn blue family hatchback car with improvised window bars
+sportsCar: a low yellow sports car with scratches and armored grille
+jeep: an olive green open-top military jeep with a spare wheel
+van: a white delivery van with rust and welded window plates
+pickup: a dark red pickup truck with cargo in the bed and a front bull bar
+truck: a grey cargo box truck with a reinforced front bumper
+semiTruck: a large semi truck with a long trailer and a spiked plow bumper
+bus: a yellow armored bus with steel plates and barbed wire on the windows
+armored: a green six-wheeled military armored personnel carrier with a roof turret
+[part]
+nail: a small pile of iron nails
+screw: a small pile of steel screws
+scrap: a heap of rusty scrap metal pieces
+ironWire: a coil of thin iron wire
+glass: several sharp broken glass shards
+hinge: a steel door hinge
+ironPlate: a dark rusty iron plate with bolt holes
+rebar: a bundle of ribbed steel rebar rods
+steelPipe: a stack of three steel pipes
+steelPlate: a thick shiny steel plate with rivets
+aluminum: a stack of light silver aluminum sheets
+alloyPlate: a blue-tinted alloy metal plate with beveled edges
+titanium: a dark purple-grey polished titanium ingot
+bolt: two large hex bolts with nuts
+rubber: a black rubber tire ring
+spring: a steel coil spring
+gear: two interlocking steel gears
+chain: a coiled steel chain
+bearing: a round steel ball bearing
+valve: a red wheel pipe valve
+firingPin: a slender polished steel firing pin rod with a small spring
+piston: an engine piston with connecting rod
+hydraulic: a hydraulic cylinder with a chrome rod
+barrel: a single dark steel gun barrel tube
+precision: a set of tiny precision brass and steel clockwork parts
+casing: a small pile of empty brass bullet casings
+tape: a roll of black insulating tape
+wire: a coil of red and yellow electrical wire
+bulb: a glass light bulb with a screw base
+plastic: a cracked grey plastic device casing
+battery: a car battery with red and black terminals
+copperCoil: a copper wire coil
+switch: a metal toggle switch with a red cap
+circuit: a green printed circuit board
+motor: a small electric motor with copper windings
+icBoard: a dark blue board with several black integrated circuit chips
+sensor: an electronic sensor module with a round glass lens and red light
+solarCell: a blue solar panel
+chip: a square golden-edged computer processor chip with glowing blue lines
+[fabric]
+coarse: a folded piece of coarse brown burlap cloth
+cotton: a folded white cotton cloth
+linen: a folded beige linen cloth
+canvas: a folded olive canvas tarp with metal eyelets
+nylon: a roll of blue nylon fabric
+leather: a rolled brown leather hide
+techCotton: a folded teal high-tech fabric with a hexagon pattern
+polyester: a roll of purple shiny polyester fabric
+ballistic: a folded dark green thick ballistic fiber weave
+reinforced: a folded grey reinforced cloth with metal thread stitching
+kevlar: a roll of golden yellow kevlar aramid weave
+[med]
+gauze: a stack of white gauze pads
+bandage: a roll of clean white bandage
+vitamin: an orange vitamin pill bottle
+painkiller: a white blister pack of red painkiller pills
+antibiotic: a small glass antibiotic vial with a syringe
+smallKit: a small white first aid pouch with a red cross
+mediumKit: a medium red first aid box with a white cross and handle
+largeKit: a large open military medical case full of medical supplies with a red cross
+[ammo]
+ammo9: a small box of short 9mm pistol cartridges
+shell12: several red 12 gauge shotgun shells
+ammo556: a clip of slim pointed 5.56 rifle cartridges
+ammo762: a belt of large 7.62 machine gun cartridges
+ammo308: three long .308 sniper cartridges
+arrow: a bundle of three arrows with steel tips and feathers
