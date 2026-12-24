@@ -63,6 +63,21 @@ const style = styles.map(([, v]) => v).join(' / ');
 
 /** 重新設計用的殭屍設定（只描述角色，不參考現有圖片） */
 const CONCEPTS = {
+  // 小瑪莉（末日血腥風）：ui-＝介面底圖、sym-＝圖案
+  'ui-slot-room': 'interior of an abandoned underground casino after the zombie apocalypse, collapsed ceiling, cracked concrete walls covered with dried dark blood splatters and bloody hand prints, broken slot machines and overturned card tables in the shadows on both sides, a single dim red emergency light glowing from above, hanging cables, fog, rubble on the floor, the center is dark and empty',
+  'ui-slot-metal': 'flat front view of a heavily rusted and scratched dark steel panel filling the whole image edge to edge, peeling paint, dents, bullet holes, rivets along the edges, dried dark red blood splatters and drips concentrated near the top edge and the corners, a smeared bloody hand print in the lower right corner, the center is plain and dark',
+  'ui-slot-sign': 'flat front view of a broken casino marquee sign made of torn rusty metal, wide horizontal empty plate in the middle, barbed wire wrapped around it, several smashed light bulbs along the border and only a few still glowing dim orange, blood dripping from the bottom edge, a cracked zombie skull mounted at the left end and another at the right end',
+  'sym-gold': 'a stack of three scratched gold bars smeared with dark blood',
+  'sym-gren': 'a battered military hand grenade with rust, scratches and dark blood stains',
+  'sym-radio': 'a broken old military field radio with a bent antenna, cracked dial glowing faint amber, blood splatter',
+  'sym-med': 'a dented white metal first aid box with a red cross, dirty, bloody hand print on it',
+  'sym-ammo': 'four worn brass rifle bullets standing together tied with a dirty bandage strip, blood drops',
+  'sym-fuel': 'a rusty red jerry can fuel canister with dents and dripping dark fuel',
+  'sym-band': 'a roll of dirty torn bandage soaked with blood',
+  'sym-can': 'a dented rusty opened tin food can with a jagged lid and peeling label',
+  'sym-zombie': 'a snarling rotten zombie head facing front, grey green torn skin, exposed skull and teeth, glowing red eyes, blood around the mouth',
+  'sym-lucky': 'a severed grey zombie hand holding a glowing green four leaf clover',
+  'sym-card': 'a worn torn playing card with a purple glowing skull emblem, burnt edges and blood stains',
   wb0: 'a cartoon undead skeleton king boss, big cracked bone skull with glowing red eye sockets and a jagged rusty gold crown, tattered dark red royal cape, bony body in broken black iron armor, holding a huge long rusty broadsword in both hands raised in front, menacing commanding pose',
   wb1: 'a cartoon colossus zombie boss, towering giant zombie with grey-green rotting skin partly covered by cracked mossy stone armor slabs on shoulders, chest and arms like a living statue, glowing red eyes, big jaw with broken teeth, huge stone fists, heavy stomping pose',
   wb2: 'a cartoon demon zombie boss, dark red rotting skin, two curved black horns, glowing orange eyes, wide fanged grin, torn black loincloth, long clawed hands, hunched aggressive pose',
@@ -193,7 +208,7 @@ async function styleRef() {
   return refCache;
 }
 
-async function run(input, w, h, st, concept, ref = null, scene = false, prop = false) {
+async function run(input, w, h, st, concept, ref = null, scene = false, prop = false, look = '') {
   const form = new FormData();
   if (concept && prop) {
     form.append('prompt', `Original isometric game building asset: ${concept}. ${ref ? 'Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look). ' : ''}Art style: ${st}. A single object only, seen from the same isometric angle as image 0, centered, sitting on a small patch of ground, plain solid light gray background, no characters, no text, no frame.`);
@@ -203,6 +218,10 @@ async function run(input, w, h, st, concept, ref = null, scene = false, prop = f
     // 正俯視場景：不帶斜角參考圖，畫風去掉 2.5D 斜角描述
     const flat = st.replace(/isometric 2\.5D /g, '').replace(/lighter top-facing surfaces and darker side surfaces/g, 'subtle soft shading');
     form.append('prompt', `Original 2D game background, ${concept}. Art style: ${flat}, thick dark outlines, flat colors. Seen straight down from directly above like a map, orthographic, no perspective, no 3D side walls visible, no isometric angle. The track is a wide horizontal band crossing the entire image from the left edge to the right edge. No characters, no zombies, no people, no text, no UI, no frame.`);
+  } else if (concept && look === 'ui') {
+    form.append('prompt', `Original 2D game user interface background art: ${concept}. Art style: ${st}, thick dark ink outlines, gritty grunge, desaturated grey and brown palette with deep blood red accents, very dark and oppressive horror mood. No characters, no text, no letters, no numbers.`);
+  } else if (concept && look === 'sym') {
+    form.append('prompt', `Original game icon: ${concept}. Art style: ${st}, thick black ink outline around the whole silhouette, gritty worn post-apocalyptic horror look, dirty desaturated colors with deep blood red accents, strong contrast, readable at small size. A single object only, front three-quarter view, centered, fills most of the frame, plain solid light gray background, no shadow on the ground, no text, no letters, no frame.`);
   } else if (concept && scene) {
     form.append('prompt', `Original game battlefield background scene: ${concept}. ${ref ? 'Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look). ' : ''}Art style: ${st}. ${/top-down/.test(concept) ? 'Wide landscape top-down view, the middle area left clear and evenly textured for racing lanes' : 'Wide landscape isometric diorama seen from above at 45 degrees'}, no characters, no zombies, no people, no text, no UI, no frame.`);
     if (ref) form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
@@ -251,7 +270,8 @@ for (const src of files) {
   let buf = null;
   const scene = name.startsWith('concept-scene');
   const prop = /^concept-(fac|base)-/.test(name);
-  let ow = round16(scene ? size * 1.6 : prop ? size : size * 0.8);
+  const look = /^concept-(ui|sym)-/.exec(name)?.[1] || '';
+  let ow = round16(/slot-sign/.test(name) ? size * 2.4 : look ? size : scene ? size * 1.6 : prop ? size : size * 0.8);
   let oh = round16(size);
   try {
     if (!src.concept) {
@@ -274,7 +294,7 @@ for (const src of files) {
     const tag = multi ? `.${sk}` : '';
     try {
       console.log(`- ${rel}${multi ? `｜${styleName(sk)}` : ''}（→ ${ow}x${oh}）`);
-      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null, scene, prop);
+      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null, scene, prop, look);
       const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
       fs.writeFileSync(path.join(out, `${name}${tag}.ai.${ext}`), img);
       rows.push(`| ${rel} | ${styleName(sk)} | ${src.concept ? '（不參考現有圖片）' : `<img src="${name}.orig.png" width="200">`} | <img src="${name}${tag}.ai.${ext}" width="200"> |`);

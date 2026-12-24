@@ -9804,6 +9804,16 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const fsc = fieldScene(400);
   assert(fsc.w === 400 && fsc.h > 0 && /^data:image\/svg/.test(fsc.src) && fsc.proj(0, 0).length === 2, '陣地防線：戰場圖與座標換算');
   assert(PCFG.PDEF_FAC_KEYS.every((k) => [1, 2, 3].every((lv) => /fac-.+\.webp/.test(facIcon(k, lv).src))) && ['radar', 'heli', 'ammo', 'eng'].every((k) => /base-.+\.webp/.test(baseIcon(k))), '陣地防線：設施與基地建築圖示');
+  // v19.23：砲塔依目標轉向
+  const TUR = await import('../src/ui/turretArt.js');
+  const tfs = await import('node:fs');
+  assert(['mg', 'fire'].every((k) => [1, 2, 3].every((lv) => ['b', 'h'].every((x) => tfs.existsSync(new URL(`../src/assets/pdef/tur-${k}${lv}-${x}.webp`, import.meta.url))))) && TUR.isTurret('mg') && !TUR.isTurret('mine') && TUR.turretKey({ t: 'mg', lv: 5 }) === 'mg3', '陣地防線：砲塔底座與砲身圖檔齊全');
+  const [ta, tleft] = TUR.turnTo(3, -3, 0.1);
+  assert(Math.abs(ta - 3.1) < 1e-9 && tleft > 0.1 && TUR.turnTo(0, 0.05, 0.1)[1] === 0, '陣地防線：砲身走最短方向轉動');
+  const tf = [{ id: 'a', x: 1, y: 0, hp: 1 }, { id: 'b', x: 5, y: 0, hp: 0.5 }, { id: 'c', x: 99, y: 0, hp: 0.1 }];
+  assert(TUR.pickTarget(tf, 0, 0, 30, null).id === 'b' && TUR.pickTarget(tf, 0, 0, 30, 'b', { b: 9 }).id === 'b' && TUR.pickTarget(tf, 0, 0, 0.5, 'a') === null && TUR.pickTarget(tf.slice(0, 1), 0, 0, 30, 'b').id === 'a', '陣地防線：砲塔守住目標，倒下或超出射程才換');
+  const tm = TUR.muzzleAt('mg1', 0, 0, 0, 0, 10, 0);
+  assert(tm[0] === 12 && tm[1] < 0 && Math.abs(TUR.angleTo(5, 0)) < 1e-9, '陣地防線：砲口位置跟著角度');
   // 兩位玩家：建造、捐獻、投票、求援、修復、戰術卡、結算
   const mkP = (name, id) => {
     const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
