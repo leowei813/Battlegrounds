@@ -1344,10 +1344,11 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(sd.canShoot(lead), '據點庫存有彈藥時可以遠程射擊');
   const full = gd.survivors.stats(lead, 'ranged');
   const a1 = sd.attackPower(lead, full);
-  assert(a1.ranged && a1.value === full.atk && gd.state.supplies.ammo556 === 2, '防守射擊消耗據點庫存的彈藥');
+  const { guardShot } = await import('../src/systems/SiegeSystem.js');
+  assert(a1.ranged && Math.abs(a1.value - guardShot(full)) < 1e-6 && a1.value > 0 && gd.state.supplies.ammo556 === 2, '防守射擊消耗據點庫存的彈藥');
   gd.state.supplies.ammo556 = 0;
   const a2 = sd.attackPower(lead, full);
-  assert(!sd.canShoot(lead) && !a2.ranged && a2.value < full.atk, '沒有彈藥時只能近戰（失去武器攻擊力）');
+  assert(!sd.canShoot(lead) && !a2.ranged && a2.value === gd.survivors.stats(lead, 'melee').atk, '沒有彈藥時只能近戰（失去武器攻擊力）');
   // 近戰只打得到貼在圍牆上的殭屍
   sd.zombies = [];
   sd.spawn('walker');
@@ -9731,6 +9732,73 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(P.trainHourOk(z1, 'spd', 1, true) && !P.trainHourOk(z1, 'spd', 2, true), '陪練 ×1.5：剩 2 點只能練 1 小時');
   assert(!P.train(z1.id, 'spd', 2, z3.id, now).ok, '系統端擋下會練超過的時數');
   assert(P.train(z1.id, 'spd', 1, z3.id, now).ok, '最短時數仍可練');
+}
+
+// 遠程武器專長：各類武器各有擅長的場合，戰力、守城與裝備分數互相接近
+{
+  const { WEAPON_TRAITS: WT, tunedStats, WEAPON_FX_CAP, SUPPRESS_MAX } = await import('../src/config/weaponTraits.js');
+  const { AMMO_FOR } = await import('../src/config/supplies.js');
+  const { AssistSystem } = await import('../src/systems/AssistSystem.js');
+  const { guardShot } = await import('../src/systems/SiegeSystem.js');
+  const { unitPower } = await import('../src/utils/math.js');
+  const types = Object.keys(AMMO_FOR);
+  assert(types.every((t) => WT[t]?.name && WT[t].desc && Object.keys(WT[t].fx).length === 1), '每一類遠程武器都有一個專長');
+  const gW = Game.newGame({ playerName: 'WT', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const eq = gW.equipment;
+  const sv = gW.state.survivors[0];
+  sv.level = 50;
+  gW.survivors.ammoAvailable = () => 1e9;
+  gW.survivors.useAmmo = () => {};
+  // 同階（T8）傳奇 Lv60，數值取品級範圍的中間值
+  const mid = (type, tier = 8) => {
+    const id = Object.keys(ITEM_MODELS).find((k) => ITEM_MODELS[k].type === type && ITEM_MODELS[k].tier === tier);
+    const it = eq.generate({ level: 60, model: id, rarity: 'legendary' });
+    const d = ITEM_TYPES[type];
+    it.stats = Object.fromEntries(Object.entries(d.base).map(([k, v]) => { const n = v + (d.perLevel[k] || 0) * 59; return [k, n > 0 ? +(n * (1 + (tier - 1) * 0.25) * 1.975).toFixed(3) : n]; }));
+    it.affixes = [];
+    it.power = eq.itemPower(it);
+    eq.items.push(it);
+    return it;
+  };
+  const rows = Object.fromEntries(types.map((t) => {
+    const it = mid(t);
+    sv.equipment.weapon = it.id;
+    const st = gW.survivors.stats(sv, 'ranged');
+    return [t, { it, st, guard: guardShot(st) * (1 + st.crit * (st.critDmg - 1)) }];
+  }));
+  const spread = (f) => { const v = types.map((t) => f(rows[t])); return Math.max(...v) / Math.min(...v); };
+  assert(spread((r) => r.st.power) < 1.2, `同階武器的戰力差距不超過 20%（${spread((r) => r.st.power).toFixed(2)}）`);
+  assert(spread((r) => r.guard) < 1.5, `同階武器的守城傷害差距不超過 50%（改版前超過 5 倍）（${spread((r) => r.guard).toFixed(2)}）`);
+  assert(spread((r) => r.it.power) < 1.15, `同階武器的裝備分數差距不超過 15%（${spread((r) => r.it.power).toFixed(2)}）`);
+  // 文明度沿用未調整的數值；存檔裡的裝備數值不變
+  const sn = rows.sniper.it;
+  assert(eq.itemStats(sn, { raw: true }).atk === sn.stats.atk && eq.itemStats(sn).atk === tunedStats('sniper', sn.stats).atk && eq.itemStats(sn).atk < sn.stats.atk, '武器係數只在讀取時套用，文明度用原始數值');
+  assert(eq.itemValue(sn) === Math.round(eq.statScore(sn.stats, 60)), '文明度的裝備價值沿用舊算法');
+  // 近戰模式沒有遠程武器專長
+  assert(!Object.keys(gW.survivors.stats(sv, 'melee').skills).some((k) => k in WEAPON_FX_CAP), '近戰時沒有遠程武器專長');
+  // 戰鬥效果
+  const foe = (o = {}) => ({ id: `f${Math.random()}`, name: '靶', level: 50, maxHp: 1e7, atk: 1, def: 0, crit: 0, critDmg: 1.5, dodge: 0, atkSpeed: 1, xp: 0, coins: 0, partsChance: 0, ...o });
+  const me = (skills, o = {}) => ({ id: 'me', name: '我', level: 50, maxHp: 1e9, hp: 1e9, atk: 1000, def: 0, crit: 0, critDmg: 1.5, dodge: 0, atkSpeed: 1, skills, ...o });
+  const run = (skills, foes, o) => gW.combat.simulate([], foes, { allies: [me(skills, o)], record: false, maxTime: 60 });
+  const dealt = (skills, foes) => run(skills, foes).team[0].dealt;
+  const near = (a, b, tol = 0.06) => Math.abs(a / b - 1) < tol;
+  const one = dealt({}, [foe()]);
+  assert(near(dealt({ wSplash: 0.4 }, [foe(), foe(), foe(), foe()]), one * 1.8) && near(dealt({ wSplash: 0.4 }, [foe()]), one), '散射：波及另外 2 個敵人，單一敵人沒有額外傷害');
+  assert(near(dealt({ wPierce: 0.5 }, [foe({ def: 200 })]) / dealt({}, [foe({ def: 200 })]), 200 / 150), '穿甲：無視一半防禦');
+  assert(near(dealt({ wHunt: 0.35 }, [foe({ boss: true })]), one * 1.35) && near(dealt({ wHunt: 0.35 }, [foe({ elite: true })]), one * 1.35) && near(dealt({ wHunt: 0.35 }, [foe()]), one), '獵殺：只對精英與首領');
+  assert(near(dealt({ wBleed: 0.4 }, [foe()]), one * 1.4) && dealt({ wBleed: 0.4 }, [foe({ def: 200 })]) > dealt({}, [foe({ def: 200 })]) * 1.6, '撕裂：再造成 40% 傷害且無視防禦');
+  const ramp = dealt({ wRamp: 0.8 }, [foe()]);
+  assert(ramp > one * 1 && ramp < one * 1.25, '火力全開：越打越強');
+  const tk = (skills) => run(skills, [foe({ atk: 1e5 })]).team[0].taken;
+  assert(near(tk({ wSup: 0.02 }) / tk({}), 1 - SUPPRESS_MAX, 0.08), '壓制：敵人攻擊最多 −20%');
+  // 散射、撕裂擊殺都要計入
+  const kk = run({ wSplash: 0.4, wBleed: 0.4 }, Array.from({ length: 6 }, () => foe({ maxHp: 900, xp: 5 })));
+  assert(kk.victory && kk.kills.length === 6 && kk.xp === 30, '專長造成的擊殺只計一次且有經驗');
+  // 集結、協防：專長跟著隊員資料走，戰力一致；超出範圍會被限制
+  sv.equipment.weapon = rows.shotgun.it.id;
+  const u = AssistSystem.unitOf({ id: 'p', name: 'P' }, JSON.parse(JSON.stringify(AssistSystem.unitData(gW, sv, 0))));
+  assert(u.skills.wSplash === 0.4 && Math.abs(unitPower(u) / gW.survivors.stats(sv, 'ranged').power - 1) < 0.02, '集結與協防帶著武器專長');
+  assert(AssistSystem.unitOf({ id: 'p', name: 'P' }, { atk: 1, skills: { wSplash: 99 } }).skills.wSplash === WEAPON_FX_CAP.wSplash, '其他玩家的專長數值有上限');
 }
 
 // 車庫：全部維修（耐久最低的先修，材料不夠的略過，出勤與已指定的不修）

@@ -146,12 +146,19 @@ export function offsetLatLon(lat, lon, distanceM, bearingRad) {
   return { lat: lat + (dLat * 180) / Math.PI, lon: lon + (dLon * 180) / Math.PI };
 }
 
+/**
+ * 遠程武器專長換算成戰力（以群怪、精英、首領、人類四種場合的平均效果估算；見 config/weaponTraits.js）。
+ * 手槍的閃避已算在閃避裡；輕機槍的火力全開平均約為 1 倍。
+ */
+export const weaponDpsMul = (sk = {}) => (1 + (sk.wSplash || 0) * 1.15) * (1 + (sk.wPierce || 0) * 0.36) * (1 + (sk.wBleed || 0) * 0.68) * (1 + (sk.wHunt || 0) * 0.46);
+export const weaponEhpMul = (sk = {}) => 1 + (sk.wSup || 0) * 6;
+
 /** 戰力換算倍數：讓新公式的數字大小與舊版相近 */
 export const POWER_SCALE = 2.5;
 
 /**
  * 戰鬥單位的戰力（與倖存者頁面顯示的戰力同一套公式）。v15.13：戰力 = 倍數 × √（輸出 × 耐打）
- *   輸出 = 攻擊 × 攻速 × 暴擊期望 ×（橫掃、怒火）
+ *   輸出 = 攻擊 × 攻速 × 暴擊期望 ×（橫掃、怒火、武器專長）
  *   耐打 = 生命 ÷ 防禦減傷 ÷（1 − 閃避）×（1 + 吸血 × 2）×（急救）
  * 接受 { atk, atkSpeed, crit, critDmg, maxHp|hp, def, dodge, lifeSteal|ls, skills }。
  */
@@ -165,9 +172,11 @@ export function unitPower(u) {
   // 戰士橫掃：波及另一名敵人（60% 傷害）；怒火：生命低於 30% 時攻擊提高
   dps *= 1 + (sk.cleaveChance || 0) * 0.6;
   dps *= 1 + (sk.rage || 0) * 0.3;
+  dps *= weaponDpsMul(sk);
   // 防禦減傷：受到的傷害 = 攻擊 × 100 ÷（100 + 防禦 × 0.5）
   let ehp = (hp * (100 + Math.max(0, u.def || 0) * 0.5)) / 100 / Math.max(0.4, 1 - (u.dodge || 0));
   ehp *= 1 + ls * 2;
+  ehp *= weaponEhpMul(sk);
   // 醫生急救：每隔幾秒治療生命最低的隊友
   if (sk.healEvery > 0) ehp *= 1 + ((sk.healPct || 0) + (hp > 0 ? (atk * 0.5) / hp : 0)) * 10 / sk.healEvery;
   return Math.round(POWER_SCALE * Math.sqrt(Math.max(0, dps * ehp)));

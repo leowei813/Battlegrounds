@@ -1,4 +1,6 @@
-import { fmtQty } from '../utils/math.js';
+import { GUARD_SHOT } from '../config/weaponTraits.js';
+import { fmtQty, weaponDpsMul,
+} from '../utils/math.js';
 import { DEFENSES } from '../config/defenses.js';
 import {
   ENEMIES, BOSSES, ZOMBIE_VS_SURVIVOR, defReduce, SIEGE_VARIANTS, SIEGE_VARIANT_KEYS, ARMOR_PIERCE, VARIANT_WEIGHT,
@@ -48,6 +50,9 @@ const MELEE_COUNTER = 0.35;
 const GATE_FIGHT_EVERY = 3;
 /** 防守失敗時 1 棟防禦設施損毀（降 1 級）的機率 */
 const BREACH_DAMAGE = { chance: 0.35 };
+
+/** 守城時遠程射擊的每秒傷害（未含暴擊）：攻擊 × 攻速 × 武器專長，讓各類武器都適合守城 */
+export const guardShot = (s) => s.atk * s.atkSpeed * weaponDpsMul(s.skills) * GUARD_SHOT;
 
 /**
  * 單一據點的屍潮防守模擬。純邏輯，以「世界座標」運作（中心 0,0）。
@@ -796,7 +801,7 @@ export class BaseSiege {
    */
   meleeOrRangedAtk(sv, apparent = false) {
     const svs = this.game.survivors;
-    if (sv.equipment?.weapon && (apparent || this.canShoot(sv))) return svs.stats(sv, 'ranged').atk;
+    if (sv.equipment?.weapon && (apparent || this.canShoot(sv))) return guardShot(svs.stats(sv, 'ranged'));
     return svs.stats(sv, 'melee').atk * 0.5;
   }
 
@@ -823,7 +828,7 @@ export class BaseSiege {
       this.nightRecover = this.nightRecover || {};
       this.nightRecover[rk] = (this.nightRecover[rk] || 0) + ammoPerShot(weapon.type) * AMMO_RECOVER;
       delete sv.noAmmo;
-      return { value: svs.stats(sv, 'ranged').atk, ranged: true };
+      return { value: guardShot(svs.stats(sv, 'ranged')), ranged: true };
     }
     if (need && !sv.noAmmo) {
       this.game.log(`🎯 ${sv.name} 沒有${SUPPLIES[need.ammo].name}了，改用近戰武器防守`, 'danger');

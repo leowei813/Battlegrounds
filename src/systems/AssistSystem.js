@@ -1,3 +1,4 @@
+import { WEAPON_FX_CAP } from '../config/weaponTraits.js';
 import { xpToNext } from '../config/survivors.js';
 import { haversine, uid } from '../utils/math.js';
 import { tripProgress } from './ExplorationSystem.js';
@@ -16,9 +17,10 @@ export const ASSIST_DAY_STAY_MS = 60 * 60 * 1000;
 const UNIT_CAP = { hp: 500000, atk: 100000, def: 50000 };
 /** 戰鬥會用到的技能效果（公開給其他玩家計算戰鬥） */
 // v16：特質與轉職的戰鬥條件效果（同隊加成、夜間、單人）也帶給協防與副本戰鬥
-const SKILL_KEYS = ['cleaveChance', 'rage', 'firstStrikeCrit', 'healEvery', 'healPct', 'teamAtk', 'teamDef', 'teamHp', 'nightAtk', 'dayAtk', 'soloAll', 'groupAll'];
+const SKILL_KEYS = ['cleaveChance', 'rage', 'firstStrikeCrit', 'healEvery', 'healPct', 'teamAtk', 'teamDef', 'teamHp', 'nightAtk', 'dayAtk', 'soloAll', 'groupAll', ...Object.keys(WEAPON_FX_CAP)];
 const SKILL_CAP = {
   cleaveChance: 1, rage: 3, firstStrikeCrit: 1, healEvery: 60, healPct: 1, teamAtk: 0.1, teamDef: 0.1, teamHp: 0.2, nightAtk: 0.2, dayAtk: 0.2, soloAll: 0.3, groupAll: 0.1,
+  ...WEAPON_FX_CAP, // 遠程武器專長
 };
 const clampNum = (v, min, max, d = min) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d);
 

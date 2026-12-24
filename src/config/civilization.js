@@ -39,7 +39,7 @@ export const SIEGE_SCALING = {
   /** 屍潮殭屍最高等級（含據點與區域加成；v10.9 由 60 提高，讓後期持續變強） */
   maxZombieLevel: 75,
   /** 屍潮殭屍的生命、攻擊整體倍率（v10.9 略為加強；破牆後的近身戰沿用同一批殭屍的數值） */
-  zombieMul: { hp: 1.1, atk: 1.1 },
+  zombieMul: { hp: 1.2, atk: 1.15 }, // 配合駐守傷害提高，由 1.1／1.1 略為加強
   civPerLevel: 16, // 每 16 文明度，殭屍 +1 級
   spawnPerCiv: 0.0012, // 每點文明度，屍潮頻率 +0.12%
   maxSpawnMul: 2.5, // 文明度造成的頻率倍率上限（v10.9 由 2.2 提高）
@@ -50,7 +50,7 @@ export const SIEGE_SCALING = {
   atkEarly: 0.2,
   earlyCiv: 130,
   /** 駐守人員（含瞭望塔駐守、協防隊）在屍潮中的傷害倍率：讓駐守人數成為守城關鍵 */
-  guardDmgMul: 2,
+  guardDmgMul: 3, // 駐守改計攻速與武器專長時由 2 提高
   /** 防禦設施在屍潮中的傷害倍率 */
   towerDmgMul: 0.7,
   /** 每多一波，殭屍數量 +2%（最多 +60%） */
