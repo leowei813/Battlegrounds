@@ -9734,6 +9734,46 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(P.train(z1.id, 'spd', 1, z3.id, now).ok, '最短時數仍可練');
 }
 
+// NPC 據點：寫入共用名額失敗時隔一段時間才重試，不會無限循環
+{
+  const { PLACE_RETRY } = await import('../src/systems/NpcSystem.js');
+  const { NPC_BASE: NB } = await import('../src/config/npcs.js');
+  const gN = Game.newGame({ playerName: 'NR', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  await new Promise((r) => { setTimeout(r, 20); });
+  const realUpdate = gN.shared.update.bind(gN.shared);
+  const realGet = gN.shared.get.bind(gN.shared);
+  let calls = 0;
+  gN.shared.get = (kind, id) => (kind === 'npc' ? null : realGet(kind, id));
+  gN.shared.update = async (kind, ...rest) => {
+    if (kind !== 'npc') return realUpdate(kind, ...rest);
+    calls += 1;
+    if (calls > 500) throw new Error('NPC 據點無限重試');
+    return { ok: false, net: true, reason: '測試' };
+  };
+  gN.npcs.placing.clear();
+  gN.npcs.placeRetry.clear();
+  gN.npcs.fillSlots();
+  await new Promise((r) => { setTimeout(r, 30); });
+  gN.npcs.fillSlots();
+  await new Promise((r) => { setTimeout(r, 30); });
+  assert(calls === NB.max, `寫入失敗後不會立刻重試（${calls} 次）`);
+  const first = [...gN.npcs.placeRetry.values()][0];
+  assert(first.n === 1 && first.at > Date.now() && first.at <= Date.now() + PLACE_RETRY.base, '失敗後等待一段時間');
+  // 時間到了會再試，連續失敗時間隔加倍
+  gN.npcs.placeRetry.forEach((v) => { v.at = 0; });
+  gN.npcs.fillSlots();
+  await new Promise((r) => { setTimeout(r, 30); });
+  const second = [...gN.npcs.placeRetry.values()][0];
+  assert(calls === NB.max * 2 && second.n === 2 && second.at > Date.now() + PLACE_RETRY.base, '時間到了再重試，間隔加倍');
+  // 恢復連線後正常建立，並清掉重試紀錄
+  gN.shared.get = realGet;
+  gN.shared.update = realUpdate;
+  gN.npcs.placeRetry.forEach((v) => { v.at = 0; });
+  gN.npcs.fillSlots();
+  await new Promise((r) => { setTimeout(r, 60); });
+  assert(gN.npcs.placeRetry.size === 0 && gN.npcs.list.length === NB.max, `恢復後補齊 NPC 據點（${gN.npcs.list.length}/${NB.max}）`);
+}
+
 // 遠程武器專長：各類武器各有擅長的場合，戰力、守城與裝備分數互相接近
 {
   const { WEAPON_TRAITS: WT, tunedStats, WEAPON_FX_CAP, SUPPRESS_MAX } = await import('../src/config/weaponTraits.js');

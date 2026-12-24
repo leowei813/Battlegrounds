@@ -57,6 +57,9 @@ export function scaleUnitTo(e, p) {
   return e;
 }
 
+/** NPC 據點選位置寫入失敗後的重試間隔（毫秒）：每次加倍，最長 max */
+export const PLACE_RETRY = { base: 5000, max: 60000 };
+
 /**
  * NPC 據點：外出採集（只在據點附近）、累積資源，並依玩家文明度掠奪玩家據點。
  * 玩家可以派隊或集結攻打；被消滅後 24 小時在地圖上其他地方重新出現。
@@ -67,6 +70,7 @@ export class NpcSystem {
     this.game = game;
     this.pending = [];
     this.placing = new Map();
+    this.placeRetry = new Map(); // 選位置寫入失敗的名額：{ n（連續失敗次數）, at（之後才能重試） }
     this.haulCache = new Map();
     this.createdAt = Date.now();
     game.shared?.watch('npc', SHARED_NPC.km);
@@ -248,6 +252,8 @@ export class NpcSystem {
   place(k, now = Date.now()) {
     const sid = NpcSystem.sidOf(k);
     if (this.placing.has(sid)) return null;
+    // 上次寫入失敗：隔一段時間才重試（否則會不停重試，卡住畫面或一直送出請求）
+    if (Date.now() < (this.placeRetry.get(sid)?.at || 0)) return null;
     const d0 = this.slotData(sid);
     const dc = d0?.dc || 0;
     const ident = `${sid}:${dc}`;
@@ -268,7 +274,14 @@ export class NpcSystem {
       if (cur && cur.ident === ident && Number.isFinite(cur.lat)) return { fail: 'have' };
       if (cur?.destroyed && now < cur.destroyed.respawnAt) return { fail: 'wait' };
       return { data };
-    }, { lat: null, lon: null }).catch(() => null).finally(() => {
+    }, { lat: null, lon: null }).catch(() => null).then((res) => {
+      if (res?.ok) this.placeRetry.delete(sid);
+      else {
+        const n = (this.placeRetry.get(sid)?.n || 0) + 1;
+        this.placeRetry.set(sid, { n, at: Date.now() + Math.min(PLACE_RETRY.max, PLACE_RETRY.base * 2 ** (n - 1)) });
+      }
+      return res;
+    }).finally(() => {
       this.placing.delete(sid);
       this.fillSlots(Date.now(), { silent: false });
     });
