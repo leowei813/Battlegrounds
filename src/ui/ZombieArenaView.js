@@ -3,7 +3,7 @@ import { ZSPECIES, ZSTATS, ZSTAT_KEYS, zRarityColor } from '../config/zombiePen.
 import { ZombieArenaSystem as Z, ultOf } from '../systems/ZombieArenaSystem.js';
 import { spotPos } from '../systems/zombieArenaSim.js';
 import { fmtTok } from '../systems/CasinoSystem.js';
-import { zombieImg, zombieArtCanvas, drawZombie, walkFrame, ZPOSE } from './zombieArt.js';
+import { zombieImg, zombieArtCanvas, drawZombie, walkMs } from './zombieArt.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 
@@ -318,14 +318,18 @@ function draw(v, sc, cv, box, dragging) {
       c.globalAlpha = 1; c.strokeStyle = o.e.mine ? '#fff59d' : col; c.lineWidth = o.e.mine ? 2 : 1; c.stroke();
     }
     const wt = Date.now() / 1000;
-    const pose = dead ? ZPOSE.dead : biting.has(o.i) ? ZPOSE.bite : moving ? walkFrame(wt * (o.e.sp === 'berserker' || o.e.sp === 'climber' ? 9 : 6.5) + o.i * 1.7) : ZPOSE.idle;
+    // 倒地：剛陣亡時播放一次，之後停在最後一格
+    v.down = v.down || {};
+    if (!dead) v.down[o.i] = 0; else if (v.down[o.i] === undefined) v.down[o.i] = 1; else if (!v.down[o.i]) v.down[o.i] = wt;
+    const act = dead ? 'fall' : biting.has(o.i) ? 'bite' : moving ? 'walk' : 'idle';
+    const ap = dead ? (wt - v.down[o.i]) / 0.8 : act === 'bite' ? (u - 0.25) / 0.75 : act === 'walk' ? (wt * 1000) / walkMs(o.e.sp) + o.i * 0.37 : wt / 1.6 + o.i * 0.37;
     c.save();
     if (dead) c.globalAlpha = 0.6;
     if (a[5] === 2) c.globalAlpha = 0.35;
     if (a[5] === 3 || a[5] === 4) { c.shadowColor = a[5] === 3 ? '#ff1744' : '#80d8ff'; c.shadowBlur = 12; }
-    const lunge = pose === ZPOSE.bite ? Math.sin(Math.min(1, (u - 0.25) / 0.75) * Math.PI) * h * 0.14 * dir : 0;
+    const lunge = act === 'bite' ? Math.sin(Math.min(1, (u - 0.25) / 0.75) * Math.PI) * h * 0.14 * dir : 0;
     const rec = hurt.has(o.i) && !dead ? -dir * Math.sin((u - 0.5) * 2 * Math.PI) * h * 0.06 : 0;
-    const drawn = drawZombie(c, o.e.sp, x + lunge + rec, y, h * 0.76, pose, dir);
+    const drawn = drawZombie(c, o.e.sp, x + lunge + rec, y, h * 0.76, act, ap, dir);
     c.restore();
     if (art && !drawn) {
       const w = (h * art.width) / art.height;
