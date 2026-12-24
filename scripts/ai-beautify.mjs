@@ -185,6 +185,8 @@ const POSE_OWN = {
     stepB: 'crawling fast on all fours to the right, near arm pushed back under the chest, near leg stretched far back, far arm reaching far forward, far leg pulled up',
     bite: 'pouncing leap attack to the right, body stretched in the air, both clawed arms stretched forward, mouth wide open',
   },
+  night: { pass: 'walking hunched to the right at the passing moment, both legs close together under the body, one knee slightly lifted, arms hanging down in front' },
+  breaker: { bite: 'swinging the big sledgehammer down in front to the right with both hands, hammer head at the lower right, mouth wide open, all arms fully colored grey-green' },
   berserker: { pass: 'running to the right, both legs together under the body at the passing moment, one knee lifted, the other foot flat on the ground, arms bent close to the body' },
 };
 function poseSources(spec) {
