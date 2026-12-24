@@ -224,10 +224,7 @@ export class MapService {
     list.forEach((n) => {
       const v = iv(n);
       L.circle([n.lat, n.lon], {
-        radius: NPC_BASE.gatherM, color: '#ff8a65', weight: 1.5, dashArray: '6 6', fill: false, interactive: false,
-      }).addTo(this.layers.npcs);
-      L.circle([n.lat, n.lon], {
-        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 1.5, opacity: 0.7, fillColor: '#b71c1c', fillOpacity: 0.17, interactive: false,
+        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 1.2, opacity: 0.4, fillColor: '#b71c1c', fillOpacity: 0.06, interactive: false,
       }).addTo(this.layers.npcs);
       // v18.8：深棕色要塞、黑旗
       const im = poiIconImg('npc', 'base', 64);
