@@ -1,3 +1,4 @@
+import { tunedStats } from '../config/weaponTraits.js';
 import { UPGRADE_CARDS, STAR_UP, GENE_STAR_COLORS, starMul } from '../config/casino.js';
 
 /** v19.16：升級卡的卡片造型（兌換所、卡片蒐集冊、小瑪莉中獎特效共用） */
@@ -16,7 +17,8 @@ export function starTag(n) {
 
 /** 裝備基礎數值加上星級加成（顯示用） */
 export function starStats(item) {
-  if (!(item?.star > 0)) return item?.stats || {};
+  const base = tunedStats(item?.type, item?.stats);
+  if (!(item?.star > 0)) return base;
   const m = starMul(item.star);
-  return Object.fromEntries(Object.entries(item.stats || {}).map(([k, v]) => [k, typeof v === 'number' ? +(v * m).toFixed(4) : v]));
+  return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, typeof v === 'number' ? +(v * m).toFixed(4) : v]));
 }

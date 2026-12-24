@@ -1,3 +1,4 @@
+import { WEAPON_TRAITS } from '../config/weaponTraits.js';
 import {
   dormCap, clinicRegen, dormRegenBonus, dormBoardAdd,
 } from '../config/facilities.js';
@@ -325,6 +326,11 @@ export class SurvivorSystem {
     s.lifeSteal += fx.lifeStealAdd || 0;
     const rb = this.game.research.bonuses();
     const weapon = this.game.equipment.getItem(sv.equipment[use === 'ranged' ? 'weapon' : 'melee']);
+    // 遠程武器的專長（併入技能效果，戰鬥、戰力、集結與協防共用）
+    Object.entries((use === 'ranged' && WEAPON_TRAITS[weapon?.type]?.fx) || {}).forEach(([k, v]) => {
+      if (k === 'dodgeAdd') s.dodge += v;
+      else fx[k] = v;
+    });
     atkPct += (rb.atkPct || 0) + (weapon ? rb[`catAtk_${weapon.cat}`] || 0 : 0);
     hpPct += rb.hpPct || 0;
     defPct += rb.defPct || 0;
