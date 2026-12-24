@@ -164,6 +164,24 @@ function conceptSources(spec) {
   return want.map((k) => ({ rel: `重新設計 ${k}`, name: `concept-${k}`, concept: CONCEPTS[k] }));
 }
 
+/** 殭屍動作姿勢：pose:walker+tank 或 pose:walker.bite，以現有殭屍圖為參考，保持同一個角色 */
+const POSES = {
+  stepA: 'mid-stride walking to the right, the near leg stretched far forward with heel touching the ground, the far leg stretched far back pushing off with the toes, wide open legs, body leaning forward, near arm swung back and far arm reaching forward',
+  stepB: 'mid-stride walking to the right, the far leg stretched far forward, the near leg stretched far back pushing off with the toes, wide open legs, body leaning forward, near arm reaching forward and far arm swung back',
+  bite: 'lunging attack to the right, upper body thrown forward, both arms stretched out forward with clawed hands grabbing, head pushed forward with the mouth wide open biting',
+  dead: 'dead and defeated, collapsed lying flat on its back on the ground, full body horizontal, limbs limp and spread, eyes closed, head on the left and feet on the right',
+};
+function poseSources(spec) {
+  const out2 = [];
+  (spec || '').split('+').map((x) => x.trim()).filter(Boolean).forEach((w) => {
+    const [k, one] = w.split('.');
+    const f = path.join(root, 'src', 'assets', 'zombies', `${k}.webp`);
+    if (!/^\w+$/.test(k) || !fs.existsSync(f) || (one && !POSES[one])) throw new Error(`沒有這個殭屍或姿勢：${w}（姿勢：${Object.keys(POSES).join('、')}）`);
+    (one ? [one] : Object.keys(POSES)).forEach((q) => out2.push({ rel: `殭屍 ${k} ${q}`, name: `concept-pose-${k}-${q}`, concept: { pose: POSES[q], file: f } }));
+  });
+  return out2;
+}
+
 /** 裝備、武器、道具、車具：items:rifle+smg（群組）或 items:ak47+deagle（單件），描述在 scripts/ai-items.txt */
 function itemSources(spec) {
   const list = [];
@@ -188,6 +206,8 @@ async function listSources() {
   for (const it of items) {
     const c = /^concepts?(?::(.*))?$/i.exec(it);
     if (c) { files.push(...conceptSources(c[1])); continue; }
+    const po = /^pose:(.*)$/i.exec(it);
+    if (po) { files.push(...poseSources(po[1])); continue; }
     const im = /^items:(.*)$/i.exec(it);
     if (im) { files.push(...itemSources(im[1])); continue; }
     const z = /^zombies?(?::(.*))?$/i.exec(it);
@@ -249,6 +269,9 @@ async function run(input, w, h, st, concept, ref = null, scene = false, prop = f
     form.append('prompt', `Original 2D game background, ${concept}. Art style: ${flat}, thick dark outlines, flat colors. Seen straight down from directly above like a map, orthographic, no perspective, no 3D side walls visible, no isometric angle. The track is a wide horizontal band crossing the entire image from the left edge to the right edge. No characters, no zombies, no people, no text, no UI, no frame.`);
   } else if (concept && look === 'ui') {
     form.append('prompt', `Original 2D game user interface background art: ${concept}. Art style: ${st}, thick dark ink outlines, gritty grunge, desaturated grey and brown palette with deep blood red accents, very dark and oppressive horror mood. No characters, no text, no letters, no numbers.`);
+  } else if (concept && look === 'pose') {
+    form.append('prompt', `Image 0 is the character. Draw exactly the same character again (same face, same head shape, same skin color, same clothes and colors, same body proportions, same thick outline and flat two-tone cel shading), only the pose changes: ${concept.pose}. Single character, full body completely visible, same scale, three-quarter view facing right, plain solid light gray background, no shadow, no text, no frame.`);
+    form.append('input_image_0', new Blob([await sharp(concept.file).flatten({ background: '#dcdcdc' }).resize({ height: 500 }).png().toBuffer()], { type: 'image/png' }), 'character.png');
   } else if (concept && look === 'item') {
     const g = concept.group;
     const view = /^(crossbow|pistol|smg|shotgun|rifle|sniper|lmg)$/.test(g) ? 'exact flat side profile view with the muzzle pointing right, the whole weapon visible from stock to muzzle' : g === 'vehicle' ? 'three-quarter side view facing right, whole vehicle visible' : g === 'melee' ? 'shown diagonally from lower left to upper right' : 'front three-quarter view';
@@ -309,7 +332,7 @@ for (const src of files) {
   const scene = name.startsWith('concept-scene');
   const arena = name.startsWith('concept-scene-arena'); // 用現有場地圖當構圖參考，場地位置才對得上座標
   const prop = /^concept-(fac|base)-/.test(name);
-  const look = /^concept-(ui|sym|item)-/.exec(name)?.[1] || '';
+  const look = /^concept-(ui|sym|item|pose)-/.exec(name)?.[1] || '';
   let ow = round16(/slot-sign/.test(name) ? size * 2.4 : look ? size : scene ? size * 1.6 : prop ? size : size * 0.8);
   let oh = round16(size);
   try {
