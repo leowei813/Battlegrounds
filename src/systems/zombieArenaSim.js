@@ -73,6 +73,49 @@ export function fillOrders(raw, tac) {
   });
 }
 
+/** 「會操作」的玩家每階段怎麼下令（只用來算賠率） */
+function smartOrder(e, ph, all, st) {
+  const hp = e.hp / e.mx;
+  const foes = all.filter((x) => x !== e && !x.dead);
+  const near = foes.filter((x) => D(x, e) < 0.22);
+  if (st.crate && D(e, st.crate) < 0.45 && hp < 0.8 && foes.filter((x) => D(x, st.crate) < 0.2).length <= 3) return 3;
+  if (hp < 0.4) return near.length ? 1 : 2;
+  if (near.length <= 3 && near.some((x) => x.hp / x.mx < hp - 0.1)) return 0;
+  if (near.length >= 4) return 2;
+  return ph === 0 ? 1 : ph >= 4 ? 0 : 2;
+}
+
+/**
+ * 賠率：模擬多場（指令隨機），算出每隻進入前 1／3／8 名的機率。
+ * 玩家的殭屍以「會操作」的場次計算（輪流，每 3 場 1 場），避免賠率過高被套利。
+ * 回傳 { step(毫秒上限) → 是否算完, get() → 每隻 { win, top3, top8 } }
+ */
+export function oddsRunner(list, seed, sims = ZARENA.oddsSims) {
+  const types = Object.entries(ZARENA.betTypes);
+  const pl = list.map((e, i) => (e.npc ? -1 : i)).filter((i) => i >= 0);
+  const mod = Math.max(1, Math.min(3, pl.length));
+  const hit = list.map(() => types.map(() => 0));
+  const cnt = list.map(() => 0);
+  let k = 0;
+  const one = () => {
+    const rnd = rngOf(`${seed}:odds:${k}`);
+    const ord = list.map(() => Array.from({ length: ZARENA.phases }, () => Math.floor(rnd() * ZORDER_KEYS.length)));
+    const use = list.map((e) => !!e.npc);
+    pl.forEach((i, j) => { if ((k + j) % mod === 0) { ord[i] = 'smart'; use[i] = true; } });
+    const { rank } = fight(list, ord, `${seed}:odds:${k}`, { light: true });
+    rank.forEach((r, i) => { if (!use[i]) return; cnt[i] += 1; types.forEach(([, t], j) => { if (r <= t.top) hit[i][j] += 1; }); });
+    k += 1;
+  };
+  return {
+    step(ms = 12) { const t = Date.now(); while (k < sims) { one(); if (Date.now() - t >= ms) break; } return k >= sims; },
+    get progress() { return k / sims; },
+    get: () => list.map((_, i) => Object.fromEntries(types.map(([key, t], j) => {
+      const p = (hit[i][j] + t.top / list.length) / (cnt[i] + 1); // 樣本少時往平均機率靠
+      return [key, Math.round(Math.max(t.odds[0], Math.min(t.odds[1], ZARENA.rtp / p)) * 100) / 100];
+    }))),
+  };
+}
+
 /**
  * 模擬一場混戰。list：24 隻 { sp, s, spot }；orders：每隻每階段的指令（0～7）
  * 回傳 { rank, surv, pts, ko, dmg, sup, frames, zones }；frames[t] = { e:[[x, y, 血量比例, 能量, 指令, 狀態, 咬倒, 積分]], ev:[…] }
@@ -157,7 +200,7 @@ export function fight(list, orders, seed, { light = false } = {}) {
     sr = nr;
     zones.push([q(cx), q(cy), sr]);
     let crate = ph >= 1 && ph <= 4 ? { x: cx, y: cy } : null;
-    alive().forEach((e) => { const o = orders[e.i]?.[ph] ?? 0; e.ord = ZORDER_KEYS[o % 4]; e.keep = o >= 4; });
+    alive().forEach((e) => { const o = orders[e.i] === 'smart' ? smartOrder(e, ph, all, { crate }) : orders[e.i]?.[ph] ?? 0; e.ord = ZORDER_KEYS[o % 4]; e.keep = o >= 4; });
     for (let k = 0; k < ZARENA.ticks; k += 1) {
       tick += 1;
       const L = alive();

@@ -10189,7 +10189,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const t1 = T.open + 10 * 3600000;
   const za = a.zpen.make('danger', 'school', t1); const za2 = a.zpen.make('danger', 'school', t1); const zb = b.zpen.make('danger', 'factory', t1);
   a.zpen.st.list.push(za, za2); b.zpen.st.list.push(zb);
-  assert(a.zarena.phase(t1) === 'signup' && a.zarena.phase(T.lock) === 'wait' && a.zarena.phase(T.start) === 'live' && a.zarena.phase(T.end) === 'done', '大競技場時程');
+  assert(a.zarena.phase(t1) === 'signup' && a.zarena.phase(T.lock) === 'bet' && a.zarena.phase(T.betEnd) === 'wait' && a.zarena.phase(T.start) === 'live' && a.zarena.phase(T.end) === 'done', '大競技場時程');
   assert(a.zrace.signup(za2.id, t1).ok && !a.zarena.signup(za2.id, {}, t1).ok, '已報名殭屍競賽的殭屍不能同時報名大競技場');
   assert(a.zarena.signup(za.id, { tac: 2, spot: 7 }, t1).ok, '報名大競技場');
   await tick0(); await sync();
@@ -10214,6 +10214,27 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const alt = fight(ga[0].list, ga[0].list.map(() => [1, 1, 1, 1, 1, 1]), `ar:${day}:0`, { light: true });
   assert(JSON.stringify(alt.zones) === JSON.stringify(ra.zones), '大競技場：毒氣圈位置不受指令影響');
   assert(ZORDER_KEYS.join() === 'hunt,roam,hold,supply', '大競技場：指令順序不可更動（共用資料存索引）');
+  // 下注
+  const c = mkA('ArC'); c.shared.backend = st; c.world = { ...(c.world || {}), myId: 'pC' }; await c.shared.poll();
+  c.state.player.coins = 50000; const tb = T.lock + 60000;
+  assert(!c.zarena.bet(0, ga[0].list[0].key, 'top8', 1000, T.lock - 1000).ok && !c.zarena.bet(0, ga[0].list[0].key, 'top8', 1000, T.betEnd).ok, '大競技場下注：只能在 17:00～21:20');
+  assert(!a.zarena.bet(0, ga[0].list[0].key, 'top8', 100, tb).ok, '大競技場下注：不能押自己參加的那一場');
+  assert(c.zarena.odds(day, 0) === null && !c.zarena.bet(0, ga[0].list[0].key, 'top8', 100, tb).ok, '大競技場下注：賠率算完前不能下注');
+  for (let k = 0; k < 4000 && !c.zarena.odds(day, 0); k += 1) await new Promise((r) => setTimeout(r, 10));
+  const od = c.zarena.odds(day, 0);
+  assert(od?.length === ZARENA.size && od.every((o) => o.win >= o.top3 && o.top3 >= o.top8 && o.top8 >= 1.05 && o.win <= 50), '大競技場下注：賠率合理');
+  const iw = ra.rank.indexOf(1); const il = ra.rank.indexOf(24); const kw = ga[0].list[iw].key; const kl = ga[0].list[il].key;
+  assert(c.zarena.bet(0, kw, 'win', 5000, tb).ok && c.zarena.bet(0, kl, 'top8', 1000, tb).ok && c.state.player.coins === 44000, '大競技場下注：扣款');
+  assert(!c.zarena.bet(0, kw, 'win', 5000, tb).ok && !c.zarena.bet(0, kw, 'constructor', 100, tb).ok && !c.zarena.bet(0, 'x', 'win', 100, tb).ok, '大競技場下注：超過額度或選項不合法時拒絕');
+  const ct = c.state.player.tokens || 0;
+  const rc = c.zarena.settle(T.end + 5000);
+  assert(rc?.ar && Math.abs((c.state.player.tokens || 0) - ct - 5 * od[iw].win) < 0.01 && !c.zarena.bets(day).length && c.zarena.settle(T.end + 9000) === null, '大競技場下注：押中拿兌換幣，只結算一次');
+  // 寵物卡片自訂順序
+  {
+    const P = c.pets; const L = P.st.list; const sp = P.roll('danger'); L.splice(0, L.length, ...['x', 'y', 'z'].map((id) => ({ ...sp, id })));
+    const ids = () => P.list.map((x) => x.id).join('');
+    assert(P.move('z', 'x') && ids() === 'zxy' && P.move('z', 'y', true) && ids() === 'xyz' && !P.move('x', 'x') && !P.move('q', 'x'), '寵物卡片：可以自訂順序');
+  }
   // 結算
   assert(a.zarena.settle(T.end - 1000) === null, '大競技場：結束前不結算');
   const tk = a.state.player.tokens || 0; const xp0 = [za.lv, za.xp || 0].join();

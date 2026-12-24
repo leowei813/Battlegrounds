@@ -28,6 +28,16 @@ export class PetSystem {
     return s.pets;
   }
 
+  /** v19.24：自訂卡片順序：把一隻移到另一隻的前面或後面 */
+  move(id, targetId, after = false) {
+    const { list } = this.st;
+    const from = list.findIndex((p) => p.id === id);
+    if (from < 0 || id === targetId || !list.some((p) => p.id === targetId)) return false;
+    const [p] = list.splice(from, 1);
+    list.splice(list.findIndex((x) => x.id === targetId) + (after ? 1 : 0), 0, p);
+    return true;
+  }
+
   get list() {
     return this.st.list.filter((p) => PET_SPECIES[p.species] && PET_RARITY[p.rarity]);
   }

@@ -24,9 +24,9 @@ let bgImg = null;
 const bg = () => { if (!bgImg) { bgImg = new Image(); bgImg.src = ARENA_BG; } return bgImg; };
 const left = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)} 時 ${Math.floor((s % 3600) / 60)} 分` : s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`; };
 
-function rulesHtml() {
+export function rulesHtml() {
   const rows = ZARENA.rewards.map((r, i) => { const a = i ? ZARENA.rewards[i - 1].to + 1 : 1; return `<tr><td>第 ${a === r.to ? a : `${a}～${r.to}`} 名</td><td>🍖${r.meat}${r.tissue ? `・🧠${r.tissue}` : ''}${r.tokens ? `・🎟️${fmtTok(r.tokens)}` : ''}・⭐${r.xp}</td></tr>`; }).join('');
-  return `每晚 21:30 開打（21:25 截止報名），每人 1 隻、一場 ${ZARENA.size} 隻，不足由 NPC 補滿，超過自動分場。共 ${ZARENA.phases} 階段，毒氣圈越縮越小。<br><b>名次看積分</b>：活得越久越高、咬倒 1 隻 +${ZFIGHT.ptKO}、造成傷害最多 +${ZFIGHT.ptDmg * ZFIGHT.ptDmgMax}、搶到補給 +${ZFIGHT.ptSup}。<br>殭屍不會受傷或死亡，出賽後要休息 ${ZARENA.restDays} 天；同一隻不能同時報名殭屍競賽。<table class="za-rw">${rows}</table>`;
+  return `每天 17:00 截止報名並開放下注，21:30 開打，每人 1 隻、一場 ${ZARENA.size} 隻，不足由 NPC 補滿，超過自動分場。共 ${ZARENA.phases} 階段，毒氣圈越縮越小。<br><b>名次看積分</b>：活得越久越高、咬倒 1 隻 +${ZFIGHT.ptKO}、造成傷害最多 +${ZFIGHT.ptDmg * ZFIGHT.ptDmgMax}、搶到補給 +${ZFIGHT.ptSup}。<br>殭屍不會受傷或死亡，出賽後要休息 ${ZARENA.restDays} 天；同一隻不能同時報名殭屍競賽。<table class="za-rw">${rows}</table>`;
 }
 
 // ---------- 開關視窗 ----------
@@ -440,6 +440,6 @@ export function arenaEntry(g, now = Date.now()) {
   const A = g.zarena;
   if (!A) return '';
   const ph = A.phase(now);
-  const st = ph === 'live' ? '混戰中' : A.sig(now) ? '已報名' : ph === 'signup' ? '報名中' : ph === 'wait' ? '即將開打' : '看結果';
+  const st = ph === 'live' ? '混戰中' : A.sig(now) ? '已報名' : ph === 'signup' ? '報名中' : ph === 'bet' ? '下注中' : ph === 'wait' ? '即將開打' : '看結果';
   return `<button class="za-entry ${ph === 'live' || ph === 'wait' ? 'hot' : ''}" data-action="zpArena">🏟️ 大競技場<small>${st}</small></button>`;
 }

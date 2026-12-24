@@ -1,6 +1,7 @@
 import { ZARENA, ZORDER_KEYS, ZORDERS, ZULTS, zArenaReward } from '../config/zombieArena.js';
 import { ZSTAT_KEYS, ZSPECIES, ZRARITY } from '../config/zombiePen.js';
-import { arenaGroups, npcOrders, fillOrders, fight } from './zombieArenaSim.js';
+import { toTokens } from '../config/casino.js';
+import { arenaGroups, npcOrders, fillOrders, fight, oddsRunner } from './zombieArenaSim.js';
 import { fmtTok } from './CasinoSystem.js';
 import { trimReports } from './reportList.js';
 import { uid } from '../utils/math.js';
@@ -14,7 +15,7 @@ const int = (v, a, b) => Math.max(a, Math.min(b, Math.floor(Number(v)) || 0));
  * v19.24：屍鬥大競技場。
  * 報名：共用物件 zarena/d<日> = { e: { [玩家]: [zid, 名字, 種類, 品級, 等級, 速, 耐, 爆, 兇, 主人, 時間, 打法, 進場位置] } }
  * 指令：共用物件 zarena/o<日>g<場> = { o: { [玩家]: [每階段指令 0～7 或 null] } }（每階段開始前 15 秒鎖定）
- * 所有玩家用同樣的名單、指令與種子算出同樣的戰鬥。存檔 state.zarena = { sig, done:[日], tac, spot }
+ * 所有玩家用同樣的名單、指令與種子算出同樣的戰鬥。存檔 state.zarena = { sig, bets:{ day, list }, done:[日] }
  */
 export class ZombieArenaSystem {
   constructor(game) {
@@ -40,7 +41,7 @@ export class ZombieArenaSystem {
   static times(day) {
     const s = day * DAY - 8 * HOUR;
     const start = s + ZARENA.startAt * HOUR;
-    return { open: s, lock: s + ZARENA.lockAt * HOUR, start, end: start + ZARENA.phases * ZARENA.phaseMs };
+    return { open: s, lock: s + ZARENA.lockAt * HOUR, betEnd: s + ZARENA.betEnd * HOUR, start, end: start + ZARENA.phases * ZARENA.phaseMs };
   }
 
   static dateText(day) {
@@ -48,10 +49,10 @@ export class ZombieArenaSystem {
     return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
   }
 
-  /** 'signup'（00:00～21:25）、'wait'（21:25～21:30）、'live'（混戰中）、'done'（結束） */
+  /** 'signup'（00:00～17:00）、'bet'（17:00～21:20）、'wait'（21:20～21:30）、'live'（混戰中）、'done'（結束） */
   phase(now = Date.now()) {
     const t = ZombieArenaSystem.times(twDay(now));
-    return now < t.lock ? 'signup' : now < t.start ? 'wait' : now < t.end ? 'live' : 'done';
+    return now < t.lock ? 'signup' : now < t.betEnd ? 'bet' : now < t.start ? 'wait' : now < t.end ? 'live' : 'done';
   }
 
   /** 階段 p（0～5）的指令什麼時候鎖定 */
@@ -104,7 +105,7 @@ export class ZombieArenaSystem {
     const z = this.game.zpen.get(id);
     const why = this.whyNot(z, now);
     if (why) return { ok: false, reason: why };
-    if (this.phase(now) !== 'signup') return { ok: false, reason: '今天的報名已經截止（每天 00:00～21:25 報名）' };
+    if (this.phase(now) !== 'signup') return { ok: false, reason: '今天的報名已經截止（每天 00:00～17:00 報名）' };
     const had = !!this.sig(now);
     this.st.sig = { day: twDay(now), zid: z.id, ok: false, snap: this.snapshot(z, tac, spot, now) };
     this.push(now);
@@ -183,6 +184,73 @@ export class ZombieArenaSystem {
     return this.groups(day).findIndex((g) => g.list.some((e) => e.key === k));
   }
 
+  /** 截止後名單已經同步過（才能分場、下令、下注） */
+  ready(day) {
+    const sh = this.game.shared;
+    if (!sh || sh.backend || !this.game.world?.provider?.objPut) return true;
+    return (sh.listedAt?.[ZARENA.kind] || 0) >= ZombieArenaSystem.times(day).lock;
+  }
+
+  // ---------- 下注 ----------
+
+  bets(day = twDay(Date.now())) {
+    const b = this.st.bets;
+    return b && b.day === day ? b.list : [];
+  }
+
+  betTotal(day) { return this.bets(day).reduce((t, b) => t + b.amt, 0); }
+
+  /** 賠率；還在計算時回傳 null（分段計算，不卡畫面），算完發出 zarena:changed */
+  odds(day, g) {
+    const grp = this.groups(day)[g];
+    if (!grp) return null;
+    const id = `${this.memo.sig}|${g}`;
+    if (this.oddsMemo?.sig !== this.memo.sig) this.oddsMemo = { sig: this.memo.sig, by: {} };
+    const m = this.oddsMemo;
+    if (!m.by[id]) {
+      const run = oddsRunner(grp.list, `ar:${day}:${g}`);
+      const x = m.by[id] = { run, res: null };
+      const go = () => {
+        if (this.oddsMemo !== m) return; // 名單變了：重新計算
+        if (run.step()) { x.res = run.get(); this.game.bus?.emit('zarena:changed'); } else setTimeout(go, 4);
+      };
+      setTimeout(go, 0);
+    }
+    return m.by[id].res;
+  }
+
+  /** 不能下注的原因（空字串＝可以） */
+  betWhy(g, now = Date.now()) {
+    const day = twDay(now);
+    if (this.phase(now) !== 'bet') return '下注時間是 17:00～21:20';
+    if (!this.ready(day)) return '名單同步中，請稍候';
+    if (this.myGroup(day) === g) return '不能押自己參加的這一場';
+    return '';
+  }
+
+  bet(g, key, type, amt, now = Date.now()) {
+    const game = this.game;
+    const day = twDay(now);
+    const why = this.betWhy(g, now);
+    if (why) return { ok: false, reason: why };
+    const grp = this.groups(day)[g];
+    const i = grp?.list.findIndex((e) => e.key === key) ?? -1;
+    if (i < 0) return { ok: false, reason: '請先選擇要押的殭屍' };
+    const t = Object.hasOwn(ZARENA.betTypes, type) ? ZARENA.betTypes[type] : null;
+    if (!t) return { ok: false, reason: '請選擇冠軍、前三或前八' };
+    const n = Math.floor(Number(amt) || 0);
+    if (n <= 0) return { ok: false, reason: '請選擇下注金額' };
+    const left = ZARENA.betMax - this.betTotal(day);
+    if (n > left) return { ok: false, reason: `超過今天的額度，還可以押 💰${left.toLocaleString()}` };
+    if (game.state.player.coins < n) return { ok: false, reason: '金錢不足' };
+    const o = this.odds(day, g)?.[i];
+    if (!o) return { ok: false, reason: '賠率計算中，請稍候' };
+    game.state.player.coins -= n;
+    if (this.st.bets?.day !== day) this.st.bets = { day, list: [] };
+    this.st.bets.list.push({ g, key, type, amt: n, odds: o[type], name: grp.list[i].name });
+    return { ok: true, msg: `押「${grp.list[i].name}」${t.name} 💰${n.toLocaleString()}（×${o[type]}）` };
+  }
+
   // ---------- 指令 ----------
 
   rawOrders(day, g) { return this.game.shared?.get(ZARENA.kind, `o${day}g${g}`)?.o || {}; }
@@ -210,6 +278,7 @@ export class ZombieArenaSystem {
     const day = twDay(now);
     const p = this.nextOrder(now);
     const k = ZORDER_KEYS.indexOf(o);
+    if (!this.ready(day)) return { ok: false, reason: '名單同步中，請稍候' };
     if (this.myGroup(day) < 0) return { ok: false, reason: '你沒有參加這場混戰' };
     if (p < 0 || k < 0) return { ok: false, reason: '現在不能下令' };
     if (this.ord?.day !== day) this.ord = { day, o: [], dirty: false };
@@ -222,7 +291,7 @@ export class ZombieArenaSystem {
   pushOrders(now = Date.now()) {
     const od = this.ord;
     const sh = this.game.shared;
-    if (!od?.dirty || this.ordBusy || !sh || od.day !== twDay(now)) return;
+    if (!od?.dirty || this.ordBusy || !sh || od.day !== twDay(now) || !this.ready(od.day)) return;
     const g = this.myGroup(od.day);
     if (g < 0) return;
     this.ordBusy = true;
@@ -288,31 +357,49 @@ export class ZombieArenaSystem {
     return (sh.listedAt?.[ZARENA.kind] || 0) >= ZombieArenaSystem.times(day).end;
   }
 
+  /** 結算報名與下注（兩者可能是不同天） */
   settle(now = Date.now()) {
-    const s = this.st.sig;
-    if (!s || s.del || this.st.done.includes(s.day)) return null;
-    const t = ZombieArenaSystem.times(s.day);
-    if (now < t.end) return null;
-    const late = now >= t.end + 2 * DAY;
-    if (!late && (!this.synced(s.day) || (s.ok && this.myGroup(s.day) < 0))) {
-      if (this.game.shared && now - (this.refetchAt || 0) > 60000) { this.refetchAt = now; this.game.shared.fullAt = 0; }
-      return null;
-    }
-    return this.settleDay(s, now);
+    const { st } = this;
+    const days = [...new Set([st.sig && !st.sig.del ? st.sig.day : null, st.bets?.day].filter((d) => Number.isFinite(d)))].sort((a, b) => a - b);
+    let out = null;
+    days.forEach((day) => {
+      if (st.done.includes(day)) {
+        if (st.bets?.day === day) st.bets = null;
+        return;
+      }
+      const t = ZombieArenaSystem.times(day);
+      if (now < t.end) return;
+      if (now < t.end + 2 * DAY && (!this.synced(day) || this.missing(day))) {
+        if (this.game.shared && now - (this.refetchAt || 0) > 60000) { this.refetchAt = now; this.game.shared.fullAt = 0; }
+        return;
+      }
+      out = this.settleDay(day, now) || out;
+    });
+    return out;
   }
 
-  settleDay(s, now) {
+  /** 報名已送達（或押了注），但目前讀到的名單裡沒有：先等同步 */
+  missing(day) {
+    const { st } = this;
+    if (st.sig?.day === day && !st.sig.del && st.sig.ok && this.myGroup(day) < 0) return true;
+    const gs = this.groups(day);
+    return this.bets(day).some((b) => !gs[b.g]?.list.some((e) => e.key === b.key));
+  }
+
+  settleDay(day, now) {
     const g = this.game;
-    const { day } = s;
+    const sig = this.st.sig?.day === day && !this.st.sig.del ? this.st.sig : null;
+    const bets = this.bets(day);
     this.st.done = [...this.st.done, day].slice(-10);
-    this.st.sig = null;
-    const mg = this.myGroup(day);
+    if (this.st.sig?.day === day) this.st.sig = null;
+    if (this.st.bets?.day === day) this.st.bets = null;
     const events = [];
-    const gained = {};
+    const mg = this.myGroup(day);
+    let gained = {};
     let ar = null;
     let rank = 0;
-    if (mg < 0) events.push('⚠️ 報名沒有成功送到伺服器，這場沒有參賽');
-    else {
+    if (sig && mg < 0) events.push('⚠️ 報名沒有成功送到伺服器，這場沒有參賽');
+    else if (sig) {
       const grp = this.groups(day)[mg];
       const res = this.result(day, mg);
       const i = grp.list.findIndex((e) => e.mine);
@@ -338,6 +425,27 @@ export class ZombieArenaSystem {
       }
       ar = this.replayData(day, mg);
     }
+    // 下注（押中拿兌換幣）
+    let back = 0;
+    let win = 0;
+    bets.forEach((b) => {
+      const grp = this.groups(day)[b.g];
+      const i = grp ? grp.list.findIndex((e) => e.key === b.key) : -1;
+      const t = ZARENA.betTypes[b.type];
+      if (i < 0 || !t) {
+        back += b.amt;
+        events.push(`↩️ 「${b.name}」沒有出賽，退回下注 💰${b.amt.toLocaleString()}`);
+        return;
+      }
+      const rk = this.result(day, b.g).rank[i];
+      const pay = rk <= t.top ? toTokens(Math.floor(b.amt * b.odds)) : 0;
+      win += pay;
+      events.push(`🎫 押「${b.name}」${t.name} 💰${b.amt.toLocaleString()}（×${b.odds}）→ 第 ${rk} 名，${pay ? `贏得 🎟️${fmtTok(pay)}` : '沒押中'}`);
+      if (!ar) ar = this.replayData(day, b.g);
+    });
+    if (win) g.casino?.addTokens(win);
+    if (back) gained = g.grant({ coins: back }, true);
+    if (!events.length) return null;
     const report = {
       id: uid('rp'), poiName: `🏟️ 屍鬥大競技場・${ZombieArenaSystem.dateText(day)}`, poiType: 'residential', at: now,
       events, resources: gained, items: [], blueprints: [], kills: 0, xp: 0, success: true, members: [], ar,
@@ -347,9 +455,9 @@ export class ZombieArenaSystem {
     (g.state.reports || []).forEach((r) => { if (r?.ar) { if (keep > 0) keep -= 1; else delete r.ar; } });
     g.state.reports = trimReports([report, ...(g.state.reports || [])]);
     g.bus.emit('expedition:done', [report]);
-    const line = rank ? `🏟️ 屍鬥大競技場：第 ${rank} 名` : '🏟️ 屍鬥大競技場：沒有參賽';
+    const line = `🏟️ 屍鬥大競技場：${rank ? `第 ${rank} 名` : sig ? '沒有參賽' : win ? `下注贏得 🎟️${fmtTok(win)}` : '下注已結算'}`;
     g.log(line, 'success');
-    g.toast?.(line, rank ? 'success' : 'warn');
+    g.toast?.(line, rank || win ? 'success' : 'warn');
     return report;
   }
 
