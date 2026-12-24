@@ -4,6 +4,7 @@ import { RESOURCES } from '../config/constants.js';
 import { DG_CORES } from '../config/dungeons.js';
 import { RARITIES, ITEM_TYPES, ITEM_MODELS } from '../config/equipment.js';
 import { iconImg, gearIcon } from './itemIcons.js';
+import { lockIc } from './components.js';
 
 /** v19.23：市場各分頁共用的小零件（子分頁列、圖示格、詳細卡、數量列） */
 const TIER_COLOR = ['#78909c', '#90a4ae', '#66bb6a', '#42a5f5', '#ab47bc', '#ffa726'];
@@ -33,7 +34,7 @@ export const itemIc = (it, size = 32) => gearIcon(it, size, ITEM_MODELS[it.model
 
 /** 裝備的圖示格 */
 export const gearCell = (it, o) => cellBox({
-  color: (RARITIES[it.rarity] || RARITIES.common).color, n: it.level, icon: itemIc(it), name: it.name, ...o,
+  color: (RARITIES[it.rarity] || RARITIES.common).color, n: it.level, tl: lockIc(it), icon: itemIc(it), name: it.name, ...o,
 });
 
 /** 詳細卡上方：圖示、名稱、說明 */

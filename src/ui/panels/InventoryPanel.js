@@ -9,6 +9,7 @@ import { formatNumber } from '../../utils/math.js';
 import {
   btn, itemCard, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
   helpQ,
+  lockIc,
 } from '../components.js';
 import { VEHICLES, VEHICLE_CATS, VEHICLE_TRAITS } from '../../config/vehicles.js';
 import {
@@ -234,7 +235,7 @@ export class InventoryPanel {
       const r = v.durability / vs.maxDurability(v);
       const st = v.status === 'out' ? ['出勤', 'out'] : v.status === 'reserved' ? ['已指定', 'rsv'] : vs.isBroken(v) ? ['損壞', 'bad'] : null;
       return `<button class="cg-card veh ${v === sel ? 'sel' : ''} ${vs.isBroken(v) ? 'dim' : ''}" data-action="vehSel" data-id="${v.id}">
-        ${v.star || v.locked ? `<span class="cg-tl">${v.locked ? '🔒' : ''}${starTag(v.star)}</span>` : ''}${st ? `<span class="cg-tr ${st[1]}">${st[0]}</span>` : ''}
+        ${v.star || v.locked ? `<span class="cg-tl">${lockIc(v)}${starTag(v.star)}</span>` : ''}${st ? `<span class="cg-tr ${st[1]}">${st[0]}</span>` : ''}
         ${vehicleIcon(v, 44, def.icon)}<b>${def.name}</b>${progressBar(r, barCls(r))}</button>`;
     }).join('');
     return `<div class="cg">${head}<div class="cg-lay"><div class="cg-list">${cards}</div>${this.vehicleDetail(sel, barCls)}</div></div>`;
@@ -429,7 +430,7 @@ export class InventoryPanel {
       const sel = gear ? list.find((i) => i.id === this.sel?.id) || list[0] : list.includes(this.sel?.key) ? this.sel.key : list[0];
       const cells = gear
         ? list.map((it) => `<button class="st-cell ${it === sel ? 'sel' : ''}" style="--rc:${RARITIES[it.rarity].color}" data-action="selItem" data-id="${it.id}" title="${escapeHtml(it.name)}">
-          ${it.locked || it.star ? `<i class="st-tl">${it.locked ? '🔒' : ''}${starTag(it.star)}</i>` : ''}<b>Lv${it.level}</b>${gearIcon(it, 34, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}<span>${escapeHtml(it.dg ? it.name.split('・').pop() : ITEM_MODELS[it.model]?.name || it.name)}</span></button>`)
+          ${it.locked || it.star ? `<i class="st-tl">${lockIc(it)}${starTag(it.star)}</i>` : ''}<b>Lv${it.level}</b>${gearIcon(it, 34, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}<span>${escapeHtml(it.dg ? it.name.split('・').pop() : ITEM_MODELS[it.model]?.name || it.name)}</span></button>`)
         : list.map((k) => `<button class="st-cell cat-${cat} ${k === sel ? 'sel' : ''}" data-action="selSupply" data-key="${k}" title="${SUPPLIES[k].name}">
           <b>${formatNumber(g.state.supplies[k])}</b>${iconImg(k, 34, SUPPLIES[k].icon)}<span>${SUPPLIES[k].name}</span></button>`);
       body = `<div class="cg-lay st-lay"><div class="st-grid ${gear || cat === 'part' || cat === 'fabric' ? '' : 'roomy'}">${cells.join('')}</div>${gear ? this.gearDetail(sel) : this.supplyDetail(sel)}</div>`;

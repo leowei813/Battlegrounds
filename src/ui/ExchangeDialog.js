@@ -150,7 +150,7 @@ const POST_SINGLE = [['gear', '裝備'], ['bp', '圖紙'], ['pet', '寵物']];
 function postList(g, side, cat) {
   if (cat === 'gear') return g.equipment.storeItems().filter((i) => !i.locked && !i.bound);
   if (cat === 'bp') return g.state.inventory.blueprints.filter((b) => g.equipment.blueprintInfo(b));
-  if (cat === 'pet') return (g.pets?.list || []).filter((p) => !p.owner);
+  if (cat === 'pet') return (g.pets?.list || []).filter((p) => !p.owner && !p.locked);
   const keys = cat === 'res' ? RESOURCE_KEYS : cat === 'core' ? DG_CORE_KEYS : SUPPLY_KEYS.filter((k) => SUPPLIES[k].cat === cat).sort((a, b) => SUPPLIES[b].tier - SUPPLIES[a].tier);
   return side === 'sell' ? keys.filter((k) => have(g, k) > 0) : keys;
 }

@@ -1,6 +1,6 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn, progressBar, helpQ } from './components.js';
+import { btn, progressBar, helpQ, lockIc } from './components.js';
 import { iconImg } from './itemIcons.js';
 import { zombieImg } from './zombieArt.js';
 import { clock } from './ZombieRaceView.js';
@@ -69,7 +69,7 @@ function card(P, z, now, sel) {
   const dc = Math.round(P.decay(z, now) * 100);
   const st = cardStatus(P, z, now);
   return `<button class="zp-card ${sel ? 'sel' : ''}" style="--rc:${c}" data-action="zpSel" data-id="${z.id}" title="${zRarityName(z.r)} ${sp.name}・腐化 ${dc}%">
-    <span class="zp-lv">Lv${z.lv}</span>${st ? `<i class="zp-dot ${st.cls}">${st.ic}</i>` : ''}${z.locked ? '<i class="zp-lock" title="已鎖定">🔒</i>' : ''}
+    <span class="zp-lv">Lv${z.lv}</span>${st ? `<i class="zp-dot ${st.cls}">${st.ic}</i>` : ''}${z.locked ? `<span class="zp-lock">${lockIc(z)}</span>` : ''}
     <span class="zp-ic">${zombieImg(z.sp, 52, c)}</span>
     <b class="zp-nm">${escapeHtml(z.name)}</b>
     <small class="zp-sp">${zRarityName(z.r)}・${sp.name}</small>
@@ -135,7 +135,7 @@ function detail(ui, P, z, now) {
   const sMax = P.serumMax(z);
   return `<aside class="zp-detail" style="--rc:${c}">
     <div class="zp-dh"><span class="zp-big">${zombieImg(z.sp, 110, c)}</span>
-      <div><b class="zp-dn">${z.locked ? '🔒 ' : ''}${escapeHtml(z.name)}</b> <span class="muted">Lv${z.lv}${maxed ? '（滿級）' : ''}</span>
+      <div><b class="zp-dn">${lockIc(z)} ${escapeHtml(z.name)}</b> <span class="muted">Lv${z.lv}${maxed ? '（滿級）' : ''}</span>
       <small class="block">${zRarityName(z.r)}・${sp.name}・${sp.trait.icon} ${sp.trait.name}：${sp.trait.desc}</small>
       ${maxed ? '' : `<div class="zp-xp">${progressBar(xpPct, '', `經驗 ${z.xp || 0}/${zXpToNext(z.lv)}`)}</div>`}</div></div>
     <h4>📊 能力${zHelp(ui, 'stats', `字母＝素質（成長速度，D→S）。長條＝目前能力／上限（含訓練 +${ZPEN.trainMax}）。右側＝這個等級還能訓練多少（Lv${z.lv} 每項上限 +${tcap}，升級後上限提高）。`)}</h4>

@@ -59,7 +59,7 @@ export function sellGrid(ui, list = sellList(ui)) {
   const bm = g.blackMarket;
   const cells = list.map((x) => {
     const o = { action: 'bmPickSell', data: { id: x.id }, sel: ui.bmSel === x.id };
-    if (x.item) return gearCell(x.item, { ...o, price: x.item.locked ? '🔒' : `💰${bm.gearBuyback(x.item).toLocaleString()}` });
+    if (x.item) return gearCell(x.item, { ...o, price: x.item.locked ? '已上鎖' : `💰${bm.gearBuyback(x.item).toLocaleString()}` });
     const { max, price } = sellInfo(g, x.kind, x.key);
     return goodCell(x.key, { ...o, n: formatNumber(max), price: `💰${formatNumber(price(max))}` });
   }).join('');

@@ -9204,6 +9204,14 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     const p4 = await ga.market.post({ side: 'sell', petId: 'w3', price: 10 });
     assert(p4.ok && ga.pets.listedCount() === 1 && ga.pets.room() === 0, `v19.10.1：掛在交易所的寵物佔名額（空位 ${ga.pets.room()}）`);
     ga.pets.st.strays = [{ id: 'sx', species: 'dog', rarity: 'common', name: '小黑', at: Date.now(), leaveAt: Date.now() + 3600000 }];
+    {
+      const keep = ga.pets.st.list;
+      const base = { id: 'lkp', species: Object.keys((await import('../src/config/pets.js')).PET_SPECIES)[0], rarity: 'rare', name: '鎖鎖', level: 1, xp: 0, owner: null };
+      ga.pets.st.list = [{ ...base }];
+      assert(ga.pets.toggleLock('lkp').ok && !ga.pets.release('lkp').ok && !ga.pets.takeForListing('lkp').ok && ga.pets.list.length === 1, 'v19.23：上鎖的寵物不能放生、不能刊登');
+      assert(ga.pets.toggleLock('lkp').ok && ga.pets.takeForListing('lkp').ok && ga.pets.list.length === 0 && !ga.pets.toggleLock('nope').ok, 'v19.23：解鎖後恢復可刊登');
+      ga.pets.st.list = keep;
+    }
     assert(!ga.pets.adopt('sx').ok, 'v19.10.1：寵物屋加上交易所已滿，不能再收養');
     assert((await ga.market.cancel(p4.id)).ok && ga.pets.list.length === cap && ga.pets.listedCount() === 0, 'v19.10.1：下架後寵物數量不超過上限');
   }

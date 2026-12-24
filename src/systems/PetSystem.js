@@ -266,10 +266,20 @@ export class PetSystem {
     return { ok: true, msg: `🐾 ${this.name(p)} 跟著 ${sv.name}` };
   }
 
+  /** v19.23：上鎖／解鎖（上鎖後不能放生、不能刊登交易所） */
+  toggleLock(petId) {
+    const p = this.get(petId);
+    if (!p) return { ok: false, reason: '找不到這隻寵物' };
+    p.locked = !p.locked;
+    this.game.changed?.();
+    return { ok: true, msg: p.locked ? `🔒 已上鎖${this.name(p)}：不能放生、不能刊登交易所` : `🔓 已解鎖${this.name(p)}` };
+  }
+
   release(petId) {
     const g = this.game;
     const p = this.get(petId);
     if (!p) return { ok: false, reason: '找不到這隻寵物' };
+    if (p.locked) return { ok: false, reason: '已上鎖的寵物不能放生，請先解鎖' };
     if (p.owner) return { ok: false, reason: '請先把寵物收回寵物屋' };
     const back = Math.round(this.fee(p) * PET.releaseRefund);
     this.st.list = this.st.list.filter((x) => x.id !== p.id);
@@ -311,6 +321,7 @@ export class PetSystem {
   takeForListing(petId) {
     const p = this.get(petId);
     if (!p) return { ok: false, reason: '找不到這隻寵物' };
+    if (p.locked) return { ok: false, reason: '已上鎖的寵物不能刊登，請先解鎖' };
     if (p.owner) return { ok: false, reason: '請先把寵物收回寵物屋再刊登' };
     this.st.list = this.st.list.filter((x) => x.id !== p.id);
     return { ok: true, pet: { ...p } };
