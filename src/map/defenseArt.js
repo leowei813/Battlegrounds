@@ -27,8 +27,8 @@ const FAC = {
 };
 function sandbagRing(S, x, y, z) { [[-2.6, 1.6], [-0.2, 1.6], [1.6, -0.6]].forEach(([dx, dy], i) => box(S, { x: x + dx, y: y + dy, w: 2.2, d: 1.2, h: 0.9, z, wall: '#c8a96e', roof: '#d7bd85', depth: x + y + 61 + i * 0.01 })); }
 /** v19.18：設施與基地建築改用手繪圖（去背 webp）；AR 為高寬比 */
-const PD_AR = {"base-ammo": 0.94, "base-eng": 0.883, "base-heli": 0.787, "base-radar": 2.326, "fac-fence-1": 1.0, "fac-fence-2": 0.797, "fac-fence-3": 1.034, "fac-fire-1": 1.01, "fac-fire-2": 1.136, "fac-fire-3": 0.873, "fac-light-1": 2.113, "fac-light-2": 1.695, "fac-light-3": 1.554, "fac-mg-1": 1.099, "fac-mg-2": 1.103, "fac-mg-3": 1.083, "fac-mine-1": 0.67, "fac-mine-2": 0.713, "fac-mine-3": 0.847, "fac-spike-1": 0.797, "fac-spike-2": 0.86, "fac-spike-3": 0.817};
-const pdArt = (k) => new URL(`../assets/pdef/${k}.webp`, import.meta.url).href;
+const PD_AR = {"base-ammo": 0.94, "base-eng": 0.883, "base-heli": 0.787, "base-radar": 2.326, "fac-fence-1": 1.0, "fac-fence-2": 0.797, "fac-fence-3": 1.034, "fac-fire-1": 1.018, "fac-fire-2": 0.946, "fac-fire-3": 0.885, "fac-light-1": 1.349, "fac-light-2": 1.092, "fac-light-3": 1.079, "fac-mg-1": 0.873, "fac-mg-2": 0.893, "fac-mg-3": 0.834, "fac-mine-1": 0.67, "fac-mine-2": 0.713, "fac-mine-3": 0.847, "fac-spike-1": 0.797, "fac-spike-2": 0.86, "fac-spike-3": 0.817};
+export const pdArt = (k) => new URL(`../assets/pdef/${k}.webp`, import.meta.url).href;
 /** 陣地防線夜晚場景底圖；FIELD 為圖上空地三個角（像素），對應遊戲座標的防線左端、防線右端、遠方左端 */
 export const PD_BG = { src: new URL('../assets/scenes/pd-night.webp', import.meta.url).href, w: 1232, h: 768 };
 export function facIcon(t, lv = 2, px = 160) {

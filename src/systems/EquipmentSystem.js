@@ -11,6 +11,7 @@ import {
 } from '../utils/math.js';
 import { canAfford, payCost, grant, amountOf } from './costUtils.js';
 import { CLASSES } from '../config/survivors.js';
+import { WEAPON_TRAITS, tunedStats } from '../config/weaponTraits.js';
 import { DG_GEAR } from '../config/dungeons.js';
 import {
   SUPPLIES, AMMO_RECIPES, MED_RECIPES, AMMO_FOR,
@@ -206,9 +207,9 @@ export class EquipmentSystem {
     return item;
   }
 
-  /** 加總裝備提供的屬性（基礎 + 詞綴） */
-  itemStats(item) {
-    const out = { ...item.stats };
+  /** 加總裝備提供的屬性（基礎 + 詞綴）；遠程武器套用各類別的係數。raw：不套用係數（文明度沿用舊算法） */
+  itemStats(item, { raw = false } = {}) {
+    const out = { ...(raw ? item.stats : tunedStats(item.type, item.stats)) };
     item.affixes.forEach(({ id, value }) => {
       const stat = AFFIXES[id].stat;
       out[stat] = (out[stat] || 0) + value;
@@ -277,20 +278,25 @@ export class EquipmentSystem {
 
   itemPower(item) {
     // 裝備戰力：只算戰鬥能力（v15.13 起探索速度、搜刮加成、負重不計入）；百分比詞條依裝備等級換算成實際效果
-    const s = this.itemStats(item);
-    const lv = item.level || 1;
-    return Math.round(
+    // 遠程武器本身的數值再乘各類別的係數，讓不同類武器的分數可以直接比較（詞條不乘）
+    const all = this.statScore(this.itemStats(item), item.level);
+    const k = WEAPON_TRAITS[item.type]?.score ?? 1;
+    return Math.round(k === 1 ? all : all + (k - 1) * this.statScore(this.itemStats({ ...item, affixes: [] }), item.level));
+  }
+
+  statScore(s, lv = 1) {
+    return (
       (s.atk || 0) * 3 + (s.def || 0) * 4 + (s.hp || 0) * 0.5
       + (s.crit || 0) * 1000 + (s.dodge || 0) * 1000 + (s.critDmg || 0) * 250 + (s.atkSpeed || 0) * 300
       + (s.atkPct || 0) * (800 + lv * 40) + ((s.hpPct || 0) + (s.defPct || 0)) * (600 + lv * 30)
-      + (s.lifeSteal || 0) * 1200,
+      + (s.lifeSteal || 0) * 1200
     );
   }
 
   /** 文明度用的裝備價值（沿用 v15.12 以前的算法，含探索、搜刮、負重，避免屍潮強度跟著變動） */
   itemValue(item) {
-    const s = this.itemStats(item);
-    return this.itemPower(item) + Math.round((s.exploreSpeed || 0) * 500 + (s.lootBonus || 0) * 500 + (s.carry || 0) * 2);
+    const s = this.itemStats(item, { raw: true });
+    return Math.round(this.statScore(s, item.level)) + Math.round((s.exploreSpeed || 0) * 500 + (s.lootBonus || 0) * 500 + (s.carry || 0) * 2);
   }
 
   // ---------- 物品空間（格子與重量） ----------
@@ -925,7 +931,8 @@ export class EquipmentSystem {
       out[k] = grown > 0 ? [round(k, grown * tm * qMin), round(k, grown * tm * qMax)] : [round(k, grown), round(k, grown)];
     });
     Object.entries(md.extra || {}).forEach(([k, v]) => { out[k] = [Math.round(v * qMin), Math.round(v * qMax)]; });
-    return out;
+    const [a, b] = [0, 1].map((i) => tunedStats(md.type, Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v[i]]))));
+    return Object.fromEntries(Object.keys(out).map((k) => [k, [a[k], b[k]]]));
   }
 
   /** 製作（使用存檔種子：重新讀檔不會改變結果） */

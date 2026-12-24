@@ -21,11 +21,8 @@ import { WorldEventSystem } from './WorldEventSystem.js';
  * 被擊退或打傷的狀態寫入共用物件 zk:h<第幾處>_<輪次>，大家同步。
  */
 const HORDE_TICK_MS = 30 * 1000;
-/** v15.11：夜間地圖殭屍群依區域的等級範圍（對齊控制點守軍），人數倍率 */
+/** v15.11：夜間地圖殭屍群依區域的等級範圍（對齊控制點守軍），人數另見 HORDE.sizeMul */
 export const NIGHT_GROUP_LEVEL = { safe: [8, 12], normal: [15, 20], alert: [22, 27], danger: [30, 35], lethal: [38, 43], abyss: [45, 50] };
-export const NIGHT_GROUP_COUNT_MUL = 2.25; // 原本的 ×1.5 再 ×1.5
-/** v15.11：每群人數上限（單隊仍有機會打贏） */
-export const NIGHT_GROUP_MAX = 20;
 /** v15.11：夜間 Boss：等級＝該區上限＋levelPlus，另帶 minions 隻同區普通殭屍 */
 export const NIGHT_BOSS = { levelPlus: 5, minions: [4, 6] };
 /** v15.11：夜間殭屍群的裝備掉落倍率與品級加成 */
@@ -147,7 +144,7 @@ export class ZombieSpawnSystem {
         const bossId = pick(Object.keys(BOSSES).sort());
         const [lo0, hi0] = NIGHT_GROUP_LEVEL[zone.id] || [1, 5];
         const level = randInt(lo0, hi0);
-        const base = Math.max(1, Math.round(randInt(1, 2 + d + 1) * this.encounterMul(ll.lat, ll.lon) * NIGHT_GROUP_COUNT_MUL));
+        const base = Math.max(1, Math.round(randInt(1, 2 + d + 1) * this.encounterMul(ll.lat, ll.lon) * HORDE.sizeMul));
         return {
           node: n.key, lat: ll.lat, lon: ll.lon, zone: zone.id, enemyId, bossAt, bossId, level, hi: hi0, base,
           elite: zone.danger >= 0 && chance(0.05 * (2 + d)),
@@ -163,7 +160,7 @@ export class ZombieSpawnSystem {
       // 夜晚：人數增加，部分危險區的屍群由首領帶隊
       const boss = night && g.bossAt;
       const burst = this.game.mapEvents?.burstMul?.(g.lat, g.lon, now) || 1;
-      const count0 = Math.min(NIGHT_GROUP_MAX, Math.max(1, Math.round(g.base * (night ? HORDE.nightCount : 1) * wxCount * burst)));
+      const count0 = Math.min(HORDE.sizeMax, Math.max(1, Math.round(g.base * (night ? HORDE.nightCount : 1) * wxCount * burst)));
       const kills = Number(rec?.c?.[id]) || 0;
       out.push({
         id,
@@ -177,8 +174,8 @@ export class ZombieSpawnSystem {
         enemyId: boss ? g.bossId : g.enemyId,
         zone: g.zone,
         count: boss ? 1 : Math.max(1, count0 - kills),
-        level: (boss ? g.hi + NIGHT_BOSS.levelPlus : g.level) + wxLevel,
-        ...(boss ? { minions: Math.max(1, g.minions - kills), minionId: g.minionId, minionLv: g.level + wxLevel } : {}),
+        level: (boss ? g.hi + NIGHT_BOSS.levelPlus : g.level) + HORDE.levelPlus + wxLevel,
+        ...(boss ? { minions: Math.max(1, g.minions - kills), minionId: g.minionId, minionLv: g.level + HORDE.levelPlus + wxLevel } : {}),
         elite: !boss && g.elite,
         boss,
         until: end,
@@ -332,7 +329,7 @@ export class ZombieSpawnSystem {
     const poi = this.game.state.map.pois.find((p) => p.id === g.poiId);
     const z = poi ? zoneAt(poi.lat, poi.lon) : { danger: 0 };
     const night = this.game.time.phase()?.zombies ? { hp: NIGHT_MUL.hp + NIGHT_MUL.perDanger * Math.max(0, z.danger), atk: NIGHT_MUL.atk + NIGHT_MUL.perDanger * Math.max(0, z.danger) } : null;
-    return mulOf(ZOMBIE_VS_SURVIVOR, night, MAP_GROUP_MUL[g.boss ? 'boss' : g.elite ? 'elite' : 'normal']);
+    return mulOf(ZOMBIE_VS_SURVIVOR, night, g.node ? { hp: HORDE.statMul, atk: HORDE.statMul } : null, MAP_GROUP_MUL[g.boss ? 'boss' : g.elite ? 'elite' : 'normal']);
   }
 
   groupLabel(g) {

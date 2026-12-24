@@ -26,6 +26,7 @@ import { LOADOUT_MAX, AMMO_CAP_OPTIONS, MED_NONE, KEEP_ORDER, AUTO_RECRUIT_ORDER
 import {
   btn, costHtml, survivorCard, geneStar, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, icoOf, affixChips, towerTag, rallyFlag,
   helpQ, helpRow,
+  lockIc,
 } from '../components.js';
 import {
   RARITIES, ITEM_MODELS, ITEM_TYPES, itemWeight, STACK_MAX,
@@ -229,7 +230,11 @@ export class SurvivorPanel {
     const job = JOBS[sv.job] ? sv.job : 'idle';
     let side = `<span>🎒 ${Math.floor(g.survivors.bagLoad(sv))}/${g.survivors.bagCap(sv)}</span>`;
     if (k === 'hurt') side = `<span class="sc-st hurt">${badge('sts', 'severe', 13, '🩸')} 重傷</span>`;
-    else if (rs) side = `<span class="sc-st">${rs.tag === '集結' ? rallyFlag(11) : '🏃'} ${escapeHtml(rs.line2.replace(/^⏱ /, ''))}</span>`;
+    else if (rs) {
+      // 右側寬度固定：集結只顯示剩餘時間（沒有時間時顯示原文），完整說明放在提示文字
+      const text = rs.line2.replace(/^⏱ /, '');
+      side = `<span class="sc-st" title="${escapeHtml(text)}">${rs.tag === '集結' ? rallyFlag(11) : '🏃'} ${escapeHtml(text.match(/(\d+時 )?\d+分( \d+秒)?|\d+秒/)?.[0] || text)}</span>`;
+    }
     else if (exp) side = `<span class="sc-st">🏃 ${formatDuration(Math.max(0, exp.endAt - Date.now()))}</span>`;
     else if (k === 'out') side = '<span class="sc-st">🏃 外出</span>';
     else if (sv.geneJob) side = `<span class="sc-st gene">🧬 ${formatDuration(Math.max(0, sv.geneJob.endAt - Date.now()))}</span>`;
@@ -241,7 +246,7 @@ export class SurvivorPanel {
       <span class="sc-ic">${svIcon(g, sv, 32)}${mark}</span>
       <span class="sc-nm"><b>${escapeHtml(sv.name)}${sv.isLeader ? ' 👑' : ''}${geneStar(g, sv)}</b><small>Lv${sv.level}</small></span>
       <span class="sc-l2"><span>⚔️ <b>${g.survivors.stats(sv).power}</b></span>${sv.isLeader ? '' : this.avgQ(sv)}</span>
-      <span class="sc-l3">❤️<span class="sv-mini-hp"><i style="width:${Math.round(r * 100)}%" class="${r >= 0.7 ? 'ok' : r >= 0.3 ? 'mid' : 'low'}"></i></span>${side}</span>
+      <span class="sc-l3">❤️<span class="sv-mini-hp"><i style="width:${Math.round(r * 100)}%" class="${r >= 0.7 ? 'ok' : r >= 0.3 ? 'mid' : 'low'}"></i></span><span class="sc-side">${side}</span></span>
     </button>`;
   }
 
@@ -691,11 +696,11 @@ export class SurvivorPanel {
       const warn = slot === 'weapon' && it && g.equipment.ammoWarn(it, sv);
       const n = it ? 0 : this.candidates(sv.id, slot).length;
       return `<button class="st-cell ${sel === slot ? 'sel' : ''} ${it ? '' : 'empty'} ${warn ? 'warn' : ''}" style="--rc:${it ? RARITIES[it.rarity].color : '#78909c'}" data-action="gearSel" data-slot="${slot}" title="${escapeHtml(`${SLOTS[slot].name}：${it?.name || '空'}`)}">
-        <small>${SLOTS[slot].name.replace('武器', '')}</small>${it ? `<b>${it.level}</b>` : ''}${it ? gearIcon(it, 34, SLOTS[slot].icon) : iconImg(SLOT_ICON[slot], 34, SLOTS[slot].icon)}
+        <small>${SLOTS[slot].name.replace('武器', '')}${lockIc(it)}</small>${it ? `<b>${it.level}</b>` : ''}${it ? gearIcon(it, 34, SLOTS[slot].icon) : iconImg(SLOT_ICON[slot], 34, SLOTS[slot].icon)}
         <span>${warn ? `⚠️ ${warn.level === 'low' ? '彈藥不足' : '無彈藥'}` : it ? escapeHtml(it.name) : n ? `可裝 ${n} 件` : '空'}</span>${it?.star ? `<i class="sg-star">${starTag(it.star)}</i>` : ''}</button>`;
     }).join('');
     const p = g.pets.of(sv);
-    const pet = `<button class="st-cell ${sel === 'pet' ? 'sel' : ''} ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#78909c'}" data-action="gearSel" data-slot="pet"><small>寵物</small>${p ? `<b>${p.level}</b>${petIcon(p, 34, PET_SPECIES[p.species].icon)}` : iconImg('dog', 34, '🐾')}<span>${p ? escapeHtml(g.pets.name(p)) : '空'}</span></button>`;
+    const pet = `<button class="st-cell ${sel === 'pet' ? 'sel' : ''} ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#78909c'}" data-action="gearSel" data-slot="pet"><small>寵物${lockIc(p)}</small>${p ? `<b>${p.level}</b>${petIcon(p, 34, PET_SPECIES[p.species].icon)}` : iconImg('dog', 34, '🐾')}<span>${p ? escapeHtml(g.pets.name(p)) : '空'}</span></button>`;
     const help = '戰鬥時優先使用遠程武器，子彈不足時自動改用近戰武器；生命低於 35% 時自動使用藥品欄的藥。子彈與藥品都會自動補給。';
     return `<div class="sg-lay"><div class="sg-main"><div class="sg-grid">${cells}${pet}</div>
         <div class="gear-head sg-pills">${this.medPill(sv)}${this.cagePill(sv)}${helpQ(help, 'sv-gear')}</div>
@@ -874,7 +879,7 @@ export class SurvivorPanel {
       ...stacks.map((k) => `<button class="bag-tile ${this.bagSel === k ? 'on' : ''}" data-action="bagSel" data-k="${k}" title="${metaOf(k).name}">
         <span class="bag-ico">${icoOf(k, 24)}</span><small>${metaOf(k).name}</small><b>×${Math.floor(bag[k])}</b></button>`),
       ...items.map((it) => `<button class="bag-tile item ${this.bagSel === `item:${it.id}` ? 'on' : ''}" data-action="bagSel" data-k="item:${it.id}" style="--rc:${RARITIES[it.rarity].color}" title="${escapeHtml(it.name)}">
-        <span class="bag-ico">${gearIcon(it, 24, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span><small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
+        <span class="bag-ico">${gearIcon(it, 24, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span>${lockIc(it)}<small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
     ];
     const used = eq.bagSlotsUsed(sv);
     for (let i = used; i < slots; i += 1) cells.push('<span class="bag-tile empty"></span>');

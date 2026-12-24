@@ -8,7 +8,7 @@ import { escapeHtml } from '../../utils/dom.js';
 import { formatNumber } from '../../utils/math.js';
 import {
   btn, itemCard, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
-  helpQ,
+  helpQ, weaponTag, lockIc,
 } from '../components.js';
 import { VEHICLES, VEHICLE_CATS, VEHICLE_TRAITS } from '../../config/vehicles.js';
 import {
@@ -16,6 +16,8 @@ import {
 } from '../../config/supplies.js';
 import { STACK_MAX } from '../../config/equipment.js';
 import { DG_GEAR } from '../../config/dungeons.js';
+import { openVehicleKeep } from '../VehicleKeepDialog.js';
+import { WEAPON_TRAITS } from '../../config/weaponTraits.js';
 import { iconImg, gearIcon, gearIconKey, svIcon, vehicleIcon } from '../itemIcons.js';
 
 /** 設計圖的裝備部位標籤（遠程武器另外標示槍種） */
@@ -167,7 +169,8 @@ export class InventoryPanel {
       };
     });
     const help = '<div>能力為製作出來的範圍（最低～最高，已含品級差異；另有依品級隨機出現的詞綴）。</div><div>槍械需要研究「槍械製造」，用設計圖製作則不需要。</div><div>標示 📜 的型號有設計圖，用設計圖製作會保底品級。</div>';
-    return this.craftPage({ key: `craft-${cat}`, title: ITEM_TYPES[cat].name, help, items, pre: types, empty: '沒有符合的型號。' });
+    const trait = WEAPON_TRAITS[cat];
+    return this.craftPage({ key: `craft-${cat}`, title: `${ITEM_TYPES[cat].name}${weaponTag(cat)}`, help: `${trait ? `<div>${trait.icon} <b>${trait.name}</b>：${trait.desc}</div>` : ''}${help}`, items, pre: types, empty: '沒有符合的型號。' });
   }
 
   /**
@@ -225,7 +228,9 @@ export class InventoryPanel {
     const list = [...g.state.vehicles].sort((a, b) => cats.indexOf(VEHICLES[a.type].cat) - cats.indexOf(VEHICLES[b.type].cat) || order.indexOf(a.type) - order.indexOf(b.type));
     const help = `<div>點選載具查看詳細資料與維修。耐久歸零就不能出車。</div>${Object.values(VEHICLE_TRAITS).map((t) => `<div>${t.icon} <b>${t.name}</b>：${t.desc}</div>`).join('')}`;
     const plan = vs.repairAllPlan();
-    const head = `<div class="cg-head">🚗 車庫 ${list.length}/${vs.garageSize()}${helpQ(help, 'garage')}${plan.list.length ? `<span class="cg-r">${btn(`🔧 全部維修 ${plan.list.length}`, 'repairAll', {}, { cls: 'btn-sm' })}</span>` : ''}</div>`;
+    const keep = vs.keepTypes();
+    const keepN = keep ? `${keep.length} 種` : '全部';
+    const head = `<div class="cg-head">🚗 車庫 ${list.length}/${vs.garageSize()}${helpQ(help, 'garage')}<span class="cg-r">${btn(`🔖 保留 ${keepN}`, 'vehKeep', {}, { cls: 'btn-sm', title: '選擇要保留的載具種類' })}${plan.list.length ? btn(`🔧 全部維修 ${plan.list.length}`, 'repairAll', {}, { cls: 'btn-sm' }) : ''}</span></div>`;
     if (!list.length) return `<div class="cg">${head}<p class="muted">車庫是空的。</p></div>`;
     const sel = list.find((v) => v.id === this.vehSel) || list[0];
     const barCls = (r) => (r < 0.3 ? 'danger' : r < 0.7 ? 'mid' : '');
@@ -234,7 +239,7 @@ export class InventoryPanel {
       const r = v.durability / vs.maxDurability(v);
       const st = v.status === 'out' ? ['出勤', 'out'] : v.status === 'reserved' ? ['已指定', 'rsv'] : vs.isBroken(v) ? ['損壞', 'bad'] : null;
       return `<button class="cg-card veh ${v === sel ? 'sel' : ''} ${vs.isBroken(v) ? 'dim' : ''}" data-action="vehSel" data-id="${v.id}">
-        ${v.star || v.locked ? `<span class="cg-tl">${v.locked ? '🔒' : ''}${starTag(v.star)}</span>` : ''}${st ? `<span class="cg-tr ${st[1]}">${st[0]}</span>` : ''}
+        ${v.star || v.locked ? `<span class="cg-tl">${lockIc(v)}${starTag(v.star)}</span>` : ''}${st ? `<span class="cg-tr ${st[1]}">${st[0]}</span>` : ''}
         ${vehicleIcon(v, 44, def.icon)}<b>${def.name}</b>${progressBar(r, barCls(r))}</button>`;
     }).join('');
     return `<div class="cg">${head}<div class="cg-lay"><div class="cg-list">${cards}</div>${this.vehicleDetail(sel, barCls)}</div></div>`;
@@ -429,7 +434,7 @@ export class InventoryPanel {
       const sel = gear ? list.find((i) => i.id === this.sel?.id) || list[0] : list.includes(this.sel?.key) ? this.sel.key : list[0];
       const cells = gear
         ? list.map((it) => `<button class="st-cell ${it === sel ? 'sel' : ''}" style="--rc:${RARITIES[it.rarity].color}" data-action="selItem" data-id="${it.id}" title="${escapeHtml(it.name)}">
-          ${it.locked || it.star ? `<i class="st-tl">${it.locked ? '🔒' : ''}${starTag(it.star)}</i>` : ''}<b>Lv${it.level}</b>${gearIcon(it, 34, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}<span>${escapeHtml(it.dg ? it.name.split('・').pop() : ITEM_MODELS[it.model]?.name || it.name)}</span></button>`)
+          ${it.locked || it.star ? `<i class="st-tl">${lockIc(it)}${starTag(it.star)}</i>` : ''}<b>Lv${it.level}</b>${gearIcon(it, 34, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}<span>${escapeHtml(it.dg ? it.name.split('・').pop() : ITEM_MODELS[it.model]?.name || it.name)}</span></button>`)
         : list.map((k) => `<button class="st-cell cat-${cat} ${k === sel ? 'sel' : ''}" data-action="selSupply" data-key="${k}" title="${SUPPLIES[k].name}">
           <b>${formatNumber(g.state.supplies[k])}</b>${iconImg(k, 34, SUPPLIES[k].icon)}<span>${SUPPLIES[k].name}</span></button>`);
       body = `<div class="cg-lay st-lay"><div class="st-grid ${gear || cat === 'part' || cat === 'fabric' ? '' : 'roomy'}">${cells.join('')}</div>${gear ? this.gearDetail(sel) : this.supplyDetail(sel)}</div>`;
@@ -605,6 +610,7 @@ export class InventoryPanel {
       case 'repair': this.ui.result(g.vehicles.repair(data.id)); break;
       case 'vehSel': this.vehSel = data.id; break;
       case 'repairAll': this.openRepairAll(); break;
+      case 'vehKeep': openVehicleKeep(this.ui); return;
       case 'vehLock': this.ui.result(g.vehicles.toggleLock(data.id)); break;
       case 'scrap': if (confirm('確定拆解這台載具？會回收部分零件。')) this.ui.result(g.vehicles.scrap(data.id)); break;
       case 'craftVehicle': this.ui.result(g.vehicles.craft(data.type)); break;

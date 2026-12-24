@@ -1,6 +1,6 @@
 /**
  * v19：等距斜向路網（純函式、決定性，所有玩家相同）。
- * 兩組平行道路，方向與建築牆面一致（東偏南 30°、西偏南 30°），間距 170～320 公尺，約四成是主幹道。
+ * 以兩組斜向道路為骨架再彎曲、斜切、拿掉部分支線，形成彎路、丁字路口、死巷與大小不一的街廓。
  * 河流由北往南穿過地圖；主幹道跨河一律有橋，支線約 35% 有橋，其餘在河邊中斷。
  * 座標：世界左上角為原點的公尺座標（x 往東、y 往南）。
  */
@@ -51,6 +51,12 @@ function segT(a, b, c, d) {
 
 let NET = null;
 
+/** 道路的彎曲：平滑位移（公尺），讓平行道路變成彎路，鄰近路口一起移動所以不會打結 */
+const bend = (x, y) => [
+  (Math.sin(y / 210 + 1.3) * 0.6 + Math.sin((x + y) / 330 + 4) * 0.6 + Math.sin((x - y * 0.6) / 140) * 0.25) * ROADS.bend,
+  (Math.sin(x / 230 + 0.4) * 0.6 + Math.sin((x - y) / 300 + 2) * 0.6 + Math.sin((y + x * 0.5) / 150 + 1) * 0.25) * ROADS.bend,
+];
+
 /**
  * 路網（第一次呼叫時建立）。
  * nodes：Map(key → { key, i, j, x, y })；edges：Map(id → { id, a, b, main, bridge, len })；adj：Map(key → [{ to, e }])
@@ -66,6 +72,7 @@ export function roadNet() {
   const river = [];
   for (let i = 0; i <= 200; i += 1) { const t = i / 200; river.push([WORLD_W * 0.62 + Math.sin(t * 5.2) * 160 + Math.sin(t * 13) * 40, t * WORLD_H]); }
   const lake = { x: WORLD_W * 0.3, y: WORLD_H * 0.62, rx: 120, ry: 80, rot: 0.3 };
+  const inLake = ([x, y], pad = 1.12) => { const c = Math.cos(lake.rot); const n = Math.sin(lake.rot); const u = ((x - lake.x) * c + (y - lake.y) * n) / lake.rx; const v = ((y - lake.y) * c - (x - lake.x) * n) / lake.ry; return u * u + v * v < pad * pad; };
   const crossT = (a, b) => {
     for (let i = 1; i < river.length; i += 1) { const t = segT(a, b, river[i - 1], river[i]); if (t != null) return t; }
     return null;
@@ -75,59 +82,94 @@ export function roadNet() {
   const key = (i, j) => `${i}_${j}`;
   o1.forEach((a, i) => o2.forEach((b, j) => {
     const p = corner(a, b);
-    if (p[0] > -PAD && p[1] > -PAD && p[0] < WORLD_W + PAD && p[1] < WORLD_H + PAD) nodes.set(key(i, j), { key: key(i, j), i, j, x: p[0], y: p[1] });
+    if (!(p[0] > -PAD && p[1] > -PAD && p[0] < WORLD_W + PAD && p[1] < WORLD_H + PAD)) return;
+    const w = bend(p[0], p[1]);
+    const jt = main1[i] || main2[j] ? 0.4 : 1;
+    nodes.set(key(i, j), { key: key(i, j), i, j, x: p[0] + w[0] + (rhash(i, j, 31) - 0.5) * ROADS.jitter * jt, y: p[1] + w[1] + (rhash(i, j, 32) - 0.5) * ROADS.jitter * jt });
   }));
   const edges = new Map();
   const adj = new Map();
   /** 被河切斷的支線（底圖畫到河邊為止） */
   const cut = [];
+  const add = (p, q, id, isMain, lane = false) => {
+    const t = crossT([p.x, p.y], [q.x, q.y]);
+    let bridge = false;
+    if (t != null) {
+      if (!lane && (isMain || rhash(p.i, p.j, 90) < ROADS.subBridge)) bridge = true;
+      else { if (!lane) cut.push({ id, a: p.key, b: q.key, t }); return; }
+    }
+    if ([0.15, 0.5, 0.85].some((f) => inLake([p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f]))) return;
+    const e = { id, a: p.key, b: q.key, main: !!isMain, bridge, lane, len: Math.hypot(q.x - p.x, q.y - p.y), ...(bridge ? { bt: t } : {}) };
+    edges.set(id, e);
+    if (!adj.has(p.key)) adj.set(p.key, []);
+    if (!adj.has(q.key)) adj.set(q.key, []);
+    adj.get(p.key).push({ to: q.key, e });
+    adj.get(q.key).push({ to: p.key, e });
+  };
   nodes.forEach((p) => {
     [[p.i, p.j + 1, main1[p.i], 'a'], [p.i + 1, p.j, main2[p.j], 'b']].forEach(([ni, nj, isMain, dir]) => {
       const q = nodes.get(key(ni, nj));
-      if (!q) return;
-      const id = `${p.key}${dir}`;
-      const t = crossT([p.x, p.y], [q.x, q.y]);
-      let bridge = false;
-      if (t != null) {
-        if (isMain || rhash(p.i, p.j, 90) < ROADS.subBridge) bridge = true;
-        else { cut.push({ id, a: p.key, b: q.key, t }); return; }
-      }
-      const e = { id, a: p.key, b: q.key, main: !!isMain, bridge, len: Math.hypot(q.x - p.x, q.y - p.y), ...(bridge ? { bt: t } : {}) };
-      edges.set(id, e);
-      if (!adj.has(p.key)) adj.set(p.key, []);
-      if (!adj.has(q.key)) adj.set(q.key, []);
-      adj.get(p.key).push({ to: q.key, e });
-      adj.get(q.key).push({ to: p.key, e });
+      if (q) add(p, q, `${p.key}${dir}`, isMain);
     });
   });
+  // 斜向小路：部分街廓由對角切開（走勢兩種）
+  nodes.forEach((p) => {
+    const r = rhash(p.i, p.j, 95);
+    if (r >= ROADS.diagonal) return;
+    const [a, b] = r < ROADS.diagonal / 2 ? [key(p.i, p.j), key(p.i + 1, p.j + 1)] : [key(p.i + 1, p.j), key(p.i, p.j + 1)];
+    const A = nodes.get(a); const B = nodes.get(b);
+    if (A && B) add(A, B, `${p.key}d`, false, true);
+  });
+  // 拿掉部分支線：形成丁字路口、死巷與大小不一的街廓；拿掉後兩端仍要在 8 段路以內互通
+  const unlink = (e) => { [e.a, e.b].forEach((k) => { adj.set(k, adj.get(k).filter((x) => x.e !== e)); }); };
+  const near = (from, to, max) => {
+    let front = [from]; const seen = new Set(front);
+    for (let d = 0; d < max && front.length; d += 1) {
+      const next = [];
+      for (const k of front) for (const { to: v } of adj.get(k) || []) { if (v === to) return true; if (!seen.has(v)) { seen.add(v); next.push(v); } }
+      front = next;
+    }
+    return false;
+  };
+  [...edges.values()].filter((e) => !e.main && !e.bridge && !e.lane && rhash(nodes.get(e.a).i, nodes.get(e.a).j, e.id.endsWith('a') ? 96 : 97) < ROADS.drop)
+    .sort((a, b) => (a.id < b.id ? -1 : 1)).forEach((e) => {
+      const back = [adj.get(e.a), adj.get(e.b)];
+      unlink(e);
+      if (near(e.a, e.b, 8)) edges.delete(e.id); else { adj.set(e.a, back[0]); adj.set(e.b, back[1]); }
+    });
   // 公園（菱形街廓）
   const parks = [];
   for (let i = 0; i < o1.length - 1; i += 1) {
     for (let j = 0; j < o2.length - 1; j += 1) {
       if (rhash(i, j, 84) < 0.09) {
-        const ins = 16;
-        parks.push([corner(o1[i] + ins, o2[j] + ins), corner(o1[i + 1] - ins, o2[j] + ins), corner(o1[i + 1] - ins, o2[j + 1] - ins), corner(o1[i] + ins, o2[j + 1] - ins)]);
+        const c4 = [key(i, j), key(i + 1, j), key(i + 1, j + 1), key(i, j + 1)].map((k) => nodes.get(k));
+        if (c4.some((n) => !n) || edges.has(`${key(i, j)}d`)) continue;
+        const mx = c4.reduce((v, n) => v + n.x / 4, 0);
+        const my = c4.reduce((v, n) => v + n.y / 4, 0);
+        parks.push(c4.map((n) => { const l = Math.hypot(n.x - mx, n.y - my) || 1; const f = Math.max(0.3, (l - 24) / l); return [mx + (n.x - mx) * f, my + (n.y - my) * f]; }));
       }
     }
   }
   NET = {
-    o1, o2, main1, main2, nodes, edges, adj, cut, river, lake, parks, crossT, key,
-    /** 完整的道路直線（底圖用）：[[起點, 終點], main] */
-    lines: [
-      ...o1.map((o, k) => [[[C0[0] + N1[0] * o - D1[0] * L, C0[1] + N1[1] * o - D1[1] * L], [C0[0] + N1[0] * o + D1[0] * L, C0[1] + N1[1] * o + D1[1] * L]], main1[k]]),
-      ...o2.map((o, k) => [[[C0[0] + N2[0] * o - D2[0] * L, C0[1] + N2[1] * o - D2[1] * L], [C0[0] + N2[0] * o + D2[0] * L, C0[1] + N2[1] * o + D2[1] * L]], main2[k]]),
-    ],
+    nodes, edges, adj, cut, river, lake, parks, crossT, key, grid: gridOf(nodes, edges),
   };
   return NET;
 }
 
-const dotN = (p, n) => (p[0] - C0[0]) * n[0] + (p[1] - C0[1]) * n[1];
-const idx = (arr, v) => {
-  let lo = 0;
-  let hi = arr.length - 1;
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arr[m] <= v) lo = m; else hi = m; }
-  return lo;
-};
+/** 路段的空間索引：每格 CELL 公尺 */
+const CELL = 120;
+function gridOf(nodes, edges) {
+  const g = new Map();
+  edges.forEach((e) => {
+    const a = nodes.get(e.a); const b = nodes.get(e.b);
+    for (let x = Math.floor(Math.min(a.x, b.x) / CELL); x <= Math.floor(Math.max(a.x, b.x) / CELL); x += 1) {
+      for (let y = Math.floor(Math.min(a.y, b.y) / CELL); y <= Math.floor(Math.max(a.y, b.y) / CELL); y += 1) {
+        const k = `${x},${y}`; if (!g.has(k)) g.set(k, []); g.get(k).push(e);
+      }
+    }
+  });
+  return g;
+}
 
 /** 點到河道中心線的距離（公尺） */
 export function riverDist(p) {
@@ -145,35 +187,34 @@ export function riverDist(p) {
 }
 
 /**
- * 點所在街廓的四條邊（可以從這個點走上的路段）。
+ * 附近可以走上的路段：由近到遠。建築一律從最近的路進出，不會斜切過街廓；
+ * 最近的路被封住時才改走下一條。
  * @returns {{ edge:object, t:number, q:number[], off:number }[]} t 為落在路段上的比例，q 為路邊的落點，off 為離道路的距離
  */
-export function accessOf(p) {
+export function accessOf(p, max = 3) {
   const net = roadNet();
-  const i = idx(net.o1, dotN(p, N1));
-  const j = idx(net.o2, dotN(p, N2));
-  const out = [];
-  [[i, j, 'a'], [i + 1, j, 'a'], [i, j, 'b'], [i, j + 1, 'b']].forEach(([a, b, dir]) => {
-    const e = net.edges.get(`${a}_${b}${dir}`);
-    if (!e) return;
-    const A = net.nodes.get(e.a);
-    const B = net.nodes.get(e.b);
-    const dx = B.x - A.x;
-    const dy = B.y - A.y;
-    const t = Math.max(0, Math.min(1, ((p[0] - A.x) * dx + (p[1] - A.y) * dy) / (dx * dx + dy * dy)));
-    const q = [A.x + dx * t, A.y + dy * t];
-    // 不能跨河走上道路（橋上的落點除外）
-    if (net.crossT(p, q) != null) return;
-    out.push({ edge: e, t, q, off: Math.hypot(q[0] - p[0], q[1] - p[1]) });
-  });
-  return out;
+  const cx = Math.floor(p[0] / CELL); const cy = Math.floor(p[1] / CELL);
+  const seen = new Set(); const out = [];
+  for (let r = 1; r <= 3 && !out.length; r += 1) {
+    for (let x = cx - r; x <= cx + r; x += 1) for (let y = cy - r; y <= cy + r; y += 1) (net.grid.get(`${x},${y}`) || []).forEach((e) => {
+      if (seen.has(e.id)) return; seen.add(e.id);
+      const A = net.nodes.get(e.a); const B = net.nodes.get(e.b);
+      const dx = B.x - A.x; const dy = B.y - A.y;
+      const t = Math.max(0, Math.min(1, ((p[0] - A.x) * dx + (p[1] - A.y) * dy) / (dx * dx + dy * dy)));
+      const q = [A.x + dx * t, A.y + dy * t];
+      out.push({ edge: e, t, q, off: Math.hypot(q[0] - p[0], q[1] - p[1]) });
+    });
+  }
+  // 不能跨河走上道路
+  out.sort((a, b) => a.off - b.off);
+  const ok = [];
+  for (let i = 0; i < out.length && i < 12 && ok.length < max; i += 1) if (net.crossT(p, out[i].q) == null) ok.push(out[i]);
+  return ok;
 }
 
 /** 最近的道路（路邊落點、法線方向） */
 export function nearestRoad(p) {
-  const a = accessOf(p);
-  if (!a.length) return null;
-  return a.reduce((m, x) => (x.off < m.off ? x : m));
+  return accessOf(p, 1)[0] || null;
 }
 
 /** 最小堆積 */
@@ -234,10 +275,12 @@ export function roadRoute(from, to, opts = {}) {
       path, lengthM: len, costM: len, mainM: 0, bridges: [], nodes: [], edges: [], hordes: [], road: false,
     };
   };
-  const A = accessOf(P);
-  const B = accessOf(Q);
-  // 同一個街廓：直接走過去
-  const sameBlock = A.length && B.length && A.some((x) => B.some((y) => y.edge.id === x.edge.id)) && net.crossT(P, Q) == null && straight < 260;
+  // 從最近、沒有被封住的路進出
+  const openOf = (list) => { const o = list.filter((x) => !blocked.has(x.edge.id)); return o.filter((x) => x.off <= o[0].off + 6); };
+  const A = openOf(accessOf(P));
+  const B = openOf(accessOf(Q));
+  // 同一段路的鄰居：直接走過去
+  const sameBlock = A.length && B.length && A.some((x) => B.some((y) => y.edge.id === x.edge.id)) && net.crossT(P, Q) == null && straight < 90;
   if (!A.length || !B.length || sameBlock || straight < 30) return direct();
   const speedOf = (e) => {
     let k = 1;

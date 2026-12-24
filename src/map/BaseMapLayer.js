@@ -2,8 +2,9 @@ import L from 'leaflet';
 import { zoneValue, zoneIndexAt, ZONE_THRESHOLDS as TH } from '../config/zones.js';
 import { WORLD_BOUNDS as WB } from '../config/world.js';
 import {
-  roadNet, toM, fromM, rhash, WORLD_W, WORLD_H,
+  roadNet, nearestRoad, toM, fromM, rhash, WORLD_W, WORLD_H,
 } from './roads.js';
+import { generateWorldPois } from './WorldGen.js';
 
 /**
  * v19：繪本插畫風底圖（取代 OpenStreetMap 與區域底色）。
@@ -29,6 +30,13 @@ export function dangerAt(lat, lon) {
   const lo = i ? TH[i - 1] : TH[0] - (TH[1] - TH[0]);
   const hi = TH[i] ?? TH[TH.length - 1] + (TH[1] - TH[0]);
   return Math.max(0, Math.min(5, i - 0.5 + (v - lo) / (hi - lo)));
+}
+
+/** 每個地點接到最近道路的小徑 */
+let LANES = null;
+function driveways() {
+  if (!LANES) LANES = generateWorldPois().map((p) => { const m = toM(p.lat, p.lon); const r = nearestRoad(m); return r && r.off < 90 ? [m, r.q] : null; }).filter(Boolean);
+  return LANES;
 }
 
 const densify = (pts, step = 30) => pts.flatMap(([x, y], i) => {
@@ -138,10 +146,11 @@ export const BaseMapLayer = L.GridLayer.extend({
     }
 
     // ---------- 道路（被河切斷的支線畫到河邊為止） ----------
+    const lanes = driveways().filter(([a, b]) => near(a[0], a[1], b[0], b[1]));
     const segs = [];
     net.edges.forEach((e) => {
       const a = net.nodes.get(e.a); const b = net.nodes.get(e.b);
-      if (near(a.x, a.y, b.x, b.y)) segs.push({ pts: [[a.x, a.y], [b.x, b.y]], main: e.main, e, seed: rhash(a.i, a.j, e.id.endsWith('a') ? 1 : 2) * 1e6 });
+      if (near(a.x, a.y, b.x, b.y)) segs.push({ pts: [[a.x, a.y], [b.x, b.y]], main: e.main, lane: e.lane, e, seed: rhash(a.i, a.j, e.id.endsWith('a') ? 1 : 2) * 1e6 });
     });
     net.cut.forEach((c) => {
       const a = net.nodes.get(c.a); const b = net.nodes.get(c.b);
@@ -152,7 +161,9 @@ export const BaseMapLayer = L.GridLayer.extend({
       segs.push({ pts: [[a.x, a.y], at(c.t - gap)], main: false, seed: rhash(a.i, a.j, 5) * 1e6 });
       segs.push({ pts: [at(c.t + gap), [b.x, b.y]], main: false, seed: rhash(a.i, a.j, 6) * 1e6 });
     });
-    segs.filter((s) => !s.main).forEach((s) => stroke(s.pts, px(11), ROAD));
+    lanes.forEach((l) => stroke(l, px(4.5), '#e6d7b4'));
+    segs.filter((s) => s.lane).forEach((s) => stroke(s.pts, px(8), ROAD));
+    segs.filter((s) => !s.main && !s.lane).forEach((s) => stroke(s.pts, px(11), ROAD));
     segs.filter((s) => s.main).forEach((s) => stroke(s.pts, px(17), ROAD));
     segs.forEach((s) => {
       const [[x0, y0], [x1, y1]] = s.pts;

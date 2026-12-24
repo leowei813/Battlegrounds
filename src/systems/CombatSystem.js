@@ -5,6 +5,7 @@ import { ALL_ENEMIES, ELITE_MUL, defReduce, HOME_DEFENSE_DOWN } from '../config/
 import { chance, randFloat, pick, uid } from '../utils/math.js';
 import { xpToNext, MAX_SURVIVOR_LEVEL } from '../config/survivors.js';
 import { WorldEventSystem } from './WorldEventSystem.js';
+import { SPLASH_TARGETS, BLEED_SECS, SUPPRESS_MAX, RAMP } from '../config/weaponTraits.js';
 
 const STEP = 0.1; // 秒
 const MAX_TIME = 90;
@@ -232,6 +233,21 @@ export class CombatSystem {
     let t = 0;
     const alive = (arr) => arr.filter((u) => u.hp > 0);
     const kills = [];
+    const bleeds = []; // 弓弩「撕裂」：{ from, to, dmg（每秒）, left（剩幾次）, cd }
+
+    /** 武器專長造成的額外傷害（散射、撕裂）：計入攻擊者的傷害與擊殺 */
+    const extraHit = (from, to, amount, label) => {
+      const dmg = Math.max(1, Math.round(amount));
+      to.hp -= dmg;
+      from.dealt = (from.dealt || 0) + dmg;
+      to.taken = (to.taken || 0) + dmg;
+      if (label) push(t, `${from.name} ${label} ${to.name} -${dmg}`, from.side === 'team' ? 'hit' : 'hurt');
+      if (to.hp <= 0) {
+        push(t, `☠️ ${to.name} 倒下`, to.side === 'enemy' ? 'kill' : 'down');
+        if (to.side === 'enemy') kills.push(to);
+        from.kills = (from.kills || 0) + 1;
+      }
+    };
 
     const attack = (atkUnit, targets) => {
       const target = atkUnit.side === 'enemy'
@@ -241,12 +257,19 @@ export class CombatSystem {
         push(t, `${atkUnit.name} 的攻擊被 ${target.name} 閃避`, 'miss');
         return;
       }
-      let atk = atkUnit.atk;
+      const wx = atkUnit.skills;
+      let atk = atkUnit.atk * (1 - (atkUnit.suppressed || 0));
+      // 武器專長：猛攻（越打越強）、獵殺（精英與首領）
+      if (wx.wRamp) {
+        atkUnit.shots = (atkUnit.shots || 0) + 1;
+        atk *= Math.min(RAMP.max, wx.wRamp + RAMP.step * atkUnit.shots);
+      }
+      if (wx.wHunt && (target.boss || target.elite)) atk *= 1 + wx.wHunt;
       if (atkUnit.skills.rage && atkUnit.hp / atkUnit.maxHp < 0.3) atk *= 1 + atkUnit.skills.rage;
       const crit = (atkUnit.firstHit && atkUnit.skills.firstStrikeCrit) || chance(atkUnit.crit + gapCrit(atkUnit, target));
       atkUnit.firstHit = false;
       const raw = atk * randFloat(0.9, 1.1) * (crit ? atkUnit.critDmg : 1);
-      const dmg = Math.max(1, Math.round(raw * defReduce(target.def)));
+      const dmg = Math.max(1, Math.round(raw * defReduce(target.def * (1 - (wx.wPierce || 0)))));
       target.hp -= dmg;
       // 傷害統計
       atkUnit.dealt = (atkUnit.dealt || 0) + dmg;
@@ -267,6 +290,10 @@ export class CombatSystem {
         if (target.side === 'enemy') kills.push(target);
         atkUnit.kills = (atkUnit.kills || 0) + 1;
       }
+      // 武器專長：壓制、撕裂、散射
+      if (wx.wSup) target.suppressed = Math.min(SUPPRESS_MAX, (target.suppressed || 0) + wx.wSup);
+      if (wx.wBleed && target.hp > 0) bleeds.push({ from: atkUnit, to: target, dmg: (raw * wx.wBleed) / BLEED_SECS, left: BLEED_SECS, cd: 1 });
+      if (wx.wSplash) alive(targets).filter((x) => x !== target).slice(0, SPLASH_TARGETS).forEach((o) => extraHit(atkUnit, o, dmg * wx.wSplash, '散射波及'));
       // 戰士橫掃
       if (atkUnit.skills.cleaveChance && chance(atkUnit.skills.cleaveChance)) {
         const others = alive(targets).filter((x) => x !== target);
@@ -287,6 +314,15 @@ export class CombatSystem {
     const maxT = opts.maxTime || MAX_TIME;
     while (t < maxT && alive(team).length && alive(foes).length) {
       t += STEP;
+      for (let i = bleeds.length - 1; i >= 0; i -= 1) {
+        const b = bleeds[i];
+        b.cd -= STEP;
+        if (b.to.hp > 0 && b.cd > 1e-9) continue;
+        if (b.to.hp > 0) extraHit(b.from, b.to, b.dmg);
+        b.left -= 1;
+        b.cd = 1;
+        if (b.left <= 0 || b.to.hp <= 0) bleeds.splice(i, 1);
+      }
       for (const u of [...team, ...foes]) {
         if (u.hp <= 0) continue;
         const opponents = alive(u.side === 'team' ? foes : team);

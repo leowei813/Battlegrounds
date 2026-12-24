@@ -98,7 +98,7 @@ export class RoadEventSystem {
           if (gen > 30) { hidden = true; break; }
         }
         if (hidden || now >= end) continue;
-        const edge = pickEdge(`rev:${type}:${slot}:${e}:${gen}`, () => true);
+        const edge = pickEdge(`rev:${type}:${slot}:${e}:${gen}`, (x) => slot % 4 === 3 || x.main); // 四分之三在主幹道
         make(`${type === 'block' ? 'rb' : 'rc'}_${slot}_${e}_${gen}`, type, slot, edge, { gen, rec: recId, until: end });
       }
     });

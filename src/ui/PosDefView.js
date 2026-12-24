@@ -8,6 +8,7 @@ import { PosDefSystem, pointsOf } from '../systems/PosDefSystem.js';
 import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js';
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { zombieArtCanvas } from './zombieArt.js';
+import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame, drawSpot, drawBeam } from './turretArt.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
@@ -30,9 +31,6 @@ function img(key, make) {
 const facImg = (t, lv) => { const k = `f${t}${Math.min(3, lv)}`; if (!IMG.has(k)) { const r = facIcon(t, Math.min(3, lv)); const im = new Image(); im.src = r.src; im.ar = r.h / r.w; IMG.set(k, im); } return IMG.get(k); };
 /** 每張設施圖的底座：[中心 x, 中心 y, 底座寬]（佔圖片寬、高、寬的比例），第 4 個是底座佔格子的比例 */
 const FAC_BASE = {
-  mg1: [0.45, 0.71, 0.84], mg2: [0.5, 0.68, 0.98], mg3: [0.44, 0.72, 0.86],
-  fire1: [0.43, 0.76, 0.8], fire2: [0.55, 0.87, 0.73, 0.78], fire3: [0.32, 0.81, 0.6, 0.72],
-  light1: [0.54, 0.89, 0.87, 0.5], light2: [0.35, 0.87, 0.7, 0.55], light3: [0.47, 0.9, 0.56, 0.5],
   spike1: [0.5, 0.6, 0.98], spike2: [0.5, 0.6, 0.98], spike3: [0.5, 0.56, 0.98],
   mine1: [0.5, 0.55, 0.98], mine2: [0.5, 0.56, 0.98], mine3: [0.5, 0.5, 0.98],
   fence1: [0.5, 0.71, 0.98], fence2: [0.47, 0.68, 0.9], fence3: [0.48, 0.7, 0.97],
@@ -456,6 +454,12 @@ function draw(ui, v, t) {
   }
   const items = [];
   const badges = [];
+  // 砲塔瞄準狀態（角度、後座力、目標）；foes 為目前場上的殭屍
+  const foes = [];
+  v.aim = v.aim || {};
+  const adt = Math.min(0.1, Math.max(0, (t - (v.aimT || t)) / 1000));
+  v.aimT = t;
+  const slotGeo = (x, y) => { const [lx, ly] = sc.proj(x - CELL_H, y + CELL_H); const [rx, ry] = sc.proj(x + CELL_H, y - CELL_H); return { tilt: (ry - ly) / (rx - lx), S: (rx - lx) * 0.49 }; };
   const smashed = new Set(pr ? L.rep.smashed || [] : []);
   const hpNow = (key) => (pr ? facHpAt(L.rep, key, pr.w, pr.f) : null);
   const down = (key) => { const h = hpNow(key); return h === null ? !!pr && smashed.has(key) && pr.w >= 4 : h <= 0; };
@@ -463,21 +467,27 @@ function draw(ui, v, t) {
     const [c, r] = cellOf(key);
     const x = COLS[c]; const y = ROWS[r];
     items.push([x + y, () => {
-      const im = facImg(s.t, s.lv);
-      if (!im.complete || !im.naturalWidth) return;
+      const tur = isTurret(s.t);
+      const im = tur ? null : facImg(s.t, s.lv);
+      if (im && (!im.complete || !im.naturalWidth)) return;
       const [cx, cy, bw0, fill = 0.88] = FAC_BASE[`${s.t}${Math.min(3, s.lv)}`] || [0.5, 0.7, 0.9];
       // 格子左右兩角：決定底座寬度與地面傾斜角度
       const [lx, ly] = sc.proj(x - CELL_H, y + CELL_H); const [rx, ry] = sc.proj(x + CELL_H, y - CELL_H);
       const fw = ((rx - lx) * fill) / bw0;
-      const fh = fw * (im.ar || 1);
+      const fh = fw * (tur ? (s.t === 'light' ? 1.15 : 0.95) : im.ar || 1);
       const [a, q] = sc.proj(x, y);
       // 地墊：設施踩在壓實的泥土上，邊緣有陰影
       ctx.save(); ctx.shadowColor = '#000'; ctx.shadowBlur = 7; ctx.lineWidth = 0.8;
       diamond(x, y, CELL_H + 0.12, null, '#2b2a1fd9'); ctx.shadowBlur = 0; diamond(x, y, CELL_H + 0.12, '#6b6448aa', '#4a452f66'); ctx.restore();
       ctx.save();
       if (s.dmg || down(key)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
-      ctx.transform(1, (ry - ly) / (rx - lx), 0, 1, a, q);
-      ctx.drawImage(im, -fw * cx, -fh * cy, fw, fh);
+      if (tur) {
+        const A = v.aim[key]; const G = slotGeo(x, y);
+        drawTurret(ctx, turretKey(s), A ? A.a : REST, a, q, G.S, G.tilt, A ? A.kick : 0);
+      } else {
+        ctx.transform(1, (ry - ly) / (rx - lx), 0, 1, a, q);
+        ctx.drawImage(im, -fw * cx, -fh * cy, fw, fh);
+      }
       ctx.restore();
       if ((s.dmg && !L) || down(key)) { ctx.font = `${Math.round(11 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - fh * 0.85); }
       if (!pr) badges.push(() => {
@@ -512,7 +522,7 @@ function draw(ui, v, t) {
     const R = (i, kk) => { const s0 = Math.sin(i * 127.1 + kk * 311.7 + pr.w * 17.3) * 43758.5453; return s0 - Math.floor(s0); };
     const mix = Object.keys(PDEF_ZT);
     // v19.21：會攻擊的設施（照明、受損中的不算）；被打的殭屍顯示血條與攻擊特效
-    const guns = Object.entries(st.slots).filter(([key, s2]) => s2.t !== 'light' && !down(key)).map(([key, s2]) => { const [c, r] = cellOf(key); return { t: s2.t, x: COLS[c], y: ROWS[r] }; });
+    const guns = Object.entries(st.slots).filter(([key, s2]) => s2.t !== 'light' && !isTurret(s2.t) && !down(key)).map(([key, s2]) => { const [c, r] = cellOf(key); return { t: s2.t, x: COLS[c], y: ROWS[r] }; });
     let leakN = 0; let hitN = 0;
     for (let i = 0; i < N; i += 1) if (!(R(i, 4) < killRate)) leakN += 1;
     for (let i = 0; i < N; i += 1) {
@@ -552,11 +562,12 @@ function draw(ui, v, t) {
           ctx.fillStyle = hp < 0.35 ? '#ff5252' : '#ffb300'; ctx.fillRect(a - bw / 2, by, bw * hp, 1.6);
         }
       }]);
+      foes.push({ id: `${pr.w}:${i}`, x: x0, y: yy, hp });
       if (hp < 1 && guns.length) {
         // 依射程挑攻擊的設施：貼近的陷阱、火焰優先，遠的由機槍射擊
-        const RG = { mine: 4, spike: 4, fence: 4, fire: 10, mg: 26 };
+        const RG = { mine: 4, spike: 4, fence: 4 };
         const inR = guns.map((gg) => [gg, Math.hypot(gg.x - x0, gg.y - yy)]).filter(([gg, d]) => d <= RG[gg.t]).sort((m, n) => RG[m[0].t] - RG[n[0].t] || m[1] - n[1]);
-        const gsel = inR.length ? inR[i % Math.min(2, inR.length)][0] : guns.find((gg) => gg.t === 'mg');
+        const gsel = inR.length ? inR[i % Math.min(2, inR.length)][0] : null;
         if (gsel && fx.length < (mob ? 10 : 16)) fx.push([gsel, x0, yy, i]);
       }
     }
@@ -586,16 +597,56 @@ function draw(ui, v, t) {
       items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = Math.min(1, p * 6, (1 - p) * 6); drawZ(ctx, sp, a, q, zw * 1.1); ctx.restore(); }]);
     }
   }
+  // 砲塔各自鎖定一隻，轉到位才開火；沒有敵人時緩慢掃視
+  const taken = {};
+  const lit = {};
+  const shots = [];
+  Object.entries(st.slots).forEach(([key, s]) => {
+    if (!isTurret(s.t)) return;
+    const [c, r] = cellOf(key); const gx = COLS[c]; const gy = ROWS[r];
+    const A = v.aim[key] = v.aim[key] || { a: REST, kick: 0, tid: null, shot: 0 };
+    A.kick *= Math.exp(-adt * 14);
+    if (down(key) || s.dmg) return;
+    if (s.t === 'light') {
+      // 光圈平順移到目標；沒有敵人時在前方來回掃（建造頁光束調淡，不蓋住格子）
+      const f = pickTarget(foes, gx, gy, TURRET_RANGE.light, A.tid, lit);
+      A.tid = f?.id || null;
+      if (f) lit[f.id] = (lit[f.id] || 0) + 1;
+      const tx = f ? f.x : gx + Math.sin(t / 1900 + c) * 12; const ty = f ? f.y : gy - 20 + Math.cos(t / 2600 + r) * 5;
+      const e = 1 - Math.exp(-adt * 4);
+      A.sx = A.sx == null ? tx : A.sx + (tx - A.sx) * e; A.sy = A.sy == null ? ty : A.sy + (ty - A.sy) * e;
+      const G = slotGeo(gx, gy); const [px, py] = sc.proj(gx, gy); const [qx, qy] = sc.proj(A.sx, A.sy);
+      A.a = angleTo(qx - px, qy - py, G.tilt);
+      const rr = G.S * (0.95 + 0.2 * Math.min(3, s.lv));
+      items.push([-1e6, () => drawSpot(ctx, qx, qy, rr, G.tilt, t)]);
+      for (let n = 0; n < (s.lv >= 3 ? 2 : 1); n += 1) { const m = muzzleAt(turretKey(s), n, A.a, px, py, G.S, G.tilt); shots.push(() => { ctx.save(); if (!L) ctx.globalAlpha = 0.4; drawBeam(ctx, m, qx, qy - rr * 0.1, rr, G.S); ctx.restore(); }); }
+      return;
+    }
+    const z = pickTarget(foes, gx, gy, TURRET_RANGE[s.t], A.tid, taken);
+    A.tid = z?.id || null;
+    if (!z) { [A.a] = turnTo(A.a, REST + Math.sin(t / 1700 + c * 1.3 + r) * 0.5, adt * 1.2); return; }
+    taken[z.id] = (taken[z.id] || 0) + 1;
+    const G = slotGeo(gx, gy); const [px, py] = sc.proj(gx, gy); const [zx, zy] = sc.proj(z.x, z.y);
+    const [na, off] = turnTo(A.a, angleTo(zx - px, zy - py, G.tilt), adt * 5.5);
+    A.a = na;
+    if (off > 0.16) return;
+    const [hx, hy] = sc.proj(z.x, z.y, 1.6);
+    const at = (n) => muzzleAt(turretKey(s), n, na, px, py, G.S, G.tilt);
+    if (s.t === 'mg') {
+      const rate = [0, 130, 95, 55][Math.min(3, s.lv)]; const shot = Math.floor(t / rate);
+      if (shot !== A.shot) { A.shot = shot; A.kick = 0.07; }
+      shots.push(() => drawGunfire(ctx, { lv: s.lv, m: at(shot), S: G.S, shot, age: (t % rate) / rate }, hx, hy, t));
+    } else for (let n = 0; n < (s.lv >= 3 ? 2 : 1); n += 1) shots.push(() => drawFlame(ctx, { m: at(n), S: G.S }, hx, hy, t, n));
+  });
   items.sort((p, q) => p[0] - q[0]).forEach(([, f]) => f());
   badges.forEach((f) => f());
-  // v19.21：攻擊特效（依設施種類）：機槍黃色曳光、火焰橘色火舌、電網藍色電弧、地雷爆炸、尖刺紅色火花
+  shots.forEach((f) => f());
+  // v19.21：其他設施的攻擊特效：電網藍色電弧、地雷爆炸、尖刺紅色火花
   fx.forEach(([gg, x, y, i]) => {
     const [a, q] = sc.proj(gg.x, gg.y, 2.5); const [c, d] = sc.proj(x, y, 1.2);
     const on = (Math.floor(t / 90) + i) % 3 !== 0;
     ctx.save();
-    if (gg.t === 'mg') { if (on) { const u = (t / 260 + i * 0.31) % 1; const u2 = Math.min(1, u + 0.3); ctx.lineWidth = 0.9; ctx.strokeStyle = '#fff59d'; ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 3; ctx.beginPath(); ctx.moveTo(a + (c - a) * u, q + (d - q) * u); ctx.lineTo(a + (c - a) * u2, q + (d - q) * u2); ctx.stroke(); } }
-    else if (gg.t === 'fire') { const gr = ctx.createLinearGradient(a, q, c, d); gr.addColorStop(0, '#ffeb3bdd'); gr.addColorStop(1, '#ff6d0000'); ctx.strokeStyle = gr; ctx.lineWidth = 3 * k + 1.5; ctx.lineCap = 'round'; ctx.shadowColor = '#ff6d00'; ctx.shadowBlur = 5; ctx.beginPath(); ctx.moveTo(a, q); ctx.lineTo(c, d); ctx.stroke(); }
-    else if (gg.t === 'fence') { ctx.strokeStyle = '#80d8ff'; ctx.lineWidth = 1.4; ctx.shadowColor = '#00b0ff'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.moveTo(a, q); for (let j = 1; j <= 5; j += 1) { const u = j / 5; ctx.lineTo(a + (c - a) * u + (j < 5 ? Math.sin(t / 40 + j * 2 + i) * 4 : 0), q + (d - q) * u + (j < 5 ? Math.cos(t / 37 + j) * 3 : 0)); } ctx.stroke(); }
+    if (gg.t === 'fence') { ctx.strokeStyle = '#80d8ff'; ctx.lineWidth = 1.4; ctx.shadowColor = '#00b0ff'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.moveTo(a, q); for (let j = 1; j <= 5; j += 1) { const u = j / 5; ctx.lineTo(a + (c - a) * u + (j < 5 ? Math.sin(t / 40 + j * 2 + i) * 4 : 0), q + (d - q) * u + (j < 5 ? Math.cos(t / 37 + j) * 3 : 0)); } ctx.stroke(); }
     else if (gg.t === 'mine') { const u = (t / 500 + i * 0.37) % 1; ctx.strokeStyle = `rgba(255,171,64,${1 - u})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(c, d, (2 + u * 7) * (k * 0.6 + 0.4), 0, 7); ctx.stroke(); }
     else { ctx.fillStyle = '#ff8a80'; for (let j = 0; j < 3; j += 1) { ctx.beginPath(); ctx.arc(c + Math.sin(t / 50 + j * 2 + i) * 5, d + 4 + Math.cos(t / 60 + j) * 2, 1.6, 0, 7); ctx.fill(); } }
     ctx.restore();

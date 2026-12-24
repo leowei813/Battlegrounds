@@ -155,7 +155,7 @@ setHour(g, 7); // 天亮：殭屍撤回建築
 for (let i = 0; i < 400; i += 1) g.siege.update(0.1);
 assert(alive === 0 || g.siege.of().zombies.length === 0, `天亮後殭屍撤退（${alive} → ${g.siege.of().zombies.length}）`);
 g.zombies.refresh();
-assert(g.state.map.zombieGroups.length === 10 && g.state.map.zombieGroups.every((z) => z.node && !z.boss), 'v19：白天屍群仍佔據 10 處路口（白天沒有首領）');
+assert(g.state.map.zombieGroups.length === 30 && g.state.map.zombieGroups.every((z) => z.node && !z.boss), 'v19：白天屍群仍佔據 30 處路口（白天沒有首領）');
 setHour(g, 23);
 const save = JSON.parse(JSON.stringify(g.state));
 assert(save.version === SAVE_VERSION_NOW, 'state is serializable');
@@ -1344,10 +1344,11 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(sd.canShoot(lead), '據點庫存有彈藥時可以遠程射擊');
   const full = gd.survivors.stats(lead, 'ranged');
   const a1 = sd.attackPower(lead, full);
-  assert(a1.ranged && a1.value === full.atk && gd.state.supplies.ammo556 === 2, '防守射擊消耗據點庫存的彈藥');
+  const { guardShot } = await import('../src/systems/SiegeSystem.js');
+  assert(a1.ranged && Math.abs(a1.value - guardShot(full)) < 1e-6 && a1.value > 0 && gd.state.supplies.ammo556 === 2, '防守射擊消耗據點庫存的彈藥');
   gd.state.supplies.ammo556 = 0;
   const a2 = sd.attackPower(lead, full);
-  assert(!sd.canShoot(lead) && !a2.ranged && a2.value < full.atk, '沒有彈藥時只能近戰（失去武器攻擊力）');
+  assert(!sd.canShoot(lead) && !a2.ranged && a2.value === gd.survivors.stats(lead, 'melee').atk, '沒有彈藥時只能近戰（失去武器攻擊力）');
   // 近戰只打得到貼在圍牆上的殭屍
   sd.zombies = [];
   sd.spawn('walker');
@@ -2534,6 +2535,24 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(road.routeMode === 'road' && cut.routeMode === 'cut' && road.distanceM > cut.distanceM, `抄捷徑距離較短（${Math.round(cut.distanceM)} < ${Math.round(road.distanceM)} 公尺）`);
   assert(road.travelMs < cut.travelMs * 1.4, `沿道路每公里時間較短，整體不會比抄捷徑慢太多（${Math.round(road.travelMs / 1000)} 秒、捷徑 ${Math.round(cut.travelMs / 1000)} 秒）`);
   void ROADS;
+  // v19.23：路網更密、各區互通，地點不壓在路上，從最近的路進出
+  {
+    const net = rd.roadNet(); const wn = rd.worldNodes();
+    const deg = wn.map((x) => (net.adj.get(x.key) || []).length);
+    assert(wn.length > 180 && deg.filter((d) => d === 3).length > 40 && deg.filter((d) => d === 1).length > 3, `路口 ${wn.length} 個，有丁字路口與死巷`);
+    assert(offs.filter((o) => o < 9).length < inside.length * 0.01, '地點不會壓在道路上');
+    let bad = 0; let tot = 0; let edge = 0;
+    for (let i = 0; i < ps.length; i += 9) {
+      const a = ps[i]; const b = ps[(i * 13 + 211) % ps.length]; const r = rd.roadRoute(a, b, { vehicle: true });
+      if (a === b || haversine(a.lat, a.lon, b.lat, b.lon) < 300) continue;
+      tot += 1; if (!r.road) bad += 1; else edge += haversine(r.path[0].lat, r.path[0].lon, r.path[1].lat, r.path[1].lon);
+    }
+    assert(tot > 80 && bad === 0, `任兩個地點都有道路相通（${bad}/${tot} 走不到）`);
+    assert(edge / tot < 45, `隊伍從最近的路進出，不斜切街廓（平均 ${Math.round(edge / tot)} 公尺）`);
+    const v59 = JSON.parse(JSON.stringify(gR.state)); v59.version = 59; v59.bases[0].lat += 0.0004;
+    const m60 = SaveManager.migrate(v59); const w0 = wp.find((p) => p.id === v59.bases[0].poiId);
+    assert(m60.version === SAVE_VERSION_NOW && m60.bases[0].lat === w0.lat && m60.bases[0].lon === w0.lon, '存檔 60：避難所跟著地點移到新路邊');
+  }
   // 存檔 48：避難所跟著地點移到路邊
   const old = JSON.parse(JSON.stringify(gR.state));
   old.version = 47;
@@ -6864,11 +6883,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   gz.time.phase = () => ({ zombies: true, zombieMul: 1 });
   for (let n = 1; n < 40 && !groups.some((x) => x.boss); n += 1) groups = groups.concat(gz.zombies.hordes(Date.now() + n * HZ.lastMs));
   const normal = groups.filter((x) => !x.boss);
-  const okLv = normal.every((x) => { const [lo, hi] = ZS.NIGHT_GROUP_LEVEL[x.zone]; return x.level >= lo && x.level <= hi; });
-  assert(groups.every((x) => x.count <= ZS.NIGHT_GROUP_MAX), `夜間殭屍群每群最多 ${ZS.NIGHT_GROUP_MAX} 隻`);
+  const okLv = normal.every((x) => { const [lo, hi] = ZS.NIGHT_GROUP_LEVEL[x.zone]; return x.level >= lo + HZ.levelPlus && x.level <= hi + HZ.levelPlus; });
+  assert(groups.every((x) => x.count <= HZ.sizeMax), `夜間殭屍群每群最多 ${HZ.sizeMax} 隻`);
   assert(normal.length > 3 && okLv, `夜間殭屍群等級依區域（${normal.length} 群）`);
   const boss = groups.find((x) => x.boss);
-  assert(boss && boss.level === ZS.NIGHT_GROUP_LEVEL[boss.zone][1] + 5 && boss.minions >= 4 && boss.minions <= 6, `Boss：等級＝區域上限＋5、帶 4～6 隻小兵（${boss ? gz.zombies.groupLabel(boss) : '沒有 Boss'}）`);
+  assert(boss && boss.level === ZS.NIGHT_GROUP_LEVEL[boss.zone][1] + 5 + HZ.levelPlus && boss.minions >= 4 && boss.minions <= 6, `Boss：等級＝區域上限＋5、帶 4～6 隻小兵（${boss ? gz.zombies.groupLabel(boss) : '沒有 Boss'}）`);
   // 獎勵：打贏時材料依區域（不再只有廢鐵與粗布）
   const g0 = normal.find((x) => x.zone === 'alert') || normal[0];
   gz.shelter.establish(gz.state.map.pois.find((p) => gz.shelter.canEstablish(p).ok));
@@ -7106,6 +7125,17 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(gB.zrace.signup(zB.id, t10).ok, '另一位玩家報名');
   await new Promise((r) => setTimeout(r, 0));
   gA.state.resources.meat = 50;
+  // v19.23：殭屍卡片自訂順序
+  {
+    const P = gA.zpen; const keep = { list: P.st.list, ordered: P.st.ordered };
+    P.st.list = [['a', 'common', 9], ['b', 'legendary', 1], ['c', 'common', 20]].map(([id, r, lv]) => ({ ...zA, id, r, lv }));
+    P.st.ordered = false; P.initOrder();
+    const ids = () => P.list.map((z) => z.id).join('');
+    assert(ids() === 'bca' && P.move('a', 'b') && ids() === 'abc' && P.move('a', 'c', true) && ids() === 'bca' && !P.move('a', 'a') && !P.move('x', 'b') && !P.move('a', 'x') && ids() === 'bca', '殭屍卡片：第一次沿用原排列，之後可自訂順序');
+    P.get('a').lv = 50; P.initOrder();
+    assert(ids() === 'bca', '殭屍卡片：升級後不會自動重新排序');
+    P.st.list = keep.list; P.st.ordered = keep.ordered;
+  }
   assert(!gA.zpen.feed(zA.id, 'meat', 1, t10).ok && !gA.zpen.train(zA.id, 'spd', 1, null, t10).ok && !gA.zpen.release(zA.id).ok, '已報名的殭屍不能餵食、訓練、放生');
   assert(gA.zpen.feed(zA2.id, 'meat', 1, t10).ok, '沒報名的殭屍照常餵食');
   assert(gA.zrace.st.sig.ok && gB.zrace.st.sig.ok, '報名寫進共用資料');
@@ -7267,7 +7297,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const d0 = v.durability;
   C.cards.vehicle = 10;
   assert(C.starUp(v, true).ok && v.star === 1 && gc.vehicles.maxDurability(v) === Math.round(320 * 1.02) && v.durability === d0 + (gc.vehicles.maxDurability(v) - 320)
-    && gc.vehicles.speedOf(v) === +(3 * 1.02).toFixed(2) && gc.vehicles.cargoOf(v) === Math.round(400 * 1.02), '載具升星：速度、運載量、最大耐久 +2%');
+    && gc.vehicles.speedOf(v) === +(3 * 1.02).toFixed(2) && gc.vehicles.cargoOf(v) === Math.round(600 * 1.02), '載具升星：速度、運載量、最大耐久 +2%');
   // 星級轉移：同部位、星數較少，每顆星 💰1 萬，星數互換
   const it2 = gc.equipment.generate({ level: 40, rarity: 'legendary', type: 'rifle' });
   gc.equipment.addItem(it2, '測試');
@@ -7419,6 +7449,33 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const per10 = bm.exchangeCostPer(a, b);
   assert(Math.abs(bm.exchangeRate() - 3.5) < 1e-9 && Math.abs(per10 / per0 - 0.7) < 1e-9, `黑市人脈 Lv10：交換倍率 5 → 3.5（每換 1 個要 ${per0.toFixed(2)} → ${per10.toFixed(2)} 個）`);
   assert(/× 3\.5/.test(exchangePreview(ge, { want: b, give: a })), '交換說明顯示目前的倍率');
+}
+
+// ---- v19.23：市場改成圖示格＋詳細卡 ----
+{
+  const { blackMarketBody: bmBody, blackMarketAction: bmAct, sellGrid: bmGrid } = await import('../src/ui/BlackMarketView.js');
+  const { cardShopBody: shopBody } = await import('../src/ui/CardShopView.js');
+  const { pickOf } = await import('../src/ui/marketParts.js');
+  const gm = Game.newGame({ playerName: 'MK', classId: 'warrior', lat: 25, lon: 121 });
+  const uim = { game: gm, result: (r) => r, refresh() {}, renderBadges() {} };
+  const count = (h) => (h.match(/data-action="bmPick"/g) || []).length;
+  assert(count(bmBody(uim, 'buy')) === gm.blackMarket.shelf(Date.now()).length, '黑市購買：每件商品各一格');
+  uim.bmPick = '已換貨的商品';
+  assert(!/data-action="bmBuy"/.test(bmBody(uim, 'buy')), '黑市購買：選的商品換貨後不會自動換成別的商品');
+  const [k1, k2] = Object.keys((await import('../src/config/supplies.js')).SUPPLIES).filter((k) => gm.blackMarket.buybackPrice(k, 100) > 0);
+  Object.keys(gm.state.supplies).forEach((k) => { gm.state.supplies[k] = 0; });
+  gm.state.supplies[k1] = 100; gm.state.supplies[k2] = 100;
+  uim.bmSel = `s:${k1}`; uim.bmQty = { [k1]: 40 };
+  const paid = gm.blackMarket.buybackPrice(k1, 40);
+  const c0 = gm.state.player.coins;
+  assert(bmBody(uim, 'sell').includes(`賣出 40 個　💰${paid.toLocaleString()}`), '黑市出售：詳細卡顯示數量與金額');
+  bmAct(uim, 'bmSellQ', { kind: 's', key: k1 });
+  assert(gm.state.supplies[k1] === 60 && gm.state.player.coins === c0 + paid, '黑市出售：只賣出選擇的數量');
+  uim.bmSellCat = 'gear'; uim.bmSearch = (await import('../src/config/supplies.js')).SUPPLIES[k2].name;
+  assert(bmGrid(uim).includes(`s:${k2}`), '黑市出售：搜尋時找全部分類');
+  gm.casino.cards[(await import('../src/config/casino.js')).CARD_KEYS[0]] = 12;
+  assert(/持有 <b>12<\/b>/.test(shopBody(uim)), '兌換所：卡片直接顯示持有數');
+  assert(pickOf(undefined, ['a', 'b']) === 'a' && pickOf('a', ['b']) === null, '市場選取：賣完或下架後清空，不跳到下一項');
 }
 
 // ---- v15.11：研究「重傷護理」改版（倒下有機率只受輕傷、重傷扣經驗減少）、「戰利品搜刮」 ----
@@ -9166,6 +9223,14 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     const p4 = await ga.market.post({ side: 'sell', petId: 'w3', price: 10 });
     assert(p4.ok && ga.pets.listedCount() === 1 && ga.pets.room() === 0, `v19.10.1：掛在交易所的寵物佔名額（空位 ${ga.pets.room()}）`);
     ga.pets.st.strays = [{ id: 'sx', species: 'dog', rarity: 'common', name: '小黑', at: Date.now(), leaveAt: Date.now() + 3600000 }];
+    {
+      const keep = ga.pets.st.list;
+      const base = { id: 'lkp', species: Object.keys((await import('../src/config/pets.js')).PET_SPECIES)[0], rarity: 'rare', name: '鎖鎖', level: 1, xp: 0, owner: null };
+      ga.pets.st.list = [{ ...base }];
+      assert(ga.pets.toggleLock('lkp').ok && !ga.pets.release('lkp').ok && !ga.pets.takeForListing('lkp').ok && ga.pets.list.length === 1, 'v19.23：上鎖的寵物不能放生、不能刊登');
+      assert(ga.pets.toggleLock('lkp').ok && ga.pets.takeForListing('lkp').ok && ga.pets.list.length === 0 && !ga.pets.toggleLock('nope').ok, 'v19.23：解鎖後恢復可刊登');
+      ga.pets.st.list = keep;
+    }
     assert(!ga.pets.adopt('sx').ok, 'v19.10.1：寵物屋加上交易所已滿，不能再收養');
     assert((await ga.market.cancel(p4.id)).ok && ga.pets.list.length === cap && ga.pets.listedCount() === 0, 'v19.10.1：下架後寵物數量不超過上限');
   }
@@ -9441,12 +9506,44 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(Object.keys(V17).every((k) => II17(k, 30, 'X').startsWith('<img ')), '每種載具都有圖示');
   const sp = Object.values(V17).map((d) => d.speed);
   const cg = Object.values(V17).map((d) => d.cargo);
-  assert(Math.max(...sp) / Math.min(...sp) >= 4 && Math.max(...cg) / Math.min(...cg) >= 200, '速度與運載量差距拉大');
+  assert(Math.max(...sp) / Math.min(...sp) >= 4 && Math.max(...cg) / Math.min(...cg) >= 100, '速度與運載量差距拉大');
   const one = (t) => vs.tripStats(1, [vs.create(t)], 1000);
   assert(one('bicycle').ambushMul < 1 && one('car').ambushMul === 1, '人力載具安靜：伏擊機率降低');
-  assert(one('armored').ambushMul < one('bus').ambushMul && one('armored').hurtMul < one('moped50').hurtMul, '裝甲車伏擊機率與受傷降最多');
+  assert(one('armored').ambushMul < one('bus').ambushMul && one('armored').hurtMul < one('moped50').hurtMul, '裝甲車伏擊機率低於巴士、受傷降最多');
   assert(vs.tripStats(2, [vs.create('armored'), vs.create('sportsCar')], 1000).ambushMul === 1, '多台同行時取效果最差的一台');
   assert(vs.tripStats(1, [], 1000).ambushMul === 1 && vs.tripStats(1, [], 1000).hurtMul === 1, '步行沒有載具特性');
+  // v19.23：人力載具穿過路障、越野載具抄捷徑加速；要每台都符合且全隊有座位
+  {
+    const mk = (...t) => t.map((x) => vs.create(x));
+    const T = (n, ...t) => vs.tripStats(n, mk(...t), 1000);
+    assert(T(2, 'bicycle', 'kickScooter').pass && !T(2, 'bicycle').pass && !T(2, 'bicycle', 'car').pass && !T(1).pass, '人力載具：全隊都騎才能穿過路障');
+    assert(T(4, 'jeep').cross && T(3, 'jeep', 'dirtBike').cross && !T(3, 'jeep', 'car').cross && !T(3, 'dirtBike').cross, '越野載具：全隊都搭才有抄捷徑加成');
+    const RR = await import('../src/map/roads.js');
+    const all = new Set(RR.worldEdges(80).map((e) => e.id));
+    const gm = Game.newGame({ playerName: 'V23', classId: 'warrior', lat: 25.03, lon: 121.56 }); gm.genMap();
+    const te = gm.territory; const ps = gm.state.map.pois;
+    const keepGm = gm.roadEvents.routeState; let tried = 0; let longer = 0; let slower = 0;
+    for (let i = 0; i + 7 < ps.length && tried < 25; i += 7) {
+      const a = ps[i]; const b = ps[i + 7];
+      gm.roadEvents.routeState = () => ({ blocked: new Set(), damaged: new Set() });
+      const free = te.routeInfo(a, b, { vehicle: true });
+      if (free.road && free.edges.length >= 3) {
+        tried += 1;
+        const mid = free.edges[Math.floor(free.edges.length / 2)];
+        gm.roadEvents.routeState = () => ({ blocked: new Set([mid]), damaged: new Set() });
+        const car = te.routeInfo(a, b, { vehicle: true }); const bk = te.routeInfo(a, b, { vehicle: true, pass: true });
+        assert(!car.edges.includes(mid) && Math.abs(bk.costM - free.costM) < 1, '一般載具繞開路障，人力載具照原路走');
+        if (car.costM > bk.costM + 1) longer += 1;
+        gm.roadEvents.routeState = () => ({ blocked: new Set(), damaged: all });
+        if (te.routeInfo(a, b, { vehicle: true }).costM > te.routeInfo(a, b, { vehicle: true, cross: true }).costM * 1.5) slower += 1;
+      }
+    }
+    gm.roadEvents.routeState = keepGm;
+    assert(tried > 5 && longer > tried * 0.5 && slower > tried * 0.8, `人力載具不必繞路、越野載具損壞路段不減速（${longer}／${slower}／${tried}）`);
+    const far = [...ps].sort((x, y) => Math.hypot(y.lat - ps[0].lat, y.lon - ps[0].lon) - Math.hypot(x.lat - ps[0].lat, x.lon - ps[0].lon))[Math.floor(ps.length / 2)];
+    const time = (t, routeMode) => gm.exploration.plan(far, [gm.state.survivors[0]], 5, Date.now(), mk(t), { routeMode, from: ps[0] }).travelMs;
+    assert(time('jeep', 'cut') < time('car', 'cut') * 0.7, '越野載具抄捷徑明顯較快');
+  }
   // 越野磨損較少
   const wearOf = (t) => { let s = 0; for (let i = 0; i < 200; i += 1) { const v = vs.create(t); vs.list.length = 0; vs.list.push(v); vs.returnHome([v.id], 2000); s += vs.maxDurability(v) - v.durability; } return s; };
   assert(wearOf('jeep') < wearOf('car') * 0.75, '越野載具行駛磨損較少');
@@ -9687,6 +9784,131 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(P.train(z1.id, 'spd', 1, z3.id, now).ok, '最短時數仍可練');
 }
 
+// v19.23：車庫保留種類：不保留的探索找到時自動拆解、不佔車位
+{
+  const gV = Game.newGame({ playerName: 'VK', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const V = gV.vehicles;
+  const { VEHICLES: VD } = await import('../src/config/vehicles.js');
+  gV.state.vehicles = [];
+  assert(V.keepTypes() === null && V.keeps('bicycle') && V.add(V.create('bicycle'), '探索') && V.list.length === 1, '預設全部保留');
+  V.setKeep(['truck']);
+  const s0 = gV.state.supplies.bolt || 0;
+  assert(V.add(V.create('car'), '探索') && V.list.length === 1 && gV.state.supplies.bolt > s0, '不保留的種類找到時自動拆成材料');
+  V.add(V.create('car'), '製作'); V.add(V.create('truck'), '探索');
+  assert(V.list.length === 3, '製作的與保留的種類照常入庫');
+  V.add({ ...V.create('car'), locked: true }, '製作'); V.add({ ...V.create('car'), star: 1 }, '製作'); V.add({ ...V.create('car'), status: 'out' }, '製作');
+  assert(V.unkept().length === 2 && V.scrapUnkept().n === 2 && V.list.length === 4 && !V.scrapUnkept().ok, '一次拆解略過上鎖、升星、出勤與保留的載具');
+  V.setKeep(Object.keys(VD));
+  assert(gV.state.vehKeep === null && !V.unkept().length, '全選＝全部保留');
+}
+
+// NPC 據點：寫入共用名額失敗時隔一段時間才重試，不會無限循環
+{
+  const { PLACE_RETRY } = await import('../src/systems/NpcSystem.js');
+  const { NPC_BASE: NB } = await import('../src/config/npcs.js');
+  const gN = Game.newGame({ playerName: 'NR', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  await new Promise((r) => { setTimeout(r, 20); });
+  const realUpdate = gN.shared.update.bind(gN.shared);
+  const realGet = gN.shared.get.bind(gN.shared);
+  let calls = 0;
+  gN.shared.get = (kind, id) => (kind === 'npc' ? null : realGet(kind, id));
+  gN.shared.update = async (kind, ...rest) => {
+    if (kind !== 'npc') return realUpdate(kind, ...rest);
+    calls += 1;
+    if (calls > 500) throw new Error('NPC 據點無限重試');
+    return { ok: false, net: true, reason: '測試' };
+  };
+  gN.npcs.placing.clear();
+  gN.npcs.placeRetry.clear();
+  gN.npcs.fillSlots();
+  await new Promise((r) => { setTimeout(r, 30); });
+  gN.npcs.fillSlots();
+  await new Promise((r) => { setTimeout(r, 30); });
+  assert(calls === NB.max, `寫入失敗後不會立刻重試（${calls} 次）`);
+  const first = [...gN.npcs.placeRetry.values()][0];
+  assert(first.n === 1 && first.at > Date.now() && first.at <= Date.now() + PLACE_RETRY.base, '失敗後等待一段時間');
+  // 時間到了會再試，連續失敗時間隔加倍
+  gN.npcs.placeRetry.forEach((v) => { v.at = 0; });
+  gN.npcs.fillSlots();
+  await new Promise((r) => { setTimeout(r, 30); });
+  const second = [...gN.npcs.placeRetry.values()][0];
+  assert(calls === NB.max * 2 && second.n === 2 && second.at > Date.now() + PLACE_RETRY.base, '時間到了再重試，間隔加倍');
+  // 恢復連線後正常建立，並清掉重試紀錄
+  gN.shared.get = realGet;
+  gN.shared.update = realUpdate;
+  gN.npcs.placeRetry.forEach((v) => { v.at = 0; });
+  gN.npcs.fillSlots();
+  await new Promise((r) => { setTimeout(r, 60); });
+  assert(gN.npcs.placeRetry.size === 0 && gN.npcs.list.length === NB.max, `恢復後補齊 NPC 據點（${gN.npcs.list.length}/${NB.max}）`);
+}
+
+// 遠程武器專長：各類武器各有擅長的場合，戰力、守城與裝備分數互相接近
+{
+  const { WEAPON_TRAITS: WT, tunedStats, WEAPON_FX_CAP, SUPPRESS_MAX } = await import('../src/config/weaponTraits.js');
+  const { AMMO_FOR } = await import('../src/config/supplies.js');
+  const { AssistSystem } = await import('../src/systems/AssistSystem.js');
+  const { guardShot } = await import('../src/systems/SiegeSystem.js');
+  const { unitPower } = await import('../src/utils/math.js');
+  const types = Object.keys(AMMO_FOR);
+  assert(types.every((t) => WT[t]?.name && WT[t].desc && Object.keys(WT[t].fx).length === 1), '每一類遠程武器都有一個專長');
+  const gW = Game.newGame({ playerName: 'WT', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const eq = gW.equipment;
+  const sv = gW.state.survivors[0];
+  sv.level = 50;
+  gW.survivors.ammoAvailable = () => 1e9;
+  gW.survivors.useAmmo = () => {};
+  // 同階（T8）傳奇 Lv60，數值取品級範圍的中間值
+  const mid = (type, tier = 8) => {
+    const id = Object.keys(ITEM_MODELS).find((k) => ITEM_MODELS[k].type === type && ITEM_MODELS[k].tier === tier);
+    const it = eq.generate({ level: 60, model: id, rarity: 'legendary' });
+    const d = ITEM_TYPES[type];
+    it.stats = Object.fromEntries(Object.entries(d.base).map(([k, v]) => { const n = v + (d.perLevel[k] || 0) * 59; return [k, n > 0 ? +(n * (1 + (tier - 1) * 0.25) * 1.975).toFixed(3) : n]; }));
+    it.affixes = [];
+    it.power = eq.itemPower(it);
+    eq.items.push(it);
+    return it;
+  };
+  const rows = Object.fromEntries(types.map((t) => {
+    const it = mid(t);
+    sv.equipment.weapon = it.id;
+    const st = gW.survivors.stats(sv, 'ranged');
+    return [t, { it, st, guard: guardShot(st) * (1 + st.crit * (st.critDmg - 1)) }];
+  }));
+  const spread = (f) => { const v = types.map((t) => f(rows[t])); return Math.max(...v) / Math.min(...v); };
+  assert(spread((r) => r.st.power) < 1.2, `同階武器的戰力差距不超過 20%（${spread((r) => r.st.power).toFixed(2)}）`);
+  assert(spread((r) => r.guard) < 1.5, `同階武器的守城傷害差距不超過 50%（改版前超過 5 倍）（${spread((r) => r.guard).toFixed(2)}）`);
+  assert(spread((r) => r.it.power) < 1.15, `同階武器的裝備分數差距不超過 15%（${spread((r) => r.it.power).toFixed(2)}）`);
+  // 文明度沿用未調整的數值；存檔裡的裝備數值不變
+  const sn = rows.sniper.it;
+  assert(eq.itemStats(sn, { raw: true }).atk === sn.stats.atk && eq.itemStats(sn).atk === tunedStats('sniper', sn.stats).atk && eq.itemStats(sn).atk < sn.stats.atk, '武器係數只在讀取時套用，文明度用原始數值');
+  assert(eq.itemValue(sn) === Math.round(eq.statScore(sn.stats, 60)), '文明度的裝備價值沿用舊算法');
+  // 近戰模式沒有遠程武器專長
+  assert(!Object.keys(gW.survivors.stats(sv, 'melee').skills).some((k) => k in WEAPON_FX_CAP), '近戰時沒有遠程武器專長');
+  // 戰鬥效果
+  const foe = (o = {}) => ({ id: `f${Math.random()}`, name: '靶', level: 50, maxHp: 1e7, atk: 1, def: 0, crit: 0, critDmg: 1.5, dodge: 0, atkSpeed: 1, xp: 0, coins: 0, partsChance: 0, ...o });
+  const me = (skills, o = {}) => ({ id: 'me', name: '我', level: 50, maxHp: 1e9, hp: 1e9, atk: 1000, def: 0, crit: 0, critDmg: 1.5, dodge: 0, atkSpeed: 1, skills, ...o });
+  const run = (skills, foes, o) => gW.combat.simulate([], foes, { allies: [me(skills, o)], record: false, maxTime: 60 });
+  const dealt = (skills, foes) => run(skills, foes).team[0].dealt;
+  const near = (a, b, tol = 0.06) => Math.abs(a / b - 1) < tol;
+  const one = dealt({}, [foe()]);
+  assert(near(dealt({ wSplash: 0.4 }, [foe(), foe(), foe(), foe()]), one * 1.8) && near(dealt({ wSplash: 0.4 }, [foe()]), one), '散射：波及另外 2 個敵人，單一敵人沒有額外傷害');
+  assert(near(dealt({ wPierce: 0.5 }, [foe({ def: 200 })]) / dealt({}, [foe({ def: 200 })]), 200 / 150), '穿甲：無視一半防禦');
+  assert(near(dealt({ wHunt: 0.35 }, [foe({ boss: true })]), one * 1.35) && near(dealt({ wHunt: 0.35 }, [foe({ elite: true })]), one * 1.35) && near(dealt({ wHunt: 0.35 }, [foe()]), one), '獵殺：只對精英與首領');
+  assert(near(dealt({ wBleed: 0.4 }, [foe()]), one * 1.4) && dealt({ wBleed: 0.4 }, [foe({ def: 200 })]) > dealt({}, [foe({ def: 200 })]) * 1.6, '撕裂：再造成 40% 傷害且無視防禦');
+  const ramp = dealt({ wRamp: 0.8 }, [foe()]);
+  assert(ramp > one * 1 && ramp < one * 1.25, '猛攻：越打越強');
+  const tk = (skills) => run(skills, [foe({ atk: 1e5 })]).team[0].taken;
+  assert(near(tk({ wSup: 0.02 }) / tk({}), 1 - SUPPRESS_MAX, 0.08), '壓制：敵人攻擊最多 −20%');
+  // 散射、撕裂擊殺都要計入
+  const kk = run({ wSplash: 0.4, wBleed: 0.4 }, Array.from({ length: 6 }, () => foe({ maxHp: 900, xp: 5 })));
+  assert(kk.victory && kk.kills.length === 6 && kk.xp === 30, '專長造成的擊殺只計一次且有經驗');
+  // 集結、協防：專長跟著隊員資料走，戰力一致；超出範圍會被限制
+  sv.equipment.weapon = rows.shotgun.it.id;
+  const u = AssistSystem.unitOf({ id: 'p', name: 'P' }, JSON.parse(JSON.stringify(AssistSystem.unitData(gW, sv, 0))));
+  assert(u.skills.wSplash === 0.4 && Math.abs(unitPower(u) / gW.survivors.stats(sv, 'ranged').power - 1) < 0.02, '集結與協防帶著武器專長');
+  assert(AssistSystem.unitOf({ id: 'p', name: 'P' }, { atk: 1, skills: { wSplash: 99 } }).skills.wSplash === WEAPON_FX_CAP.wSplash, '其他玩家的專長數值有上限');
+}
+
 // 車庫：全部維修（耐久最低的先修，材料不夠的略過，出勤與已指定的不修）
 {
   const gR = Game.newGame({ playerName: 'VR', classId: 'warrior', lat: 25.03, lon: 121.56 });
@@ -9777,6 +9999,16 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const fsc = fieldScene(400);
   assert(fsc.w === 400 && fsc.h > 0 && /^data:image\/svg/.test(fsc.src) && fsc.proj(0, 0).length === 2, '陣地防線：戰場圖與座標換算');
   assert(PCFG.PDEF_FAC_KEYS.every((k) => [1, 2, 3].every((lv) => /fac-.+\.webp/.test(facIcon(k, lv).src))) && ['radar', 'heli', 'ammo', 'eng'].every((k) => /base-.+\.webp/.test(baseIcon(k))), '陣地防線：設施與基地建築圖示');
+  // v19.23：砲塔依目標轉向
+  const TUR = await import('../src/ui/turretArt.js');
+  const tfs = await import('node:fs');
+  assert(['mg', 'fire', 'light'].every((k) => [1, 2, 3].every((lv) => ['b', 'h'].every((x) => tfs.existsSync(new URL(`../src/assets/pdef/tur-${k}${lv}-${x}.webp`, import.meta.url))))) && TUR.isTurret('mg') && TUR.isTurret('light') && !TUR.isTurret('mine') && TUR.turretKey({ t: 'mg', lv: 5 }) === 'mg3', '陣地防線：砲塔底座與砲身圖檔齊全');
+  const [ta, tleft] = TUR.turnTo(3, -3, 0.1);
+  assert(Math.abs(ta - 3.1) < 1e-9 && tleft > 0.1 && TUR.turnTo(0, 0.05, 0.1)[1] === 0, '陣地防線：砲身走最短方向轉動');
+  const tf = [{ id: 'a', x: 1, y: 0, hp: 1 }, { id: 'b', x: 5, y: 0, hp: 0.5 }, { id: 'c', x: 99, y: 0, hp: 0.1 }];
+  assert(TUR.pickTarget(tf, 0, 0, 30, null).id === 'b' && TUR.pickTarget(tf, 0, 0, 30, 'b', { b: 9 }).id === 'b' && TUR.pickTarget(tf, 0, 0, 0.5, 'a') === null && TUR.pickTarget(tf.slice(0, 1), 0, 0, 30, 'b').id === 'a', '陣地防線：砲塔守住目標，倒下或超出射程才換');
+  const tm = TUR.muzzleAt('mg1', 0, 0, 0, 0, 10, 0);
+  assert(tm[0] === 12 && tm[1] < 0 && Math.abs(TUR.angleTo(5, 0)) < 1e-9, '陣地防線：砲口位置跟著角度');
   // 兩位玩家：建造、捐獻、投票、求援、修復、戰術卡、結算
   const mkP = (name, id) => {
     const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });

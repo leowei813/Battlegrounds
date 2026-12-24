@@ -39,7 +39,6 @@ import { pathLength, pointAlong } from '../map/routing.js';
 import { trimReports } from './reportList.js';
 import { ROADS, HORDE } from '../config/roads.js';
 import { roadNet } from '../map/roads.js';
-import { VEHICLES } from '../config/vehicles.js';
 import {
   SUPPLIES, AMMO_FOR, AMMO_PACK_FIGHTS, unitWeight,
 } from '../config/supplies.js';
@@ -216,8 +215,9 @@ export class ExplorationSystem {
     // 連續探索：從上一個地點出發，回程直接回避難所
     const from = fromAt || home;
     // v19：沿道路（主幹道載具較快、繞開封路），或抄捷徑走直線
+    const ride = this.game.vehicles.tripStats(members, vehicles);
     const ropt = {
-      avoidHostile, ignore: this.targetZone(poi), mode: routeMode, vehicle: vehicles.length > 0, avoidHorde,
+      pass: ride.pass, cross: ride.cross, avoidHostile, ignore: this.targetZone(poi), mode: routeMode, vehicle: vehicles.length > 0, avoidHorde,
     };
     const out = this.game.territory.routeInfo(from, poi, ropt);
     const { path } = out;
@@ -226,9 +226,8 @@ export class ExplorationSystem {
     // 沿道路：每公里的時間、油耗與磨損較少
     const div = road ? ROADS.roadPerKmDiv : 1;
     const trip = this.game.vehicles.tripStats(members, vehicles, distanceM / div);
-    // 抄捷徑：越野載具不減速
-    const offroad = vehicles.some((v) => (VEHICLES[v.type]?.traits || []).includes('offroad'));
-    const cutMul = road || offroad ? 1 : ROADS.cutSpeed;
+    // 抄捷徑：越野載具反而更快
+    const cutMul = road ? 1 : ride.cross ? ROADS.cutOffroad : ROADS.cutSpeed;
     // 隊伍速度取最快成員的「技能 + 裝備」探索速度
     const scout = Math.max(0, ...members.map((m) => (this.game.survivors.skillEffects(m).exploreSpeed || 0)
       + (this.game.survivors.stats(m).exploreSpeed || 0)));
@@ -684,7 +683,7 @@ export class ExplorationSystem {
         const ride = this.rideTraits(exp, members);
         // v19：屍群佔據的路口遭遇機率較高；抄捷徑、路口旁的橋上更容易被伏擊
         const base = g.node ? HORDE.ambushChance : AMBUSH_CHANCE;
-        const cut = exp.routeMode === 'cut' ? ROADS.cutAmbush : 1;
+        const cut = exp.routeMode === 'cut' && !ride.cross ? ROADS.cutAmbush : 1;
         const bridge = g.node && (exp.bridges || []).length && (roadNet().adj.get(g.node) || []).some(({ e }) => e.bridge && exp.bridges.includes(e.id)) ? ROADS.bridgeAmbush : 1;
         if (!chance(Math.min(0.95, base * zoneMul * (1 - evade * 1.5) * Math.max(0.2, 1 - this.game.research.bonus('ambushReduce')) * ride.ambushMul * cut * bridge))) {
           exp.travelEvents.push(`👣 悄悄避開了${g.node ? '路口的' : '附近的'}${this.game.zombies.groupLabel(g)}`);
@@ -777,9 +776,9 @@ export class ExplorationSystem {
   /** 這趟出車的載具特性倍率（伏擊機率、受傷） */
   rideTraits(exp, members) {
     const vehicles = (exp.vehicleIds || []).map((id) => this.game.vehicles.get(id)).filter(Boolean);
-    if (!vehicles.length) return { ambushMul: 1, hurtMul: 1 };
+    if (!vehicles.length) return { ambushMul: 1, hurtMul: 1, pass: false, cross: false };
     const t = this.game.vehicles.tripStats(members, vehicles);
-    return { ambushMul: t.ambushMul, hurtMul: t.hurtMul };
+    return { ambushMul: t.ambushMul, hurtMul: t.hurtMul, pass: t.pass, cross: t.cross };
   }
 
   /** 途中遭遇戰：勝利則消滅殭屍群繼續前進，失敗則全隊撤退、探索結束 */
@@ -867,7 +866,7 @@ export class ExplorationSystem {
       + (this.game.survivors.stats(m).exploreSpeed || 0)));
     const speed = this.game.time.exploreSpeedMul(now) * (1 + scout + this.game.research.bonus('exploreSpeed'));
     const trip = this.game.vehicles.tripStats(members, vehicles, 1000);
-    const div = exp.routeMode === 'cut' ? ROADS.cutSpeed : ROADS.roadPerKmDiv;
+    const div = exp.routeMode === 'cut' ? (trip?.cross ? ROADS.cutOffroad : ROADS.cutSpeed) : ROADS.roadPerKmDiv;
     return (MIN_PER_KM_ONE_WAY / 1000) * 60000 / (speed * (trip?.speed || 1) * div);
   }
 
@@ -881,7 +880,8 @@ export class ExplorationSystem {
     const home = this.game.shelter.primary() || exp.from;
     if (!p || !home) return false;
     // 回程路線同樣繞開警戒範圍
-    const route = this.game.territory?.route ? this.game.territory.route(p.pos, home, { avoidHostile: exp.avoidHostile, routeMode: exp.routeMode, avoidHorde: exp.avoidHorde, vehicle: (exp.vehicleIds || []).length > 0 }) : null;
+    const ride = this.rideTraits(exp, exp.memberIds.map((id) => this.game.survivors.get(id)).filter(Boolean));
+    const route = this.game.territory?.route ? this.game.territory.route(p.pos, home, { pass: ride.pass, cross: ride.cross, avoidHostile: exp.avoidHostile, routeMode: exp.routeMode, avoidHorde: exp.avoidHorde, vehicle: (exp.vehicleIds || []).length > 0 }) : null;
     const dist = route?.length > 1 ? pathLength(route) : haversine(p.pos.lat, p.pos.lon, home.lat, home.lon);
     // 移動速度（毫秒/公尺）：取這趟去程或回程的速度；連續探索在同一地點再搜索時去程距離為 0，
     // 以前用去程換算會得到 0 而瞬間回家
@@ -1725,9 +1725,9 @@ export class ExplorationSystem {
     }
     if (cp.stock.vehicle) {
       const find = this.game.vehicles.rollFind(poi.type);
-      if (chance(find.chance * share * (1 + (cb?.vehicle || 0))) && !this.game.vehicles.isFull() && !cp.vehicles.length) {
+      if (chance(find.chance * share * (1 + (cb?.vehicle || 0))) && (!this.game.vehicles.isFull() || !this.game.vehicles.keeps(find.type)) && !cp.vehicles.length) {
         cp.vehicles.push(find.vehicle);
-        extra.push(`🚗 ${this.game.vehicles.def(find.vehicle).name}（耐久 ${find.vehicle.durability}）`);
+        extra.push(`🚗 ${this.game.vehicles.def(find.vehicle).name}（${this.game.vehicles.keeps(find.type) ? `耐久 ${find.vehicle.durability}` : '自動拆解'}）`);
       }
     }
     if (!cp.stock.empty && !cp.stock.partial && chance(pt.blueprintChance * (1 + this.game.research.bonus('blueprintPct')) * share)) {
