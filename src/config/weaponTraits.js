@@ -15,7 +15,7 @@ export const WEAPON_TRAITS = {
   rifle: { name: '穿甲', icon: '🔩', desc: '無視敵人 50% 防禦', tune: { atk: 1.15 }, fx: { wPierce: 0.5 }, score: 1 },
   crossbow: { name: '撕裂', icon: '🩸', desc: '命中後 4 秒內再造成 40% 傷害（無視防禦）', tune: { atk: 1.32 }, fx: { wBleed: 0.4 }, score: 0.78 },
   sniper: { name: '獵殺', icon: '🎯', desc: '對精英與首領傷害 +35%', tune: { atk: 0.88, critDmg: 0.6 }, fx: { wHunt: 0.35 }, score: 0.62 },
-  lmg: { name: '火力全開', icon: '🔥', desc: '傷害從 80% 起，每次攻擊 +1%，最高 125%', tune: { atk: 0.8 }, fx: { wRamp: 0.8 }, score: 1.14 },
+  lmg: { name: '猛攻', icon: '🔥', desc: '傷害從 80% 起，每次攻擊 +1%，最高 125%', tune: { atk: 0.8 }, fx: { wRamp: 0.8 }, score: 1.14 },
 };
 export const SPLASH_TARGETS = 2;
 export const BLEED_SECS = 4;

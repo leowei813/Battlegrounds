@@ -9788,7 +9788,7 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(near(dealt({ wHunt: 0.35 }, [foe({ boss: true })]), one * 1.35) && near(dealt({ wHunt: 0.35 }, [foe({ elite: true })]), one * 1.35) && near(dealt({ wHunt: 0.35 }, [foe()]), one), '獵殺：只對精英與首領');
   assert(near(dealt({ wBleed: 0.4 }, [foe()]), one * 1.4) && dealt({ wBleed: 0.4 }, [foe({ def: 200 })]) > dealt({}, [foe({ def: 200 })]) * 1.6, '撕裂：再造成 40% 傷害且無視防禦');
   const ramp = dealt({ wRamp: 0.8 }, [foe()]);
-  assert(ramp > one * 1 && ramp < one * 1.25, '火力全開：越打越強');
+  assert(ramp > one * 1 && ramp < one * 1.25, '猛攻：越打越強');
   const tk = (skills) => run(skills, [foe({ atk: 1e5 })]).team[0].taken;
   assert(near(tk({ wSup: 0.02 }) / tk({}), 1 - SUPPRESS_MAX, 0.08), '壓制：敵人攻擊最多 −20%');
   // 散射、撕裂擊殺都要計入

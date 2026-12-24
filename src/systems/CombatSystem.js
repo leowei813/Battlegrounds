@@ -259,7 +259,7 @@ export class CombatSystem {
       }
       const wx = atkUnit.skills;
       let atk = atkUnit.atk * (1 - (atkUnit.suppressed || 0));
-      // 武器專長：火力全開（越打越強）、獵殺（精英與首領）
+      // 武器專長：猛攻（越打越強）、獵殺（精英與首領）
       if (wx.wRamp) {
         atkUnit.shots = (atkUnit.shots || 0) + 1;
         atk *= Math.min(RAMP.max, wx.wRamp + RAMP.step * atkUnit.shots);
