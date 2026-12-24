@@ -169,6 +169,7 @@ const POSES = {
   stepA: 'mid-stride walking to the right, the near leg stretched far forward with heel touching the ground, the far leg stretched far back pushing off with the toes, wide open legs, body leaning forward, near arm swung back and far arm reaching forward',
   stepB: 'mid-stride walking to the right, the far leg stretched far forward, the near leg stretched far back pushing off with the toes, wide open legs, body leaning forward, near arm reaching forward and far arm swung back',
   bite: 'lunging attack to the right, upper body thrown forward, both arms stretched out forward with clawed hands grabbing, head pushed forward with the mouth wide open biting',
+  rig: 'side view walking to the right in a wide open stride like a cutout puppet: near arm hanging diagonally backwards to the lower left away from the torso, far arm reaching diagonally forward to the lower right away from the torso, front leg stretched forward, rear leg stretched backward, clear empty background gaps between both arms and the torso and between both legs, both hands and both feet fully visible, nothing held in the hands, no limb overlapping another limb',
   dead: 'dead and defeated, collapsed lying flat on its back on the ground, full body horizontal, limbs limp and spread, eyes closed, head on the left and feet on the right',
 };
 /** 固定配色（避免換姿勢時膚色跑掉） */
@@ -181,12 +182,13 @@ const POSE_LOOK = {
 /** 爬行的殭屍用自己的姿勢 */
 const POSE_OWN = {
   climber: {
+    rig: 'side view crawling on all fours to the right like a cutout puppet: torso horizontal, both arms straight down to the ground and clearly apart from each other, both legs with bent knees clearly apart from each other, clear background gaps between all four limbs, both hands and both feet fully visible',
     stepA: 'crawling fast on all fours to the right, near arm reaching far forward, near leg pulled up under the belly, far arm pushed back, far leg stretched back',
     stepB: 'crawling fast on all fours to the right, near arm pushed back under the chest, near leg stretched far back, far arm reaching far forward, far leg pulled up',
     bite: 'pouncing leap attack to the right, body stretched in the air, both clawed arms stretched forward, mouth wide open',
   },
   night: { pass: 'walking hunched to the right at the passing moment, both legs close together under the body, one knee slightly lifted, arms hanging down in front' },
-  breaker: { bite: 'swinging the big sledgehammer down in front to the right with both hands, hammer head at the lower right, mouth wide open, all arms fully colored grey-green' },
+  breaker: { rig: 'side view walking to the right in a wide open stride like a cutout puppet: near arm hanging diagonally backwards to the lower left holding one big sledgehammer by its handle with the hammer head low behind the body, far arm reaching diagonally forward to the lower right with an empty hand, front leg stretched forward, rear leg stretched backward, clear empty background gaps between arms, torso and legs', bite: 'swinging the big sledgehammer down in front to the right with both hands, hammer head at the lower right, mouth wide open, all arms fully colored grey-green' },
   berserker: { pass: 'running to the right, both legs together under the body at the passing moment, one knee lifted, the other foot flat on the ground, arms bent close to the body' },
 };
 function poseSources(spec) {

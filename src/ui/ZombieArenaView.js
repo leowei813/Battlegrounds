@@ -3,7 +3,7 @@ import { ZSPECIES, ZSTATS, ZSTAT_KEYS, zRarityColor } from '../config/zombiePen.
 import { ZombieArenaSystem as Z, ultOf } from '../systems/ZombieArenaSystem.js';
 import { spotPos } from '../systems/zombieArenaSim.js';
 import { fmtTok } from '../systems/CasinoSystem.js';
-import { zombieImg, zombieArtCanvas } from './zombieArt.js';
+import { zombieImg, zombieArtCanvas, drawZombie, walkFrame, ZPOSE } from './zombieArt.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 
@@ -12,7 +12,7 @@ import { escapeHtml } from '../utils/dom.js';
  */
 export const ARENA_BG = new URL('../assets/scenes/zarena.webp', import.meta.url).href;
 /** 底圖尺寸與場地橢圓（圖片像素） */
-const BG = { w: 1664, h: 1040, cx: 832, cy: 560, rx: 640, ry: 324 };
+const BG = { w: 1664, h: 1040, cx: 836, cy: 590, rx: 640, ry: 312 };
 const TICK_MS = ZARENA.phaseMs / ZARENA.ticks;
 const TOTAL = ZARENA.phases * ZARENA.phaseMs;
 const PAL = ['#42a5f5', '#ec407a', '#66bb6a', '#ab47bc', '#ff7043', '#26c6da', '#d4e157', '#a1887f', '#7986cb', '#26a69a', '#ef5350'];
@@ -299,6 +299,8 @@ function draw(v, sc, cv, box, dragging) {
   if (res.frames[f].crate) items.push({ crate: true, x: z1[0], y: z1[1] });
   items.sort((a, b) => (b.i != null && A[b.i][5] === 1) - (a.i != null && A[a.i][5] === 1) || a.y - b.y);
   const mark = [];
+  const biting = new Set((res.frames[f1].ev || []).filter((e) => e[0] === 'hit' && u > 0.25).map((e) => e[2]));
+  const hurt = new Set((res.frames[f1].ev || []).filter((e) => e[0] === 'hit' && u > 0.5).map((e) => e[1]));
   const showName = follow || !v.mobile;
   items.forEach((o) => {
     const [x, y] = P(o.x, o.y);
@@ -315,7 +317,17 @@ function draw(v, sc, cv, box, dragging) {
       c.fillStyle = col; c.globalAlpha = o.e.mine ? 0.65 : 0.45; c.beginPath(); c.ellipse(x, y, h * 0.4, h * 0.15, 0, 0, Math.PI * 2); c.fill();
       c.globalAlpha = 1; c.strokeStyle = o.e.mine ? '#fff59d' : col; c.lineWidth = o.e.mine ? 2 : 1; c.stroke();
     }
-    if (art) {
+    const wt = Date.now() / 1000;
+    const pose = dead ? ZPOSE.dead : biting.has(o.i) ? ZPOSE.bite : moving ? walkFrame(wt * (o.e.sp === 'berserker' || o.e.sp === 'climber' ? 9 : 6.5) + o.i * 1.7) : ZPOSE.idle;
+    c.save();
+    if (dead) c.globalAlpha = 0.6;
+    if (a[5] === 2) c.globalAlpha = 0.35;
+    if (a[5] === 3 || a[5] === 4) { c.shadowColor = a[5] === 3 ? '#ff1744' : '#80d8ff'; c.shadowBlur = 12; }
+    const lunge = pose === ZPOSE.bite ? Math.sin(Math.min(1, (u - 0.25) / 0.75) * Math.PI) * h * 0.14 * dir : 0;
+    const rec = hurt.has(o.i) && !dead ? -dir * Math.sin((u - 0.5) * 2 * Math.PI) * h * 0.06 : 0;
+    const drawn = drawZombie(c, o.e.sp, x + lunge + rec, y, h * 0.76, pose, dir);
+    c.restore();
+    if (art && !drawn) {
       const w = (h * art.width) / art.height;
       const T = Date.now() / 1000 + o.i;
       c.save();

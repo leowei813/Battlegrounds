@@ -7,7 +7,7 @@ import { RESOURCES } from '../config/constants.js';
 import { PosDefSystem, pointsOf } from '../systems/PosDefSystem.js';
 import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js';
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
-import { zombieArtCanvas } from './zombieArt.js';
+import { zombieArtCanvas, drawZombie, walkFrame, ZPOSE } from './zombieArt.js';
 import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame, drawSpot, drawBeam } from './turretArt.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
@@ -46,7 +46,9 @@ export function facHpAt(rep, key, w, f) {
 }
 /** 殭屍手繪圖（畫布，載入中為 null）；draw 以腳底為基準、等比縮放、面向左 */
 const zImg = (sp) => zombieArtCanvas(sp, '#e53935');
-function drawZ(ctx, sp, a, q, hh) {
+function drawZ(ctx, sp, a, q, hh, frame = 0) {
+  ctx.save(); ctx.fillStyle = 'rgba(229,57,53,.42)'; ctx.beginPath(); ctx.ellipse(a, q, hh * 0.24, hh * 0.08, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  if (drawZombie(ctx, sp, a, q, hh * 0.73, frame, -1)) return;
   const im = zImg(sp); if (!im) return;
   const w = hh * im.width / im.height;
   ctx.save(); ctx.translate(a, 0); ctx.scale(-1, 1); ctx.translate(-a, 0);
@@ -538,24 +540,24 @@ function draw(ui, v, t) {
       const pp = dies ? Math.min(p, dieAt) : Math.min(p, 1);
       const yy = Y0 + pp * (YW - Y0);
       if (dies && p >= dieAt) {
-        const kk = (p - dieAt) / 0.06;
-        if (kk < 1) { const [a, q] = sc.proj(x0, yy); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; ctx.fillStyle = '#b71c1c'; for (let j = 0; j < 6; j += 1) { ctx.beginPath(); ctx.arc(a + Math.cos(j * 1.3) * kk * 12, q - 6 - Math.sin(j * 1.7) * kk * 12, 2.6, 0, 7); ctx.fill(); } ctx.restore(); }]); }
+        const kk = (p - dieAt) / 0.14;
+        if (kk < 1) { const [a, q] = sc.proj(x0, yy); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = Math.min(1, (1 - kk) * 1.8); drawZ(ctx, sp, a, q, zw * 1.1, ZPOSE.dead); ctx.globalAlpha = Math.max(0, 1 - kk * 2.4); ctx.fillStyle = '#b71c1c'; for (let j = 0; j < 6; j += 1) { ctx.beginPath(); ctx.arc(a + Math.cos(j * 1.3) * kk * 12, q - 6 - Math.sin(j * 1.7) * kk * 12, 2.6, 0, 7); ctx.fill(); } ctx.restore(); }]); }
         continue;
       }
       if (!dies && p >= 1) {
         // 衝到防線：撲上去攻擊一下就消失（同時扣防線耐久）
         hitN += 1;
         const kk = (p - 1) / 0.05;
-        if (kk < 1) { const [a, q] = sc.proj(x0, YW - 0.5); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; drawZ(ctx, sp, a, q - kk * 4, zw * 1.1); ctx.globalAlpha = (1 - kk) * 0.9; ctx.fillStyle = '#ff5252'; ctx.font = `900 ${Math.round(11 * k + 5)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); ctx.restore(); }]); }
+        if (kk < 1) { const [a, q] = sc.proj(x0, YW - 0.5); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; drawZ(ctx, sp, a, q - kk * 4, zw * 1.1, ZPOSE.bite); ctx.globalAlpha = (1 - kk) * 0.9; ctx.fillStyle = '#ff5252'; ctx.font = `900 ${Math.round(11 * k + 5)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); ctx.restore(); }]); }
         continue;
       }
       // 正在被攻擊：擊倒前一小段時間顯示血條與特效
       const hw = 0.16;
       const hp = dies && p > dieAt - hw ? Math.max(0, (dieAt - p) / hw) : 1;
       const [a, q] = sc.proj(x0, yy);
-      const bob = Math.sin(t / 120 + i) * 1.2;
+      const bob = 0;
       items.push([x0 + yy, () => {
-        drawZ(ctx, sp, a, q + bob, zw * 1.1);
+        drawZ(ctx, sp, a, q + bob, zw * 1.1, walkFrame(t / (sp === 'berserker' || sp === 'climber' ? 110 : 165) + i * 1.7));
         if (hp < 1) {
           const bw = zw * 0.55; const by = q + bob - zw * 1.02;
           ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, by - 0.6, bw + 1.2, 2.8);
@@ -581,7 +583,7 @@ function draw(ui, v, t) {
         const bx = COLS[(L.rep.plan.lanes[4] || [2])[0] + 1] || 0;
         const by = Y0 + Math.min(bp, 1) * (YW - Y0);
         const [ba, bb] = sc.proj(bx, Math.min(by, YW - 0.5));
-        items.push([bx + by, () => { drawZ(ctx, PDEF_BOSS[B]?.art || 'tank', ba, bb, zw * 2.3); }]);
+        items.push([bx + by, () => { drawZ(ctx, PDEF_BOSS[B]?.art || 'tank', ba, bb, zw * 2.3, walkFrame(t / 240)); }]);
       }
     }
   } else if (v.tab !== 'live' || !L) {
@@ -594,7 +596,7 @@ function draw(ui, v, t) {
       const x0 = -13.5 + R(1) * 27 + Math.sin(t / 900 + i) * 0.5;
       const yy = Y0 + p * 0.3 * (YW - Y0);
       const [a, q] = sc.proj(x0, yy);
-      items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = Math.min(1, p * 6, (1 - p) * 6); drawZ(ctx, sp, a, q, zw * 1.1); ctx.restore(); }]);
+      items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = Math.min(1, p * 6, (1 - p) * 6); drawZ(ctx, sp, a, q, zw * 1.1, walkFrame(t / 260 + i * 1.7)); ctx.restore(); }]);
     }
   }
   // 砲塔各自鎖定一隻，轉到位才開火；沒有敵人時緩慢掃視
