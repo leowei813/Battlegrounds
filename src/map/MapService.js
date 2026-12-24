@@ -281,12 +281,12 @@ export class MapService {
       if (d.kind === 'rev') {
         if (d.line) {
           L.polyline(d.line.map((q) => [q.lat, q.lon]), {
-            color: d.color, weight: 7, opacity: 0.55, dashArray: d.type === 'damage' ? '6 6' : null, interactive: false,
+            color: d.road, weight: 9, opacity: 0.8, dashArray: d.type === 'damage' ? '10 12' : null, interactive: false,
           }).addTo(this.layers.events);
         }
         const im = poiIconImg('rev', d.type, 50);
         L.marker([d.lat, d.lon], {
-          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin rev-pin${lineRises(d.line) ? ' flip' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `<div class="mev-pin rev-pin${lineRises(d.line) ? ' flip' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 884,
         }).on('click', () => bus.emit('ui:openRev', { id: d.id })).addTo(this.layers.events);
         return;

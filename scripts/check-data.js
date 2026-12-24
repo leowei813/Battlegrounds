@@ -948,7 +948,9 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
 
   const gt = Game.newGame({ playerName: 'T', classId: 'warrior', lat: 25, lon: 121 });
   gt.state.map.pois = fillPois([], 25, 121);
-  const home = gt.state.map.pois.reduce((best, p) => ((p.lat - 25) ** 2 + (p.lon - 121) ** 2 < (best.lat - 25) ** 2 + (best.lon - 121) ** 2 ? p : best));
+  // 避難所與目標都要在地圖範圍內（隨機產生的地點可能落在地圖外，沒有正常的路可以繞）
+  const west = { lat: WORLD_CENTER.lat, lon: WORLD_CENTER.lon - 0.006 };
+  const home = gt.state.map.pois.reduce((best, p) => ((p.lat - west.lat) ** 2 + (p.lon - west.lon) ** 2 < (best.lat - west.lat) ** 2 + (best.lon - west.lon) ** 2 ? p : best));
   gt.shelter.establish(home);
   const target = { id: 'far', type: 'shop', name: '目標', lat: home.lat, lon: home.lon + 0.012, osm: true };
   gt.state.map.pois.push(target);
@@ -4264,7 +4266,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(Math.abs(e2.from.lat - near[0].lat) < 1e-9 && e2.backPath && e2.backMs > 0 && e2.endAt === e2.startAt + e2.travelMs + e2.searchMs + e2.backMs, '從上一個地點出發，回程直接回避難所');
   assert(gc.state.resources.wood === woodBefore, '途中取得的物資先背著，還沒入庫');
   const tr = e2.trail || [];
-  assert(tr.length >= 2 && Math.abs(tr[0].lat - home.lat) < 1e-6 && Math.abs(tr[tr.length - 1].lat - near[0].lat) < 1e-6 && (e2.stops || []).includes(near[0].id), '地圖顯示：記下已走過的路線（避難所→第一站）與搜索過的地點');
+  assert(tr.length >= 2 && Math.abs(tr[0].lat - home.lat) < 1e-6 && Math.abs(tr[tr.length - 1].lat - near[0].lat) < 1e-6 && (e2.stops || []).includes(near[0].id), `地圖顯示：記下已走過的路線（避難所→第一站）與搜索過的地點（${tr.length} 點，起點差 ${tr[0]?.lat - home.lat}，終點差 ${tr[tr.length - 1]?.lat - near[0].lat}，停留 ${(e2.stops || []).length}）`);
   const rep1 = gc.state.reports[0];
   assert(rep1?.carried && rep1.events.some((t) => t.includes('直接前往')), '探索報告寫出背包還有空間、直接前往下一個地點');
   // 回到避難所：背著的物資一起入庫
