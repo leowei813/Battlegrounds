@@ -9,6 +9,8 @@ import { SPLASH_TARGETS, BLEED_SECS, SUPPRESS_MAX, RAMP } from '../config/weapon
 
 const STEP = 0.1; // 秒
 const MAX_TIME = 90;
+/** v19.27：探索搜索時的戰鬥時間上限（時間到且隊伍還有人站著＝未分勝負） */
+export const SEARCH_FIGHT_SEC = 180;
 /**
  * v19.16：等級壓制。相差 from 級以上，每多 1 級：低等命中 −missPer、被高等暴擊 +critPer（各有上限）。
  * 倖存者對殭屍：Lv50 以內照實際等級；殭屍超過倖存者上限（Lv50）的部分不算（滿級倖存者打 Lv75 算同級）。
@@ -360,19 +362,22 @@ export class CombatSystem {
     }
 
     const victory = alive(foes).length === 0 && alive(team).length > 0;
+    // 時間到但雙方都還有人：記下剩幾隻，讓戰報說明原因
+    const left = alive(team).length ? alive(foes).length : 0;
     const recovered = victory ? rollRecover(this.fightUse) : {};
     this.fightUse = null;
     // 回收物：探索搜刮時放進隊伍的收穫（一起帶回家），其他戰鬥直接放回物品倉庫
     if (opts.recoverTo) Object.entries(recovered).forEach(([k, v]) => { opts.recoverTo[k] = (opts.recoverTo[k] || 0) + v; });
     else if (Object.keys(recovered).length) this.game.equipment?.addSupplies(recovered);
-    push(t, victory ? '🏆 戰鬥勝利！' : '💀 戰鬥失敗，隊伍撤退…', victory ? 'win' : 'lose');
+    push(t, victory ? '🏆 戰鬥勝利！' : left ? `⏱️ 時間到，還剩 ${left} 隻，${opts.drawOk ? '未分勝負' : '隊伍撤退…'}` : '💀 隊伍全倒，戰鬥失敗…', victory ? 'win' : 'lose');
     // 記錄這場戰鬥的詳細資料（逐筆傷害、暴擊與每人傷害統計），在「消息 → 戰鬥紀錄」查看
-    if (opts.record !== false && survivors.length) this.record(opts.title, victory, t, log, team, foes, opts.ref || this.scope, opts.merge || null);
+    if (opts.record !== false && survivors.length) this.record(opts.title, victory, t, log, team, foes, opts.ref || this.scope, opts.merge || null, { left, draw: !!(left && opts.drawOk) });
     // 集結：戰鬥詳細不存進自己的紀錄，而是放進結果分給每位參加的玩家
     const entry = opts.capture ? this.entry(opts.title, victory, t, log, team, foes, opts.capture) : null;
 
     return {
       victory,
+      left,
       recovered,
       ...(entry ? { entry } : {}),
       duration: +t.toFixed(1),
@@ -470,6 +475,7 @@ export class CombatSystem {
     prev.fights = (prev.fights || 1) + 1;
     prev.duration = +(prev.duration + entry.duration).toFixed(1);
     prev.victory = entry.victory;
+    prev.left = entry.left; prev.draw = entry.draw;
     prev.at = entry.at;
     const sep = { t: -1, msg: `── 第 ${prev.fights} 次交戰 ──`, type: 'info' };
     prev.log = [...(prev.log || []), sep, ...entry.log].slice(-120);
@@ -507,9 +513,10 @@ export class CombatSystem {
     return e.id;
   }
 
-  record(title, victory, duration, log, team, foes, ref = null, merge = null) {
+  record(title, victory, duration, log, team, foes, ref = null, merge = null, end = {}) {
     const st = this.game.state;
     const entry = this.entry(title, victory, duration, log, team, foes);
+    if (end.left) { entry.left = end.left; if (end.draw) entry.draw = true; }
     // 同一波屍潮在圍牆缺口的多次交戰：合併成同一場（避免一晚出現幾十場）
     const prevId = merge && ref?.battleIds?.length ? ref.battleIds[ref.battleIds.length - 1] : null;
     const prev = prevId ? this.battle(prevId) : null;

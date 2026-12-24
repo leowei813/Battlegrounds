@@ -10252,6 +10252,34 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(SaveManager.migrate({ version: 60 }).zarena, '遷移：大競技場存檔欄位');
 }
 
+// v19.27：探索戰鬥時間到但隊伍還站著＝未分勝負；全倒才算戰敗
+{
+  const run = (foe) => {
+    const d = Game.newGame({ playerName: 'DR', classId: 'scout', lat: 25, lon: 121 });
+    d.state.map.pois = fillPois([], 25, 121);
+    d.shelter.establish(d.state.map.pois.find((p) => d.shelter.canEstablish(p).ok));
+    setHour(d, 10);
+    const ex = d.exploration; const lead = d.survivors.leader(); lead.level = 40;
+    const poi = d.state.map.pois.find((p) => !d.shelter.baseAtPoi(p.id) && p.type === 'residential');
+    const sim = d.combat.simulate.bind(d.combat);
+    let phase = 'road'; let max = 0;
+    d.combat.simulate = (sv, en, o) => { if (phase === 'road') return sim(sv, [], o); max = o.maxTime; return sim(sv, en.map((e) => ({ ...e, ...foe })), o); };
+    const st = ex.start(poi.id, [lead.id], 5);
+    const { exp } = st;
+    const ctx = ex.exploreContext(exp);
+    const ap = ex.atPhase.bind(ex); ex.atPhase = (c, at) => ({ ...ap(c, at), zoneMul: 1e9, carry: 1e6 }); // 必定遇敵、背包不會滿
+    exp.cp = { total: 2, done: 0, searchMs: 60000, stock: { resources: { food: 100 }, itemMul: 0, empty: false }, remaining: { food: 100 }, gained: {}, items: [], blueprints: [], vehicles: [], events: [], kills: 0, xp: 0, failed: false, stopped: false, overflow: {} };
+    phase = 'search';
+    ex.checkpoint(exp, ctx, 1);
+    return { cp: exp.cp, max, b: d.state.battles[0] };
+  };
+  const dr = run({ hp: 1e9, maxHp: 1e9, atk: 0 });
+  assert(dr.max === 180 && dr.b.duration >= 179 && dr.b.draw && dr.b.left > 0 && !dr.b.victory, `探索戰鬥上限 180 秒，時間到記為未分勝負（${dr.b.duration} 秒，剩 ${dr.b.left}）`);
+  assert(!dr.cp.failed && !dr.cp.stopped && dr.cp.gained.food >= 30 && dr.cp.events.some((x) => x.includes('時間到')), `未分勝負：物資不減半、繼續搜索（${dr.cp.gained.food}，${dr.cp.events.join("｜")}）`);
+  const ko = run({ hp: 1e9, maxHp: 1e9, atk: 1e7 });
+  assert(ko.cp.failed && ko.cp.stopped && !ko.b.left && !ko.b.draw && ko.cp.events.some((x) => x.includes('全倒')), '隊伍全倒：維持戰敗、停止搜索');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);
