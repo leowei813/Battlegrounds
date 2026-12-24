@@ -639,7 +639,10 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 /* ---- 交易所收購圖示 ---- */
 .demand-badge span { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #2e7d32; border: 2px solid #c8e6c9; font-size: 14px; box-shadow: 0 0 6px rgba(102, 187, 106, 0.8); position: relative; cursor: pointer; }
 .demand-badge i { position: absolute; right: -6px; top: -6px; font-style: normal; font-size: 10px; background: #e53935; color: #fff; border-radius: 8px; padding: 0 4px; }
-.siege-badge span { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #b71c1c; border: 2px solid #ffcdd2; font-size: 14px; cursor: pointer; box-shadow: 0 0 8px rgba(229, 57, 53, 0.9); }
+.base-alert { position: absolute; left: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; padding: 1px 8px 1px 1px; border: 1.5px solid #ff5a4a; border-radius: 16px; background: #2a1512ee; color: #ffe0d8; font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; filter: drop-shadow(0 2px 2px #000a); }
+.base-alert::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -5px; border: 5px solid transparent; border-top-color: #ff5a4a; border-bottom: 0; }
+.base-alert span { position: relative; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 35%, #5a2420, #241110); }
+.base-alert span img { position: absolute; width: 44px !important; height: auto; max-width: none; left: -10px; top: 0; }
 @keyframes siege-pulse { 0%, 100% { box-shadow: 0 0 4px rgba(229, 57, 53, 0.6); } 50% { box-shadow: 0 0 14px rgba(229, 57, 53, 1); } }
 .siege-card { border-color: #e53935; background: rgba(229, 57, 53, 0.08); }
 .demand-form select { padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; max-width: 180px; }
@@ -1645,7 +1648,7 @@ body.fx-on .feed-chip.danger { animation: pulse 1.2s infinite; }
 body.fx-on .route-line { animation: dash 1s linear infinite; }
 body.fx-on .item-card.r-legendary { animation: legendary-glow 2.4s ease-in-out infinite; }
 body.fx-on .trade-chip { animation: siege-pulse 1.4s ease-in-out infinite; }
-body.fx-on .siege-badge span { animation: siege-pulse 1.2s ease-in-out infinite; }
+body.fx-on .base-alert { animation: siege-pulse 1.2s ease-in-out infinite; }
 body.fx-on .threat-frame { animation: threat-pulse 1.2s ease-in-out infinite; }
 body.fx-on .threat-label { animation: threat-blink 0.9s steps(2, start) infinite; }
 body.fx-on .sv-recruit-chip.legend { animation: recruit-legend-glow 2.4s ease-in-out infinite; }

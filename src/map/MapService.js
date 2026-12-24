@@ -1,3 +1,4 @@
+import { ZOMBIE_ART } from '../ui/zombieArt.js';
 import { formatDuration } from '../utils/math.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -29,6 +30,14 @@ const MEV_W = { sos: 52, caravan: 54, nest: 54, crash: 56, migrate: 56 };
 
 /** v19.21：事件圖示腳下的光圈（顏色跟著事件種類）；放在圖示外層，動畫不會讓圖示陰影重畫 */
 const halo = (color, im, w = 84) => `<span class="ev-halo" style="--c:${color};top:${im.ay}px;width:${w}px;height:${Math.round(w / 2)}px"></span>`;
+
+const SWORD = '<path d="M9 6l5 1 20 21-5 5L8 12z" fill="#eceff1"/><path d="M9 6l24 25-3 2L8 12z" fill="#90a4ae" stroke="none"/><path d="M26 35l9-10 4 4-9 9z" fill="#ffb74d"/><path d="M35 34l7 7-3 3-7-7z" fill="#8d5a3a"/>';
+const SWORDS = `<svg viewBox="0 0 48 48" width="20" height="20"><g stroke="#1b1412" stroke-width="2.4" stroke-linejoin="round"><g>${SWORD}</g><g transform="matrix(-1 0 0 1 48 0)">${SWORD}</g></g></svg>`;
+/** v19.27：據點上方的警示（siege 屍潮、raid 被攻打），小箭頭指著據點；up 為據點中心到圖示頂端的距離 */
+function baseAlertIcon(kind, text, up) {
+  const ic = kind === 'siege' ? `<img src="${ZOMBIE_ART.walker}" alt="">` : SWORDS;
+  return L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="base-alert" style="bottom:${Math.round(up) + 6}px"><span>${ic}</span>${escapeHtml(text)}</div>` });
+}
 
 export class MapService {
   /**
@@ -374,21 +383,21 @@ export class MapService {
         .on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
         .bindTooltip(`${{ hostile: '⚔️ 敵對', friend: '🤝 友好', neutral: '👤 中立' }[rel]}・${escapeHtml(p.name)}・${escapeHtml(b.name)}`, { direction: 'top', offset: [0, -d / 2] })
         .addTo(this.layers.others);
-      // 友好玩家正遭到屍潮攻擊：顯示 🧟 圖示與狀況，點擊可協防
+      // 友好玩家正遭到屍潮攻擊：據點上方顯示屍潮波次，點擊可協防
       if (rel === 'friend' && b.siege) {
         const s = b.siege;
         L.marker([b.lat, b.lon], {
-          icon: L.divIcon({ className: 'siege-badge', html: '<span>🧟</span>', iconSize: [26, 26], iconAnchor: [d / 2 + 20, d / 2 + 14] }),
+          icon: baseAlertIcon('siege', `屍潮 ${s.wave}/${s.maxWaves}`, d / 2),
           zIndexOffset: 950,
         }).on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
           .bindTooltip(`🧟 ${escapeHtml(p.name)} 正遭到屍潮攻擊：第 ${s.wave}/${s.maxWaves} 波・剩 ${s.left} 隻・圍牆 ${s.wallPct}%${s.helpers ? `・🛡️ ${s.helpers} 位協防中` : ''}（點擊查看）`, { direction: 'top' })
           .addTo(this.layers.others);
       }
-      // 友好玩家正被 NPC 或玩家攻打：顯示 ⚔️ 圖示
+      // 友好玩家正被 NPC 或玩家攻打：據點上方顯示提示
       const raids = rel === 'friend' ? (b.raids || []).filter((r) => r.at > Date.now()) : [];
       if (raids.length) {
         L.marker([b.lat, b.lon], {
-          icon: L.divIcon({ className: 'siege-badge raid-badge', html: '<span>⚔️</span>', iconSize: [26, 26], iconAnchor: [d / 2 + 20, -d / 2 + 6] }),
+          icon: baseAlertIcon('raid', '被攻打', d / 2 + (b.siege ? 32 : 0)), // 同時有屍潮時往上排，不重疊
           zIndexOffset: 950,
         }).on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
           .bindTooltip(`⚔️ ${escapeHtml(p.name)} 的據點正被攻打：${raids.map((r) => `${escapeHtml(r.by)}（約 ${Math.max(1, Math.round((r.at - Date.now()) / 60000))} 分鐘後抵達）`).join('、')}`, { direction: 'top' })
