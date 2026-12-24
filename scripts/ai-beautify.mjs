@@ -24,7 +24,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 
-const MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
+/** 可用模型：klein 可帶參考圖並指定尺寸；schnell 只收文字描述、固定輸出正方形 */
+const MODELS = { klein: '@cf/black-forest-labs/flux-2-klein-4b', schnell: '@cf/black-forest-labs/flux-1-schnell' };
+const MODEL_KEY = (process.env.AI_MODEL || 'klein').trim();
+const MODEL = MODELS[MODEL_KEY];
+if (!MODEL) { console.error(`沒有這個模型：${MODEL_KEY}（可用 ${Object.keys(MODELS).join('、')}）`); process.exit(1); }
 const EXT = /\.(png|jpe?g|webp)$/i;
 const MAX_IN = 511; // 文件：輸入圖必須小於 512x512
 const DEFAULT_STYLE = 'polished hand-painted 2.5D isometric mobile game art, clean dark outlines, rich soft shading, warm post-apocalyptic palette';
@@ -237,14 +241,19 @@ async function run(input, w, h, st, concept, ref = null, scene = false, prop = f
   form.append('width', String(w));
   form.append('height', String(h));
   if (seed) form.append('seed', seed);
+  if (MODEL_KEY === 'schnell' && (input || ref)) throw new Error('schnell 模型不支援參考圖，請用 concept 來源');
   const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/ai/run/${MODEL}`;
   for (let i = 0; i < 3; i += 1) {
-    const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+    const res = await fetch(url, MODEL_KEY === 'schnell'
+      ? { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: String(form.get('prompt')).slice(0, 2048), steps: 6, ...(seed ? { seed: Number(seed) } : {}) }) }
+      : { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* 不是 JSON */ }
     if (res.ok && json?.success !== false && json?.result?.image) return Buffer.from(json.result.image, 'base64');
     const msg = json?.errors?.map((e) => `${e.code ?? ''} ${e.message ?? ''}`.trim()).join('；') || `HTTP ${res.status}`;
+    // 每日額度用完：重試也沒用
+    if (/daily free allocation/.test(msg)) throw new Error(msg);
     if (res.status === 429 || res.status >= 500) {
       console.warn(`  第 ${i + 1} 次失敗（${msg}），稍後重試`);
       await new Promise((r) => setTimeout(r, 5000 * (i + 1)));
