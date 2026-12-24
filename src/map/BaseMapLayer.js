@@ -15,6 +15,8 @@ import { generateWorldPois } from './WorldGen.js';
 const INK = '#4a3b2f';
 const ROAD = '#f4e9cf';
 const WATER = '#9fd3e0';
+/** v19.23.1：道路不透明度（主幹道較清楚，支線與小路淡化，讓建築與事件更醒目） */
+const ROAD_ALPHA = { main: 0.68, minor: 0.36, lane: 0.24 };
 const PARK = '#9ccc65';
 const GROUND = ['#bcd88a', '#cdd690', '#e3d49b', '#e0b98f', '#c3a6b9', '#8f7c8c'].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, t))));
@@ -110,10 +112,21 @@ export const BaseMapLayer = L.GridLayer.extend({
     }
 
     const net = roadNet();
-    const path = (pts) => { ctx.beginPath(); pts.forEach(([mx, my], i) => { const [x, y] = P(mx, my); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); };
+    /** 目前的畫布：道路先畫在另一張畫布，再整層以透明度疊上（重疊處不會變深） */
+    let c2 = ctx;
+    const path = (pts) => { c2.beginPath(); pts.forEach(([mx, my], i) => { const [x, y] = P(mx, my); if (i) c2.lineTo(x, y); else c2.moveTo(x, y); }); };
     const stroke = (pts, w, color, dash) => {
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash(dash || []);
-      ctx.strokeStyle = color; ctx.lineWidth = w; path(pts); ctx.stroke(); ctx.setLineDash([]);
+      c2.lineCap = 'round'; c2.lineJoin = 'round'; c2.setLineDash(dash || []);
+      c2.strokeStyle = color; c2.lineWidth = w; path(pts); c2.stroke(); c2.setLineDash([]);
+    };
+    const layer = (alpha, fn) => {
+      const cv = document.createElement('canvas');
+      cv.width = W * dpr; cv.height = H * dpr;
+      c2 = cv.getContext('2d');
+      c2.scale(dpr, dpr);
+      fn();
+      c2 = ctx;
+      ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(cv, 0, 0, W, H); ctx.restore();
     };
     const jitter = (pts, a, s) => densify(pts).map(([x, y], i) => [x + (rhash(i, s, 1) - 0.5) * a * mPerPx, y + (rhash(i, s, 2) - 0.5) * a * mPerPx]);
 
@@ -161,18 +174,27 @@ export const BaseMapLayer = L.GridLayer.extend({
       segs.push({ pts: [[a.x, a.y], at(c.t - gap)], main: false, seed: rhash(a.i, a.j, 5) * 1e6 });
       segs.push({ pts: [at(c.t + gap), [b.x, b.y]], main: false, seed: rhash(a.i, a.j, 6) * 1e6 });
     });
-    lanes.forEach((l) => stroke(l, px(4.5), '#e6d7b4'));
-    segs.filter((s) => s.lane).forEach((s) => stroke(s.pts, px(8), ROAD));
-    segs.filter((s) => !s.main && !s.lane).forEach((s) => stroke(s.pts, px(11), ROAD));
-    segs.filter((s) => s.main).forEach((s) => stroke(s.pts, px(17), ROAD));
-    segs.forEach((s) => {
-      const [[x0, y0], [x1, y1]] = s.pts;
-      const l = Math.hypot(x1 - x0, y1 - y0) || 1;
-      const n = [-(y1 - y0) / l, (x1 - x0) / l];
-      if (!s.main) { stroke(jitter(s.pts, 3, s.seed | 0), 1, 'rgba(74,59,47,.55)'); return; }
-      stroke(jitter(s.pts.map(([x, y]) => [x - n[0] * 9, y - n[1] * 9]), 3, (s.seed | 0) + 1), 1.4, INK);
-      stroke(jitter(s.pts.map(([x, y]) => [x + n[0] * 9, y + n[1] * 9]), 3, (s.seed | 0) + 2), 1.4, INK);
-      stroke(s.pts, 1, 'rgba(74,59,47,.4)', [px(6), px(8)]);
+    const mains = segs.filter((s) => s.main);
+    const minors = segs.filter((s) => !s.main);
+    const normal = (s) => { const [[x0, y0], [x1, y1]] = s.pts; const l = Math.hypot(x1 - x0, y1 - y0) || 1; return [-(y1 - y0) / l, (x1 - x0) / l]; };
+    /** 主幹道的範圍從下層挖掉，交會處不會透出支線 */
+    const cutMain = () => { c2.globalCompositeOperation = 'destination-out'; mains.forEach((s) => stroke(s.pts, px(18), '#000')); c2.globalCompositeOperation = 'source-over'; };
+    layer(ROAD_ALPHA.lane, () => {
+      lanes.forEach((l) => stroke(l, px(4.5), '#e6d7b4'));
+      minors.filter((s) => s.lane).forEach((s) => stroke(s.pts, px(8), ROAD));
+      cutMain();
+    });
+    layer(ROAD_ALPHA.minor, () => {
+      minors.filter((s) => !s.lane).forEach((s) => stroke(s.pts, px(11), ROAD));
+      cutMain();
+    });
+    layer(ROAD_ALPHA.main, () => {
+      mains.forEach((s) => stroke(s.pts, px(17), ROAD));
+      mains.forEach((s) => {
+        const n = normal(s);
+        [-9, 9].forEach((o, i) => stroke(jitter(s.pts.map(([x, y]) => [x + n[0] * o, y + n[1] * o]), 3, (s.seed | 0) + 1 + i), 1, INK));
+        stroke(s.pts, 1, 'rgba(74,59,47,.4)', [px(6), px(8)]);
+      });
     });
     // 橋：木板橋面與欄杆
     segs.filter((s) => s.e?.bridge && s.e.bt != null).forEach((s) => {
