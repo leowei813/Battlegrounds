@@ -8600,6 +8600,28 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     ga.exploration.update(rq.exp.endAt + 1, { silent: true });
   }
   MES.persistFrom = pf0;
+  // v19.23.1：正在打的巢穴不會因為時間經過被換成另一個；沒滿血不會顯示 100%
+  {
+    const gN = Game.newGame({ playerName: 'NST', classId: 'warrior', lat: 25.03, lon: 121.56 }); gN.genMap();
+    const mN = gN.mapEvents; const recs = {}; mN.record = (e) => (e ? recs[e.id] || null : null);
+    const { NEST: NS } = await import('../src/config/mapEvents.js');
+    const HR = 3600000; const w0 = MES.weekSlot(pf0 + 14 * 24 * HR) * ME.slotMs;
+    let cur = null; let swapped = 0; let kills = 0;
+    for (let t = w0; t < w0 + 21 * 24 * HR; t += HR) {
+      const a = mN.nestChain(t).alive;
+      if (cur && a?.id !== cur.id && MES.weekSlot(t) === MES.weekSlot(t - HR)) swapped += 1;
+      if (a) {
+        const r = recs[a.id] || (recs[a.id] = { hp: NS.hp, h: { p: ['p', 0, 0] } });
+        r.h.p[1] += NS.hp / 14;
+        if (MES.total(r) >= r.hp) { r.k = t + 1; kills += 1; }
+      }
+      cur = a && !recs[a.id].k ? a : null;
+    }
+    assert(swapped === 0 && kills > 8, `巢穴打到一半不會被換掉（三週打掉 ${kills} 個、被換掉 ${swapped} 次）`);
+    const wd = new Date(w0 + 8 * HR);
+    assert(wd.getUTCDay() === 1 && wd.getUTCHours() === 0, '巢穴每週一凌晨 0 點（台灣時間）重新起算');
+    assert(MES.pctText(1) === '100%' && MES.pctText(0.9997) === '99.9%' && MES.pctText(0.9867) === '98.7%' && MES.pctText(0.0001) === '0.1%', '巢穴受傷後不會顯示 100%');
+  }
   // 屍群遷徙：攔截點、越晚越強（隊員拉到高等級，避免戰鬥勝負隨機造成偶發失敗）
   ga.state.survivors.slice(0, 4).forEach((x) => { x.level = Math.max(x.level || 1, 60); });
   heal(ga);
