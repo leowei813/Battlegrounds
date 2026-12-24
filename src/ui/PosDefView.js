@@ -9,6 +9,7 @@ import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js'
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { zombieArtCanvas, drawZombie, walkMs } from './zombieArt.js';
 import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame, drawSpot, drawBeam } from './turretArt.js';
+import { wavePlan, facHpAt, wallAt, eventAt, bindSlots, zombieHp, REPLAY_CAP } from './posDefReplay.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
@@ -35,15 +36,6 @@ const FAC_BASE = {
   mine1: [0.5, 0.55, 0.98], mine2: [0.5, 0.56, 0.98], mine3: [0.5, 0.5, 0.98],
   fence1: [0.5, 0.71, 0.98], fence2: [0.47, 0.68, 0.9], fence3: [0.48, 0.7, 0.97],
 };
-/** 重播到目前時間點，設施剩下的耐久比例（0～1）；舊戰報沒有紀錄時回傳 null */
-export function facHpAt(rep, key, w, f) {
-  const h = rep?.facHp?.[key];
-  if (!h || h[w] == null) return null;
-  const b = rep.broke?.[key];
-  if (b && (w > b[0] || (w === b[0] && f >= b[1]))) return 0;
-  const to = h[w + 1] ?? h[w];
-  return Math.max(0, h[w] + (to - h[w]) * Math.min(1, b && w === b[0] ? f / Math.max(0.01, b[1]) : f)) / 100;
-}
 /** 殭屍手繪圖（畫布，載入中為 null）；draw 以腳底為基準、等比縮放、面向左 */
 const zImg = (sp) => zombieArtCanvas(sp, '#e53935');
 function drawZ(ctx, sp, a, q, hh, act = 'idle', p = 0) {
@@ -407,6 +399,7 @@ function draw(ui, v, t) {
   ctx.fillRect(0, 0, sc.w, sc.h);
   const L = v.tab === 'live' ? live(g, v, now) : null;
   const pr = L?.rep ? progress(L, now) : null;
+  if (pr) bindSlots(L.rep, st.slots);
   const open = g.pdef.openRows(st);
   // 格子
   const diamond = (x, y, h, stroke, fill, dash) => {
@@ -463,7 +456,8 @@ function draw(ui, v, t) {
   v.aimT = t;
   const slotGeo = (x, y) => { const [lx, ly] = sc.proj(x - CELL_H, y + CELL_H); const [rx, ry] = sc.proj(x + CELL_H, y - CELL_H); return { tilt: (ry - ly) / (rx - lx), S: (rx - lx) * 0.49 }; };
   const smashed = new Set(pr ? L.rep.smashed || [] : []);
-  const hpNow = (key) => (pr ? facHpAt(L.rep, key, pr.w, pr.f) : null);
+  const cap = mob ? REPLAY_CAP.mobile : REPLAY_CAP.web;
+  const hpNow = (key) => (pr ? facHpAt(L.rep, key, pr.w, pr.f, cap) : null);
   const down = (key) => { const h = hpNow(key); return h === null ? !!pr && smashed.has(key) && pr.w >= 4 : h <= 0; };
   Object.entries(st.slots).forEach(([key, s]) => {
     const [c, r] = cellOf(key);
@@ -482,7 +476,7 @@ function draw(ui, v, t) {
       ctx.save(); ctx.shadowColor = '#000'; ctx.shadowBlur = 7; ctx.lineWidth = 0.8;
       diamond(x, y, CELL_H + 0.12, null, '#2b2a1fd9'); ctx.shadowBlur = 0; diamond(x, y, CELL_H + 0.12, '#6b6448aa', '#4a452f66'); ctx.restore();
       ctx.save();
-      if (s.dmg || down(key)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
+      if ((s.dmg && hpNow(key) === null) || down(key)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
       if (tur) {
         const A = v.aim[key]; const G = slotGeo(x, y);
         drawTurret(ctx, turretKey(s), A ? A.a : REST, a, q, G.S, G.tilt, A ? A.kick : 0);
@@ -516,26 +510,15 @@ function draw(ui, v, t) {
   const fx = [];
   let wallNow = null;
   if (pr && L.rep.waves[pr.w]) {
-    const W = L.rep.waves[pr.w];
-    const cap = mob ? 120 : 250;
-    const N = Math.max(6, Math.min(cap, Math.round(W.n / 2)));
-    const lanes = L.rep.plan.lanes[pr.w] || [0, 6];
-    const killRate = W.n ? W.kills / W.n : 1;
-    const R = (i, kk) => { const s0 = Math.sin(i * 127.1 + kk * 311.7 + pr.w * 17.3) * 43758.5453; return s0 - Math.floor(s0); };
-    const mix = Object.keys(PDEF_ZT);
-    // v19.21：會攻擊的設施（照明、受損中的不算）；被打的殭屍顯示血條與攻擊特效
-    const guns = Object.entries(st.slots).filter(([key, s2]) => s2.t !== 'light' && !isTurret(s2.t) && !down(key)).map(([key, s2]) => { const [c, r] = cellOf(key); return { t: s2.t, x: COLS[c], y: ROWS[r] }; });
-    let leakN = 0; let hitN = 0;
-    for (let i = 0; i < N; i += 1) if (!(R(i, 4) < killRate)) leakN += 1;
-    for (let i = 0; i < N; i += 1) {
-      const sp = ZART[mix[Math.floor(R(i, 7) * (pr.w === 2 ? 3 : pr.w === 1 ? 2 : 4))]] || 'walker';
-      const ph0 = R(i, 2) * 0.25;
+    const P = wavePlan(L.rep, pr.w, cap);
+    // 正在被啃咬的設施（畫面上碰到的殭屍改播撲咬）
+    const bitten = Object.keys(P.cell).filter((key) => hpNow(key) > 0).map(cellOf);
+    for (const z of P.zs) {
+      const { i, kind, col, ph, dur, dies, dieAt } = z;
+      const sp = ZART[kind] || 'walker';
       // 每隻殭屍在這一波結束前（0.92）一定走到防線或被擊倒，不會留到下一波
-      const p = Math.max(0, (pr.f - ph0) / ((0.92 - ph0) * (0.8 + R(i, 3) * 0.2)));
+      const p = Math.max(0, (pr.f - ph) / dur);
       if (p <= 0) continue;
-      const dies = R(i, 4) < killRate;
-      const dieAt = 0.45 + R(i, 5) * 0.5;
-      const col = lanes[0] + R(i, 1) * (lanes[1] - lanes[0] + 1);
       const x0 = -14 + col * 4 + Math.sin(t / 700 + i) * 0.4;
       const pp = dies ? Math.min(p, dieAt) : Math.min(p, 1);
       const yy = Y0 + pp * (YW - Y0);
@@ -546,39 +529,32 @@ function draw(ui, v, t) {
       }
       if (!dies && p >= 1) {
         // 衝到防線：撲上去攻擊一下就消失（同時扣防線耐久）
-        hitN += 1;
         const kk = (p - 1) / 0.05;
         if (kk < 1) { const [a, q] = sc.proj(x0, YW - 0.5); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; drawZ(ctx, sp, a, q - kk * 4, zw * 1.1, 'bite', kk); ctx.globalAlpha = (1 - kk) * 0.9; ctx.fillStyle = '#ff5252'; ctx.font = `900 ${Math.round(11 * k + 5)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); ctx.restore(); }]); }
         continue;
       }
-      // 正在被攻擊：擊倒前一小段時間顯示血條與特效
-      const hw = 0.16;
-      const hp = dies && p > dieAt - hw ? Math.max(0, (dieAt - p) / hw) : 1;
+      // 血條只在被設施攻擊的這段時間下降
+      const hp = zombieHp(z, pr.f);
       const [a, q] = sc.proj(x0, yy);
       const bob = 0;
+      const bite = bitten.some(([c, r]) => Math.floor(col) === c && Math.abs(ROWS[r] - yy) <= 2);
       items.push([x0 + yy, () => {
-        drawZ(ctx, sp, a, q + bob, zw * 1.1, 'walk', t / walkMs(sp) + i * 0.37);
+        drawZ(ctx, sp, a, q + bob, zw * 1.1, bite ? 'bite' : 'walk', bite ? (t / 700 + i * 0.37) % 1 : t / walkMs(sp) + i * 0.37);
         if (hp < 1) {
           const bw = zw * 0.55; const by = q + bob - zw * 1.02;
           ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, by - 0.6, bw + 1.2, 2.8);
           ctx.fillStyle = hp < 0.35 ? '#ff5252' : '#ffb300'; ctx.fillRect(a - bw / 2, by, bw * hp, 1.6);
         }
       }]);
-      foes.push({ id: `${pr.w}:${i}`, x: x0, y: yy, hp });
-      if (hp < 1 && guns.length) {
-        // 依射程挑攻擊的設施：貼近的陷阱、火焰優先，遠的由機槍射擊
-        const RG = { mine: 4, spike: 4, fence: 4 };
-        const inR = guns.map((gg) => [gg, Math.hypot(gg.x - x0, gg.y - yy)]).filter(([gg, d]) => d <= RG[gg.t]).sort((m, n) => RG[m[0].t] - RG[n[0].t] || m[1] - n[1]);
-        const gsel = inR.length ? inR[i % Math.min(2, inR.length)][0] : null;
-        if (gsel && fx.length < (mob ? 10 : 16)) fx.push([gsel, x0, yy, i]);
-      }
+      foes.push({ id: `${pr.w}:${i}`, x: x0, y: yy, hp, z });
+      if (hp < 1 && st.slots[z.gun] && !isTurret(st.slots[z.gun].t)) { const [c, r] = cellOf(z.gun); fx.push([{ t: st.slots[z.gun].t, x: COLS[c], y: ROWS[r] }, x0, yy, i]); }
     }
-    wallNow = W.wallBefore - (W.wallBefore - W.wall) * (leakN ? Math.min(1, hitN / leakN) : Math.min(1, pr.f));
+    wallNow = wallAt(L.rep, pr.w, pr.f, cap);
     v.wallNow = wallNow;
     if (pr.w === 4) {
       const B = L.rep.plan.boss;
       const bp = Math.min(1, pr.f * 1.1);
-      const bk = L.rep.waves[4]?.leak > 0 ? 1 : 0.8;
+      const bk = P.bossHit ? 1 : 0.8;
       if (bp < bk || L.rep.held === false) {
         const bx = COLS[(L.rep.plan.lanes[4] || [2])[0] + 1] || 0;
         const by = Y0 + Math.min(bp, 1) * (YW - Y0);
@@ -608,7 +584,7 @@ function draw(ui, v, t) {
     const [c, r] = cellOf(key); const gx = COLS[c]; const gy = ROWS[r];
     const A = v.aim[key] = v.aim[key] || { a: REST, kick: 0, tid: null, shot: 0 };
     A.kick *= Math.exp(-adt * 14);
-    if (down(key) || s.dmg) return;
+    if (down(key) || (s.dmg && !(pr && hpNow(key) !== null))) return;
     if (s.t === 'light') {
       // 光圈平順移到目標；沒有敵人時在前方來回掃（建造頁光束調淡，不蓋住格子）
       const f = pickTarget(foes, gx, gy, TURRET_RANGE.light, A.tid, lit);
@@ -624,14 +600,18 @@ function draw(ui, v, t) {
       for (let n = 0; n < (s.lv >= 3 ? 2 : 1); n += 1) { const m = muzzleAt(turretKey(s), n, A.a, px, py, G.S, G.tilt); shots.push(() => { ctx.save(); if (!L) ctx.globalAlpha = 0.4; drawBeam(ctx, m, qx, qy - rr * 0.1, rr, G.S); ctx.restore(); }); }
       return;
     }
-    const z = pickTarget(foes, gx, gy, TURRET_RANGE[s.t], A.tid, taken);
+    // 重播：依走位安排，先瞄準下一隻，輪到牠時才開火；沒有安排時跟著最近的殭屍轉
+    const mine = foes.filter((f) => f.z.gun === key).sort((m, n) => m.z.hit[1] - n.z.hit[1])[0];
+    const near = mine && pr.f > mine.z.hit[0] - 0.05 ? mine : null;
+    const z = near || pickTarget(foes, gx, gy, TURRET_RANGE[s.t], A.tid, taken);
+    const firing = !!near && pr.f >= near.z.hit[0];
     A.tid = z?.id || null;
     if (!z) { [A.a] = turnTo(A.a, REST + Math.sin(t / 1700 + c * 1.3 + r) * 0.5, adt * 1.2); return; }
     taken[z.id] = (taken[z.id] || 0) + 1;
     const G = slotGeo(gx, gy); const [px, py] = sc.proj(gx, gy); const [zx, zy] = sc.proj(z.x, z.y);
-    const [na, off] = turnTo(A.a, angleTo(zx - px, zy - py, G.tilt), adt * 5.5);
+    const [na] = turnTo(A.a, angleTo(zx - px, zy - py, G.tilt), firing ? 9 : adt * 7);
     A.a = na;
-    if (off > 0.16) return;
+    if (!firing) return;
     const [hx, hy] = sc.proj(z.x, z.y, 1.6);
     const at = (n) => muzzleAt(turretKey(s), n, na, px, py, G.S, G.tilt);
     if (s.t === 'mg') {
@@ -671,17 +651,19 @@ function draw(ui, v, t) {
   else if (b.banners.innerHTML) b.banners.innerHTML = '';
 }
 
+const evT = (rep, e) => eventAt(rep, e, mobileNow() ? REPLAY_CAP.mobile : REPLAY_CAP.web);
+
 function waveWall(rep, pr) {
   const W = rep.waves[pr.w];
   if (!W) return rep.wallEnd;
-  return W.wallBefore + (W.wall - W.wallBefore) * Math.min(1, pr.f);
+  return wallAt(rep, pr.w, pr.f, mobileNow() ? REPLAY_CAP.mobile : REPLAY_CAP.web);
 }
 
 function banners(v, L, pr) {
   const b = v.board;
   const W = L.rep.waves[pr.w];
   const start = pr.f < 0.12 && W ? [[pr.w, 0, `☣ 第 ${pr.w + 1} 波・${W.name} ${fmt(W.n)} 隻來襲`, pr.w === 4 ? 'boss' : '']] : [];
-  const evs = [...start, ...(L.rep.events || []).filter((e) => e[3] !== 'cb' && e[3] !== 'brk' && e[0] === pr.w && pr.f >= e[1] && pr.f - e[1] < 0.18)].slice(-2);
+  const evs = [...start, ...(L.rep.events || []).filter((e) => e[3] !== 'cb' && e[3] !== 'brk' && e[0] === pr.w && pr.f >= evT(L.rep, e) && pr.f - evT(L.rep, e) < 0.18)].slice(-2);
   const html = evs.map((e, i) => `<div class="pd-ban ${e[3]} ${i ? 'b2' : ''}">${escapeHtml(e[2])}</div>`).join('');
   if (b.banners.dataset.h !== html) { b.banners.innerHTML = html; b.banners.dataset.h = html; }
 }
@@ -906,7 +888,7 @@ function liveTab(ui, v) {
     const W = rep.waves[pr.w];
     const wl = v.wallNow ?? waveWall(rep, pr);
     const sums = rep.waves.slice(0, pr.w).map((w, i) => [i, 1, `✅ 第 ${i + 1} 波・${w.name}：擊殺 ${fmt(w.kills)} / ${fmt(w.n)}${w.leak ? `・${fmt(w.leak)} 隻衝到防線` : ''}`, 'win']);
-    const feed = [...(rep.events || []).filter((e) => e[0] < pr.w || (e[0] === pr.w && e[1] <= pr.f)), ...sums].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(-8).reverse().map((e) => `<div class="fe ${e[3]}">${escapeHtml(e[2])}</div>`).join('') || '<div class="mu">屍潮逼近中…</div>';
+    const feed = [...(rep.events || []).filter((e) => e[0] < pr.w || (e[0] === pr.w && evT(rep, e) <= pr.f)), ...sums].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(-8).reverse().map((e) => `<div class="fe ${e[3]}">${escapeHtml(e[2])}</div>`).join('') || '<div class="mu">屍潮逼近中…</div>';
     const shown = rep.waves.slice(0, pr.w).reduce((s, w) => s + w.kills, 0) + Math.round((W?.kills || 0) * Math.min(1, pr.f));
     const end = pr.done ? `<div class="pd-card ${rep.held ? 'win' : 'lose'}"><h4>${rep.held ? '🎉 守住了！' : '☠️ 防線失守'}</h4><div class="mu">擊殺 ${fmt(rep.kills)} / ${fmt(rep.total)} 隻・獎勵已自動發放（見事件紀錄與報告）</div></div>` : '';
     return `<div class="pd-card status"><div><div class="live"><i></i>${v.replayAt ? '重播' : '直播中'}・第 ${pr.w + 1} / 5 波・${W?.name || ''}</div><small>參與 ${rep.players} 人・擊殺 ${fmt(shown)} 隻</small></div><div style="flex:1;margin-left:10px"><small>防線耐久</small><div class="hpbig"><i style="width:${Math.max(0, (wl / rep.wallMax) * 100)}%"></i><span>${fmt(wl)} / ${fmt(rep.wallMax)}</span></div></div></div>

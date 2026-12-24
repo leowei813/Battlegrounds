@@ -10033,9 +10033,56 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(hpR.smashed.length > 0 && hpR.smashed.every((k) => hpR.facHp[k].at(-1) === 0 && hpR.broke[k]) && hpK.filter((k) => !hpR.smashed.includes(k)).every((k) => hpR.facHp[k].at(-1) > 0 || !hpR.broke[k]), '陣地防線：耐久歸 0 的設施當晚停用並記為受損');
   const hpHalf = PSIM.simulate({ ...inp, slots: { ...inp.slots, '3,5': { ...inp.slots['3,5'], dmg: 1 } } });
   assert(hpHalf.facHp['3,5'][0] === 50, '陣地防線：受損的設施以一半耐久開戰');
-  const { facHpAt } = await import('../src/ui/PosDefView.js');
-  const bk = hpR.smashed[0]; const [bw, bf] = hpR.broke[bk];
-  assert(facHpAt(hpR, bk, bw, bf) === 0 && facHpAt(hpR, hpK[0], 0, 0) === 1 && facHpAt({}, 'x', 0, 0) === null, '陣地防線：重播血條與損壞時間一致，舊戰報不顯示');
+  const { facHpAt, wallAt, wavePlan, eventAt, bindSlots, zombieHp } = await import('../src/ui/posDefReplay.js');
+  const bk = hpR.smashed[0]; const [bw] = hpR.broke[bk];
+  const bf = eventAt(hpR, hpR.events.find((e) => e[0] === bw && e[2].includes(`第 ${+bk.split(',')[1] + 1} 排第 ${+bk.split(',')[0] + 1} 格`)));
+  assert(facHpAt(hpR, bk, bw, bf) === 0 && facHpAt(hpR, bk, bw, bf - 0.05) > 0 && facHpAt(hpR, hpK[0], 0, 0) === 1 && facHpAt({}, 'x', 0, 0) === null, '陣地防線：重播血條與損壞時間一致，舊戰報不顯示');
+  const TURR = await import('../src/ui/turretArt.js');
+  // v19.27：殭屍碰到設施或防線之前不扣血，波次結束時與戰報相同
+  {
+    let bad = 0; let cells = 0; let walls = 0; let first = 1;
+    const thin = PSIM.simulate({ ...inp, day: 22001, streak: 0, cards: [] });
+    [hpR, r1, thin].forEach((rep) => bindSlots(rep, inp.slots));
+    [hpR, r1, thin].forEach((rep) => [250, 120].forEach((cap) => rep.waves.forEach((W, w) => {
+      const P = wavePlan(rep, w, cap);
+      const at = (z, y) => z.ph + ((y - PSIM.Y0) / (PSIM.YW - PSIM.Y0)) * z.dur;
+      const boss = (y) => (w === 4 ? (y - PSIM.Y0) / (PSIM.YW - PSIM.Y0) / 1.1 : 9);
+      hpK.forEach((key) => {
+        const h = rep.facHp[key]; if (!(h[w + 1] < h[w])) return;
+        cells += 1;
+        const [c, r] = PSIM.cellOf(key); const y = PSIM.ROWS[r] - 2;
+        const t0 = Math.min(boss(y), ...P.zs.filter((z) => Math.floor(z.col) === c && (!z.dies || z.ph + z.dieAt * z.dur >= at(z, y))).map((z) => at(z, y)));
+        first = Math.min(first, t0);
+        if (facHpAt(rep, key, w, t0 - 0.001, cap) !== h[w] / 100 || Math.abs(facHpAt(rep, key, w, 1, cap) - h[w + 1] / 100) > 1e-9) bad += 1;
+      });
+      if (W.wall < W.wallBefore) {
+        walls += 1;
+        const t1 = Math.min(P.bossHit ? 1 / 1.1 : 9, ...P.wall);
+        if (t1 > 1 || wallAt(rep, w, t1 - 0.001, cap) !== W.wallBefore || Math.abs(wallAt(rep, w, 1, cap) - W.wall) > 1e-6) bad += 1;
+      }
+    })));
+    assert(cells > 20 && walls > 3 && bad === 0 && first > 0.4, `陣地防線：重播時殭屍碰到才扣血（設施 ${cells}、防線 ${walls}，不符 ${bad}，最早 ${first.toFixed(2)}）`);
+    // 殭屍：血量只在有設施攻擊時下降，且殭屍在射程內、同一座砲塔一次只打一隻
+    let zbad = 0; let shot = 0; let all = 0;
+    const RG = { ...TURR.TURRET_RANGE, spike: 4, mine: 4, fence: 4 };
+    const few = PSIM.simulate({ ...inp, slots: { '2,5': { t: 'mg', lv: 1 }, '4,5': { t: 'fire', lv: 1 }, '3,5': { t: 'spike', lv: 1 } }, streak: 0, cards: [] });
+    bindSlots(few, { '2,5': { t: 'mg', lv: 1 }, '4,5': { t: 'fire', lv: 1 }, '3,5': { t: 'spike', lv: 1 } });
+    [[hpR, inp.slots], [r1, inp.slots], [thin, inp.slots], [few, null]].forEach(([rep, sl]) => [250, 120].forEach((cap) => rep.waves.forEach((_, w) => {
+      const by = {};
+      wavePlan(rep, w, cap).zs.filter((z) => z.dies).forEach((z) => {
+        if (sl) all += 1;
+        if (!z.gun) { if ([0, 0.3, 0.6, 0.9, 1].some((f) => zombieHp(z, f) < 1)) zbad += 1; return; }
+        if (sl) shot += 1;
+        const t = (sl || { '2,5': { t: 'mg' }, '4,5': { t: 'fire' }, '3,5': { t: 'spike' } })[z.gun].t;
+        const [c, r] = PSIM.cellOf(z.gun);
+        z.hit.forEach((f) => { const y = PSIM.Y0 + ((f - z.ph) / z.dur) * (PSIM.YW - PSIM.Y0); if (Math.hypot(PSIM.COLS[c] + 14 - z.col * 4, PSIM.ROWS[r] - y) > RG[t]) zbad += 1; });
+        if (zombieHp(z, z.hit[0]) !== 1 || zombieHp(z, z.hit[1]) !== 0 || Math.abs(z.ph + z.dieAt * z.dur - z.hit[1]) > 1e-9) zbad += 1;
+        if (t in TURR.TURRET_RANGE) (by[z.gun] = by[z.gun] || []).push(z.hit);
+      });
+      Object.values(by).forEach((h) => { h.sort((a, b) => a[0] - b[0]); h.forEach((x, i) => { if (i && x[0] < h[i - 1][1]) zbad += 1; }); });
+    })));
+    assert(zbad === 0 && shot / all > 0.9, `陣地防線：重播時殭屍被砲塔打到才扣血（${shot}/${all} 隻有安排，不符 ${zbad}）`);
+  }
   // v19.21：派遣記住最近 6 支隊伍
   {
     const { rememberTeam, recentTeams, RECENT_TEAMS } = await import('../src/ui/TeamPicker.js');
