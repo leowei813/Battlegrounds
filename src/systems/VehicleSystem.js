@@ -16,6 +16,8 @@ export const VEHICLE_FUEL = { perKmMul: 3, perTrip: 1 };
 /** 載具特性的倍率（多個特性相乘，沒有則 1） */
 export const traitMul = (def, key) => (def.traits || []).reduce((m, t) => m * (VEHICLE_TRAITS[t]?.[key] ?? 1), 1);
 
+const hasTrait = (def, key) => (def.traits || []).some((t) => VEHICLE_TRAITS[t]?.[key]);
+
 export class VehicleSystem {
   constructor(game) {
     this.game = game;
@@ -257,6 +259,9 @@ export class VehicleSystem {
       // 特性：伏擊機率與受傷取最差的一台（沒有載具 = 1）
       ambushMul: defs.length ? Math.max(...defs.map((d) => traitMul(d, 'ambush'))) : 1,
       hurtMul: defs.length ? Math.max(...defs.map((d) => traitMul(d, 'hurt'))) : 1,
+      // v19.23：穿過路障、越野：每台都有這個特性，而且全隊都有座位
+      pass: seated && defs.every((d) => hasTrait(d, 'pass')),
+      cross: seated && defs.every((d) => hasTrait(d, 'cross')),
     };
   }
 

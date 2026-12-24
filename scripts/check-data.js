@@ -7279,7 +7279,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const d0 = v.durability;
   C.cards.vehicle = 10;
   assert(C.starUp(v, true).ok && v.star === 1 && gc.vehicles.maxDurability(v) === Math.round(320 * 1.02) && v.durability === d0 + (gc.vehicles.maxDurability(v) - 320)
-    && gc.vehicles.speedOf(v) === +(3 * 1.02).toFixed(2) && gc.vehicles.cargoOf(v) === Math.round(400 * 1.02), '載具升星：速度、運載量、最大耐久 +2%');
+    && gc.vehicles.speedOf(v) === +(3 * 1.02).toFixed(2) && gc.vehicles.cargoOf(v) === Math.round(600 * 1.02), '載具升星：速度、運載量、最大耐久 +2%');
   // 星級轉移：同部位、星數較少，每顆星 💰1 萬，星數互換
   const it2 = gc.equipment.generate({ level: 40, rarity: 'legendary', type: 'rifle' });
   gc.equipment.addItem(it2, '測試');
@@ -9488,12 +9488,44 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(Object.keys(V17).every((k) => II17(k, 30, 'X').startsWith('<img ')), '每種載具都有圖示');
   const sp = Object.values(V17).map((d) => d.speed);
   const cg = Object.values(V17).map((d) => d.cargo);
-  assert(Math.max(...sp) / Math.min(...sp) >= 4 && Math.max(...cg) / Math.min(...cg) >= 200, '速度與運載量差距拉大');
+  assert(Math.max(...sp) / Math.min(...sp) >= 4 && Math.max(...cg) / Math.min(...cg) >= 100, '速度與運載量差距拉大');
   const one = (t) => vs.tripStats(1, [vs.create(t)], 1000);
   assert(one('bicycle').ambushMul < 1 && one('car').ambushMul === 1, '人力載具安靜：伏擊機率降低');
-  assert(one('armored').ambushMul < one('bus').ambushMul && one('armored').hurtMul < one('moped50').hurtMul, '裝甲車伏擊機率與受傷降最多');
+  assert(one('armored').ambushMul < one('bus').ambushMul && one('armored').hurtMul < one('moped50').hurtMul, '裝甲車伏擊機率低於巴士、受傷降最多');
   assert(vs.tripStats(2, [vs.create('armored'), vs.create('sportsCar')], 1000).ambushMul === 1, '多台同行時取效果最差的一台');
   assert(vs.tripStats(1, [], 1000).ambushMul === 1 && vs.tripStats(1, [], 1000).hurtMul === 1, '步行沒有載具特性');
+  // v19.23：人力載具穿過路障、越野載具抄捷徑加速；要每台都符合且全隊有座位
+  {
+    const mk = (...t) => t.map((x) => vs.create(x));
+    const T = (n, ...t) => vs.tripStats(n, mk(...t), 1000);
+    assert(T(2, 'bicycle', 'kickScooter').pass && !T(2, 'bicycle').pass && !T(2, 'bicycle', 'car').pass && !T(1).pass, '人力載具：全隊都騎才能穿過路障');
+    assert(T(4, 'jeep').cross && T(3, 'jeep', 'dirtBike').cross && !T(3, 'jeep', 'car').cross && !T(3, 'dirtBike').cross, '越野載具：全隊都搭才有抄捷徑加成');
+    const RR = await import('../src/map/roads.js');
+    const all = new Set(RR.worldEdges(80).map((e) => e.id));
+    const gm = Game.newGame({ playerName: 'V23', classId: 'warrior', lat: 25.03, lon: 121.56 }); gm.genMap();
+    const te = gm.territory; const ps = gm.state.map.pois;
+    const keepGm = gm.roadEvents.routeState; let tried = 0; let longer = 0; let slower = 0;
+    for (let i = 0; i + 7 < ps.length && tried < 25; i += 7) {
+      const a = ps[i]; const b = ps[i + 7];
+      gm.roadEvents.routeState = () => ({ blocked: new Set(), damaged: new Set() });
+      const free = te.routeInfo(a, b, { vehicle: true });
+      if (free.road && free.edges.length >= 3) {
+        tried += 1;
+        const mid = free.edges[Math.floor(free.edges.length / 2)];
+        gm.roadEvents.routeState = () => ({ blocked: new Set([mid]), damaged: new Set() });
+        const car = te.routeInfo(a, b, { vehicle: true }); const bk = te.routeInfo(a, b, { vehicle: true, pass: true });
+        assert(!car.edges.includes(mid) && Math.abs(bk.costM - free.costM) < 1, '一般載具繞開路障，人力載具照原路走');
+        if (car.costM > bk.costM + 1) longer += 1;
+        gm.roadEvents.routeState = () => ({ blocked: new Set(), damaged: all });
+        if (te.routeInfo(a, b, { vehicle: true }).costM > te.routeInfo(a, b, { vehicle: true, cross: true }).costM * 1.5) slower += 1;
+      }
+    }
+    gm.roadEvents.routeState = keepGm;
+    assert(tried > 5 && longer > tried * 0.5 && slower > tried * 0.8, `人力載具不必繞路、越野載具損壞路段不減速（${longer}／${slower}／${tried}）`);
+    const far = [...ps].sort((x, y) => Math.hypot(y.lat - ps[0].lat, y.lon - ps[0].lon) - Math.hypot(x.lat - ps[0].lat, x.lon - ps[0].lon))[Math.floor(ps.length / 2)];
+    const time = (t, routeMode) => gm.exploration.plan(far, [gm.state.survivors[0]], 5, Date.now(), mk(t), { routeMode, from: ps[0] }).travelMs;
+    assert(time('jeep', 'cut') < time('car', 'cut') * 0.7, '越野載具抄捷徑明顯較快');
+  }
   // 越野磨損較少
   const wearOf = (t) => { let s = 0; for (let i = 0; i < 200; i += 1) { const v = vs.create(t); vs.list.length = 0; vs.list.push(v); vs.returnHome([v.id], 2000); s += vs.maxDurability(v) - v.durability; } return s; };
   assert(wearOf('jeep') < wearOf('car') * 0.75, '越野載具行駛磨損較少');

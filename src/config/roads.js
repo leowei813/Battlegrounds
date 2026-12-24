@@ -13,8 +13,9 @@ export const ROADS = {
   mainSpeed: 1.5,
   /** 沿道路時每公里的時間、油耗與磨損再除以此值 */
   roadPerKmDiv: 1.4,
-  /** 抄捷徑：速度倍率（越野載具不減速）、伏擊倍率 */
+  /** 抄捷徑：速度倍率、伏擊倍率（越野載具改用 cutOffroad，且不增加伏擊） */
   cutSpeed: 0.75,
+  cutOffroad: 1.4,
   cutAmbush: 1.5,
   /** 橋上伏擊倍率 */
   bridgeAmbush: 1.5,
