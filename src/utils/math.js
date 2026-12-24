@@ -148,7 +148,7 @@ export function offsetLatLon(lat, lon, distanceM, bearingRad) {
 
 /**
  * 遠程武器專長換算成戰力（以群怪、精英、首領、人類四種場合的平均效果估算；見 config/weaponTraits.js）。
- * 手槍的閃避已算在閃避裡；輕機槍的火力全開平均約為 1 倍。
+ * 手槍的閃避已算在閃避裡；輕機槍的猛攻平均約為 1 倍。
  */
 export const weaponDpsMul = (sk = {}) => (1 + (sk.wSplash || 0) * 1.15) * (1 + (sk.wPierce || 0) * 0.36) * (1 + (sk.wBleed || 0) * 0.68) * (1 + (sk.wHunt || 0) * 0.46);
 export const weaponEhpMul = (sk = {}) => 1 + (sk.wSup || 0) * 6;
