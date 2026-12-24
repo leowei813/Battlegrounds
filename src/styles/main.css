@@ -2997,6 +2997,22 @@ button.za-pill { cursor: pointer; }
 .zr-run.fall .zr-body, .zr-run.shoved .zr-body { animation: zr-drop .5s ease-out both; }
 .zr-run.fall .zb-spr, .zr-run.shoved .zb-spr { animation: zb-down 1.2s step-end both; }
 .zr-run.bitten .zb-spr { filter: drop-shadow(0 0 5px #ff1744) sepia(1) saturate(4) hue-rotate(-30deg); }
+/* v19.26：細緻動作圖（16 欄 × 4 列：走路、撲咬、倒地、待機） */
+.zb-fine { display: block; width: calc(var(--zh) * 1.714); height: calc(var(--zh) * 1.393); background-size: 1600% 400%; background-position: 0 100%; background-repeat: no-repeat; position: relative; }
+.zr-run .zb-fine { margin-left: calc(var(--zh) * -.06); margin-top: calc(var(--zh) * -.12); }
+.zr-run:not(.walk) .zb-fine { animation: zf-idle 1.6s steps(8) infinite; }
+.zr-run.walk .zb-fine { animation: zf-walk var(--zt) steps(16) infinite; }
+.zr-run.walk.speed .zb-fine { animation-duration: calc(var(--zt) * .62); }
+.zr-lane:nth-child(even) .zb-fine { animation-delay: -.3s; }
+.zr-lane:nth-child(3n) .zb-fine { animation-delay: -.55s; }
+.zr-run.lunge .zb-fine { animation: zf-bite .7s steps(10) both !important; animation-delay: 0s !important; }
+.zr-run.climb .zb-fine { animation: zf-walk .5s steps(16) infinite; }
+.zr-run.fall .zb-fine, .zr-run.shoved .zb-fine { animation: zf-fall 1.35s both; animation-delay: 0s; }
+.zr-run.bitten .zb-fine { filter: drop-shadow(0 0 5px #ff1744) sepia(1) saturate(4) hue-rotate(-30deg); }
+@keyframes zf-walk { from { background-position: 0 0; } to { background-position: 106.6667% 0; } }
+@keyframes zf-idle { from { background-position: 0 100%; } to { background-position: 53.3333% 100%; } }
+@keyframes zf-bite { from { background-position: 0 33.3333%; } to { background-position: 66.6667% 33.3333%; } }
+@keyframes zf-fall { 0% { background-position: 0 66.6667%; animation-timing-function: steps(11); } 45% { background-position: 73.3333% 66.6667%; animation-timing-function: step-end; } 72% { background-position: 73.3333% 66.6667%; animation-timing-function: steps(11); } 100% { background-position: 0 66.6667%; } }
 @keyframes zb-walk { 0%, 50% { background-position: 0 0; } 25% { background-position: 25% 0; } 75% { background-position: 50% 0; } 100% { background-position: 0 0; } }
 @keyframes zb-down { 0% { background-position: 75% 0; } 12%, 80% { background-position: 100% 0; } 90%, 100% { background-position: 0 0; } }
 @keyframes zr-drop { 0% { transform: translateY(-9px); } 60% { transform: translateY(2px); } 100% { transform: none; } }
