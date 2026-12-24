@@ -90,6 +90,9 @@ const CONCEPTS = {
   wb5: 'a giant cartoon zombie dinosaur boss, rotting grey-green scaly skin, exposed rib bones on its side, glowing red eyes, big jaws full of teeth, small arms, stomping forward',
   wb6: 'a cartoon zombie spider queen boss, large dark purple spider body with eight long legs, a rotting grey-green zombie woman upper body with long black hair and a tiny crown, glowing red eyes, fanged mouth',
   wb7: 'a cartoon zombie eyeball boss, a big floating rotting grey-green fleshy eyeball with red veins and stitched patches, one giant glowing red eye with a slit pupil, heavy droopy eyelid, small bone spikes on top, several long dangling octopus-like arms below',
+  'scene-arena1': 'an ancient crumbling stone colosseum fighting pit at night, cracked blood stained flagstones, a round rusty iron skull emblem in the exact center of the floor, tall weathered stone wall with iron portcullis gates, torn red skull banners, burning torches, packed dark stands full of shadowy cheering crowd silhouettes',
+  'scene-arena2': 'a post-apocalyptic scrap metal thunderdome fighting pit at night, floor of riveted rusty steel plates and dirt with blood stains, a round steel hatch with a skull in the exact center of the floor, surrounding wall welded from car wrecks, corrugated sheets, chain-link fence and barbed wire, burning oil drums, harsh spotlights, packed dark stands full of shadowy crowd silhouettes',
+  'scene-arena3': 'an underground abandoned sewer reservoir turned into a fighting pit, cracked wet concrete floor with blood pools and puddles, a round iron drain grate with a skull in the exact center of the floor, circular concrete wall with large rusty pipes, hanging chains, bloody hand prints and barred tunnels, dim red emergency lights and green toxic glow, dark balconies full of shadowy crowd silhouettes',
   scene1: 'a zombie defense battlefield in daylight: lower-left corner is a fortified military base with a long concrete and sandbag defense wall running diagonally, green army tents, a helipad and a radar dish; the middle is a wide open flat dirt and grass field with a faint square tile grid for building turrets; upper-right is a cracked asphalt road leading out of a ruined overgrown city with broken buildings and abandoned cars where the horde will come from',
   scene2: 'a zombie defense battlefield at sunset with warm orange sky light: lower-left corner is a fortified military base behind a long diagonal concrete wall with barbed wire, sandbags, watchtowers, tents and a helipad; the middle is a wide empty muddy field with a faint square tile grid; upper-right is a burning ruined city street with wrecked cars, smoke and red glow where the horde will come from',
   scene3: 'a zombie defense battlefield at night lit by moonlight and searchlights: lower-left corner is a fortified military base behind a long diagonal concrete wall with floodlights, sandbags, watchtowers, tents and a helipad; the middle is a wide empty dark grass field with a faint glowing square tile grid; upper-right is a foggy ruined city with dark broken buildings, toxic green mist and abandoned cars where the horde will come from',
@@ -212,13 +215,16 @@ async function styleRef() {
   return refCache;
 }
 
-async function run(input, w, h, st, concept, ref = null, scene = false, prop = false, look = '') {
+async function run(input, w, h, st, concept, ref = null, scene = false, prop = false, look = '', arena = false) {
   const form = new FormData();
   if (concept && prop) {
     form.append('prompt', `Original isometric game building asset: ${concept}. ${ref ? 'Draw it in the exact same art style as image 0 (same outline thickness, same flat two-tone shading, same color saturation and isometric 2.5D look). ' : ''}Art style: ${st}. A single object only, seen from the same isometric angle as image 0, centered, sitting on a small patch of ground, plain solid light gray background, no characters, no text, no frame.`);
     if (ref) form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'style.png');
   } else
-  if (concept && scene && /top-down/.test(concept)) {
+  if (arena) {
+    form.append('prompt', `Image 0 is the layout guide. Repaint it as a completely new, highly detailed background: ${concept}. Keep exactly the same camera angle, the same large oval floor with the same position, size and flat perspective, the wall ring around it and the stands behind it. The floor stays wide open and mostly empty, only a few small props near the wall. Art style: ${st}, thick black ink outlines, rich texture, dramatic lighting on the floor. No fighters, no zombies on the floor, no text, no letters, no UI, no frame.`);
+    form.append('input_image_0', new Blob([ref], { type: 'image/png' }), 'layout.png');
+  } else if (concept && scene && /top-down/.test(concept)) {
     // 正俯視場景：不帶斜角參考圖，畫風去掉 2.5D 斜角描述
     const flat = st.replace(/isometric 2\.5D /g, '').replace(/lighter top-facing surfaces and darker side surfaces/g, 'subtle soft shading');
     form.append('prompt', `Original 2D game background, ${concept}. Art style: ${flat}, thick dark outlines, flat colors. Seen straight down from directly above like a map, orthographic, no perspective, no 3D side walls visible, no isometric angle. The track is a wide horizontal band crossing the entire image from the left edge to the right edge. No characters, no zombies, no people, no text, no UI, no frame.`);
@@ -278,6 +284,7 @@ for (const src of files) {
   let file = null;
   let buf = null;
   const scene = name.startsWith('concept-scene');
+  const arena = name.startsWith('concept-scene-arena'); // 用現有場地圖當構圖參考，場地位置才對得上座標
   const prop = /^concept-(fac|base)-/.test(name);
   const look = /^concept-(ui|sym)-/.exec(name)?.[1] || '';
   let ow = round16(/slot-sign/.test(name) ? size * 2.4 : look ? size : scene ? size * 1.6 : prop ? size : size * 0.8);
@@ -303,7 +310,7 @@ for (const src of files) {
     const tag = multi ? `.${sk}` : '';
     try {
       console.log(`- ${rel}${multi ? `｜${styleName(sk)}` : ''}（→ ${ow}x${oh}）`);
-      const img = await run(buf, ow, oh, st, src.concept, src.concept && REF_STYLES.has(sk) ? await styleRef() : null, scene, prop, look);
+      const img = await run(buf, ow, oh, st, src.concept, arena ? await sharp(path.join('src', 'assets', 'scenes', 'zarena.webp')).resize(510).png().toBuffer() : src.concept && REF_STYLES.has(sk) ? await styleRef() : null, scene, prop, look, arena);
       const ext = img[0] === 0x89 ? 'png' : img[0] === 0xff ? 'jpg' : 'webp';
       fs.writeFileSync(path.join(out, `${name}${tag}.ai.${ext}`), img);
       rows.push(`| ${rel} | ${styleName(sk)} | ${src.concept ? '（不參考現有圖片）' : `<img src="${name}.orig.png" width="200">`} | <img src="${name}${tag}.ai.${ext}" width="200"> |`);
