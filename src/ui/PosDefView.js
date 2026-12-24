@@ -8,7 +8,7 @@ import { PosDefSystem, pointsOf } from '../systems/PosDefSystem.js';
 import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js';
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { zombieArtCanvas } from './zombieArt.js';
-import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame } from './turretArt.js';
+import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame, drawSpot, drawBeam } from './turretArt.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
@@ -31,7 +31,6 @@ function img(key, make) {
 const facImg = (t, lv) => { const k = `f${t}${Math.min(3, lv)}`; if (!IMG.has(k)) { const r = facIcon(t, Math.min(3, lv)); const im = new Image(); im.src = r.src; im.ar = r.h / r.w; IMG.set(k, im); } return IMG.get(k); };
 /** 每張設施圖的底座：[中心 x, 中心 y, 底座寬]（佔圖片寬、高、寬的比例），第 4 個是底座佔格子的比例 */
 const FAC_BASE = {
-  light1: [0.54, 0.89, 0.87, 0.5], light2: [0.35, 0.87, 0.7, 0.55], light3: [0.47, 0.9, 0.56, 0.5],
   spike1: [0.5, 0.6, 0.98], spike2: [0.5, 0.6, 0.98], spike3: [0.5, 0.56, 0.98],
   mine1: [0.5, 0.55, 0.98], mine2: [0.5, 0.56, 0.98], mine3: [0.5, 0.5, 0.98],
   fence1: [0.5, 0.71, 0.98], fence2: [0.47, 0.68, 0.9], fence3: [0.48, 0.7, 0.97],
@@ -475,7 +474,7 @@ function draw(ui, v, t) {
       // 格子左右兩角：決定底座寬度與地面傾斜角度
       const [lx, ly] = sc.proj(x - CELL_H, y + CELL_H); const [rx, ry] = sc.proj(x + CELL_H, y - CELL_H);
       const fw = ((rx - lx) * fill) / bw0;
-      const fh = fw * (tur ? 0.95 : im.ar || 1);
+      const fh = fw * (tur ? (s.t === 'light' ? 1.15 : 0.95) : im.ar || 1);
       const [a, q] = sc.proj(x, y);
       // 地墊：設施踩在壓實的泥土上，邊緣有陰影
       ctx.save(); ctx.shadowColor = '#000'; ctx.shadowBlur = 7; ctx.lineWidth = 0.8;
@@ -600,6 +599,7 @@ function draw(ui, v, t) {
   }
   // 砲塔各自鎖定一隻，轉到位才開火；沒有敵人時緩慢掃視
   const taken = {};
+  const lit = {};
   const shots = [];
   Object.entries(st.slots).forEach(([key, s]) => {
     if (!isTurret(s.t)) return;
@@ -607,6 +607,21 @@ function draw(ui, v, t) {
     const A = v.aim[key] = v.aim[key] || { a: REST, kick: 0, tid: null, shot: 0 };
     A.kick *= Math.exp(-adt * 14);
     if (down(key) || s.dmg) return;
+    if (s.t === 'light') {
+      // 光圈平順移到目標；沒有敵人時在前方來回掃（建造頁光束調淡，不蓋住格子）
+      const f = pickTarget(foes, gx, gy, TURRET_RANGE.light, A.tid, lit);
+      A.tid = f?.id || null;
+      if (f) lit[f.id] = (lit[f.id] || 0) + 1;
+      const tx = f ? f.x : gx + Math.sin(t / 1900 + c) * 12; const ty = f ? f.y : gy - 20 + Math.cos(t / 2600 + r) * 5;
+      const e = 1 - Math.exp(-adt * 4);
+      A.sx = A.sx == null ? tx : A.sx + (tx - A.sx) * e; A.sy = A.sy == null ? ty : A.sy + (ty - A.sy) * e;
+      const G = slotGeo(gx, gy); const [px, py] = sc.proj(gx, gy); const [qx, qy] = sc.proj(A.sx, A.sy);
+      A.a = angleTo(qx - px, qy - py, G.tilt);
+      const rr = G.S * (0.95 + 0.2 * Math.min(3, s.lv));
+      items.push([-1e6, () => drawSpot(ctx, qx, qy, rr, G.tilt, t)]);
+      for (let n = 0; n < (s.lv >= 3 ? 2 : 1); n += 1) { const m = muzzleAt(turretKey(s), n, A.a, px, py, G.S, G.tilt); shots.push(() => { ctx.save(); if (!L) ctx.globalAlpha = 0.4; drawBeam(ctx, m, qx, qy - rr * 0.1, rr, G.S); ctx.restore(); }); }
+      return;
+    }
     const z = pickTarget(foes, gx, gy, TURRET_RANGE[s.t], A.tid, taken);
     A.tid = z?.id || null;
     if (!z) { [A.a] = turnTo(A.a, REST + Math.sin(t / 1700 + c * 1.3 + r) * 0.5, adt * 1.2); return; }

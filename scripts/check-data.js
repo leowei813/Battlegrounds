@@ -9807,7 +9807,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   // v19.23：砲塔依目標轉向
   const TUR = await import('../src/ui/turretArt.js');
   const tfs = await import('node:fs');
-  assert(['mg', 'fire'].every((k) => [1, 2, 3].every((lv) => ['b', 'h'].every((x) => tfs.existsSync(new URL(`../src/assets/pdef/tur-${k}${lv}-${x}.webp`, import.meta.url))))) && TUR.isTurret('mg') && !TUR.isTurret('mine') && TUR.turretKey({ t: 'mg', lv: 5 }) === 'mg3', '陣地防線：砲塔底座與砲身圖檔齊全');
+  assert(['mg', 'fire', 'light'].every((k) => [1, 2, 3].every((lv) => ['b', 'h'].every((x) => tfs.existsSync(new URL(`../src/assets/pdef/tur-${k}${lv}-${x}.webp`, import.meta.url))))) && TUR.isTurret('mg') && TUR.isTurret('light') && !TUR.isTurret('mine') && TUR.turretKey({ t: 'mg', lv: 5 }) === 'mg3', '陣地防線：砲塔底座與砲身圖檔齊全');
   const [ta, tleft] = TUR.turnTo(3, -3, 0.1);
   assert(Math.abs(ta - 3.1) < 1e-9 && tleft > 0.1 && TUR.turnTo(0, 0.05, 0.1)[1] === 0, '陣地防線：砲身走最短方向轉動');
   const tf = [{ id: 'a', x: 1, y: 0, hp: 1 }, { id: 'b', x: 5, y: 0, hp: 0.5 }, { id: 'c', x: 99, y: 0, hp: 0.1 }];

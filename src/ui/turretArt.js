@@ -1,5 +1,5 @@
 /**
- * 陣地防線的可轉向砲塔：底座固定，砲身有 48 個角度（圖檔由 scripts/turrets 產生）。
+ * 陣地防線的可轉向砲塔與探照燈：底座固定，砲身（燈頭）有 48 個角度（圖檔由 scripts/turrets 產生）。
  * 只影響畫面，不影響傷害與勝負。角度 0 朝畫面右方，順時針增加。
  */
 import { pdArt } from '../map/defenseArt.js';
@@ -14,11 +14,12 @@ const COS = Math.cos((35 * Math.PI) / 180);
 /** 砲口位置 [前方, 高度, 左右]；兩個代表雙管 */
 const MUZZLE = {
   mg1: [[1.2, 0.98, 0]], mg2: [[1.24, 0.96, 0.15], [1.24, 0.96, -0.15]], mg3: [[1.36, 0.98, 0]],
+  light1: [[0.2, 1.52, 0]], light2: [[0.22, 1.54, 0]], light3: [[0.22, 1.4, 0.24], [0.22, 1.4, -0.24]],
   fire1: [[1.02, 0.98, 0]], fire2: [[1.16, 0.98, 0]], fire3: [[1.26, 0.96, 0.15], [1.26, 0.96, -0.15]],
 };
 /** 沒有敵人時面向屍潮來的方向（右上） */
 export const REST = -0.4;
-export const TURRET_RANGE = { mg: 30, fire: 13 };
+export const TURRET_RANGE = { mg: 30, fire: 13, light: 46 };
 
 const cache = new Map();
 const pic = (k) => { if (!cache.has(k)) { const i = new Image(); i.src = pdArt(k); cache.set(k, i); } return cache.get(k); };
@@ -115,5 +116,24 @@ export function drawFlame(ctx, { m, S }, x, y, t, seed = 0) {
     const r = S * (0.12 + u * 0.36) * (u > 0.85 ? (1 - u) / 0.15 : 1);
     if (r > 0.1) dot(ctx, u < 0.22 ? '255,240,180' : u < 0.58 ? '255,172,40' : '255,88,20', mx + ux * u * L - uy * wob, my + uy * u * L + ux * wob - u * u * S * 0.12, r, 0.7 - u * 0.3);
   }
+  ctx.restore();
+}
+
+/** 探照燈：地上的光圈（畫在殭屍底下） */
+export function drawSpot(ctx, x, y, r, tilt, t) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.transform(1, tilt * 0.3, 0, 0.56, x, y);
+  dot(ctx, '255,240,180', 0, 0, r * 1.25, 0.5 + 0.04 * Math.sin(t / 60)); dot(ctx, '255,250,220', 0, 0, r * 0.75, 0.35);
+  ctx.restore();
+}
+/** 探照燈光束：從燈口散開到光圈 */
+export function drawBeam(ctx, [mx, my], x, y, r, S) {
+  const L = Math.hypot(x - mx, y - my) || 1; const nx = -(y - my) / L; const ny = (x - mx) / L; const w = S * 0.17;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  [1, 0.55].forEach((q) => {
+    const g = ctx.createLinearGradient(mx, my, x, y);
+    g.addColorStop(0, 'rgba(255,246,205,.36)'); g.addColorStop(0.35, 'rgba(255,240,180,.15)'); g.addColorStop(1, 'rgba(255,235,160,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(mx + nx * w * q, my + ny * w * q); ctx.lineTo(x + nx * r * q, y + ny * r * q * 0.8); ctx.lineTo(x - nx * r * q, y - ny * r * q * 0.8); ctx.lineTo(mx - nx * w * q, my - ny * w * q); ctx.fill();
+  });
+  dot(ctx, '255,250,215', mx, my, S * 0.3, 0.55);
   ctx.restore();
 }

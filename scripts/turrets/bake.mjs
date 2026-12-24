@@ -2,7 +2,7 @@
  * 產生陣地防線可轉向砲塔的圖檔：tur-<種類><等級>-b.webp（底座）、-h.webp（砲身 8×6＝48 個角度）、fac-<種類>-<等級>.webp（圖示）。
  * 使用方式（three、esbuild 不是遊戲的依賴，請裝在專案外的資料夾）：
  *   npx esbuild scripts/turrets/model.js --bundle --format=iife --outfile=<暫存>/model.js（NODE_PATH 指向裝有 three 的 node_modules）
- *   node scripts/turrets/bake.mjs <暫存>/model.js <輸出資料夾> mg1 mg2 mg3 fire1 fire2 fire3
+ *   node scripts/turrets/bake.mjs <暫存>/model.js <輸出資料夾> mg1 mg2 mg3 fire1 fire2 fire3 light1 light2 light3
  */
 import { createRequire } from 'module';
 import fs from 'fs';
