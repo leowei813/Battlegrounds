@@ -171,13 +171,31 @@ const POSES = {
   bite: 'lunging attack to the right, upper body thrown forward, both arms stretched out forward with clawed hands grabbing, head pushed forward with the mouth wide open biting',
   dead: 'dead and defeated, collapsed lying flat on its back on the ground, full body horizontal, limbs limp and spread, eyes closed, head on the left and feet on the right',
 };
+/** 固定配色（避免換姿勢時膚色跑掉） */
+const POSE_LOOK = {
+  walker: 'green skin, cream shirt, red tie, dark grey pants', infected: 'grey-green skin, grey hoodie with the hood up, blue jeans, red eyes', tank: 'dull stone grey skin, never green, dark navy overalls, red eyes',
+  berserker: 'grey-green skin, spiky black hair, dark red tank top, black shorts, yellow eyes', climber: 'pale bone colored skin, teal shirt, dark pants, yellow eyes', night: 'grey-green skin, pointed ears, ragged purple cloak, cyan eyes',
+  mutant: 'lavender purple skin with glowing green spots, big green eyes, ragged green shorts', armored: 'grey-green skin, light grey steel helmet and chest armor, grey pants, red eyes', exploder: 'grey-green skin, dark grey torn shirt, huge round glowing orange cracked belly, yellow eyes',
+  screamer: 'grey-green skin, long black hair, faded pink dress, white eyes, no sound rings', breaker: 'grey-green skin, rust orange torn shirt, grey pants, white eyes, holding a big sledgehammer in both hands',
+};
+/** 爬行的殭屍用自己的姿勢 */
+const POSE_OWN = {
+  climber: {
+    stepA: 'crawling fast on all fours to the right, near arm reaching far forward, near leg pulled up under the belly, far arm pushed back, far leg stretched back',
+    stepB: 'crawling fast on all fours to the right, near arm pushed back under the chest, near leg stretched far back, far arm reaching far forward, far leg pulled up',
+    bite: 'pouncing leap attack to the right, body stretched in the air, both clawed arms stretched forward, mouth wide open',
+  },
+  berserker: { pass: 'running to the right, both legs together under the body at the passing moment, one knee lifted, the other foot flat on the ground, arms bent close to the body' },
+};
 function poseSources(spec) {
   const out2 = [];
   (spec || '').split('+').map((x) => x.trim()).filter(Boolean).forEach((w) => {
     const [k, one] = w.split('.');
     const f = path.join(root, 'src', 'assets', 'zombies', `${k}.webp`);
-    if (!/^\w+$/.test(k) || !fs.existsSync(f) || (one && !POSES[one])) throw new Error(`沒有這個殭屍或姿勢：${w}（姿勢：${Object.keys(POSES).join('、')}）`);
-    (one ? [one] : Object.keys(POSES)).forEach((q) => out2.push({ rel: `殭屍 ${k} ${q}`, name: `concept-pose-${k}-${q}`, concept: { pose: POSES[q], file: f } }));
+    if (!/^\w+$/.test(k) || !fs.existsSync(f)) throw new Error(`沒有這個殭屍或姿勢：${w}（姿勢：${Object.keys(POSES).join('、')}）`);
+    const set = { ...POSES, ...POSE_OWN[k] };
+    if (one && !set[one]) throw new Error(`沒有這個姿勢：${w}`);
+    (one ? [one] : Object.keys(set)).forEach((q) => out2.push({ rel: `殭屍 ${k} ${q}`, name: `concept-pose-${k}-${q}`, concept: { pose: set[q], file: f, look: POSE_LOOK[k] || 'same colors' } }));
   });
   return out2;
 }
@@ -270,7 +288,7 @@ async function run(input, w, h, st, concept, ref = null, scene = false, prop = f
   } else if (concept && look === 'ui') {
     form.append('prompt', `Original 2D game user interface background art: ${concept}. Art style: ${st}, thick dark ink outlines, gritty grunge, desaturated grey and brown palette with deep blood red accents, very dark and oppressive horror mood. No characters, no text, no letters, no numbers.`);
   } else if (concept && look === 'pose') {
-    form.append('prompt', `Image 0 is the character. Draw exactly the same character again (same face, same head shape, same skin color, same clothes and colors, same body proportions, same thick outline and flat two-tone cel shading), only the pose changes: ${concept.pose}. Single character, full body completely visible, same scale, three-quarter view facing right, plain solid light gray background, no shadow, no text, no frame.`);
+    form.append('prompt', `Image 0 is the character. Draw exactly the same character again (same face, same head shape, same skin color, same clothes and colors, same body proportions: ${concept.look}; same thick outline and flat two-tone cel shading), only the pose changes: ${concept.pose}. Single character, full body completely visible, same scale, three-quarter view facing right, plain solid light gray background, no shadow, no text, no frame.`);
     form.append('input_image_0', new Blob([await sharp(concept.file).flatten({ background: '#dcdcdc' }).resize({ height: 500 }).png().toBuffer()], { type: 'image/png' }), 'character.png');
   } else if (concept && look === 'item') {
     const g = concept.group;
