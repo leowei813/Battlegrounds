@@ -10164,6 +10164,69 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(Array.isArray(mgP.seenIntros) && !mgP.seenIntros.length, '遷移：舊存檔沒看過新玩法介紹（更新後第一次登入會顯示）');
 }
 
+// ---------- v19.24：屍鬥大競技場 ----------
+{
+  const { ZombieArenaSystem: ZAS } = await import('../src/systems/ZombieArenaSystem.js');
+  const { ZARENA, ZORDER_KEYS, ZULTS, zArenaReward } = await import('../src/config/zombieArena.js');
+  const { fight, fillOrders } = await import('../src/systems/zombieArenaSim.js');
+  const { ZSPECIES_KEYS: SPK } = await import('../src/config/zombiePen.js');
+  const { MemoryObjects: MOA } = await import('../src/multiplayer/SharedWorld.js');
+  assert(SPK.every((k) => ZULTS[k]) && zArenaReward(1).tokens > zArenaReward(2).tokens && zArenaReward(24).meat > 0 && zArenaReward(9).to === 16, '大競技場：每個種類都有絕招、名次獎勵完整');
+  const mkA = (name) => {
+    const gx = Game.newGame({ playerName: name, classId: 'warrior', lat: 25.03, lon: 121.56 });
+    gx.state.map.pois = fillPois([], 25.03, 121.56);
+    gx.shelter.establish(gx.state.map.pois.find((p) => gx.shelter.canEstablish(p).ok));
+    gx.shelter.maxLevel = (k) => (k === 'zombiePen' ? 3 : 1);
+    return gx;
+  };
+  const a = mkA('ArA'); const b = mkA('ArB'); const st = new MOA();
+  a.shared.backend = st; b.shared.backend = st;
+  if (a.zarena.me() === b.zarena.me()) { a.world = { ...(a.world || {}), myId: 'pA' }; b.world = { ...(b.world || {}), myId: 'pB' }; }
+  const tick0 = () => new Promise((r) => setTimeout(r, 0));
+  const sync = async () => { await a.shared.poll(); await b.shared.poll(); };
+  const day = ZAS.day(Date.now()) + 1;
+  const T = ZAS.times(day);
+  const t1 = T.open + 10 * 3600000;
+  const za = a.zpen.make('danger', 'school', t1); const za2 = a.zpen.make('danger', 'school', t1); const zb = b.zpen.make('danger', 'factory', t1);
+  a.zpen.st.list.push(za, za2); b.zpen.st.list.push(zb);
+  assert(a.zarena.phase(t1) === 'signup' && a.zarena.phase(T.lock) === 'wait' && a.zarena.phase(T.start) === 'live' && a.zarena.phase(T.end) === 'done', '大競技場時程');
+  assert(a.zrace.signup(za2.id, t1).ok && !a.zarena.signup(za2.id, {}, t1).ok, '已報名殭屍競賽的殭屍不能同時報名大競技場');
+  assert(a.zarena.signup(za.id, { tac: 2, spot: 7 }, t1).ok, '報名大競技場');
+  await tick0(); await sync();
+  assert(b.zarena.signup(zb.id, { tac: 0, spot: 7 }, t1).ok, '另一位玩家報名'); await tick0(); await sync();
+  assert(!a.zrace.signup(za.id, t1).ok && a.zarena.lockedId() === za.id, '已報名大競技場的殭屍不能報名殭屍競賽');
+  assert(!a.zarena.cancel(T.lock).ok && !a.zarena.signup(za.id, {}, T.lock).ok, '大競技場：截止後不能報名或取消');
+  const ga = a.zarena.groups(day); const gb = b.zarena.groups(day);
+  assert(ga.length === 1 && ga[0].list.length === ZARENA.size && new Set(ga[0].list.map((e) => e.spot)).size === ZARENA.size && new Set(ga[0].list.map((e) => e.name)).size === ZARENA.size, '大競技場：補滿 24 隻，位置與名字不重複');
+  assert(JSON.stringify(ga.map((x) => x.list.map((e) => [e.key, e.spot]))) === JSON.stringify(gb.map((x) => x.list.map((e) => [e.key, e.spot]))), '大競技場：兩位玩家分場相同');
+  // 指令：鎖定前可改、鎖定後不收
+  const lk = ZAS.orderLock(day, 2);
+  assert(a.zarena.nextOrder(lk - 1000) === 2 && a.zarena.nextOrder(lk) === 3 && a.zarena.nextOrder(T.end) === -1, '大競技場：每階段開始前 15 秒鎖定指令');
+  assert(a.zarena.order('hunt', true, lk - 5000).ok, '大競技場：下指令'); await tick0(); await sync();
+  assert(!a.zarena.order('hunt', false, T.end).ok, '大競技場：結束後不能下令');
+  const ia = ga[0].list.findIndex((e) => e.mine);
+  assert(a.zarena.orders(day, 0)[ia].join() === '2,2,4,4,4,4' && b.zarena.orders(day, 0)[ia].join() === '2,2,4,4,4,4', '大競技場：沒下令時用報名的打法，下令後沿用，其他玩家也看得到');
+  assert(fillOrders([null, 9, 'x', 1], 3).join() === '3,3,3,1,1,1', '大競技場：不合法的指令略過');
+  const ra = a.zarena.result(day, 0); const rb = b.zarena.result(day, 0);
+  assert(JSON.stringify(ra) === JSON.stringify(rb) && ra.frames.length === ZARENA.phases * ZARENA.ticks + 1 && [...ra.rank].sort((x, y) => x - y).every((x, i) => x === i + 1), '大競技場：兩位玩家算出同樣的過程與名次');
+  assert(ra.frames.at(-1).e.every((e, i) => Math.abs(e[7] - ra.pts[i]) <= ZARENA.size), '大競技場：即時積分與最後積分一致');
+  // 毒氣圈與指令無關（才能預告下一圈）
+  const alt = fight(ga[0].list, ga[0].list.map(() => [1, 1, 1, 1, 1, 1]), `ar:${day}:0`, { light: true });
+  assert(JSON.stringify(alt.zones) === JSON.stringify(ra.zones), '大競技場：毒氣圈位置不受指令影響');
+  assert(ZORDER_KEYS.join() === 'hunt,roam,hold,supply', '大競技場：指令順序不可更動（共用資料存索引）');
+  // 結算
+  assert(a.zarena.settle(T.end - 1000) === null, '大競技場：結束前不結算');
+  const tk = a.state.player.tokens || 0; const xp0 = [za.lv, za.xp || 0].join();
+  const rp = a.zarena.settle(T.end + 5000);
+  const rank = ra.rank[ia];
+  assert(rp?.ar && Math.abs((a.state.player.tokens || 0) - tk - zArenaReward(rank).tokens) < 1e-6 && [za.lv, za.xp || 0].join() !== xp0, '大競技場：依名次發獎勵與經驗');
+  assert(a.zarena.settle(T.end + 9000) === null && !a.zarena.lockedId(), '大競技場：只結算一次');
+  assert(a.zpen.restDays(za, T.end + 5000) === 2 && !a.zarena.signup(za.id, {}, T.open + 86400000 + 3600000).ok && !a.zrace.canSignup(za, T.open + 86400000 + 3600000) === false && a.zarena.signup(za.id, {}, T.open + 3 * 86400000 + 3600000).ok, '大競技場：出賽後休息 2 天才能再出賽');
+  const rr = ZAS.fromReplay(JSON.parse(JSON.stringify(rp.ar)));
+  assert(JSON.stringify(rr.res.rank) === JSON.stringify(ra.rank) && !ZAS.canReplay({ ...rp.ar, v: 0 }), '大競技場：戰報重播與當時結果相同，舊規則的重播不提供');
+  assert(SaveManager.migrate({ version: 60 }).zarena, '遷移：大競技場存檔欄位');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);

@@ -4,6 +4,7 @@ import { btn, progressBar, helpQ, lockIc } from './components.js';
 import { iconImg } from './itemIcons.js';
 import { zombieImg } from './zombieArt.js';
 import { clock } from './ZombieRaceView.js';
+import { openArena, arenaEntry } from './ZombieArenaView.js';
 import { ZombieRaceSystem } from '../systems/ZombieRaceSystem.js';
 import {
   ZPEN, ZRACE, ZSTATS, ZSTAT_KEYS, ZSPECIES, ZITEMS, ZAPT_KEYS, ZRARITY_KEYS, zXpToNext, zRarityName, zRarityColor, zTrainCap,
@@ -12,7 +13,7 @@ import { SUPPLIES } from '../config/supplies.js';
 import { RESOURCES } from '../config/constants.js';
 
 /** v19.4：避難所「🧟 殭屍圈養欄」分頁 */
-export const ZPEN_ACTIONS = ['zpFilter', 'zpSel', 'zpAccept', 'zpDismiss', 'zpRelease', 'zpFeed', 'zpTrain', 'zpSerum', 'zpAnti', 'zpFuse', 'zpProcess', 'zpCraft', 'zpBuyCage', 'zpSign', 'zpUnsign', 'zpHeal', 'zpGoRace', 'zpLock'];
+export const ZPEN_ACTIONS = ['zpFilter', 'zpSel', 'zpAccept', 'zpDismiss', 'zpRelease', 'zpFeed', 'zpTrain', 'zpSerum', 'zpAnti', 'zpFuse', 'zpProcess', 'zpCraft', 'zpBuyCage', 'zpSign', 'zpUnsign', 'zpHeal', 'zpGoRace', 'zpLock', 'zpArena'];
 
 const nameOf = (k) => (k === 'tissue' ? ZITEMS.tissue.name : RESOURCES[k]?.name || SUPPLIES[k]?.name || k);
 const costText = (cost) => Object.entries(cost).map(([k, v]) => `${nameOf(k)} ${v}`).join('＋');
@@ -26,6 +27,7 @@ const zHelp = (ui, k, html) => helpQ(html, `zp-${k}`);
 function raceTags(P, z, now) {
   const out = [];
   if (P.game.zrace?.lockedId() === z.id) out.push('<span class="tag zp-t-race">🏁 已報名</span>');
+  if (P.game.zarena?.lockedId() === z.id) out.push('<span class="tag zp-t-race">🏟️ 今晚大競技場</span>');
   // v19.17：比賽後的休息與受傷合併顯示成「休息」；被咬傷時註明可用止痛藥提前治好
   const i = P.injDays(z, now);
   const r = Math.max(P.restDays(z, now), i);
@@ -56,6 +58,7 @@ function cardStatus(P, z, now) {
   const host = P.partnerOf(z.id, now);
   if (host) return { cls: 'tr', ic: '🤝', txt: `陪練 ${shortLeft(host.train.until - now)}` };
   if (P.game.zrace?.lockedId() === z.id) return { cls: 'rc', ic: '🏁', txt: '已報名' };
+  if (P.game.zarena?.lockedId() === z.id) return { cls: 'rc', ic: '🏟️', txt: '大競技場' };
   // v19.17：比賽後的休息與受傷都顯示成「休息」（取較長的天數）
   const rd = Math.max(P.injDays(z, now), P.restDays(z, now));
   if (rd) return { cls: 'rs', ic: '💤', txt: `休息 ${rd} 天` };
@@ -214,11 +217,11 @@ export function zpenTabHtml(ui) {
   const pend = P.pending(now);
   const f = ui.zpFilter || 'all';
   const resting = (z) => P.restDays(z, now) || P.injDays(z, now);
-  const canRace = (z) => !P.busy(z, now) && !P.partnerOf(z.id, now) && !P.restDays(z, now);
+  const canRace = (z) => !P.busy(z, now) && !P.partnerOf(z.id, now) && !P.restDays(z, now) && g.zarena?.lockedId() !== z.id;
   const shown = list.filter((z) => (f === 'idle' ? !P.busy(z, now) && !P.partnerOf(z.id, now) : f === 'train' ? P.busy(z, now) || P.partnerOf(z.id, now) : f === 'race' ? canRace(z) : f === 'rest' ? resting(z) : true));
   if (!P.get(P.st.sel)) P.st.sel = list[0]?.id || null;
   const sel = P.get(P.st.sel);
-  const head = `<h3 class="sh-title">${iconImg('zombiePen', 22, '🧟', 'ic-inline')} 殭屍圈養欄 <small class="muted">${lv > 0 ? `Lv${lv}・${list.length}/${P.cap()} 隻` : '尚未建造'}</small>${zHelp(ui, 'intro', `探索搜完地點時，隊員身上帶著 🪤捕捉籠（每人 1 個，在裝備頁設定，出門時從倉庫自動補充；倉庫 ${P.item('cage')}）就有機會抓到殭屍。用 🍖腐肉餵食、訓練培養；殭屍會慢慢腐化，腐化滿了會自然死亡並留下殭屍核心。每天可以派 1 隻參加殭屍競賽（市場→地下賭場→殭屍競賽）。`)}</h3>
+  const head = `<h3 class="sh-title">${iconImg('zombiePen', 22, '🧟', 'ic-inline')} 殭屍圈養欄 <small class="muted">${lv > 0 ? `Lv${lv}・${list.length}/${P.cap()} 隻` : '尚未建造'}</small>${zHelp(ui, 'intro', `探索搜完地點時，隊員身上帶著 🪤捕捉籠（每人 1 個，在裝備頁設定，出門時從倉庫自動補充；倉庫 ${P.item('cage')}）就有機會抓到殭屍。用 🍖腐肉餵食、訓練培養；殭屍會慢慢腐化，腐化滿了會自然死亡並留下殭屍核心。每天可以派 1 隻參加殭屍競賽（市場→地下賭場→殭屍競賽）。`)}${lv > 0 ? arenaEntry(g, now) : ''}</h3>
     ${lv < 1 ? '<p class="neg">需要先在「🏗️ 設施」建造🧟殭屍圈養欄，才能收容殭屍。</p>' : ''}`;
   const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['idle', '待命'], ['train', '訓練中'], ['race', '可出賽'], ['rest', '休息']].map(([k, l]) => `<button class="chip ${f === k ? 'active' : ''}" data-action="zpFilter" data-f="${k}">${l}</button>`).join('')}${zHelp(ui, 'order', '卡片可以自己排位子：電腦按住卡片拖曳，手機長按卡片再拖到想放的位置。新收容的殭屍會排在最後面。')}</div>`;
   // v19.5：捕捉留存品級
@@ -265,6 +268,7 @@ export function zpenAction(ui, action, data) {
   } else if (action === 'zpUnsign') ui.result(g.zrace.cancel());
   else if (action === 'zpHeal') ui.result(P.heal(data.id));
   else if (action === 'zpGoRace') ui.openRace?.();
+  else if (action === 'zpArena') openArena(ui);
   ui.refresh(true);
   return true;
 }

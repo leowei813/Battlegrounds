@@ -803,6 +803,9 @@ export class SaveManager {
       });
       if (data.map) { data.map.zombieGroups = []; data.map.lastZombieRefresh = 0; }
     }
+    if (v < 61) {
+      if (!data.zarena || typeof data.zarena !== 'object') data.zarena = {}; // v19.24：屍鬥大競技場（報名、已結算的日期）
+    }
     data.version = SAVE_VERSION;
     return data;
   }
