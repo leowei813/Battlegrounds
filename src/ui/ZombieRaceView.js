@@ -3,7 +3,7 @@ import { fmtTok } from '../systems/CasinoSystem.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
 import { btn, helpQ, helpRow } from './components.js';
-import { zombieImg } from './zombieArt.js';
+import { zombieImg, zombieSprite } from './zombieArt.js';
 /** v19.18：5 種賽道的 AI 場景底圖（依當天賽道切換） */
 const ZR_BG = {
   straight: new URL('../assets/scenes/zr-straight.webp', import.meta.url).href,
@@ -129,7 +129,7 @@ function lanesHtml(data, p) {
     const c = zRarityColor(r);
     const dead = done && (data.dead || []).includes(i);
     return `<div class="zr-lane ${mine ? 'mine' : ''}"><span class="zr-no">${i + 1}</span><i class="zr-prop" data-zp="${i}"></i>
-      <span class="zr-run${done ? '' : ' walk'}" data-zl="${i}" style="left:${fr.pos[i].toFixed(2)}%"><span class="zr-body">${zombieImg(sp, 34, c)}</span><i class="zr-ev"></i></span>
+      <span class="zr-run${done ? '' : ' walk'}" data-zl="${i}" style="left:${fr.pos[i].toFixed(2)}%"><span class="zr-body" style="--zg:${c}">${zombieSprite(sp, 34, ["berserker", "climber"].includes(sp) ? "fast" : "")}</span><i class="zr-ev"></i></span>
       <span class="zr-nm">${done ? `<b>${dead ? '💀' : `#${rank.get(i)}`}</b> ` : ''}${escapeHtml(name)}${npc ? ' <small>NPC</small>' : ''}</span></div>`;
   }).join('');
   // 衝線後 4 秒內灑彩帶（依經過時間接續，不會每秒重播）

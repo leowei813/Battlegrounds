@@ -16,7 +16,7 @@ on:
         required: false
         default: '1'
       source:
-        description: 來源：concept:walker＝不用現有圖片重新設計、zombies＝現有殭屍圖、zombies:walker+tank、或專案內圖片檔／資料夾（逗號分隔）
+        description: 來源：concept:walker＝不用現有圖片重新設計、items:rifle+smg＝裝備道具群組或單件、zombies＝現有殭屍圖、zombies:walker+tank、或專案內圖片檔／資料夾（逗號分隔）
         required: false
         default: zombies
       size:
