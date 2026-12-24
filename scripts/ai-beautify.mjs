@@ -76,7 +76,7 @@ const CONCEPTS = {
   'sym-radio': 'a broken old military field radio with a bent antenna, cracked dial glowing faint amber, blood splatter',
   'sym-med': 'a dented white metal first aid box with a red cross, dirty, bloody hand print on it',
   'sym-ammo': 'four worn brass rifle bullets standing together tied with a dirty bandage strip, blood drops',
-  'sym-fuel': 'a rusty red jerry can fuel canister with dents and dripping dark fuel',
+  'sym-fuel': 'a single upright rectangular military metal jerry can for gasoline, faded red paint, flat wide sides with an embossed X, three parallel carry handles on top and a short pouring spout with cap at the corner, dents, rust, dark oil drips and dried blood splatters',
   'sym-band': 'a roll of dirty torn bandage soaked with blood',
   'sym-can': 'a dented rusty opened tin food can with a jagged lid and peeling label',
   'sym-zombie': 'a snarling rotten zombie head facing front, grey green torn skin, exposed skull and teeth, glowing red eyes, blood around the mouth',
