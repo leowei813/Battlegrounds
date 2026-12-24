@@ -1725,9 +1725,9 @@ export class ExplorationSystem {
     }
     if (cp.stock.vehicle) {
       const find = this.game.vehicles.rollFind(poi.type);
-      if (chance(find.chance * share * (1 + (cb?.vehicle || 0))) && !this.game.vehicles.isFull() && !cp.vehicles.length) {
+      if (chance(find.chance * share * (1 + (cb?.vehicle || 0))) && (!this.game.vehicles.isFull() || !this.game.vehicles.keeps(find.type)) && !cp.vehicles.length) {
         cp.vehicles.push(find.vehicle);
-        extra.push(`🚗 ${this.game.vehicles.def(find.vehicle).name}（耐久 ${find.vehicle.durability}）`);
+        extra.push(`🚗 ${this.game.vehicles.def(find.vehicle).name}（${this.game.vehicles.keeps(find.type) ? `耐久 ${find.vehicle.durability}` : '自動拆解'}）`);
       }
     }
     if (!cp.stock.empty && !cp.stock.partial && chance(pt.blueprintChance * (1 + this.game.research.bonus('blueprintPct')) * share)) {

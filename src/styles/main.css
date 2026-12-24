@@ -2768,3 +2768,20 @@ body.fx-on .ev-halo::after { animation: ev-halo 2.4s ease-out infinite; }
 .zp-list .zp-card { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .zp-list .zp-card.dragging { opacity: .4; outline: 2px dashed #ffb300; }
 .zp-list .zp-card.drag-ghost { position: fixed; z-index: 9999; pointer-events: none; margin: 0; transform: scale(1.06) rotate(2deg); transition: none; box-shadow: 0 14px 28px #000c, 0 0 0 2px #ffb300; }
+
+/* v19.23：車庫保留種類 */
+.vk { display: grid; gap: 7px; }
+.vk-head { display: flex; align-items: center; gap: 6px; }
+.vk-head b { color: #ffca28; }
+.vk-r { margin-left: auto; display: flex; gap: 6px; }
+.vk-row { display: grid; grid-template-columns: 58px 1fr; gap: 7px; }
+.vk-cat { display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; background: #ffffff0a; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.vk-cat small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.vk-cat.on { border-color: #ffca2888; color: #ffca28; }
+.vk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.vk-c { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 5px 2px 4px; border: 1px solid #ffffff1f; border-radius: 8px; background: #0005; color: var(--text); font: inherit; cursor: pointer; }
+.vk-c span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.vk-c:not(.on) > :not(b) { opacity: .38; filter: grayscale(1); }
+.vk-c.on { border-color: #ffca28; background: #ffca2814; }
+.vk-c b { position: absolute; top: 2px; right: 3px; min-width: 15px; padding: 0 3px; border-radius: 8px; background: #1565c0; font-size: 10px; line-height: 15px; text-align: center; color: #fff; }
+.vk-foot .btn { width: 100%; }

@@ -9734,6 +9734,24 @@ assert(!textSeen.length, `所有事件紀錄、提示、報告、控制點收益
   assert(P.train(z1.id, 'spd', 1, z3.id, now).ok, '最短時數仍可練');
 }
 
+// v19.23：車庫保留種類：不保留的探索找到時自動拆解、不佔車位
+{
+  const gV = Game.newGame({ playerName: 'VK', classId: 'warrior', lat: 25.03, lon: 121.56 });
+  const V = gV.vehicles;
+  const { VEHICLES: VD } = await import('../src/config/vehicles.js');
+  gV.state.vehicles = [];
+  assert(V.keepTypes() === null && V.keeps('bicycle') && V.add(V.create('bicycle'), '探索') && V.list.length === 1, '預設全部保留');
+  V.setKeep(['truck']);
+  const s0 = gV.state.supplies.bolt || 0;
+  assert(V.add(V.create('car'), '探索') && V.list.length === 1 && gV.state.supplies.bolt > s0, '不保留的種類找到時自動拆成材料');
+  V.add(V.create('car'), '製作'); V.add(V.create('truck'), '探索');
+  assert(V.list.length === 3, '製作的與保留的種類照常入庫');
+  V.add({ ...V.create('car'), locked: true }, '製作'); V.add({ ...V.create('car'), star: 1 }, '製作'); V.add({ ...V.create('car'), status: 'out' }, '製作');
+  assert(V.unkept().length === 2 && V.scrapUnkept().n === 2 && V.list.length === 4 && !V.scrapUnkept().ok, '一次拆解略過上鎖、升星、出勤與保留的載具');
+  V.setKeep(Object.keys(VD));
+  assert(gV.state.vehKeep === null && !V.unkept().length, '全選＝全部保留');
+}
+
 // NPC 據點：寫入共用名額失敗時隔一段時間才重試，不會無限循環
 {
   const { PLACE_RETRY } = await import('../src/systems/NpcSystem.js');

@@ -16,6 +16,7 @@ import {
 } from '../../config/supplies.js';
 import { STACK_MAX } from '../../config/equipment.js';
 import { DG_GEAR } from '../../config/dungeons.js';
+import { openVehicleKeep } from '../VehicleKeepDialog.js';
 import { WEAPON_TRAITS } from '../../config/weaponTraits.js';
 import { iconImg, gearIcon, gearIconKey, svIcon, vehicleIcon } from '../itemIcons.js';
 
@@ -227,7 +228,9 @@ export class InventoryPanel {
     const list = [...g.state.vehicles].sort((a, b) => cats.indexOf(VEHICLES[a.type].cat) - cats.indexOf(VEHICLES[b.type].cat) || order.indexOf(a.type) - order.indexOf(b.type));
     const help = `<div>點選載具查看詳細資料與維修。耐久歸零就不能出車。</div>${Object.values(VEHICLE_TRAITS).map((t) => `<div>${t.icon} <b>${t.name}</b>：${t.desc}</div>`).join('')}`;
     const plan = vs.repairAllPlan();
-    const head = `<div class="cg-head">🚗 車庫 ${list.length}/${vs.garageSize()}${helpQ(help, 'garage')}${plan.list.length ? `<span class="cg-r">${btn(`🔧 全部維修 ${plan.list.length}`, 'repairAll', {}, { cls: 'btn-sm' })}</span>` : ''}</div>`;
+    const keep = vs.keepTypes();
+    const keepN = keep ? `${keep.length} 種` : '全部';
+    const head = `<div class="cg-head">🚗 車庫 ${list.length}/${vs.garageSize()}${helpQ(help, 'garage')}<span class="cg-r">${btn(`🔖 保留 ${keepN}`, 'vehKeep', {}, { cls: 'btn-sm', title: '選擇要保留的載具種類' })}${plan.list.length ? btn(`🔧 全部維修 ${plan.list.length}`, 'repairAll', {}, { cls: 'btn-sm' }) : ''}</span></div>`;
     if (!list.length) return `<div class="cg">${head}<p class="muted">車庫是空的。</p></div>`;
     const sel = list.find((v) => v.id === this.vehSel) || list[0];
     const barCls = (r) => (r < 0.3 ? 'danger' : r < 0.7 ? 'mid' : '');
@@ -607,6 +610,7 @@ export class InventoryPanel {
       case 'repair': this.ui.result(g.vehicles.repair(data.id)); break;
       case 'vehSel': this.vehSel = data.id; break;
       case 'repairAll': this.openRepairAll(); break;
+      case 'vehKeep': openVehicleKeep(this.ui); return;
       case 'vehLock': this.ui.result(g.vehicles.toggleLock(data.id)); break;
       case 'scrap': if (confirm('確定拆解這台載具？會回收部分零件。')) this.ui.result(g.vehicles.scrap(data.id)); break;
       case 'craftVehicle': this.ui.result(g.vehicles.craft(data.type)); break;
