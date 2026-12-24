@@ -14,7 +14,7 @@ const fmt = (n) => Math.floor(n).toLocaleString();
 const T = ZARENA.betTypes;
 const typeOf = (ui) => (Object.hasOwn(T, ui.abType || '') ? ui.abType : 'top3');
 
-const BET_HELP = `每天 17:00 公布名單與賠率，21:20 截止下注，押中拿 🎟️兌換幣（每 💰1,000 = 🎟️1）。每天最多押 💰${fmt(ZARENA.betMax)}。<br>參賽的玩家不能押自己參加的那一場。玩家的殭屍以「會操作」的勝率計算賠率。`;
+const BET_HELP = `每天 17:00 公布名單與賠率，21:20 截止下注，押中拿 🎟️兌換幣（每 💰1,000 = 🎟️1）。每天最多押 💰${fmt(ZARENA.betMax)}。<br>也可以押自己的殭屍。玩家的殭屍以「會操作」的勝率計算賠率。`;
 
 export function arenaBody(ui) {
   const g = ui.game;
@@ -27,7 +27,7 @@ export function arenaBody(ui) {
   const ready = A.ready(day);
   const groups = known && ready ? A.groups(day) : [];
   const my = known && ready ? A.myGroup(day) : -1;
-  if (ui.abDay !== day || !(ui.abG < groups.length)) { ui.abDay = day; ui.abG = Math.max(0, groups.findIndex((_, i) => i !== my)); ui.abSel = null; }
+  if (ui.abDay !== day || !(ui.abG < groups.length)) { ui.abDay = day; ui.abG = Math.max(0, my); ui.abSel = null; }
   const gi = ui.abG;
   const grp = groups[gi];
   const step = (l, time, on, end) => `<div class="zr-step ${on ? 'on' : ''}"><b>${l}</b><small>${time}</small>${on && end > now ? `<small class="zr-left">剩 ${formatDuration(end - now)}</small>` : ''}</div>`;
@@ -45,7 +45,7 @@ export function arenaBody(ui) {
   const type = typeOf(ui);
   const open = ph === 'bet';
   const odds = open ? A.odds(day, gi) : null;
-  const why = open ? A.betWhy(gi, now) : '';
+  const why = open ? A.betWhy(now) : '';
   const can = open && !why;
   const res = ph === 'done' ? A.result(day, gi) : null;
   const order = grp.list.map((_, i) => i);

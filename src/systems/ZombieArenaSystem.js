@@ -220,18 +220,17 @@ export class ZombieArenaSystem {
   }
 
   /** 不能下注的原因（空字串＝可以） */
-  betWhy(g, now = Date.now()) {
+  betWhy(now = Date.now()) {
     const day = twDay(now);
     if (this.phase(now) !== 'bet') return '下注時間是 17:00～21:20';
     if (!this.ready(day)) return '名單同步中，請稍候';
-    if (this.myGroup(day) === g) return '不能押自己參加的這一場';
     return '';
   }
 
   bet(g, key, type, amt, now = Date.now()) {
     const game = this.game;
     const day = twDay(now);
-    const why = this.betWhy(g, now);
+    const why = this.betWhy(now);
     if (why) return { ok: false, reason: why };
     const grp = this.groups(day)[g];
     const i = grp?.list.findIndex((e) => e.key === key) ?? -1;

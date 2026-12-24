@@ -10218,7 +10218,6 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const c = mkA('ArC'); c.shared.backend = st; c.world = { ...(c.world || {}), myId: 'pC' }; await c.shared.poll();
   c.state.player.coins = 50000; const tb = T.lock + 60000;
   assert(!c.zarena.bet(0, ga[0].list[0].key, 'top8', 1000, T.lock - 1000).ok && !c.zarena.bet(0, ga[0].list[0].key, 'top8', 1000, T.betEnd).ok, '大競技場下注：只能在 17:00～21:20');
-  assert(!a.zarena.bet(0, ga[0].list[0].key, 'top8', 100, tb).ok, '大競技場下注：不能押自己參加的那一場');
   assert(c.zarena.odds(day, 0) === null && !c.zarena.bet(0, ga[0].list[0].key, 'top8', 100, tb).ok, '大競技場下注：賠率算完前不能下注');
   for (let k = 0; k < 4000 && !c.zarena.odds(day, 0); k += 1) await new Promise((r) => setTimeout(r, 10));
   const od = c.zarena.odds(day, 0);
@@ -10229,6 +10228,11 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const ct = c.state.player.tokens || 0;
   const rc = c.zarena.settle(T.end + 5000);
   assert(rc?.ar && Math.abs((c.state.player.tokens || 0) - ct - 5 * od[iw].win) < 0.01 && !c.zarena.bets(day).length && c.zarena.settle(T.end + 9000) === null, '大競技場下注：押中拿兌換幣，只結算一次');
+  // 押自己的殭屍：名次獎勵與下注各自結算
+  a.state.player.coins = 5000; a.zarena.oddsMemo = { sig: a.zarena.memo.sig, by: { [`${a.zarena.memo.sig}|0`]: { res: od } } };
+  const own = a.zarena.bet(0, ga[0].list[ia].key, 'top8', 1000, tb);
+  assert(own.ok && a.state.player.coins === 4000 && a.zarena.betTotal(day) === 1000, '大競技場下注：可以押自己的殭屍');
+  const ownWin = ra.rank[ia] <= 8 ? od[ia].top8 : 0;
   // 寵物卡片自訂順序
   {
     const P = c.pets; const L = P.st.list; const sp = P.roll('danger'); L.splice(0, L.length, ...['x', 'y', 'z'].map((id) => ({ ...sp, id })));
@@ -10240,7 +10244,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const tk = a.state.player.tokens || 0; const xp0 = [za.lv, za.xp || 0].join();
   const rp = a.zarena.settle(T.end + 5000);
   const rank = ra.rank[ia];
-  assert(rp?.ar && Math.abs((a.state.player.tokens || 0) - tk - zArenaReward(rank).tokens) < 1e-6 && [za.lv, za.xp || 0].join() !== xp0, '大競技場：依名次發獎勵與經驗');
+  assert(rp?.ar && Math.abs((a.state.player.tokens || 0) - tk - zArenaReward(rank).tokens - ownWin) < 0.01 && !a.zarena.bets(day).length && [za.lv, za.xp || 0].join() !== xp0, '大競技場：依名次發獎勵與經驗');
   assert(a.zarena.settle(T.end + 9000) === null && !a.zarena.lockedId(), '大競技場：只結算一次');
   assert(a.zpen.restDays(za, T.end + 5000) === 2 && !a.zarena.signup(za.id, {}, T.open + 86400000 + 3600000).ok && !a.zrace.canSignup(za, T.open + 86400000 + 3600000) === false && a.zarena.signup(za.id, {}, T.open + 3 * 86400000 + 3600000).ok, '大競技場：出賽後休息 2 天才能再出賽');
   const rr = ZAS.fromReplay(JSON.parse(JSON.stringify(rp.ar)));
