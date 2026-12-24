@@ -2482,6 +2482,23 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(!gr.roadEvents.list(st.exp.endAt + 2).some((e) => e.id === blk.id) && !gr.roadEvents.routeState(st.exp.endAt + 2).blocked.has(blk.edge), '清除後路段恢復通行');
   const back = gr.roadEvents.list(now + 31 * 60000).find((e) => e.type === 'block' && e.slot === blk.slot);
   assert(!back || back.id !== blk.id, '清除後 30 分鐘在別的路段出現新的路障');
+  // v19.23.1：清除任何一個路障、車禍時，其他事件不會移到剛清好的路段
+  {
+    const re = gr2.roadEvents; const rec0 = re.record; let moved = 0; let tested = 0;
+    for (let k = 0; k < 12; k += 1) {
+      const t = now + k * 5 * 3600000; const recs = {};
+      re.record = (id) => recs[id] || null; re.cache = null;
+      const base = re.list(t);
+      base.filter((e) => e.type !== 'damage').forEach((e) => {
+        recs[e.rec] = { c: { [e.gen]: { by: 'x', at: t } } }; re.cache = null;
+        const after = re.list(t); tested += 1;
+        if (after.length !== base.length - 1 || after.some((x) => x.edge === e.edge) || after.some((x) => base.find((y) => y.id === x.id)?.edge !== x.edge)) moved += 1;
+        delete recs[e.rec];
+      });
+    }
+    re.record = rec0; re.cache = null;
+    assert(tested > 100 && moved === 0, `清除路障後，其他道路事件不會移位（${moved}/${tested}）`);
+  }
   // 損壞路段：全服捐獻修復
   gr.state.resources.wood = 5000;
   gr.grant({ scrap: 5000, rebar: 5000 }, true);

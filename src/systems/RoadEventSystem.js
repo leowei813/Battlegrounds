@@ -78,7 +78,11 @@ export class RoadEventSystem {
     for (let slot = 0; slot < ROAD_EVENT_TYPES.damage.count; slot += 1) {
       const rec = this.record(`dmg${slot}`);
       const gen = Number(rec?.g) || 0;
-      if (rec?.fixedAt && now < rec.fixedAt + DAMAGE_GAP_MS) continue;
+      // v19.23.1：剛修好、剛清除的路段先保留，避免其他事件立刻移過來
+      if (rec?.fixedAt && now < rec.fixedAt + DAMAGE_GAP_MS) {
+        if (gen > 0) used.add(pickEdge(`rev:damage:${slot}:${gen - 1}`, (e) => e.main));
+        continue;
+      }
       const edge = pickEdge(`rev:damage:${slot}:${gen}`, (e) => e.main);
       make(`rd_${slot}_${gen}`, 'damage', slot, edge, { gen, rec: `dmg${slot}` });
     }
@@ -97,8 +101,8 @@ export class RoadEventSystem {
           gen += 1;
           if (gen > 30) { hidden = true; break; }
         }
-        if (hidden || now >= end) continue;
         const edge = pickEdge(`rev:${type}:${slot}:${e}:${gen}`, (x) => slot % 4 === 3 || x.main); // 四分之三在主幹道
+        if (hidden || now >= end) { used.add(edge); continue; }
         make(`${type === 'block' ? 'rb' : 'rc'}_${slot}_${e}_${gen}`, type, slot, edge, { gen, rec: recId, until: end });
       }
     });
