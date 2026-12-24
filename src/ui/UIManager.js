@@ -1,3 +1,4 @@
+import { bindDragSort } from './dragSort.js';
 import { openDungeon } from './DungeonView.js';
 import { bindHelpQ } from './components.js';
 import { formatDuration } from '../utils/math.js';
@@ -123,6 +124,7 @@ export class UIManager {
     bindHelpQ(document); // v19.17：說明問號
 
     // 記錄左右捲動與觸控狀態（見 refresh）
+    bindDragSort(this, { sel: '.zp-list .zp-card[data-id]', move: (id, t, after) => this.game.zpen.move(id, t, after) });
     this.panelEl.addEventListener('scroll', (e) => {
       if (e.target === this.panelEl || !e.target.matches?.(H_SCROLL)) return;
       this.hScrollAt = Date.now();

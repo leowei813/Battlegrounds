@@ -7106,6 +7106,17 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(gB.zrace.signup(zB.id, t10).ok, '另一位玩家報名');
   await new Promise((r) => setTimeout(r, 0));
   gA.state.resources.meat = 50;
+  // v19.23：殭屍卡片自訂順序
+  {
+    const P = gA.zpen; const keep = { list: P.st.list, ordered: P.st.ordered };
+    P.st.list = [['a', 'common', 9], ['b', 'legendary', 1], ['c', 'common', 20]].map(([id, r, lv]) => ({ ...zA, id, r, lv }));
+    P.st.ordered = false; P.initOrder();
+    const ids = () => P.list.map((z) => z.id).join('');
+    assert(ids() === 'bca' && P.move('a', 'b') && ids() === 'abc' && P.move('a', 'c', true) && ids() === 'bca' && !P.move('a', 'a') && !P.move('x', 'b') && !P.move('a', 'x') && ids() === 'bca', '殭屍卡片：第一次沿用原排列，之後可自訂順序');
+    P.get('a').lv = 50; P.initOrder();
+    assert(ids() === 'bca', '殭屍卡片：升級後不會自動重新排序');
+    P.st.list = keep.list; P.st.ordered = keep.ordered;
+  }
   assert(!gA.zpen.feed(zA.id, 'meat', 1, t10).ok && !gA.zpen.train(zA.id, 'spd', 1, null, t10).ok && !gA.zpen.release(zA.id).ok, '已報名的殭屍不能餵食、訓練、放生');
   assert(gA.zpen.feed(zA2.id, 'meat', 1, t10).ok, '沒報名的殭屍照常餵食');
   assert(gA.zrace.st.sig.ok && gB.zrace.st.sig.ok, '報名寫進共用資料');

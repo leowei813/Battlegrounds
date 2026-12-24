@@ -47,6 +47,24 @@ export class ZombiePenSystem {
     return this.st.list.filter((z) => ZSPECIES[z.sp] && ZRARITY[z.r]);
   }
 
+  /** 第一次改成自訂順序時，沿用原本看到的排列（品級高、等級高在前） */
+  initOrder() {
+    if (this.st.ordered) return;
+    const rank = Object.keys(ZRARITY);
+    this.st.list.sort((a, b) => rank.indexOf(b.r) - rank.indexOf(a.r) || b.lv - a.lv);
+    this.st.ordered = true;
+  }
+
+  /** 把一隻移到另一隻的前面或後面 */
+  move(id, targetId, after = false) {
+    const list = this.st.list;
+    const from = list.findIndex((z) => z.id === id);
+    if (from < 0 || id === targetId || !list.some((z) => z.id === targetId)) return false;
+    const [z] = list.splice(from, 1);
+    list.splice(list.findIndex((x) => x.id === targetId) + (after ? 1 : 0), 0, z);
+    return true;
+  }
+
   get(id) {
     return this.list.find((z) => z.id === id) || null;
   }

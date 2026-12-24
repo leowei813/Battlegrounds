@@ -209,18 +209,18 @@ export function zpenTabHtml(ui) {
   const P = g.zpen;
   const now = Date.now();
   const lv = P.level();
+  P.initOrder();
   const list = P.list;
   const pend = P.pending(now);
   const f = ui.zpFilter || 'all';
   const resting = (z) => P.restDays(z, now) || P.injDays(z, now);
   const canRace = (z) => !P.busy(z, now) && !P.partnerOf(z.id, now) && !P.restDays(z, now);
-  const shown = list.filter((z) => (f === 'idle' ? !P.busy(z, now) && !P.partnerOf(z.id, now) : f === 'train' ? P.busy(z, now) || P.partnerOf(z.id, now) : f === 'race' ? canRace(z) : f === 'rest' ? resting(z) : true))
-    .sort((a, b) => ZRARITY_KEYS.indexOf(b.r) - ZRARITY_KEYS.indexOf(a.r) || b.lv - a.lv);
+  const shown = list.filter((z) => (f === 'idle' ? !P.busy(z, now) && !P.partnerOf(z.id, now) : f === 'train' ? P.busy(z, now) || P.partnerOf(z.id, now) : f === 'race' ? canRace(z) : f === 'rest' ? resting(z) : true));
   if (!P.get(P.st.sel)) P.st.sel = list[0]?.id || null;
   const sel = P.get(P.st.sel);
   const head = `<h3 class="sh-title">${iconImg('zombiePen', 22, '🧟', 'ic-inline')} 殭屍圈養欄 <small class="muted">${lv > 0 ? `Lv${lv}・${list.length}/${P.cap()} 隻` : '尚未建造'}</small>${zHelp(ui, 'intro', `探索搜完地點時，隊員身上帶著 🪤捕捉籠（每人 1 個，在裝備頁設定，出門時從倉庫自動補充；倉庫 ${P.item('cage')}）就有機會抓到殭屍。用 🍖腐肉餵食、訓練培養；殭屍會慢慢腐化，腐化滿了會自然死亡並留下殭屍核心。每天可以派 1 隻參加殭屍競賽（市場→地下賭場→殭屍競賽）。`)}</h3>
     ${lv < 1 ? '<p class="neg">需要先在「🏗️ 設施」建造🧟殭屍圈養欄，才能收容殭屍。</p>' : ''}`;
-  const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['idle', '待命'], ['train', '訓練中'], ['race', '可出賽'], ['rest', '休息']].map(([k, l]) => `<button class="chip ${f === k ? 'active' : ''}" data-action="zpFilter" data-f="${k}">${l}</button>`).join('')}</div>`;
+  const chips = `<div class="chips">${[['all', `全部 ${list.length}`], ['idle', '待命'], ['train', '訓練中'], ['race', '可出賽'], ['rest', '休息']].map(([k, l]) => `<button class="chip ${f === k ? 'active' : ''}" data-action="zpFilter" data-f="${k}">${l}</button>`).join('')}${zHelp(ui, 'order', '卡片可以自己排位子：電腦按住卡片拖曳，手機長按卡片再拖到想放的位置。新收容的殭屍會排在最後面。')}</div>`;
   // v19.5：捕捉留存品級
   const cur = P.keepMin();
   const keepOpts = ZRARITY_KEYS.map((r, i) => `<option value="${r}" ${r === cur ? 'selected' : ''}>${i === 0 ? '全部留下' : i === ZRARITY_KEYS.length - 1 ? `只留${zRarityName(r)}` : `${zRarityName(r)}以上`}</option>`).join('');

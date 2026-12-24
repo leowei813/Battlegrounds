@@ -2752,3 +2752,8 @@ body.fx-on .ev-halo::after { animation: ev-halo 2.4s ease-out infinite; }
   .xc-buy .btn { padding: 4px 3px; font-size: 11px; white-space: nowrap; }
   .xc-grid .tc-nm { font-size: 11px; }
 }
+
+/* 卡片拖曳排序 */
+.zp-list .zp-card { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.zp-list .zp-card.dragging { opacity: .4; outline: 2px dashed #ffb300; }
+.zp-list .zp-card.drag-ghost { position: fixed; z-index: 9999; pointer-events: none; margin: 0; transform: scale(1.06) rotate(2deg); transition: none; box-shadow: 0 14px 28px #000c, 0 0 0 2px #ffb300; }
