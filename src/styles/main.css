@@ -256,6 +256,10 @@ h4 { margin: 14px 0 6px; font-size: 14px; color: #c5e1a5; }
 .fac-head .fac-icon .ic-svg, .fac2-head .fac-icon .ic-svg { display: block; }
 .sh-nav-item .ic-svg { margin-right: 2px; }
 .bag-ico .ic-svg, .slot-icon .ic-svg { display: inline-block; vertical-align: middle; }
+/* 遠程武器特性標籤：負的上下邊距抵掉邊框與內距，不會把卡片撐高 */
+.wt-tag { display: inline-block; margin: -3px 0 -3px 6px; padding: 0 6px; border: 1px solid #ffc10759; border-radius: 9px; background: #ffc10724; color: #ffd54f; font-size: 11px; font-weight: 700; line-height: 15px; white-space: nowrap; vertical-align: middle; }
+.wt-tag + .help-q { margin: -3px 0 -3px 4px; }
+.item-title .wt-tag + .help-q summary { width: 16px; height: 16px; font-size: 11px; line-height: 16px; }
 .item-title b { color: var(--rc); }
 .item-title small { display: block; color: var(--muted); font-size: 11px; }
 .rarity { display: inline-block; padding: 0 6px; border-radius: 5px; border: 1px solid var(--rc); color: var(--rc); font-size: 11px; }

@@ -8,7 +8,7 @@ import { escapeHtml } from '../../utils/dom.js';
 import { formatNumber } from '../../utils/math.js';
 import {
   btn, itemCard, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
-  helpQ,
+  helpQ, weaponTag,
 } from '../components.js';
 import { VEHICLES, VEHICLE_CATS, VEHICLE_TRAITS } from '../../config/vehicles.js';
 import {
@@ -16,6 +16,7 @@ import {
 } from '../../config/supplies.js';
 import { STACK_MAX } from '../../config/equipment.js';
 import { DG_GEAR } from '../../config/dungeons.js';
+import { WEAPON_TRAITS } from '../../config/weaponTraits.js';
 import { iconImg, gearIcon, gearIconKey, svIcon, vehicleIcon } from '../itemIcons.js';
 
 /** 設計圖的裝備部位標籤（遠程武器另外標示槍種） */
@@ -167,7 +168,8 @@ export class InventoryPanel {
       };
     });
     const help = '<div>能力為製作出來的範圍（最低～最高，已含品級差異；另有依品級隨機出現的詞綴）。</div><div>槍械需要研究「槍械製造」，用設計圖製作則不需要。</div><div>標示 📜 的型號有設計圖，用設計圖製作會保底品級。</div>';
-    return this.craftPage({ key: `craft-${cat}`, title: ITEM_TYPES[cat].name, help, items, pre: types, empty: '沒有符合的型號。' });
+    const trait = WEAPON_TRAITS[cat];
+    return this.craftPage({ key: `craft-${cat}`, title: `${ITEM_TYPES[cat].name}${weaponTag(cat)}`, help: `${trait ? `<div>${trait.icon} <b>${trait.name}</b>：${trait.desc}</div>` : ''}${help}`, items, pre: types, empty: '沒有符合的型號。' });
   }
 
   /**

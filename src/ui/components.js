@@ -1,3 +1,4 @@
+import { WEAPON_TRAITS } from '../config/weaponTraits.js';
 import { starTag, starStats } from './cardArt.js';
 import { DG_PIN_SVG } from './DungeonView.js';
 import { RESOURCES, CURRENCIES } from '../config/constants.js';
@@ -160,6 +161,13 @@ export function affixLines(item) {
     .join('');
 }
 
+/** 遠程武器特性：只標圖示與名稱（不增加版面高度）；help 時加問號，點開才顯示說明 */
+export function weaponTag(type, help = false) {
+  const w = WEAPON_TRAITS[type];
+  if (!w) return '';
+  return `<span class="wt-tag" title="${w.desc}">${w.icon}${w.name}</span>${help ? helpQ(`<b>${w.icon} ${w.name}</b>：${w.desc}`, `wt-${type}`) : ''}`;
+}
+
 export function itemCard(item, {
   actions = '', equippedBy = null, compact = false, carrier = null, ammoWarn = null,
 } = {}) {
@@ -170,8 +178,8 @@ export function itemCard(item, {
     <div class="item-head">
       <span class="item-icon" style="--rc:${r.color}">${gearIcon(item, 36, ITEM_MODELS[item.model]?.icon || ITEM_TYPES[item.type]?.icon || '❔')}</span>
       <div class="item-title">
-        <b>${escapeHtml(item.name)}</b>${starTag(item.star)}${item.locked ? ' 🔒' : ''}${ammoWarn ? ` <span class="ammo-badge">⚠️ ${ammoWarn.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}
-        <small>${rarityTag(item.rarity)} ${ITEM_TYPES[item.type]?.name || ''}${item.tier ? ` T${item.tier}` : ''} · Lv${item.level} · 戰力 ${item.power} · ⚖️${itemWeight(item)} ${compact ? '' : qualityTag(item)}</small>
+        <b>${escapeHtml(item.name)}</b>${starTag(item.star)}${item.locked ? ' 🔒' : ''}${compact ? weaponTag(item.type) : ''}${ammoWarn ? ` <span class="ammo-badge">⚠️ ${ammoWarn.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}
+        <small>${rarityTag(item.rarity)} ${ITEM_TYPES[item.type]?.name || ''}${item.tier ? ` T${item.tier}` : ''} · Lv${item.level} · 戰力 ${item.power} · ⚖️${itemWeight(item)} ${compact ? '' : qualityTag(item)}${compact ? '' : weaponTag(item.type, true)}</small>
       </div>
     </div>
     ${compact ? '' : `<div class="stat-line">${statLine(starStats(item))}</div>
