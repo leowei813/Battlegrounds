@@ -110,6 +110,20 @@ export class MapEventSystem {
     return out;
   }
 
+  /** 本週一 00:00（台灣時間）的輪次 */
+  static weekSlot(now) {
+    const shift = (3 * 24 + 8) * 3600000; // 1970/1/1 是週四；台灣 UTC+8
+    const week = 7 * 24 * 3600000;
+    return MapEventSystem.slotOf(Math.floor((now + shift) / week) * week - shift);
+  }
+
+  /** 巢穴剩餘耐久的顯示文字：沒滿血就不會顯示 100% */
+  static pctText(pct) {
+    const p = Number(pct ?? 1);
+    if (p >= 1) return '100%';
+    return `${Math.max(0, Math.min(99.9, Math.ceil(p * 1000) / 10))}%`;
+  }
+
   /** v19.2：這個巢穴是否維持到被打掉為止 */
   persists(e) {
     return e?.type === 'nest' && e.slot >= MapEventSystem.slotOf(MapEventSystem.persistFrom);
@@ -125,10 +139,12 @@ export class MapEventSystem {
   /**
    * v19.2：巢穴輪替：依時間順序，沒有存活巢穴時新巢穴才會出現；存活中再出現的巢穴不會出現（off）。
    * alive：目前存活（已出現、還沒打掉）的巢穴
+   * v19.23.1：從本週一起算。以前從「往回 7 天」起算，起點每 2 小時往前移，
+   * 移過舊巢穴後先後順序會改變，正在打的巢穴會被換成另一個全新的（傷害白費）。
    */
   nestChain(now = Date.now()) {
     const s = MapEventSystem.slotOf(now);
-    const from = Math.max(MapEventSystem.slotOf(MapEventSystem.persistFrom), s - NEST.keepSlots);
+    const from = Math.max(MapEventSystem.slotOf(MapEventSystem.persistFrom), MapEventSystem.weekSlot(now));
     let alive = null;
     const off = new Set();
     for (let k = from; k <= s + 1; k += 1) {
