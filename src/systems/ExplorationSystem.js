@@ -1246,7 +1246,9 @@ export class ExplorationSystem {
         }
         // 自動探索：同一個地點的物資拿光才前往下一個地點
         const poiNow = this.poi(exp.poiId);
-        if (autoOn && this.hasStock(poiNow, exp.endAt)) {
+        // 剛因為有人正在搜索而折返：不再派回同一個地點，避免對方離開前一直來回白跑
+        const busy = exp.cp?.busy;
+        if (autoOn && !busy && this.hasStock(poiNow, exp.endAt)) {
           const r = this.start(exp.poiId, exp.memberIds, exp.durationMin, true, exp.endAt, { vehicleIds: this.nextVehicles(exp), avoidHostile: exp.avoidHostile, routeMode: exp.routeMode, avoidHorde: exp.avoidHorde });
           if (r.ok) {
             r.exp.queue = queue;
@@ -1269,7 +1271,7 @@ export class ExplorationSystem {
           report.events.push(`➡️ 依探索佇列前往下一個地點「${this.poi(started.poiId)?.name || ''}」${queue.length ? `（佇列還有 ${queue.length} 個）` : ''}`);
           return;
         }
-        if (autoOn) report.events.push(`⏹️ 自動探索結束：「${poiNow?.name || '這裡'}」的物資已經拿光，佇列中也沒有下一個地點`);
+        if (autoOn) report.events.push(`⏹️ 自動探索結束：「${poiNow?.name || '這裡'}」${busy || '的物資已經拿光'}，佇列中也沒有下一個地點`);
       });
       due = this.list.filter((e) => e.endAt <= now && !this.holdDrop(e, now));
     }
@@ -1611,7 +1613,8 @@ export class ExplorationSystem {
             ? `🕸️ 抵達時「${ctx.poi.name}」已被搜空（${block.by ? `被${block.by}搜過，` : ''}${hhmm(block.until)} 恢復）`
             : `🔍 抵達時${block.npc ? block.who : `玩家「${block.who}」`}正在探索「${ctx.poi.name}」（比你早抵達），這裡先讓給對方`;
           exp.cp = {
-            emptyBy: null, total: 0, done: 0, searchMs: 0, bumped: text, stock: { resources: {}, empty: true }, remaining: {}, gained: {}, items: [], blueprints: [], vehicles: [], events: [text], kills: 0, xp: 0, failed: false, stopped: false, overflow: {},
+            emptyBy: block.reason === 'empty' ? this.emptyReason(ctx.poi, ctx.arriveAt) : null, busy: block.reason === 'empty' ? null : `${block.npc ? block.who : `玩家「${block.who}」`}正在搜索`,
+            total: 0, done: 0, searchMs: 0, bumped: text, stock: { resources: {}, empty: true }, remaining: {}, gained: {}, items: [], blueprints: [], vehicles: [], events: [text], kills: 0, xp: 0, failed: false, stopped: false, overflow: {},
           };
           exp.searchMs = 0;
           exp.endAt = ctx.arriveAt + (exp.backMs ?? (exp.travelMs || 0));
@@ -1854,7 +1857,8 @@ export class ExplorationSystem {
       kills: (exp.travelKills || 0) + (cp?.kills || 0), xp: (exp.travelXp || 0) + (cp?.xp || 0),
       success: !!cp && !cp.failed && !recalled, members: members.map((m) => m.name),
     };
-    if (cp?.stock?.empty) report.emptied = cp.emptyBy || '這個時段已經有人搜過';
+    if (cp?.busy) report.busy = cp.busy;
+    else if (cp?.stock?.empty) report.emptied = cp.emptyBy || '這個時段已經有人搜過';
     if (!poi || !members.length) {
       report.success = false;
       report.events.push('目標地點已消失。');

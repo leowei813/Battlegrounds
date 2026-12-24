@@ -3353,6 +3353,21 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   ex.hasStock = (p) => (p.id === pois[1].id ? false : true);
   reps = ex.update(cur.endAt + 1, { silent: true });
   assert(!ga.state.expeditions.length && reps[0].events.some((e) => e.includes('自動探索結束')), '佇列也沒有地點時自動探索結束，不會換到附近其他地點');
+  // v19.23.2：抵達時有人正在搜索而折返：不會在對方離開前一直派回同一個地點
+  {
+    ex.hasStock = () => true;
+    const blk0 = ga.poiShare.blockerAt;
+    ga.poiShare.blockerAt = () => null;
+    const t0 = Date.now() - 3 * 3600000;
+    const loop = ex.start(pois[2].id, [lead.id], 5, true, t0);
+    assert(loop.ok, `自動探索出發（${loop.reason || ''}）`);
+    ga.poiShare.blockerAt = (p, at) => (p.id === pois[2].id && at < t0 + 2 * 3600000 ? { reason: 'busy', who: 'X', l: t0 + 2 * 3600000 } : null);
+    const rs = ex.update(t0 + 90 * 60000, { silent: true });
+    assert(rs.length === 1 && !ga.state.expeditions.length, `有人正在搜索時只白跑一趟（報告 ${rs.length} 份）`);
+    assert(rs[0].busy?.includes('X') && !rs[0].emptied, '報告寫有人正在搜索，不寫成已被搜空');
+    assert(rs[0].events.some((e) => e.includes('自動探索結束') && e.includes('正在搜索')), '自動探索結束的原因寫有人正在搜索');
+    ga.poiShare.blockerAt = blk0;
+  }
   ex.hasStock = orig;
   ex.leftAfterSearch = origLeft;
   ga.vehicles.personCarry = pc0;
