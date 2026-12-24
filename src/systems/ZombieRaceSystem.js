@@ -82,6 +82,7 @@ export class ZombieRaceSystem {
     const s = this.st.sig;
     if (s && !s.del && s.day === twDay(now) && s.zid === z.id) return '已經報名了';
     if (pen.busy(z, now) || pen.partnerOf(z.id, now)) return '正在訓練中，不能報名';
+    if (this.game.zarena?.lockedId() === z.id) return '已報名今晚的大競技場';
     if (pen.restDays(z, now)) return `比賽後休息中（還要 ${pen.restDays(z, now)} 天）`;
     return '';
   }

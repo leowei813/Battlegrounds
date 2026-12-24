@@ -23,7 +23,7 @@ export function revPins(game, now = Date.now()) {
     let label = `${T.name}・剩 ${Math.max(1, Math.ceil((e.until - now) / 60000))} 分`;
     if (e.type === 'damage') label = `${T.name}・修復 ${Math.floor(game.roadEvents.repair(e).pct * 100)}%`;
     return {
-      kind: 'rev', type: e.type, id: e.id, lat: e.lat, lon: e.lon, color: T.color, label, line: edgeLine(e.edge),
+      kind: 'rev', type: e.type, id: e.id, lat: e.lat, lon: e.lon, color: T.color, road: T.road, label, line: edgeLine(e.edge),
     };
   });
 }

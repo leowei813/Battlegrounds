@@ -292,8 +292,9 @@ export function roadRoute(from, to, opts = {}) {
   const qIn = (q) => q[0] >= 0 && q[1] >= 0 && q[0] <= WORLD_W && q[1] <= WORLD_H;
   const edgeCost = (e, len, a, b) => {
     let c = len / speedOf(e);
-    if (!qIn(a) || !qIn(b)) c *= 6;
-    if (circles.length && circles.some((x) => segCircle(a, b, x.c) < x.r)) c *= 8;
+    // v19.23.2：另加固定成本，避開屍群時不會為了繞路走出地圖；警戒範圍的成本最高，有別的路就一定繞開
+    if (!qIn(a) || !qIn(b)) c = c * 6 + ROADS.outsideM;
+    if (circles.length && circles.some((x) => segCircle(a, b, x.c) < x.r)) c = c * 8 + ROADS.zoneM;
     return c;
   };
   const xy = (k) => { const n = net.nodes.get(k); return [n.x, n.y]; };

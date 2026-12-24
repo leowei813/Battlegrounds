@@ -27,6 +27,9 @@ export const ROADS = {
   bridgeAmbush: 1.5,
   /** 避開危險路口時，經過屍群路口的額外成本（公尺） */
   hordeAvoidM: 2500,
+  /** 尋路的固定成本（公尺）：走出地圖範圍、穿過據點警戒範圍 */
+  outsideM: 8000,
+  zoneM: 60000,
 };
 
 /** 屍群佔據路口（取代 v15 夜間殭屍群） */
@@ -63,15 +66,15 @@ export const ROAD_EVENT = {
 
 export const ROAD_EVENT_TYPES = {
   block: {
-    name: '路障', icon: '🚧', color: '#ff9800', count: 9,
+    name: '路障', icon: '🚧', color: '#ff9800', road: '#ff9100', count: 9,
     desc: '倒下的路障擋住了這段路，所有經過的路線都會自動繞路。派隊清除後恢復通行，先到先得。',
   },
   crash: {
-    name: '車禍堵路', icon: '🚗', color: '#e53935', count: 5,
+    name: '車禍堵路', icon: '🚗', color: '#e53935', road: '#ff1744', count: 5,
     desc: '撞在一起的車輛堵住了這段路。清除時可以順便搜刮殘骸，先到先得；油箱可能起火，隊員有機會輕傷。',
   },
   damage: {
-    name: '損壞路段', icon: '🛠️', color: '#90a4ae', count: 10,
+    name: '損壞路段', icon: '🛠️', color: '#90a4ae', road: '#ffd600', count: 10,
     desc: '路面塌陷，經過這段速度變慢，載具影響最大。全服玩家一起捐材料修復，每次捐獻都有獎勵，修好時所有捐獻者再得一份完成獎勵。',
   },
 };

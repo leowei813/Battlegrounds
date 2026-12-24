@@ -4,6 +4,7 @@ import {
 } from '../ExchangeDialog.js';
 import { casinoBody, casinoAction } from '../CasinoView.js';
 import { raceBody, raceAction } from '../ZombieRaceView.js';
+import { arenaBody, arenaBetAction } from '../ArenaBetView.js';
 import {
   blackMarketBody, blackMarketAction, exchangeSwap, exchangeReady, sellInfo, sellGrid, sellText,
 } from '../BlackMarketView.js';
@@ -41,9 +42,9 @@ export class MarketPanel {
     const ui = this.ui;
     const n = this.listingCount();
     const tab = (id, label, extra = '') => `<button class="${this.sub === id ? 'on' : ''}" data-action="marketSub" data-t="${id}">${label}${extra}</button>`;
-    const cs = ['race', 'shop'].includes(ui.csSub) ? ui.csSub : 'slot';
-    const csTabs = () => subTabs([['slot', '廢墟小瑪莉'], ['race', '殭屍競賽'], ['shop', '兌換所']], cs, 'csSub', cs === 'shop' ? cardShopHead(ui) : '');
-    const body = this.sub === 'blackmarket' ? blackMarketBody(ui, ui.bmView) : this.sub === 'casino' ? csTabs() + (cs === 'race' ? raceBody(ui) : cs === 'shop' ? cardShopBody(ui) : casinoBody(ui)) : exchangeBody(ui, this.exForm || {});
+    const cs = ['race', 'arena', 'shop'].includes(ui.csSub) ? ui.csSub : 'slot';
+    const csTabs = () => subTabs([['slot', '廢墟小瑪莉'], ['race', '殭屍競賽'], ['arena', '大競技場'], ['shop', '兌換所']], cs, 'csSub', cs === 'shop' ? cardShopHead(ui) : '');
+    const body = this.sub === 'blackmarket' ? blackMarketBody(ui, ui.bmView) : this.sub === 'casino' ? csTabs() + (cs === 'race' ? raceBody(ui) : cs === 'arena' ? arenaBody(ui) : cs === 'shop' ? cardShopBody(ui) : casinoBody(ui)) : exchangeBody(ui, this.exForm || {});
     return `<div class="market-page">
       <div class="mq-main">${tab('exchange', '🏪 交易所', n ? ` <span class="cnt-badge">${n}</span>` : '')}${tab('blackmarket', '🕶️ 黑市')}${tab('casino', '🎰 地下賭場')}</div>
       ${body}
@@ -61,12 +62,12 @@ export class MarketPanel {
     }
     const root = this.ui.panelEl;
     if (this.sub === 'casino' && action === 'csSub') {
-      this.ui.csSub = ['race', 'shop'].includes(data.v) ? data.v : 'slot';
+      this.ui.csSub = ['race', 'arena', 'shop'].includes(data.v) ? data.v : 'slot';
       this.game.casino?.collect();
       this.ui.refresh(true);
       return;
     }
-    if (this.sub === 'casino' && (raceAction(this.ui, action, data) || cardShopAction(this.ui, action, data) || casinoAction(this.ui, action, data))) {
+    if (this.sub === 'casino' && (raceAction(this.ui, action, data) || arenaBetAction(this.ui, action, data) || cardShopAction(this.ui, action, data) || casinoAction(this.ui, action, data))) {
       this.ui.refresh(true);
       return;
     }

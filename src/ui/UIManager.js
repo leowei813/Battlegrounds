@@ -125,6 +125,7 @@ export class UIManager {
 
     // 記錄左右捲動與觸控狀態（見 refresh）
     bindDragSort(this, { sel: '.zp-list .zp-card[data-id]', move: (id, t, after) => this.game.zpen.move(id, t, after) });
+    bindDragSort(this, { sel: '.pet-list .cg-card[data-id]:not(.new)', move: (id, t, after) => this.game.pets.move(id, t, after) });
     this.panelEl.addEventListener('scroll', (e) => {
       if (e.target === this.panelEl || !e.target.matches?.(H_SCROLL)) return;
       this.hScrollAt = Date.now();

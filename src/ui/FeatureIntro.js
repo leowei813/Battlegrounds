@@ -1,11 +1,26 @@
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { openPosDef } from './PosDefView.js';
+import { openArena, ARENA_BG } from './ZombieArenaView.js';
+import { ZORDERS } from '../config/zombieArena.js';
+import { zombieImg } from './zombieArt.js';
 
 /**
  * v19.18：新玩法介紹。每個新玩法上線後，玩家第一次登入時自動顯示一次（存檔 state.seenIntros 記錄看過的），
  * 設定頁可以再看。新增玩法時在 INTROS 最前面加一筆。
  */
 export const INTROS = [
+  {
+    id: 'zarena',
+    name: '屍鬥大競技場',
+    icon: '🏟️',
+    go: (ui) => openArena(ui),
+    goLabel: '前往大競技場',
+    pages: () => [
+      ['🏟️ 24 隻殭屍大混戰', `<img src="${ARENA_BG}" alt="">`, '<p>每晚 <b>21:30</b>，每人派 1 隻圈養的殭屍進場混戰。人數不足由 NPC 補滿。</p><ul><li>每天 00:00～17:00 報名，選好殭屍和進場位置</li><li>殭屍不會受傷或死亡，出賽後休息 2 天</li></ul>'],
+      ['🎯 每階段下一個指令', `<div class="fi-icons">${Object.values(ZORDERS).map((o) => `<div><span style="font-size:40px">${o.icon}</span><br>${o.name}</div>`).join('')}</div>`, '<p>共 6 階段，每階段可以換一次指令。看血量、敵人和毒氣圈決定要打、要躲還是搶補給。</p><p>沒上線時，會照報名時選的打法自動戰鬥。</p>'],
+      ['⚡ 絕招與積分', `<div class="fi-icons">${['berserker', 'tank', 'climber', 'night'].map((s) => `<div>${zombieImg(s, 70)}</div>`).join('')}</div>`, '<p>每個種類都有自己的絕招，能量滿了自動施放，也可以先保留到關鍵時刻。</p><p><b>名次看積分</b>：活得久、咬倒敵人、造成傷害和搶到補給都算分。依名次拿腐肉、變異組織、兌換幣和殭屍經驗。</p><p>沒參賽也能到 <b>🎰 地下賭場 → 大競技場</b> 下注（17:00～21:20）。報名入口在 <b>🧟 殭屍圈養欄</b> 標題右側。</p>'],
+    ],
+  },
   {
     id: 'pdef',
     name: '陣地防線',

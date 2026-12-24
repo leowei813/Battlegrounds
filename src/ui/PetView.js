@@ -74,11 +74,11 @@ export function petsTabHtml(ui) {
   const head = `<div class="cg-head">🐾 寵物屋${lv > 0 ? ` Lv${lv}・${list.length}/${P.cap()}` : ''}${helpQ(`${help}${listed ? `<div>另有 ${listed} 隻掛在交易所，也佔名額。</div>` : ''}`, 'pet-intro')}${keep}</div>`;
   const noHouse = lv < 1 ? '<p class="neg">需要先在「設施」建造寵物屋，才能收養寵物。</p>' : '';
   const chips = list.length ? `<div class="chips">${[['all', `全部 ${list.length}`], ['combat', '⚔️ 戰鬥'], ['explore', '🧭 探索'], ['idle', `未指派 ${list.filter((p) => !p.owner).length}`]]
-    .map(([k, l]) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="petFilter" data-f="${k}">${l}</button>`).join('')}</div>` : '';
+    .map(([k, l]) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="petFilter" data-f="${k}">${l}</button>`).join('')}${helpQ('卡片可以自己排位子：電腦按住卡片拖曳，手機長按卡片再拖到想放的位置。待收養的固定排在最前面。', 'pet-order')}</div>` : '';
   const all = [...strays, ...shown];
   const sel = all.find((p) => p.id === ui.petSel) || shown[0] || strays[0];
   const body = sel
-    ? `<div class="cg-lay"><div class="cg-list">${all.map((p) => petMini(g, p, p === sel, strays.includes(p), now)).join('')}</div>${petDetail(g, sel, strays.includes(sel), now)}</div>`
+    ? `<div class="cg-lay"><div class="cg-list pet-list">${all.map((p) => petMini(g, p, p === sel, strays.includes(p), now)).join('')}</div>${petDetail(g, sel, strays.includes(sel), now)}</div>`
     : `<p class="muted">${list.length ? '沒有符合的寵物。' : '還沒有寵物。'}</p>`;
   return `<div class="cg">${head}${noHouse}${chips}${body}</div>`;
 }
