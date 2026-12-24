@@ -1686,6 +1686,10 @@ body.fx-on .nav-btn.glow-legend { animation: nav-glow-legend 2.2s ease-in-out in
 /* 地圖事件腳下的光圈 */
 /* 道路事件圖示：跟著道路方向左右翻轉 */
 .rev-pin.flip .ic img { transform: scaleX(-1); }
+/* v19.23：地圖拉遠時，道路事件只顯示小圖示，拉近才顯示文字 */
+.map-far .rev-pin i { display: none; }
+.map-far .rev-pin .ic { display: inline-block; transform: scale(.72); transform-origin: 50% 100%; }
+.map-far .leaflet-marker-icon:has(> .rev-pin) .ev-halo { width: 52px !important; height: 26px !important; }
 .ev-halo { position: absolute; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; border: 2.5px solid var(--c); background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 70%, transparent), color-mix(in srgb, var(--c) 22%, transparent)); box-shadow: 0 0 12px 3px color-mix(in srgb, var(--c) 65%, transparent), 0 0 0 2px #0007; }
 .ev-halo::after { content: ""; position: absolute; inset: -2.5px; border-radius: 50%; border: 2px solid var(--c); opacity: 0; }
 body.fx-on .ev-halo::after { animation: ev-halo 2.4s ease-out infinite; }

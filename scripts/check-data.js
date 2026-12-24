@@ -155,7 +155,7 @@ setHour(g, 7); // 天亮：殭屍撤回建築
 for (let i = 0; i < 400; i += 1) g.siege.update(0.1);
 assert(alive === 0 || g.siege.of().zombies.length === 0, `天亮後殭屍撤退（${alive} → ${g.siege.of().zombies.length}）`);
 g.zombies.refresh();
-assert(g.state.map.zombieGroups.length === 10 && g.state.map.zombieGroups.every((z) => z.node && !z.boss), 'v19：白天屍群仍佔據 10 處路口（白天沒有首領）');
+assert(g.state.map.zombieGroups.length === 30 && g.state.map.zombieGroups.every((z) => z.node && !z.boss), 'v19：白天屍群仍佔據 30 處路口（白天沒有首領）');
 setHour(g, 23);
 const save = JSON.parse(JSON.stringify(g.state));
 assert(save.version === SAVE_VERSION_NOW, 'state is serializable');
@@ -2535,6 +2535,24 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(road.routeMode === 'road' && cut.routeMode === 'cut' && road.distanceM > cut.distanceM, `抄捷徑距離較短（${Math.round(cut.distanceM)} < ${Math.round(road.distanceM)} 公尺）`);
   assert(road.travelMs < cut.travelMs * 1.4, `沿道路每公里時間較短，整體不會比抄捷徑慢太多（${Math.round(road.travelMs / 1000)} 秒、捷徑 ${Math.round(cut.travelMs / 1000)} 秒）`);
   void ROADS;
+  // v19.23：路網更密、各區互通，地點不壓在路上，從最近的路進出
+  {
+    const net = rd.roadNet(); const wn = rd.worldNodes();
+    const deg = wn.map((x) => (net.adj.get(x.key) || []).length);
+    assert(wn.length > 180 && deg.filter((d) => d === 3).length > 40 && deg.filter((d) => d === 1).length > 3, `路口 ${wn.length} 個，有丁字路口與死巷`);
+    assert(offs.filter((o) => o < 9).length < inside.length * 0.01, '地點不會壓在道路上');
+    let bad = 0; let tot = 0; let edge = 0;
+    for (let i = 0; i < ps.length; i += 9) {
+      const a = ps[i]; const b = ps[(i * 13 + 211) % ps.length]; const r = rd.roadRoute(a, b, { vehicle: true });
+      if (a === b || haversine(a.lat, a.lon, b.lat, b.lon) < 300) continue;
+      tot += 1; if (!r.road) bad += 1; else edge += haversine(r.path[0].lat, r.path[0].lon, r.path[1].lat, r.path[1].lon);
+    }
+    assert(tot > 80 && bad === 0, `任兩個地點都有道路相通（${bad}/${tot} 走不到）`);
+    assert(edge / tot < 45, `隊伍從最近的路進出，不斜切街廓（平均 ${Math.round(edge / tot)} 公尺）`);
+    const v59 = JSON.parse(JSON.stringify(gR.state)); v59.version = 59; v59.bases[0].lat += 0.0004;
+    const m60 = SaveManager.migrate(v59); const w0 = wp.find((p) => p.id === v59.bases[0].poiId);
+    assert(m60.version === SAVE_VERSION_NOW && m60.bases[0].lat === w0.lat && m60.bases[0].lon === w0.lon, '存檔 60：避難所跟著地點移到新路邊');
+  }
   // 存檔 48：避難所跟著地點移到路邊
   const old = JSON.parse(JSON.stringify(gR.state));
   old.version = 47;
@@ -6865,11 +6883,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   gz.time.phase = () => ({ zombies: true, zombieMul: 1 });
   for (let n = 1; n < 40 && !groups.some((x) => x.boss); n += 1) groups = groups.concat(gz.zombies.hordes(Date.now() + n * HZ.lastMs));
   const normal = groups.filter((x) => !x.boss);
-  const okLv = normal.every((x) => { const [lo, hi] = ZS.NIGHT_GROUP_LEVEL[x.zone]; return x.level >= lo && x.level <= hi; });
-  assert(groups.every((x) => x.count <= ZS.NIGHT_GROUP_MAX), `夜間殭屍群每群最多 ${ZS.NIGHT_GROUP_MAX} 隻`);
+  const okLv = normal.every((x) => { const [lo, hi] = ZS.NIGHT_GROUP_LEVEL[x.zone]; return x.level >= lo + HZ.levelPlus && x.level <= hi + HZ.levelPlus; });
+  assert(groups.every((x) => x.count <= HZ.sizeMax), `夜間殭屍群每群最多 ${HZ.sizeMax} 隻`);
   assert(normal.length > 3 && okLv, `夜間殭屍群等級依區域（${normal.length} 群）`);
   const boss = groups.find((x) => x.boss);
-  assert(boss && boss.level === ZS.NIGHT_GROUP_LEVEL[boss.zone][1] + 5 && boss.minions >= 4 && boss.minions <= 6, `Boss：等級＝區域上限＋5、帶 4～6 隻小兵（${boss ? gz.zombies.groupLabel(boss) : '沒有 Boss'}）`);
+  assert(boss && boss.level === ZS.NIGHT_GROUP_LEVEL[boss.zone][1] + 5 + HZ.levelPlus && boss.minions >= 4 && boss.minions <= 6, `Boss：等級＝區域上限＋5、帶 4～6 隻小兵（${boss ? gz.zombies.groupLabel(boss) : '沒有 Boss'}）`);
   // 獎勵：打贏時材料依區域（不再只有廢鐵與粗布）
   const g0 = normal.find((x) => x.zone === 'alert') || normal[0];
   gz.shelter.establish(gz.state.map.pois.find((p) => gz.shelter.canEstablish(p).ok));

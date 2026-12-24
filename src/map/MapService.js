@@ -56,6 +56,10 @@ export class MapService {
       zoomControl: true, attributionControl: false, minZoom: 14,
       maxBounds: [[b.s - pad, b.w - pad], [b.n + pad, b.e + pad]], maxBoundsViscosity: 1,
     }).setView([lat, lon], 16);
+    // v19.23：拉遠時道路事件只顯示小圖示
+    const farClass = () => this.container.classList.toggle('map-far', this.map.getZoom() < 17);
+    this.map.on('zoomend', farClass);
+    farClass();
     // v19：繪本插畫風底圖（路網、河流、危險度地面），取代 OpenStreetMap 與區域底色
     this.baseLayer = new BaseMapLayer({ bounds: [[b.s, b.w], [b.n, b.e]], maxZoom: 19 }).addTo(this.map);
     // 範圍外完全遮住（不顯示、不載入），範圍邊框
