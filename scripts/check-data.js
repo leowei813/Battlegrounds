@@ -4461,6 +4461,19 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(ip.qdMax() === 'common' && rs() === 'common,poor', `快速拆解預設「一般以下」，上鎖的不算（${rs()}）`);
   gd.state.settings.qdMax = 'uncommon';
   assert(rs() === 'common,poor,uncommon' && ip.qdToolHtml().includes('優良以下'), '選擇的品級會記住，拆解該品級以下的裝備');
+  // v19.28：在避難所的倖存者背包一起拆；外出、穿戴中、上鎖的不拆
+  gd.genMap();
+  gd.shelter.establish(gd.state.map.pois.find((p) => gd.shelter.canEstablish(p).ok));
+  const ld = gd.survivors.leader();
+  const inBag = (o) => { const it = eq.generate({ level: 5, rarity: 'poor' }); it.loc = ld.id; Object.assign(it, o); gd.state.inventory.items.push(it); return it; };
+  const b1 = inBag({});
+  const b2 = inBag({ locked: true });
+  const has = (it) => ip.qdTargets().some((x) => x.id === it.id);
+  assert(has(b1) && !has(b2), '快速拆解包含在避難所的倖存者背包，上鎖的不算');
+  ld.status = 'exploring';
+  assert(!has(b1) && !eq.dismantleMany([b1.id]).ok, '外出倖存者背包裡的裝備不會拆解');
+  ld.status = 'idle';
+  assert(eq.dismantleMany([b1.id, b2.id]).n === 1 && !eq.getItem(b1.id) && eq.getItem(b2.id), '背包裡的裝備可以一起拆解');
 }
 
 // ---- 84. 召回需要回程時間（連續探索在同一地點再搜索時也一樣）----
