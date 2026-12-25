@@ -10521,13 +10521,34 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   const evs = [at('m1', 0.1, { type: 'migrate' }), at('c1', 0.2, { type: 'caravan' }), at('x1', 0.3, { type: 'crash' })].map((e) => ({ ...e, end: now + 6e5 }));
   const me = { list: () => evs, migratePos: (e) => e, st: { used: ['m1', 'c1'], tries: { n1: 2 } }, team: null, myTeam(e) { return this.team === e.id; }, triesUsed(e) { return this.st.tries[e.id] || 0; }, usedUp: ME.prototype.usedUp };
   fake.mapEvents = me;
-  fake.worldBoss.triesLeft = () => 0;
+  fake.worldBoss.usedUp = () => true;
   const l2 = limitedList(fake, now);
   assert(l2.slice(-3).map((x) => x.id).join() === 'b,m1,c1' && l2.filter((x) => x.done).length === 3, `限時清單：次數用完的排到最後（${l2.map((x) => x.id).join()}）`);
   const html = mevListHtml({ game: fake, mevOpen: true }, now);
   assert(html.includes('限時 4 ') && (html.match(/已完成/g) || []).length === 2 && html.includes('次數用完'), '限時清單：標註已完成，數量只算還能參加的');
   me.team = 'm1';
   assert(!me.usedUp(evs[0]) && me.usedUp(evs[1]) && me.usedUp({ id: 'n1', type: 'nest' }) && !me.usedUp({ id: 'n2', type: 'nest' }), '隊伍還在路上不算完成；巢穴用完次數才算');
+  // 地圖圖示：次數用完變淡；隊伍還在路上（封鎖區撤離前）不變淡，次數恢復後變回原色
+  const { eventPins } = await import('../src/ui/EventModeView.js');
+  const nowP = Date.UTC(2026, 11, 20, 1); // 巢穴次數每輪恢復的規則已生效
+  const gP = Game.newGame({ playerName: 'DM', classId: 'scout', lat: 25, lon: 121 });
+  const wb = { id: 'wb1', name: '骷髏王', icon: 'x', lat: 25, lon: 121, start: nowP - 1e6, end: nowP + 1e7 };
+  const bz = { id: 'bz1', lat: 25, lon: 121, close: nowP + 1e6 };
+  const slotEnd = (ME.slotOf(nowP) + 1) * 2 * 3600000;
+  const ne = { id: 'ne1', type: 'nest', slot: ME.slotOf(nowP), lat: 25, lon: 121, start: nowP - 1000, end: nowP + 1e6 };
+  const ca = { ...ne, id: 'ca1', type: 'caravan' };
+  gP.worldBoss.active = () => wb; gP.worldBoss.status = () => ({ state: 'active', pct: 0.5 });
+  gP.blockade.current = () => bz; gP.blockade.zoneName = () => '危險區';
+  gP.mapEvents.list = () => [ne, ca]; gP.mapEvents.upcoming = () => []; gP.mapEvents.status = () => ({ state: 'active', pct: 0.5 });
+  const dims = (t = nowP) => eventPins(gP, t).filter((x) => ['wb1', 'bz1', 'ne1', 'ca1'].includes(x.id) && x.dim).map((x) => x.id).join();
+  assert(dims() === '', '地圖：還有次數的事件是原色');
+  gP.worldBoss.st.tries.wb1 = gP.worldBoss.maxTries(wb); gP.blockade.st.used.push('bz1'); gP.mapEvents.st.used = ['ca1']; gP.mapEvents.st.tries[gP.mapEvents.triesKey(ne, nowP)] = 2;
+  assert(dims() === 'wb1,bz1,ne1,ca1', `地圖：次數用完的事件變淡（${dims()}）`);
+  assert(dims(slotEnd + 1) === 'wb1,bz1,ca1', '地圖：巢穴次數恢復後變回原色');
+  gP.state.expeditions = [{ id: 'q1', kind: 'boss', bossId: 'wb1', memberIds: [] }, { id: 'q2', kind: 'bz', bz: { id: 'bz1', round: 1 }, memberIds: [], startAt: nowP }, { id: 'q3', kind: 'mev', mev: { id: 'ca1' }, memberIds: [] }];
+  assert(dims() === 'ne1', `地圖：隊伍還在路上不變淡（${dims()}）`);
+  gP.state.expeditions[0].bossResult = { dmg: 1 }; gP.state.expeditions[1].bz.done = true; gP.state.expeditions[2].mev.done = true;
+  assert(dims() === 'wb1,bz1,ne1,ca1', '地圖：隊伍打完後變淡');
 }
 
 if (failures) {

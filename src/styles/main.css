@@ -3169,3 +3169,5 @@ button.za-pill { cursor: pointer; }
   :is(.pet-list, .veh-list) :is(.cg-tl, .cg-tr) { top: 3px; padding: 0 4px; font-size: 10px; line-height: 13px; }
   :is(.pet-list, .veh-list) .cg-tl { left: 3px; } :is(.pet-list, .veh-list) .cg-tr { right: 3px; }
 }
+/* 地圖上次數用完的事件變淡 */
+.ev-dim { opacity: .55; } .ev-dim .ev-halo::after { animation: none; }

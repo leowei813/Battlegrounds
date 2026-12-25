@@ -22,14 +22,14 @@ const zoneTag = (lat, lon) => { const z = zoneAt(lat, lon); return `<span class=
 const hm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const wd = (t) => '日一二三四五六'[new Date(t).getDay()];
 
-/** 地圖圖示資料：屍王、封鎖區 */
+/** 地圖圖示資料：屍王、封鎖區、限時事件（dim：自己的次數用完，圖示變淡；次數恢復後變回原色） */
 export function eventPins(game, now = Date.now()) {
   const out = [];
   const b = game.worldBoss?.active(now);
   if (b) {
     const st = game.worldBoss.status(b, now);
     out.push({
-      kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, icon: b.icon, pct: st.pct, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`,
+      kind: 'boss', dim: game.worldBoss.usedUp(b), id: b.id, lat: b.lat, lon: b.lon, icon: b.icon, pct: st.pct, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`,
       label: `${b.name}・${Math.ceil(st.pct * 100)}%・剩 ${Math.max(1, Math.ceil((b.end - now) / 3600000))} 時`,
     });
   }
@@ -38,7 +38,7 @@ export function eventPins(game, now = Date.now()) {
     const mine = game.blockade.myTeam(z);
     const ms = z.close - now;
     out.push({
-      kind: 'bz', id: z.id, lat: z.lat, lon: z.lon, r: BLOCKADE.radiusM,
+      kind: 'bz', dim: game.blockade.usedUp(z), id: z.id, lat: z.lat, lon: z.lon, r: BLOCKADE.radiusM,
       label: `封鎖區・剩 ${Math.floor(ms / 3600000)}:${String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0')}・${game.blockade.zoneName(z)}`,
       team: mine && !mine.bz?.done ? (mine.bz.exitAt != null ? '🚁 撤離中' : now >= mine.startAt + (mine.travelMs || 0) ? `你的隊伍・第 ${mine.bz.round} 輪` : '你的隊伍・前往中') : '',
     });
@@ -53,7 +53,7 @@ export function eventPins(game, now = Date.now()) {
     if (e.type === 'crash' || e.type === 'sos') label = `${T.name}・建議 ${fmtWan(game.mapEvents.guardDef(e, now).power)}・${left}`;
     if (e.type === 'migrate') ({ lat, lon } = game.mapEvents.migratePos(e, now));
     out.push({
-      kind: 'mev', type: e.type, id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
+      kind: 'mev', type: e.type, id: e.id, lat, lon, dim: game.mapEvents.usedUp(e, now), icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
     });
   });
   // v18.4：廣播塔情報：即將出現的事件
@@ -77,7 +77,7 @@ export function limitedList(game, now = Date.now()) {
   const mins = (ms) => `${Math.max(1, Math.ceil(ms / 60000))} 分`;
   const rest = [];
   const b = game.worldBoss?.active(now);
-  const boss = b ? [{ key: `boss:${b.id}`, kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, name: b.name, icon: b.icon, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`, done: game.worldBoss.triesLeft?.(b) === 0, time: b.end - now >= 3600000 ? `${Math.floor((b.end - now) / 3600000)} 時` : mins(b.end - now) }] : [];
+  const boss = b ? [{ key: `boss:${b.id}`, kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, name: b.name, icon: b.icon, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`, done: !!game.worldBoss.usedUp?.(b), time: b.end - now >= 3600000 ? `${Math.floor((b.end - now) / 3600000)} 時` : mins(b.end - now) }] : [];
   (game.airdrop?.list(now) || []).forEach((d) => {
     const { state } = game.airdrop.status(d, now);
     if (state !== 'falling' && state !== 'landed') return;

@@ -133,6 +133,12 @@ export class BlockadeSystem {
     return this.st.used.includes(z.id);
   }
 
+  /** 這次開放已經派過隊伍，而且隊伍已經結束（還在裡面時要下令撤離，不算） */
+  usedUp(z) {
+    const mine = z && this.myTeam(z);
+    return !!z && this.used(z) && (!mine || !!mine.bz.done);
+  }
+
   /** 自己在這個封鎖區的隊伍 */
   myTeam(z) {
     return this.game.state.expeditions.find((e) => e.kind === 'bz' && e.bz?.id === z.id) || null;

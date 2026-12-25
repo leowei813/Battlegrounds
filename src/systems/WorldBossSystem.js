@@ -217,6 +217,11 @@ export class WorldBossSystem {
     return Math.max(0, this.maxTries(b) - (this.st.tries[b.id] || 0));
   }
 
+  /** 自己這次降臨已經沒有次數（隊伍還在路上不算） */
+  usedUp(b) {
+    return !!b && this.triesLeft(b) <= 0 && !this.game.state.expeditions.some((x) => x.kind === 'boss' && x.bossId === b.id && !x.bossResult && !x.recalled);
+  }
+
   /** 正在前往（或交戰中）這隻屍王的自己的隊伍 */
   myTeam(b) {
     return this.game.state.expeditions.find((e) => e.kind === 'boss' && e.bossId === b.id && !e.bossDone && !e.recalled) || null;
