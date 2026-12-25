@@ -3127,3 +3127,7 @@ button.za-pill { cursor: pointer; }
 .map-tools .mt-fold.warn { background: #c62828; border-color: #ff8a80; color: #fff; }
 .map-tools.fold .btn-icon:not(:has(.ic-lbl)) { display: none; }
 @media (max-width: 560px) { .map-topleft > .pd-hud { width: auto; padding: 3px 8px; border-radius: 9px; font-size: 11px; gap: 5px; line-height: 1.3; } }
+/* v19.27.1：圈養欄詳細卡固定版面，不因名字、種類、狀態的長短換行 */
+.zp-dt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; } .zp-dt > small { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zp-dl { display: flex; align-items: center; gap: 6px; min-width: 0; } .zp-dl > span { flex: none; } .zp-dl .zp-dn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zp-dt .zp-ops { grid-column: 2; grid-row: 1 / 3; align-self: center; } .zp-ops .btn { white-space: nowrap; }
