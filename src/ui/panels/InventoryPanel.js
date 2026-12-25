@@ -119,7 +119,7 @@ export class InventoryPanel {
   modelIcon(id, px) {
     const md = ITEM_MODELS[id];
     const t = ITEM_TYPES[md.type];
-    return iconImg(gearIconKey(id, md.type, t.slot), px, md.icon || t.icon);
+    return gearIcon({ model: id, type: md.type, slot: t.slot }, px, md.icon || t.icon);
   }
 
   /** 設計圖分組：同型號、同保底品級（副本圖紙另外分組）合併 */
