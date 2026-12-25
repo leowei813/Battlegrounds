@@ -2547,6 +2547,12 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   }
   assert(n > 10 && ratio / n > 1.05 && ratio / n < 2, `沿道路的路線比直線長（平均 ×${(ratio / n).toFixed(2)}）`);
   assert(bridges > 0, '跨河路線會經過橋');
+  {
+    const net = rd.roadNet();
+    const ys = [...net.edges.values()].filter((e) => e.bridge).map((e) => { const p = net.nodes.get(e.a); const q = net.nodes.get(e.b); return p.y + (q.y - p.y) * e.bt; }).sort((x, y) => x - y);
+    assert(ys.every((y, i) => !i || y - ys[i - 1] < 300), `相鄰的橋不會相距太遠（${ys.length} 座橋）`);
+    assert([...net.edges.values()].every((e) => { const p = net.nodes.get(e.a); const q = net.nodes.get(e.b); return e.bridge || net.crossT([p.x, p.y], [q.x, q.y]) == null; }), '跨河的路都有橋');
+  }
   const target = ps.find((p) => haversine(p.lat, p.lon, gR.shelter.primary().lat, gR.shelter.primary().lon) > 900 && gR.exploration.validate(p.id, [gR.survivors.leader().id]).ok);
   const lead = [gR.survivors.leader()];
   const road = gR.exploration.plan(target, lead, 4, Date.now(), [], { routeMode: 'road' });
