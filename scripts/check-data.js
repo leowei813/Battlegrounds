@@ -2284,7 +2284,8 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   setHour(gh, 23);
   gh.zombies.refresh();
   const grp = gh.state.map.zombieGroups[0];
-  grp.count = 1;
+  Object.assign(grp, { count: 1, elite: false, boss: false, minions: 0, enemyId: 'walker' }); // 固定成一隻弱小殭屍（可能抽到合併或首領的屍群）
+  delete grp.parts;
   grp.level = 1;
   Object.assign(gh.survivors.leader(), { level: 30, hp: null, severe: false });
   const r = gh.exploration.startHunt(grp.id, ['leader']);
@@ -10278,6 +10279,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   Object.keys(pA.pdef.repairCost('0,4')).forEach((k) => pA.grant({ [k]: 500 }, true));
   const near0 = PDS.nextNeed('0,4', { ...pA.pdef.state, slots: { '0,4': { ...pA.pdef.state.slots['0,4'] } } });
   const pre = pA.pdef.assistPlan(cost0 + gap0 + near0);
+  assert(pointsOfCost(pre.use) === pre.total, '陣地防線：一鍵支援列出的材料包含修復花費，合計等於支援點數');
   assert(pre.fixed === 1 && pre.wall === 200 && pre.ups >= 1, '陣地防線：一鍵支援試算');
   const pa0 = pA.pdef.today(now0).pts;
   const wa0 = pA.state.resources.wood;
@@ -10330,6 +10332,15 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   // 失守：防線剩一半、部分設施受損
   const lose = pA.pdef.computeReport(dayP + 1, { ...PDS.fresh(), slots: { '0,5': { t: 'light', lv: 1 }, '1,5': { t: 'fence', lv: 1 } }, wall: { lv: 1, hp: 300, pts: 0 }, streak: 4 }, {});
   assert(!lose.held, '陣地防線：防線太弱會失守');
+  // v19.29：貢獻依佔比計分
+  const sl2 = { '3,5': { t: 'mg', lv: 2, bh: 'x' }, '4,5': { t: 'light', lv: 2, bh: 'y' }, '3,3': { t: 'fence', lv: 1, bh: 'y', dmg: 1 }, '4,3': { t: 'spike', lv: 1, bh: 'z' } };
+  const sm2 = PSIM.simulate({ day: dayP, slots: sl2, wallLv: 3, base: {}, streak: 0, players: 2, cards: [] });
+  assert(sm2.facDmg['3,5'] > 0 && sm2.facDmg['4,5'] > 0 && sm2.facDmg['4,3'] > 0, '陣地防線：探照燈與尖刺分到輔助戰果');
+  const rk2 = PDS.rankOf([['p1', ['甲', 9000, 0, 0, [], 'x']], ['p2', ['乙', 1000, 1, 0, [], 'y']]], sl2, sm2);
+  const sc2 = Object.fromEntries(rk2.map((x) => [x[0], x]));
+  assert(sc2.x[4][0] === 360 && sc2.y[4][0] === 40 && sc2.y[4][2] === Math.round((2.5 / 4.5) * 400) && Math.abs(rk2.reduce((t, x) => t + x[2], 0) - 1000) <= 3, '陣地防線：捐獻 400、戰果 200、建築 400 依佔比分配，受損的設施算一半');
+  const rk3 = PDS.rankOf([['p1', ['甲', 50, 0, 0, [], 'x']]], {}, { facDmg: {}, cardDmg: {} });
+  assert(rk3[0][2] === 1000, '陣地防線：沒有人有戰果與建築時，捐獻佔全部分數');
   // 存檔遷移
   const mgP = SaveManager.migrate({ version: 58 });
   assert(mgP.pdef && typeof mgP.pdef === 'object', '遷移：陣地防線存檔欄位');
@@ -10383,6 +10394,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(JSON.stringify(ra) === JSON.stringify(rb) && ra.frames.length === ZARENA.phases * ZARENA.ticks + 1 && [...ra.rank].sort((x, y) => x - y).every((x, i) => x === i + 1), '大競技場：兩位玩家算出同樣的過程與名次');
   assert(ra.frames.at(-1).e.every((e, i) => Math.abs(e[7] - ra.pts[i]) <= ZARENA.size), '大競技場：即時積分與最後積分一致');
   // 毒氣圈與指令無關（才能預告下一圈）
+  assert(ra.boxes.map((x) => x.length).join() === '0,2,2,2,2,0' && ra.boxes.every((bs, ph) => bs.every(([x, y]) => { const [zx, zy, r0] = ra.zones[ph]; const d = Math.hypot(x - zx, y - zy) / r0; return d > 0.49 && d < 0.86; })), '大競技場：第 2～5 階段各有 2 箱補給，在安全圈內偏外側');
   const alt = fight(ga[0].list, ga[0].list.map(() => [1, 1, 1, 1, 1, 1]), `ar:${day}:0`, { light: true });
   assert(JSON.stringify(alt.zones) === JSON.stringify(ra.zones), '大競技場：毒氣圈位置不受指令影響');
   assert(ZORDER_KEYS.join() === 'hunt,roam,hold,supply', '大競技場：指令順序不可更動（共用資料存索引）');
@@ -10491,6 +10503,15 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
 }
 
 {
+  // v19.28.1：地圖面板轉呼叫的視窗函式都有匯入（漏匯入時點地圖圖示會沒有反應）
+  const src = (await import('node:fs')).readFileSync(new URL('../src/ui/panels/MapPanel.js', import.meta.url), 'utf8');
+  const used = [...src.matchAll(/^ {4}(open[A-Z]\w*)\(this[,)]/gm)].map((m) => m[1]);
+  const imported = [...src.matchAll(/^import \{([^}]*)\}/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(' as ').pop()));
+  const miss = used.filter((f) => !imported.includes(f) && !src.includes(`function ${f}(`));
+  assert(used.length >= 4 && !miss.length, `地圖圖示的視窗都已接上（${used.length} 個${miss.length ? `，缺 ${miss.join('、')}` : ''}）`);
+}
+
+{
   // v19.27.1：限時清單（世界王、空投、地圖事件）
   const { limitedList } = await import('../src/ui/EventModeView.js');
   const now = 1e12;
@@ -10505,6 +10526,40 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(l.map((x) => x.id).join() === 'b,near,fall,far', '限時清單：世界王在最前，空投由近到遠，被拿走的不列');
   assert(l[0].time === '3 時' && l[1].time === '10 分' && l[2].time === '5 分後', '限時清單：剩餘時間與降落時間');
   assert(limitedList({}, now).length === 0, '限時清單：沒有事件時是空的');
+  // v19.28.1：次數用完的標註已完成、排到最後；隊伍還在路上不算
+  const { mevListHtml } = await import('../src/ui/EventModeView.js');
+  const { MapEventSystem: ME } = await import('../src/systems/MapEventSystem.js');
+  const evs = [at('m1', 0.1, { type: 'migrate' }), at('c1', 0.2, { type: 'caravan' }), at('x1', 0.3, { type: 'crash' })].map((e) => ({ ...e, end: now + 6e5 }));
+  const me = { list: () => evs, migratePos: (e) => e, st: { used: ['m1', 'c1'], tries: { n1: 2 } }, team: null, myTeam(e) { return this.team === e.id; }, triesUsed(e) { return this.st.tries[e.id] || 0; }, usedUp: ME.prototype.usedUp };
+  fake.mapEvents = me;
+  fake.worldBoss.usedUp = () => true;
+  const l2 = limitedList(fake, now);
+  assert(l2.slice(-3).map((x) => x.id).join() === 'b,m1,c1' && l2.filter((x) => x.done).length === 3, `限時清單：次數用完的排到最後（${l2.map((x) => x.id).join()}）`);
+  const html = mevListHtml({ game: fake, mevOpen: true }, now);
+  assert(html.includes('限時 4 ') && (html.match(/已完成/g) || []).length === 2 && html.includes('次數用完'), '限時清單：標註已完成，數量只算還能參加的');
+  me.team = 'm1';
+  assert(!me.usedUp(evs[0]) && me.usedUp(evs[1]) && me.usedUp({ id: 'n1', type: 'nest' }) && !me.usedUp({ id: 'n2', type: 'nest' }), '隊伍還在路上不算完成；巢穴用完次數才算');
+  // 地圖圖示：次數用完變淡；隊伍還在路上（封鎖區撤離前）不變淡，次數恢復後變回原色
+  const { eventPins } = await import('../src/ui/EventModeView.js');
+  const nowP = Date.UTC(2026, 11, 20, 1); // 巢穴次數每輪恢復的規則已生效
+  const gP = Game.newGame({ playerName: 'DM', classId: 'scout', lat: 25, lon: 121 });
+  const wb = { id: 'wb1', name: '骷髏王', icon: 'x', lat: 25, lon: 121, start: nowP - 1e6, end: nowP + 1e7 };
+  const bz = { id: 'bz1', lat: 25, lon: 121, close: nowP + 1e6 };
+  const slotEnd = (ME.slotOf(nowP) + 1) * 2 * 3600000;
+  const ne = { id: 'ne1', type: 'nest', slot: ME.slotOf(nowP), lat: 25, lon: 121, start: nowP - 1000, end: nowP + 1e6 };
+  const ca = { ...ne, id: 'ca1', type: 'caravan' };
+  gP.worldBoss.active = () => wb; gP.worldBoss.status = () => ({ state: 'active', pct: 0.5 });
+  gP.blockade.current = () => bz; gP.blockade.zoneName = () => '危險區';
+  gP.mapEvents.list = () => [ne, ca]; gP.mapEvents.upcoming = () => []; gP.mapEvents.status = () => ({ state: 'active', pct: 0.5 });
+  const dims = (t = nowP) => eventPins(gP, t).filter((x) => ['wb1', 'bz1', 'ne1', 'ca1'].includes(x.id) && x.dim).map((x) => x.id).join();
+  assert(dims() === '', '地圖：還有次數的事件是原色');
+  gP.worldBoss.st.tries.wb1 = gP.worldBoss.maxTries(wb); gP.blockade.st.used.push('bz1'); gP.mapEvents.st.used = ['ca1']; gP.mapEvents.st.tries[gP.mapEvents.triesKey(ne, nowP)] = 2;
+  assert(dims() === 'wb1,bz1,ne1,ca1', `地圖：次數用完的事件變淡（${dims()}）`);
+  assert(dims(slotEnd + 1) === 'wb1,bz1,ca1', '地圖：巢穴次數恢復後變回原色');
+  gP.state.expeditions = [{ id: 'q1', kind: 'boss', bossId: 'wb1', memberIds: [] }, { id: 'q2', kind: 'bz', bz: { id: 'bz1', round: 1 }, memberIds: [], startAt: nowP }, { id: 'q3', kind: 'mev', mev: { id: 'ca1' }, memberIds: [] }];
+  assert(dims() === 'ne1', `地圖：隊伍還在路上不變淡（${dims()}）`);
+  gP.state.expeditions[0].bossResult = { dmg: 1 }; gP.state.expeditions[1].bz.done = true; gP.state.expeditions[2].mev.done = true;
+  assert(dims() === 'wb1,bz1,ne1,ca1', '地圖：隊伍打完後變淡');
 }
 
 if (failures) {

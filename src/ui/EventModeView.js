@@ -22,14 +22,14 @@ const zoneTag = (lat, lon) => { const z = zoneAt(lat, lon); return `<span class=
 const hm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const wd = (t) => '日一二三四五六'[new Date(t).getDay()];
 
-/** 地圖圖示資料：屍王、封鎖區 */
+/** 地圖圖示資料：屍王、封鎖區、限時事件（dim：自己的次數用完，圖示變淡；次數恢復後變回原色） */
 export function eventPins(game, now = Date.now()) {
   const out = [];
   const b = game.worldBoss?.active(now);
   if (b) {
     const st = game.worldBoss.status(b, now);
     out.push({
-      kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, icon: b.icon, pct: st.pct, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`,
+      kind: 'boss', dim: game.worldBoss.usedUp(b), id: b.id, lat: b.lat, lon: b.lon, icon: b.icon, pct: st.pct, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`,
       label: `${b.name}・${Math.ceil(st.pct * 100)}%・剩 ${Math.max(1, Math.ceil((b.end - now) / 3600000))} 時`,
     });
   }
@@ -38,7 +38,7 @@ export function eventPins(game, now = Date.now()) {
     const mine = game.blockade.myTeam(z);
     const ms = z.close - now;
     out.push({
-      kind: 'bz', id: z.id, lat: z.lat, lon: z.lon, r: BLOCKADE.radiusM,
+      kind: 'bz', dim: game.blockade.usedUp(z), id: z.id, lat: z.lat, lon: z.lon, r: BLOCKADE.radiusM,
       label: `封鎖區・剩 ${Math.floor(ms / 3600000)}:${String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0')}・${game.blockade.zoneName(z)}`,
       team: mine && !mine.bz?.done ? (mine.bz.exitAt != null ? '🚁 撤離中' : now >= mine.startAt + (mine.travelMs || 0) ? `你的隊伍・第 ${mine.bz.round} 輪` : '你的隊伍・前往中') : '',
     });
@@ -53,7 +53,7 @@ export function eventPins(game, now = Date.now()) {
     if (e.type === 'crash' || e.type === 'sos') label = `${T.name}・建議 ${fmtWan(game.mapEvents.guardDef(e, now).power)}・${left}`;
     if (e.type === 'migrate') ({ lat, lon } = game.mapEvents.migratePos(e, now));
     out.push({
-      kind: 'mev', type: e.type, id: e.id, lat, lon, icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
+      kind: 'mev', type: e.type, id: e.id, lat, lon, dim: game.mapEvents.usedUp(e, now), icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
     });
   });
   // v18.4：廣播塔情報：即將出現的事件
@@ -77,7 +77,7 @@ export function limitedList(game, now = Date.now()) {
   const mins = (ms) => `${Math.max(1, Math.ceil(ms / 60000))} 分`;
   const rest = [];
   const b = game.worldBoss?.active(now);
-  const boss = b ? [{ key: `boss:${b.id}`, kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, name: b.name, icon: b.icon, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`, time: b.end - now >= 3600000 ? `${Math.floor((b.end - now) / 3600000)} 時` : mins(b.end - now) }] : [];
+  const boss = b ? [{ key: `boss:${b.id}`, kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, name: b.name, icon: b.icon, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`, done: !!game.worldBoss.usedUp?.(b), time: b.end - now >= 3600000 ? `${Math.floor((b.end - now) / 3600000)} 時` : mins(b.end - now) }] : [];
   (game.airdrop?.list(now) || []).forEach((d) => {
     const { state } = game.airdrop.status(d, now);
     if (state !== 'falling' && state !== 'landed') return;
@@ -86,11 +86,12 @@ export function limitedList(game, now = Date.now()) {
   const soon = game.mapEvents?.upcoming?.(now) || [];
   [...(game.mapEvents?.list(now) || []), ...soon].forEach((e) => {
     const pos = e.type === 'migrate' && !soon.includes(e) ? game.mapEvents.migratePos(e, now) : e;
-    rest.push({ key: `mev:${e.id}`, kind: 'mev', type: e.type, id: e.id, lat: pos.lat, lon: pos.lon, name: MAP_EVENT_TYPES[e.type].name, icon: MAP_EVENT_TYPES[e.type].icon, time: soon.includes(e) ? `${mins(e.start - now)}後` : game.mapEvents.persists?.(e) ? '直到清除' : mins(e.end - now) });
+    rest.push({ key: `mev:${e.id}`, kind: 'mev', type: e.type, id: e.id, lat: pos.lat, lon: pos.lon, name: MAP_EVENT_TYPES[e.type].name, icon: MAP_EVENT_TYPES[e.type].icon, done: !!game.mapEvents.usedUp?.(e, now), time: soon.includes(e) ? `${mins(e.start - now)}後` : game.mapEvents.persists?.(e) ? '直到清除' : mins(e.end - now) });
   });
   rest.forEach((x) => { x.dist = far(x); });
   boss.forEach((x) => { x.dist = far(x); });
-  return [...boss, ...rest.sort((x, y) => x.dist - y.dist)];
+  // 次數用完的排到最後
+  return [...boss, ...rest.sort((x, y) => x.dist - y.dist)].sort((x, y) => (x.done ? 1 : 0) - (y.done ? 1 : 0));
 }
 
 function limitedIcon(x, px) {
@@ -106,16 +107,16 @@ export function mevListHtml(panel, now = Date.now()) {
   const open = panel.mevOpen ?? (typeof window === 'undefined' || window.innerWidth >= 700);
   if (!open) {
     const groups = new Map();
-    list.forEach((x) => {
+    list.filter((x) => !x.done).forEach((x) => {
       const k = x.kind === 'mev' ? x.type : x.kind;
       const g = groups.get(k);
       if (g) g.n += 1; else groups.set(k, { x: x.kind === 'drop' ? { ...x, state: 'landed' } : x, n: 1 });
     });
-    return `<div class="mev-list"><button class="mev-head" data-action="mevFold" aria-label="展開限時清單，共 ${list.length} 項"><b>⏱️</b>${[...groups.values()].map((g) => `<span><i class="ic">${limitedIcon(g.x, 16)}</i>${g.n}</span>`).join('')} ▴</button></div>`;
+    return `<div class="mev-list"><button class="mev-head" data-action="mevFold" aria-label="展開限時清單，可參加 ${list.filter((x) => !x.done).length} 項"><b>⏱️</b>${[...groups.values()].map((g) => `<span><i class="ic">${limitedIcon(g.x, 16)}</i>${g.n}</span>`).join('')} ▴</button></div>`;
   }
   const dist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} 公里` : `${m} 公尺`);
-  const rows = list.map((x) => `<button class="mev-row ${panel.mevSel === x.key ? 'sel' : ''}" style="--zc:${zoneAt(x.lat, x.lon).color}" data-action="limitedGo" data-key="${x.key}"><i class="ic">${limitedIcon(x, 24)}</i><b>${x.kind === 'drop' ? '<span class="pre">空投・</span>' : ''}${escapeHtml(x.name)}</b><small>${dist(x.dist)}・${x.time}</small></button>`).join('');
-  return `<div class="mev-list open"><button class="mev-head" data-action="mevFold">⏱️ 限時 ${list.length} ▾</button><div class="mev-rows">${rows}</div></div>`;
+  const rows = list.map((x) => `<button class="mev-row ${panel.mevSel === x.key ? 'sel' : ''} ${x.done ? 'done' : ''}" style="--zc:${zoneAt(x.lat, x.lon).color}" data-action="limitedGo" data-key="${x.key}"${x.kind === 'drop' ? ` title="空投・${escapeHtml(x.name)}"` : ''}><i class="ic">${limitedIcon(x, 24)}</i><b>${escapeHtml(x.name)}</b><small>${x.done ? `✓ ${x.type === 'nest' || x.kind === 'boss' ? '次數用完' : '已完成'}` : dist(x.dist)}・${x.time}</small></button>`).join('');
+  return `<div class="mev-list open"><button class="mev-head" data-action="mevFold">⏱️ 限時 ${list.filter((x) => !x.done).length} ▾</button><div class="mev-rows">${rows}</div></div>`;
 }
 
 /** 點清單：第一下把地圖移過去，再點一下打開詳細視窗 */

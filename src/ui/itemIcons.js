@@ -294,9 +294,20 @@ export function itemSvg(key, { px = 48, id } = {}) {
   return render(ic.s, { id: id || `i${key}`, px, rot: ic.rot || 0 });
 }
 
+const artOf = (files) => Object.fromEntries(Object.entries(files).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1, -5), v]));
+/** 依型號的手繪裝備圖；材料、藥品、彈藥與載具（每種 4 色 `${type}__c${i}`）的手繪圖 */
+let GEAR_ART = {};
+let ITEM_ART = {};
+try {
+  GEAR_ART = artOf(import.meta.glob('../assets/gear/*.webp', { eager: true, import: 'default' }));
+  ITEM_ART = artOf(import.meta.glob('../assets/items/*.webp', { eager: true, import: 'default' }));
+} catch { /* 非瀏覽器環境（資料檢查）沒有圖檔 */ }
+
 const urlCache = new Map();
 /** 圖示的 <img>；沒有這個圖示時回傳 fallback（通常是原本的 emoji） */
 export function iconImg(key, px = 24, fallback = '', cls = '') {
+  const art = ITEM_ART[key] || ITEM_ART[`${key}__c0`];
+  if (art) return `<img class="ic-svg item-art ${cls}" src="${art}" width="${px}" height="${px}" alt="${ICONS[key]?.name || ''}">`;
   const bd = !ICONS[key] && BADGES[key];
   if (!ICONS[key] && !bd) return fallback;
   let src = urlCache.get(key);
@@ -348,9 +359,4 @@ export function gearIconKey(model, type, slot) {
   if (type && ICONS[type]) return type;
   return SLOT_ICON[slot] || SLOT_ICON[type] || null;
 }
-/** v19.27：依型號的手繪裝備圖（目前為頭盔、衣服、護腿、手套、鞋子） */
-const GEAR_ART = {};
-try {
-  Object.entries(import.meta.glob('../assets/gear/*.webp', { eager: true, import: 'default' })).forEach(([k, v]) => { GEAR_ART[k.slice(k.lastIndexOf('/') + 1, -5)] = v; });
-} catch { /* 非瀏覽器環境（資料檢查）沒有圖檔 */ }
 export const gearIcon = (item, px = 24, fallback = '❔', cls = '') => GEAR_ART[item?.model] ? `<img class="ic-svg gear-art ${cls}" src="${GEAR_ART[item.model]}" width="${px}" height="${px}" alt="">` : iconImg(gearIconKey(item?.model, item?.type, item?.slot), px, fallback, cls);

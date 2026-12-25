@@ -183,14 +183,15 @@ function battleView(v, sc, now) {
     const u = ultOf(e.sp);
     const keep = mine ? mine[next] >= 4 : false;
     const pct = Math.round(hp * 100);
-    const stt = over ? `第 <b>${res.rank[mi]}</b> 名・積分 ${res.pts[mi]}` : dead ? '💀 已倒下，成績保留' : `目前：${ZORDERS[ZORDER_KEYS[o]].icon} ${ZORDERS[ZORDER_KEYS[o]].name}`;
+    const sent = next >= 0 ? v.ui.game.zarena.orderState(sc.day ?? v.day, next) : '';
+    const stt = over ? `第 <b>${res.rank[mi]}</b> 名・積分 ${res.pts[mi]}` : dead ? '💀 已倒下，成績保留' : next >= 0 && mine ? `${ZORDERS[ZORDER_KEYS[o]].icon} ➜ <b class="nx">第 ${next + 1} 階段${ZORDERS[ZORDER_KEYS[mine[next] % 4]].name}</b> ${sent === 'ok' ? '<i class="ok" title="已送出">✓</i>' : sent ? '<i title="傳送中">⏳</i>' : ''}` : `目前：${ZORDERS[ZORDER_KEYS[o]].icon} ${ZORDERS[ZORDER_KEYS[o]].name}`;
     put('.za-my', `${zombieImg(e.sp, 46, '#ffca28')}<div class="g"><b>${escapeHtml(e.name)}</b> <small>${stt}</small><div class="za-bar">❤️<u><i style="width:${pct}%;background:#7cb342"></i></u><span>${pct}%</span></div><div class="za-bar">⚡<u><i style="width:${ch}%;background:#ffca28"></i></u><span>${ch >= 100 ? '滿' : `${ch}%`}</span></div></div>${next >= 0 && !dead ? `<button class="za-ub ${keep ? 'keep' : ''}" data-action="zaKeep">${u.icon} ${u.name}<small>${keep ? '✋ 先保留' : '滿了自動施放'}</small></button>` : ''}`);
   }
   v.root.querySelector('.za-my').hidden = mi < 0;
   const cmds = v.root.querySelector('.za-cmds');
   const showCmd = next >= 0 && !dead;
   cmds.hidden = !showCmd;
-  if (showCmd) put('.za-cmds', ZORDER_KEYS.map((k, i) => `<button class="${mine[next] % 4 === i ? 'on' : ''}" style="--c:${ZORDERS[k].color}" data-action="zaOrd" data-o="${k}"><i>${ZORDERS[k].icon}</i><b>${ZORDERS[k].name}</b><small>${ZORDERS[k].desc}</small></button>`).join(''));
+  if (showCmd) put('.za-cmds', ZORDER_KEYS.map((k, i) => `<button class="${mine[next] % 4 === i ? 'on' : ''}" style="--c:${ZORDERS[k].color}" data-action="zaOrd" data-o="${k}"><i>${ZORDERS[k].icon}</i><b>${ZORDERS[k].name}</b><small>${k === 'supply' ? (res.boxes[next]?.length ? `<b>下階段有 ${res.boxes[next].length} 箱</b>` : '下階段沒有補給') : ZORDERS[k].desc}</small></button>`).join(''));
   const vb = v.root.querySelector('.za-vb');
   vb.hidden = !v.mobile;
   put('.za-vb', v.follow ? '🔍 全場' : '🎯 跟隨');
@@ -296,7 +297,14 @@ function draw(v, sc, cv, box, dragging) {
   // 角色：依深度排序
   const h = Math.max(20, 72 * s);
   const items = list.map((e, i) => { const [x, y] = pos(i); return { e, i, x, y }; });
-  if (res.frames[f].crate) items.push({ crate: true, x: z1[0], y: z1[1] });
+  (res.frames[f].crate || []).forEach((k) => { const b = res.boxes[ph][k]; if (b) items.push({ crate: true, x: b[0], y: b[1] }); });
+  // 下一階段的補給位置（預告）
+  if (nz && t < TOTAL) res.boxes[ph + 1].forEach((b) => {
+    const [px, py] = P(b[0], b[1]);
+    c.save(); c.setLineDash([5, 4]); c.strokeStyle = '#ffca28'; c.lineWidth = 2; c.fillStyle = 'rgba(255,202,40,.16)';
+    c.beginPath(); c.ellipse(px, py, 34 * s, 19 * s, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.setLineDash([]); c.globalAlpha = 0.6; drawCrate(c, px, py, s * 0.62); c.restore();
+  });
   items.sort((a, b) => (b.i != null && A[b.i][5] === 1) - (a.i != null && A[a.i][5] === 1) || a.y - b.y);
   const mark = [];
   const biting = new Set((res.frames[f1].ev || []).filter((e) => e[0] === 'hit' && u > 0.25).map((e) => e[2]));

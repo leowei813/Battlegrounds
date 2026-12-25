@@ -371,7 +371,9 @@ export class PosDefSystem {
     const y = JSON.parse(JSON.stringify(x));
     const res = this.spread(y, pick.pts);
     if (res.used < pick.pts) pick = res.used > 0 ? this.pickDonation(res.used, reserve) : { use: {}, pts: 0 };
-    return { fixes, fixed, pick, ...res, total: pointsOf(reserve) + pick.pts };
+    const use = { ...reserve };
+    Object.entries(pick.use).forEach(([k, n]) => { use[k] = (use[k] || 0) + n; });
+    return { fixes, fixed, pick, ...res, use, total: pointsOf(reserve) + pick.pts };
   }
 
   /** 一鍵支援 */
@@ -718,6 +720,28 @@ export class PosDefSystem {
 
   // ---------- 每晚結算 ----------
 
+  /**
+   * 貢獻名次：每場總分 1,000，捐獻、戰果（設施與戰術卡的傷害）、在場建築（等級加總，受損算一半）各依佔比分配。
+   * 某一項全場都沒有人有分數時，由其他項目按比例補上。每列 [短碼, 名字, 總分, 擊殺, [捐獻, 戰果, 建築]]
+   */
+  static rankOf(entries, slots, r, killsBy = {}) {
+    const dmg = {};
+    const own = {};
+    const add = (o, k, n) => { if (k) o[k] = (o[k] || 0) + n; };
+    Object.entries(r.facDmg || {}).forEach(([k, n]) => add(dmg, slots[k]?.bh, n));
+    Object.entries(r.cardDmg || {}).forEach(([bh, n]) => add(dmg, bh, n));
+    Object.values(slots).forEach((f) => add(own, f.bh, (f.lv || 1) * (f.dmg ? 0.5 : 1)));
+    const rows = entries.map(([pid, a]) => { const bh = String(a[5] || pid).slice(0, 10); return { bh, name: String(a[0] || '').slice(0, 10), v: [Math.max(0, Number(a[1]) || 0), dmg[bh] || 0, own[bh] || 0] }; });
+    const W = [PDEF.share.donate, PDEF.share.battle, PDEF.share.build];
+    const sum = W.map((_, i) => rows.reduce((t, x) => t + x.v[i], 0));
+    const all = W.reduce((t, w) => t + w, 0);
+    const on = W.reduce((t, w, i) => t + (sum[i] > 0 ? w : 0), 0) || 1;
+    return rows.map((x) => {
+      const p = x.v.map((n, i) => (sum[i] > 0 ? Math.round((n / sum[i]) * W[i] * (all / on)) : 0));
+      return [x.bh, x.name, p[0] + p[1] + p[2], killsBy[x.bh] || 0, p];
+    }).sort((p, q) => q[2] - p[2] || q[4][0] - p[4][0]);
+  }
+
   /** 依陣地與當天貢獻算出戰報 */
   computeReport(day, s, contrib) {
     const entries = Object.entries(contrib);
@@ -726,15 +750,10 @@ export class PosDefSystem {
       if (Array.isArray(c) && (PDEF_CARDS[c[0]] || c[0] === 'season')) cards.push({ pid: String(a[5] || pid).slice(0, 10), k: c[0], trig: c[1], lane: c[2], name: String(a[0] || '').slice(0, 10) });
     }));
     const r = simulate({ day, slots: s.slots, wallLv: s.wall.lv, wallHp: s.wall.hp, base: Object.fromEntries(PDEF_BASE_KEYS.map((k) => [k, s.base[k].lv])), streak: s.streak, players: entries.length, cards });
-    // 名次：當天捐獻點數＋自己建造的設施擊殺
     const killsBy = {};
     Object.entries(r.facKills).forEach(([k, n]) => { const bh = s.slots[k]?.bh; if (bh) killsBy[bh] = (killsBy[bh] || 0) + n; });
     Object.entries(r.cardKills).forEach(([bh, n]) => { killsBy[bh] = (killsBy[bh] || 0) + n; });
-    const rank = entries.map(([pid, a]) => {
-      const bh = String(a[5] || pid).slice(0, 10);
-      const k = killsBy[bh] || 0;
-      return [bh, String(a[0] || '').slice(0, 10), Math.round((Number(a[1]) || 0) + k * PDEF.killPts), k];
-    }).sort((p, q) => q[2] - p[2]).slice(0, 80);
+    const rank = PosDefSystem.rankOf(entries, s.slots, r, killsBy).slice(0, 80);
     // 失守：隨機 3 成設施受損
     const damaged = [];
     if (!r.held) {

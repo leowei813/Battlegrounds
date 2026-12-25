@@ -13,14 +13,14 @@ chainsaw: an orange gasoline chainsaw with a long toothed bar
 [crossbow]
 woodBow: a crude homemade wooden longbow with a rope string and one arrow
 recurve: a recurve bow with curved wooden limbs and one arrow
-huntXbow: a hunting crossbow with a wooden stock and a loaded bolt
+huntXbow: classic crossbow lying diagonally, one straight stock, exactly one curved bow mounted crosswise at the front tip like a letter T, one bowstring, no gun barrel, polished brown wooden rifle style stock, dark steel bow, one bolt lying in the groove
 pistolXbow: a small one-handed pistol crossbow with a loaded bolt
 compound: a black compound bow with round cams and cables
 huntCompound: a camouflage hunting compound bow with sights, stabilizer and a side arrow quiver
-tacXbow: a black tactical crossbow with a red dot scope, rails and a loaded bolt
-repeater: an ancient style repeating crossbow with a wooden box magazine on top
-heavyXbow: a massive heavy steel crossbow with thick limbs and a crank
-carbonXbow: a futuristic carbon fiber compound crossbow with a scope and glowing green sight
+tacXbow: classic crossbow lying diagonally, one straight stock, exactly one curved bow mounted crosswise at the front tip like a letter T, one bowstring, no gun barrel, matte black polymer stock and black bow, small red lens scope
+repeater: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, wooden stock with a wooden box magazine of bolts on top
+heavyXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, very thick wood and iron stock, heavy steel limbs, hand crank winch
+carbonXbow: classic crossbow lying diagonally, one straight stock, exactly one curved bow mounted crosswise at the front tip like a letter T, one bowstring, no gun barrel, dark grey carbon fiber stock and black bow, small green lens scope
 [pistol]
 revolver: a six-shot steel revolver with a wooden grip
 m1911: an M1911 pistol, steel slide with brown wooden grips
@@ -83,7 +83,7 @@ dp28: a DP-28 machine gun with a large flat round pan magazine on top, wooden st
 mg3: an MG3 machine gun, long perforated barrel shroud, ammo belt and bipod
 rpk: an RPK machine gun with a big round drum magazine under the receiver, long barrel, wooden stock and bipod
 ultimax: an Ultimax 100 light machine gun, slim black with a round drum magazine and foregrip
-m249: an M249 light machine gun, black with a green ammo box, ammo belt and bipod
+m249: a belt fed light machine gun with folded bipod, black body, dark olive green metal ammo box under the receiver, brass bullet belt
 negev: an IWI Negev light machine gun, short compact black with a big square fabric ammo pouch hanging under it, a brass ammo belt and foregrip
 pkm: a PKM machine gun with a skeleton wooden stock, ammo belt box and bipod
 m60: an M60 machine gun, chunky black with a long ammo belt and bipod
@@ -253,3 +253,83 @@ ammo556: a clip of slim pointed 5.56 rifle cartridges
 ammo762: a belt of large 7.62 machine gun cartridges
 ammo308: three long .308 sniper cartridges
 arrow: a bundle of three arrows with steel tips and feathers
+
+[pet]
+dog: a military german shepherd dog sitting, wearing a tactical harness vest, full body, alert ears
+wolf: a wild grey wolf standing, full body, thick fur, yellow eyes, fierce
+bear: a large brown bear standing on four legs, full body, massive shoulders
+cat: a tabby cat sitting, full body, with a small red bandana around the neck
+eagle: a bald eagle with wings half spread, full body, sharp talons
+horse: a brown horse standing sideways, full body, with a saddle and canvas saddlebags
+[facility]
+wall: a short section of a fortified survivor camp wall made of concrete blocks, steel plates and barbed wire on top
+warehouse: a rounded corrugated metal quonset hut storehouse with food crates and water barrels at the door
+itemStore: a square concrete storage building with a big steel roller door, tool lockers and stacked cardboard boxes
+watchtower: a big searchlight on a short steel tripod tower shining a yellow beam
+farm: a small vegetable farm plot with green crop rows, wooden fence and a little shed
+generator: a large diesel generator with a glowing orange coil, exhaust pipe with smoke and thick cables
+lumberMill: a small sawmill with a round saw blade, stacked logs and a wooden roof
+dormitory: a two storey survivor bunkhouse with a blue tin roof, stairs and warm lit windows
+exchange: a trading post market stall with a striped red and white awning, crates of goods and a scale
+broadcast: a tall red and white radio broadcast tower with antennas and a satellite dish on a small hut
+cellar: an underground bunker entrance with open steel doors and stairs leading down into the dark
+petHouse: a big wooden dog house with a red roof, a food bowl and a paw shaped sign
+zombiePen: a rusty iron cage pen with chains and green zombie hands reaching out between the bars
+clinic: a small field hospital building with a big red cross sign and an awning
+workbench: a heavy wooden workbench with a vise, hammer, wrench and saw on a tool board
+rebirth: a glass regeneration tank filled with glowing pink liquid with a DNA helix, pipes and a machine base
+researchCenter: a research laboratory building with a glowing blue glass cylinder on the roof and a satellite dish
+[defense]
+barricade: a road barricade made of crossed wooden beams, sandbags and barbed wire with yellow and black stripes
+trap: a square floor spike trap with many sharp steel spikes in a wooden frame
+electricFence: a high voltage electric fence section with steel poles, insulators and yellow lightning sparks
+machineGun: a machine gun turret on a sandbag tower, big rotary barrels pointing right
+flameTower: a flamethrower turret tower with fuel tanks shooting orange fire to the right
+emTower: a tesla coil tower with copper rings and blue electric arcs
+watchPost: a tall wooden watchtower lookout post with a ladder and small roof
+[dungeon]
+drain_weapon: side view of a long suppressed sniper rifle with a big scope, color theme dark teal and black with glowing cyan details
+drain_melee: a curved hunting knife with a serrated back, color theme dark teal and black with glowing cyan details
+drain_helmet: a helmet with four-lens night vision goggles, color theme dark teal and black with glowing cyan details
+drain_armor: a hooded stealth body suit torso with straps, color theme dark teal and black with glowing cyan details
+drain_legs: a pair of slim lightweight armored leg guards, color theme dark teal and black with glowing cyan details
+drain_gloves: a pair of climbing gloves with hooked grip claws, color theme dark teal and black with glowing cyan details
+drain_boots: a pair of soft silent boots, color theme dark teal and black with glowing cyan details
+drain_backpack: a slim scout backpack with a rolled antenna, color theme dark teal and black with glowing cyan details
+drain_accessory: a handheld thermal imaging scanner with a small screen, color theme dark teal and black with glowing cyan details
+greenhouse_weapon: a crossbow with wide curved limbs overgrown with vines and a glowing spore bolt, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_melee: a curved farming sickle with a wooden handle, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_helmet: a gas mask with two round filters and leaves, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_armor: a chest armor woven from thick vines and wood plates, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_legs: a pair of waterproof waders leg guards, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_gloves: a pair of thick gardening gloves, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_boots: a pair of tall rubber rain boots, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_backpack: a wicker and canvas gathering backpack filled with herbs, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_accessory: a handheld plant sensor device with a small leaf probe, color theme moss green and brown with glowing yellow-green spores and vines
+depot_weapon: side view of a bulky electromagnetic shotgun with copper coils, color theme industrial orange and dark steel with electric blue sparks
+depot_melee: a big hydraulic cutter tool with two steel jaws, color theme industrial orange and dark steel with electric blue sparks
+depot_helmet: a welding mask with a dark glass visor, color theme industrial orange and dark steel with electric blue sparks
+depot_armor: a mechanical engineering exoskeleton torso frame with pistons, color theme industrial orange and dark steel with electric blue sparks
+depot_legs: a pair of hydraulic powered leg braces, color theme industrial orange and dark steel with electric blue sparks
+depot_gloves: a pair of thick insulated electrician gloves, color theme industrial orange and dark steel with electric blue sparks
+depot_boots: a pair of heavy magnetic boots with glowing soles, color theme industrial orange and dark steel with electric blue sparks
+depot_backpack: a tool backpack with wrenches and cables, color theme industrial orange and dark steel with electric blue sparks
+depot_accessory: a chunky multi-function wrist watch with a digital screen, color theme industrial orange and dark steel with electric blue sparks
+bunker_weapon: side view of a heavy belt-fed machine gun with a thick barrel, color theme army olive and dark red with heavy riveted steel
+bunker_melee: a huge breaching battle axe, color theme army olive and dark red with heavy riveted steel
+bunker_helmet: a riveted steel combat helmet, color theme army olive and dark red with heavy riveted steel
+bunker_armor: a heavy plated body armor chest piece, color theme army olive and dark red with heavy riveted steel
+bunker_legs: a pair of thick armored leg plates, color theme army olive and dark red with heavy riveted steel
+bunker_gloves: a pair of iron fist gauntlets, color theme army olive and dark red with heavy riveted steel
+bunker_boots: a pair of heavy steel-toe war boots, color theme army olive and dark red with heavy riveted steel
+bunker_backpack: an ammunition backpack with bullet belts, color theme army olive and dark red with heavy riveted steel
+bunker_accessory: a metal war banner badge medal, color theme army olive and dark red with heavy riveted steel
+lab_weapon: side view of a disinfectant spray gun with a tank of glowing liquid, color theme clean white and pale blue with glowing magenta liquid
+lab_melee: a surgical bone saw with a round blade, color theme clean white and pale blue with glowing magenta liquid
+lab_helmet: a full-face biohazard hood with a clear visor, color theme clean white and pale blue with glowing magenta liquid
+lab_armor: a sealed hazmat protective suit torso with hoses, color theme clean white and pale blue with glowing magenta liquid
+lab_legs: a pair of sterile padded leg guards, color theme clean white and pale blue with glowing magenta liquid
+lab_gloves: a pair of medical gloves with blue cuffs, color theme clean white and pale blue with glowing magenta liquid
+lab_boots: a pair of white cleanroom boots, color theme clean white and pale blue with glowing magenta liquid
+lab_backpack: a first aid backpack with a red cross and vials, color theme clean white and pale blue with glowing magenta liquid
+lab_accessory: a vital signs monitor wrist device with a heartbeat line, color theme clean white and pale blue with glowing magenta liquid

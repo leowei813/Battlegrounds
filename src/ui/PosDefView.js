@@ -1,6 +1,6 @@
 import {
   PDEF, PDEF_FACS, PDEF_FAC_KEYS, PDEF_FAC_UP, PDEF_BRANCH, PDEF_COMBOS, PDEF_WALL, PDEF_BASE, PDEF_BASE_KEYS, PDEF_RADAR,
-  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM, facHpMax,
+  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM, facHpMax, PDEF_POINTS,
 } from '../config/posDefense.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RESOURCES } from '../config/constants.js';
@@ -138,7 +138,7 @@ function refresh(ui, v) {
   header(ui, v);
   const st = g.pdef.state;
   const sig = JSON.stringify([v.tab, v.sel, v.fac, v.card, v.trig, v.lane, v.amt, v.amtFor, v.asAmt, v.wave, v.replayAt ? 1 : 0, g.pdef.phase(now), st, g.pdef.st.hand, g.pdef.st.today, g.pdef.st.free, Math.floor(now / 30000), g.state.player?.tokens, v.tab === 'tac' || v.tab === 'live' ? g.pdef.contrib(PosDefSystem.cycle(now)) : 0, v.tab === 'live' ? liveSig(g, v, now) : 0]);
-  if (sig === v.sig) return;
+  if (sig === v.sig) { refreshMats(ui, v); return; }
   v.sig = sig;
   const side = v.root.querySelector('.pd-side');
   if (!side) return;
@@ -728,14 +728,36 @@ function donInfo(ui, v, target) {
   return { have, total, max, gap, next, amt };
 }
 
+/** 會用掉的材料：一種一格「名稱 −用量 剩 n」；ex＝排除的材料；click＝點一下排除／恢復。剩不到兩成或少於 50 個時標橘色 */
+function matHtml(g, use, ex = [], click = true) {
+  const tag = click ? 'button' : 'div';
+  const cell = (k, n, off) => {
+    const have = Math.floor(amountOf(g.state, k));
+    const left = have - n;
+    return `<${tag} class="pm ${off ? 'off' : left < have * 0.2 || left < 50 ? 'low' : ''}"${click ? ` data-action="pdEx" data-k="${k}"` : ''}><span>${nm(k)}</span><em>${off ? '不捐' : `−${fmt(n)}`}</em><small>剩 <b>${fmt(left)}</b></small></${tag}>`;
+  };
+  return [...Object.entries(use).filter(([, n]) => n > 0).map(([k, n]) => cell(k, n)), ...ex.map((k) => cell(k, 0, true))].join('');
+}
+
+/** 倉庫存量變動時，只更新「使用材料與按鈕」這一塊（不重畫滑桿） */
+function refreshMats(ui, v) {
+  const sig = JSON.stringify(Object.keys(PDEF_POINTS).map((k) => Math.floor(amountOf(ui.game.state, k))));
+  if (sig === v.matSig) return;
+  if (v.root.querySelector('.pd-dyn:active')) return; // 正按著按鈕，下一次再更新
+  v.matSig = sig;
+  v.root.querySelectorAll('.pd-side input[data-pdr]').forEach((r) => {
+    const box = r.closest('.pd-card')?.querySelector('.pd-dyn');
+    if (box) box.innerHTML = r.dataset.pdr === 'as' ? assistDyn(ui, Number(r.value) || 0) : donDyn(ui, v, r.dataset.t);
+  });
+}
+
 /** 隨滑桿變動的部分：使用材料與捐獻按鈕 */
 function donDyn(ui, v, target) {
   const g = ui.game;
   const { amt } = donInfo(ui, v, target);
   const pick = g.pdef.pickDonation(amt);
   const ex = g.pdef.st.ex;
-  const chips = [...Object.entries(pick.use).map(([k, n]) => `<button class="pd-mat" data-action="pdEx" data-k="${k}">${nm(k)}×${fmt(n)}</button>`),
-    ...ex.map((k) => `<button class="pd-mat off" data-action="pdEx" data-k="${k}">${nm(k)}</button>`)].join('') || '<span class="mu">沒有可以捐的材料</span>';
+  const chips = matHtml(g, pick.use, ex) || '<span class="mu">沒有可以捐的材料</span>';
   const r = pick.pts > 0 ? g.pdef.previewDonate(target, pick.pts) : {};
   const eff = [r.repaired ? (r.full ? '補滿耐久' : `耐久 +${fmt(r.repaired)}`) : '', r.up ? `升到 Lv${r.up}` : ''].filter(Boolean).join('、');
   return `<div class="pd-mats">${chips}</div><button class="pd-go" data-action="pdDonate" data-t="${target}" data-n="${amt}" ${pick.pts > 0 ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點${eff ? `<small>→ ${eff}</small>` : ''}</button>`;
@@ -760,7 +782,8 @@ function donateBox(ui, v, target, need) {
 function assistDyn(ui, amt) {
   const p = ui.game.pdef.assistPlan(amt);
   const t = PosDefSystem.assistText(p);
-  return `<button class="pd-go" data-action="pdAssist" data-n="${amt}" ${p.total > 0 ? '' : 'disabled'}>支援 ${fmt(p.total)} 點${t ? `<small>→ ${t}</small>` : ''}</button>`;
+  const mats = matHtml(ui.game, p.use, [], false);
+  return `${mats ? `<div class="pd-mats">${mats}</div>` : ''}<button class="pd-go" data-action="pdAssist" data-n="${amt}" ${p.total > 0 ? '' : 'disabled'}>支援 ${fmt(p.total)} 點${t ? `<small>→ ${t}</small>` : ''}</button>`;
 }
 
 function assistCard(ui, v) {
@@ -816,7 +839,7 @@ function buildCard(ui, v, key) {
   const nb = PDEF_COMBOS.filter((x) => x.a === v.fac || x.b === v.fac).map((x) => `<span class="combo">${x.icon} 與${PDEF_FACS[x.a === v.fac ? x.b : x.a].name}相鄰：${x.name}</span>`).join('');
   const why = g.pdef.canBuild(key, v.fac);
   return `<div class="pd-card"><h4>➕ 建造設施${pdHelp('build', '每人每天可以建造 1 座設施，用的是自己倉庫的材料。<br>建造後全服玩家都可以捐獻升級；相鄰的特定設施會觸發組合技。')}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格・今天還能建 <b>${Math.max(0, left)}</b> 座</span></h4>
-  <div class="facs">${facs}</div>${nb}<div class="cost">${costHtml(g, F.cost)}<span>貢獻 +${pointsOf(F.cost)}</span></div>
+  <div class="facs">${facs}</div>${nb}<div class="cost">${costHtml(g, F.cost)}<span>💠 +${pointsOf(F.cost)}</span></div>
   <div class="btns"><button class="btn p" data-action="pdBuild" data-k="${key}" ${why ? 'disabled' : ''}>建造${F.name}</button>${why ? `<span class="mu">${escapeHtml(why)}</span>` : ''}</div></div>`;
 }
 
@@ -824,13 +847,13 @@ function flagsCard(ui) {
   const g = ui.game;
   const fl = g.pdef.flags();
   if (!fl.length) return '';
-  return `<div class="pd-card"><h4>🚩 求援中${pdHelp('flag', `任何人都可以為設施插旗求援。<br>回應求援（修復或為插旗的設施捐獻）多記 ${PDEF.helpBonus} 點貢獻。`)}</h4><div class="help">${fl.map((f) => { const [c, r] = cellOf(f.key); return `<div class="hp1">🚩 <span><b>${PDEF_FACS[f.t].name} Lv${f.lv}</b>・第 ${r + 1} 排第 ${c + 1} 格・${f.fl === 'fix' ? '<span class="bad">需要修復</span>' : '需要升級'}（${escapeHtml(f.fn || '')}）</span><button class="btn sm ${f.fl === 'fix' ? 'r' : 'p'}" data-action="pdSel" data-k="${f.key}">${f.fl === 'fix' ? '🔧 修復' : '⬆ 捐獻'}</button></div>`; }).join('')}</div></div>`;
+  return `<div class="pd-card"><h4>🚩 求援中${pdHelp('flag', `任何人都可以為設施插旗求援。<br>回應求援（修復或為插旗的設施捐獻）多記 ${PDEF.helpBonus} 點捐獻。`)}</h4><div class="help">${fl.map((f) => { const [c, r] = cellOf(f.key); return `<div class="hp1">🚩 <span><b>${PDEF_FACS[f.t].name} Lv${f.lv}</b>・第 ${r + 1} 排第 ${c + 1} 格・${f.fl === 'fix' ? '<span class="bad">需要修復</span>' : '需要升級'}（${escapeHtml(f.fn || '')}）</span><button class="btn sm ${f.fl === 'fix' ? 'r' : 'p'}" data-action="pdSel" data-k="${f.key}">${f.fl === 'fix' ? '🔧 修復' : '⬆ 捐獻'}</button></div>`; }).join('')}</div></div>`;
 }
 
 function myCard(ui) {
   const g = ui.game;
   const td = g.pdef.today();
-  return `<div class="pd-card mine"><b>今天的貢獻</b><span>💠 ${fmt(td.pts)} 點</span><span>🏗️ 建造 ${td.built} / ${PDEF.buildPerDay}</span><span>🃏 預約 ${td.cards.length} / ${g.pdef.heliCards()}</span>${td.dirty ? '<span class="mu">⏳ 同步中</span>' : ''}</div>`;
+  return `<div class="pd-card mine"><b>今天的捐獻</b><span>💠 ${fmt(td.pts)} 點</span><span>🏗️ 建造 ${td.built} / ${PDEF.buildPerDay}</span><span>🃏 預約 ${td.cards.length} / ${g.pdef.heliCards()}</span>${td.dirty ? '<span class="mu">⏳ 同步中</span>' : ''}</div>`;
 }
 
 function buildTab(ui, v) {
@@ -975,8 +998,16 @@ function liveTab(ui, v) {
 
 function rankCard(g, rep) {
   const bh = g.pdef.short();
-  const rows = (rep.rank || []).slice(0, 10).map((r, i) => `<span class="n">${i + 1}</span><span class="${r[0] === bh ? 'me' : ''}">${escapeHtml(r[1])}</span><span class="h">☠ ${fmt(r[3])}</span><span class="${r[0] === bh ? 'me' : ''}">${fmt(r[2])}</span>`).join('');
-  return rows ? `<div class="pd-card"><h4>🏅 貢獻排行${pdHelp('rank', `貢獻＝當天建造、捐獻、修復的點數＋自己建造的設施與戰術卡擊殺 ×${PDEF.killPts}。`)}</h4><div class="rk">${rows}</div></div>` : '';
+  const list = (rep.rank || []).slice(0, 10);
+  const parts = list.some((r) => Array.isArray(r[4])); // 舊戰報只有擊殺數
+  const S = PDEF.share;
+  const rows = list.map((r, i) => {
+    const me = r[0] === bh ? 'me' : '';
+    const mid = parts ? ['💠', '☠', '🏗️'].map((ic, k) => `<span class="h">${ic} ${fmt(r[4]?.[k] || 0)}</span>`).join('') : `<span class="h">☠ ${fmt(r[3])}</span>`;
+    return `<span class="n">${i + 1}</span><span class="nm ${me}">${escapeHtml(r[1])}</span>${mid}<span class="s ${me}">${fmt(r[2])}</span>`;
+  }).join('');
+  const help = `每場總分 ${fmt(S.donate + S.battle + S.build)}，依每個人的佔比分配：<br>💠 <b>捐獻 ${S.donate}</b>：當天捐獻、建造、修復的點數。<br>☠ <b>戰果 ${S.battle}</b>：自己的設施與戰術卡造成的傷害。探照燈分到幫機槍塔多打的傷害；電網、尖刺分到受控殭屍所受傷害的 ${Math.round(PDEF.assist * 100)}%。<br>🏗️ <b>建築 ${S.build}</b>：自己建造、還在場上的設施等級加總，受損算一半。`;
+  return rows ? `<div class="pd-card rkc"><h4>🏅 貢獻排行${pdHelp('rank', help)}</h4><div class="rk ${parts ? 'p3' : ''}">${rows}</div></div>` : '';
 }
 
 // ---------- 操作 ----------

@@ -312,14 +312,14 @@ export class MapService {
   /** v17.3：屍王與封鎖區 */
   renderEvents(list = []) {
     if (!this.map || !this.layers.events) return;
-    const sig = list.map((d) => `${d.kind}:${d.id}:${d.label}:${d.team || ''}`).join('|');
+    const sig = list.map((d) => `${d.kind}:${d.id}:${d.label}:${d.team || ''}:${d.dim ? 1 : 0}`).join('|');
     if (sig === this.eventSig) return;
     this.eventSig = sig;
     this.layers.events.clearLayers();
     list.forEach((d) => {
       if (d.kind === 'mev' && d.path) {
         L.polyline(d.path.map((q) => [q.lat, q.lon]), {
-          color: d.color, weight: 3, dashArray: '8 6', opacity: 0.85, interactive: false,
+          color: d.color, weight: 3, dashArray: '8 6', opacity: d.dim ? 0.3 : 0.85, interactive: false,
         }).addTo(this.layers.events);
       }
       if (d.kind === 'rev') {
@@ -339,14 +339,14 @@ export class MapService {
         const [t, sz] = d.kind === 'cm' ? ['cm', 'target'] : ['mev', MEV_W[d.type] ? d.type : 'sos'];
         const im = poiIconImg(t, sz, d.kind === 'cm' ? 38 : MEV_W[sz]);
         L.marker([d.lat, d.lon], {
-          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          icon: L.divIcon({ className: d.dim ? 'ev-dim' : '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 885,
         }).on('click', () => bus.emit(d.kind === 'cm' ? 'ui:openCm' : 'ui:openMev', { id: d.id })).addTo(this.layers.events);
         return;
       }
       if (d.kind === 'bz') {
         L.circle([d.lat, d.lon], {
-          radius: d.r, color: '#ff9100', weight: 2, opacity: 0.7, dashArray: '8 6', fillColor: '#ff9100', fillOpacity: 0.07, interactive: false,
+          radius: d.r, color: '#ff9100', weight: 2, opacity: d.dim ? 0.3 : 0.7, dashArray: '8 6', fillColor: '#ff9100', fillOpacity: d.dim ? 0.03 : 0.07, interactive: false,
         }).addTo(this.layers.events);
       }
       // v19.10：屍王改用各自的方塊造型
@@ -357,7 +357,7 @@ export class MapService {
         ? `${halo('#ff5252', im, 120)}<div class="wb-pin"><span class="ic">${im.html}</span><span class="hp"><b style="width:${Math.round(d.pct * 100)}%"></b></span><i>${escapeHtml(d.label)}</i></div>`
         : `${halo('#ff9100', im)}<div class="bz-pin"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i>${d.team ? `<em>${escapeHtml(d.team)}</em>` : ''}</div>`;
       L.marker([d.lat, d.lon], {
-        icon: L.divIcon({ className: '', iconSize: [150, im.h + 40], iconAnchor: [75, im.ay], html }),
+        icon: L.divIcon({ className: d.dim ? 'ev-dim' : '', iconSize: [150, im.h + 40], iconAnchor: [75, im.ay], html }),
         zIndexOffset: 890,
       }).on('click', () => bus.emit(d.kind === 'boss' ? 'ui:openBoss' : 'ui:openBz', { id: d.id })).addTo(this.layers.events);
     });

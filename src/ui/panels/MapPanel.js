@@ -31,7 +31,7 @@ import { AUTO_HOME_LABEL } from '../../systems/AutoHomeSystem.js';
 import { PLASTIC_SPOTS } from '../../systems/LootStock.js';
 import { openRev } from '../RoadEventView.js';
 import {
-  eventPins, openBoss, openBz, mevListHtml, limitedGo,
+  eventPins, openBoss, openBz, openMev, mevListHtml, limitedGo,
 } from '../EventModeView.js';
 import { openTeamPicker } from '../TeamPicker.js';
 import { openMessages, unreadCount } from '../MessageDialog.js';
