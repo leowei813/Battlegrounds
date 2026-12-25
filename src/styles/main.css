@@ -2914,7 +2914,7 @@ button.za-pill { cursor: pointer; }
   .ab-a { flex-wrap: nowrap; }
 }
 /* v19.24：物品卡片整格依品級上色 */
-.st-cell:not(.empty):not(.mq-ph), .cg-card:not(.mk), .cg-card.mk.own { border: 2px solid var(--rc); background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 62%, #14161a), color-mix(in srgb, var(--rc) 20%, #14161a) 78%); }
+.st-cell:not(.empty):not(.mq-ph), .cg-card:not(.mk), .cg-card.mk.own { border: 2px solid color-mix(in srgb, var(--rc) 65%, #14161a); background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 24%, #14161a), color-mix(in srgb, var(--rc) 8%, #14161a) 78%); }
 .cg-card.new:not(.mk) { border-style: dashed; }
 .st-cell:not(.empty):not(.mq-ph) > span, .cg-card:not(.mk) > b, .cg-card.mk.own > b { color: #fff; font-weight: 700; text-shadow: 0 1px 2px #000; }
 .st-cell:not(.empty):not(.mq-ph) > b, .st-cell:not(.empty) .mq-pr, .cg-card:not(.mk) > small { text-shadow: 0 1px 2px #000; }
