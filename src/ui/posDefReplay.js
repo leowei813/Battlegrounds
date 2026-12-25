@@ -16,6 +16,18 @@ export const REPLAY_CAP = { web: 250, mobile: 120 };
 
 const cache = new WeakMap();
 const slotsOf = new WeakMap();
+const battleCache = new WeakMap();
+/** 開戰當下的設施；舊戰報沒有記錄時，用現在的設施並排除戰後才建造的（等級只能用現在的） */
+export function battleSlots(rep, now) {
+  if (!rep.slots) return Object.fromEntries(Object.entries(now || {}).filter(([k]) => !rep.facHp || rep.facHp[k]));
+  let x = battleCache.get(rep);
+  if (!x) {
+    x = Object.fromEntries(Object.entries(rep.slots).map(([k, [t, lv, br, dmg]]) => [k, { t, lv, br: br || null, dmg: dmg || 0 }]));
+    battleCache.set(rep, x);
+  }
+  return x;
+}
+
 /** 告訴走位這場戰鬥有哪些設施（用來安排誰打倒哪一隻） */
 export function bindSlots(rep, slots) {
   const sig = Object.entries(slots || {}).map(([k, s]) => `${k}${s.t}`).join();

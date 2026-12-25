@@ -9,7 +9,7 @@ import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js'
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { zombieArtCanvas, drawZombie, walkMs } from './zombieArt.js';
 import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame, drawSpot, drawBeam } from './turretArt.js';
-import { wavePlan, facHpAt, wallAt, eventAt, bindSlots, zombieHp, REPLAY_CAP } from './posDefReplay.js';
+import { wavePlan, facHpAt, wallAt, eventAt, bindSlots, battleSlots, zombieHp, REPLAY_CAP } from './posDefReplay.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
@@ -407,7 +407,7 @@ function draw(ui, v, t) {
   const b = v.board;
   const { sc, ctx } = b;
   const now = Date.now();
-  const st = g.pdef.state;
+  let st = g.pdef.state;
   const mob = v.mobile;
   const k = sc.w / 700;
   ctx.clearRect(0, 0, sc.w, sc.h);
@@ -420,7 +420,11 @@ function draw(ui, v, t) {
   ctx.fillRect(0, 0, sc.w, sc.h);
   const L = v.tab === 'live' ? live(g, v, now) : null;
   const pr = L?.rep ? progress(L, now) : null;
-  if (pr) bindSlots(L.rep, st.slots);
+  if (pr) {
+    // 觀戰與重播：畫開戰當下的陣地
+    st = { ...st, slots: battleSlots(L.rep, st.slots), wall: { ...st.wall, lv: L.rep.wallLv || st.wall.lv } };
+    bindSlots(L.rep, st.slots);
+  }
   const open = g.pdef.openRows(st);
   // 格子
   const diamond = (x, y, h, stroke, fill, dash) => {

@@ -763,6 +763,8 @@ export class PosDefSystem {
     const out = {
       day, held: r.held, total: r.total, kills: r.kills, wallStart: r.wallStart, wallEnd: r.wallEnd, wallMax: r.wallMax, streak: s.streak,
       players: entries.length, waves: r.waves, facKills: r.facKills, smashed: r.smashed, facHp: r.facHp, broke: r.broke, damaged, plan: r.plan, rank, events: r.events, wallLv: s.wall.lv,
+      // 開戰當下的設施（觀戰與重播用，之後新建、升級的不會混進來）：[種類, 等級, 進化, 受損]
+      slots: Object.fromEntries(Object.entries(s.slots).map(([k, f]) => [k, [f.t, f.lv || 1, f.br || '', f.dmg ? 1 : 0]])),
     };
     while (JSON.stringify(out).length > 15000 && out.events.length > 10) out.events = out.events.filter((e, i) => e[3] === 'boss' || e[3] === 'lose' || i % 2 === 0).slice(0, out.events.length - 5);
     while (JSON.stringify(out).length > 15000 && out.rank.length > 20) out.rank = out.rank.slice(0, out.rank.length - 10);

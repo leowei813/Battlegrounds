@@ -10316,6 +10316,11 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   await pA.pdef.settle(tB);
   const repP = pA.pdef.report(dayP);
   assert(repP && repP.day === dayP && pA.pdef.state.day === dayP && repP.rank.length === 2, '陣地防線：20:00 後第一位上線的玩家寫入戰報');
+  const { battleSlots } = await import('../src/ui/posDefReplay.js');
+  const bs0 = battleSlots(repP, {});
+  const nowSl = { ...pA.pdef.state.slots, '6,0': { t: 'mg', lv: 5 } };
+  assert(Object.keys(bs0).length && Object.keys(bs0).join() === Object.keys(repP.facHp).join() && !battleSlots(repP, nowSl)['6,0'] && Object.entries(bs0).every(([k, f]) => f.t === repP.slots[k][0] && f.lv === repP.slots[k][1]), '陣地防線：重播用開戰當下的設施與等級');
+  assert(!battleSlots({ facHp: repP.facHp }, nowSl)['6,0'], '陣地防線：舊戰報重播排除戰後新建的設施');
   await syncP();
   await pB.pdef.settle(tB);
   assert(JSON.stringify(pB.pdef.report(dayP)) === JSON.stringify(repP), '陣地防線：其他玩家讀到同一份戰報');
