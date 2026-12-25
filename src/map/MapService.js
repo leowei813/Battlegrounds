@@ -7,6 +7,7 @@ import { BASE_SIZES } from '../config/civilization.js';
 import { bus, EVT } from '../core/EventBus.js';
 import { escapeHtml } from '../utils/dom.js';
 import { SiegeMapLayer } from './SiegeMapLayer.js';
+import { WALL_BAR, wallBar } from './wallBar.js';
 import { PoiCanvasLayer } from './PoiCanvasLayer.js';
 import { poiIcon, poiIconImg } from './poiIcons.js';
 import { zombieDataUrl } from '../ui/zombieArt.js';
@@ -83,6 +84,7 @@ export class MapService {
     this.routeRenderer = L.svg({ pane: 'routePane' });
     this.layers.zombies = L.layerGroup().addTo(this.map);
     this.layers.shelter = L.layerGroup().addTo(this.map);
+    this.layers.wallBars = L.layerGroup().addTo(this.map);
     this.layers.others = L.layerGroup().addTo(this.map);
     this.layers.npcs = L.layerGroup().addTo(this.map);
     this.layers.infected = L.layerGroup().addTo(this.map);
@@ -212,7 +214,7 @@ export class MapService {
     return { icon, d: ay * 2 };
   }
 
-  /** NPC 據點（紅色骷髏旗，標示等級）：v18 紅色封鎖範圍（裡面的建築不能採集）、橘色虛線採集範圍、名稱與累積天數 */
+  /** NPC 據點（紅色骷髏旗，標示等級）：v18 紅色封鎖範圍（裡面的建築不能採集）、名稱與累積天數 */
   renderNpcs(list = []) {
     if (!this.map) return;
     const iv = (n) => this.game.npcs.intelView(n);
@@ -223,9 +225,6 @@ export class MapService {
     this.layers.npcs.clearLayers();
     list.forEach((n) => {
       const v = iv(n);
-      L.circle([n.lat, n.lon], {
-        radius: NPC_BASE.gatherM, color: '#ff8a65', weight: 1.5, dashArray: '6 6', fill: false, interactive: false,
-      }).addTo(this.layers.npcs);
       L.circle([n.lat, n.lon], {
         radius: NPC_BASE.blockM, color: '#b71c1c', weight: 1.5, opacity: 0.7, fillColor: '#b71c1c', fillOpacity: 0.17, interactive: false,
       }).addTo(this.layers.npcs);
@@ -416,8 +415,30 @@ export class MapService {
     return this.routeCache.get(key);
   }
 
+  /** 圍牆耐久：受損或屍潮來襲時在避難所頭上顯示長條（每秒更新，內容沒變就不重畫） */
+  renderWallBars(bases = []) {
+    if (!this.map) return;
+    const g = this.game;
+    const list = bases.map((b) => ({ b, bar: wallBar(g.shelter.wallHp(b) / g.shelter.wallMax(b), g.siege.of(b.id).zombies.length > 0) })).filter((x) => x.bar);
+    const key = list.map(({ b, bar }) => `${b.id}:${b.size}:${b.lat},${b.lon}:${bar.pct}`).join('|');
+    if (key === this.wallBarKey) return;
+    this.wallBarKey = key;
+    this.layers.wallBars.clearLayers();
+    list.forEach(({ b, bar }) => {
+      const { d } = this.baseIcon(b.size, true, 'shelter-pin');
+      L.marker([b.lat, b.lon], {
+        interactive: false,
+        zIndexOffset: 1100,
+        icon: L.divIcon({
+          className: 'wall-bar', iconSize: [WALL_BAR.w, WALL_BAR.h], iconAnchor: [WALL_BAR.w / 2, d / 2 + WALL_BAR.gap], html: `<i class="${bar.tone}" style="width:${bar.pct}%"></i>`,
+        }),
+      }).addTo(this.layers.wallBars);
+    });
+  }
+
   /** 據點、探索範圍、補給線與探索路線（數量少，每次重建） */
   renderBases(state, sh) {
+    this.renderWallBars(state.bases);
     this.layers.shelter.clearLayers();
     this.layers.range.clearLayers();
     state.bases.forEach((b) => {
@@ -427,6 +448,7 @@ export class MapService {
         radius: this.game.territory.alertRadius(b), color: '#ffd54f', weight: 1, dashArray: '2 4', fillOpacity: 0, interactive: false,
       }).addTo(this.layers.range);
       const { icon, d } = this.baseIcon(b.size, primary, 'shelter-pin');
+      (this.siegeLayer.headY ||= {})[b.id] = d / 2; // 屍潮標籤的高度
       L.marker([b.lat, b.lon], { icon, zIndexOffset: primary ? 1000 : 900, title: b.name })
         .on('click', () => bus.emit(EVT.OPEN_POI, { poiId: b.poiId }))
         .bindTooltip(`${primary ? '⭐ 避難所' : '🏴 前哨站'}・${escapeHtml(b.name)}`, { direction: 'top', offset: [0, -d / 2] })

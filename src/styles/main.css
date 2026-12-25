@@ -3016,3 +3016,14 @@ button.za-pill { cursor: pointer; }
 @keyframes zb-walk { 0%, 50% { background-position: 0 0; } 25% { background-position: 25% 0; } 75% { background-position: 50% 0; } 100% { background-position: 0 0; } }
 @keyframes zb-down { 0% { background-position: 75% 0; } 12%, 80% { background-position: 100% 0; } 90%, 100% { background-position: 0 0; } }
 @keyframes zr-drop { 0% { transform: translateY(-9px); } 60% { transform: translateY(2px); } 100% { transform: none; } }
+/* 避難所頭上的圍牆耐久長條、圖例的圈 */
+.wall-bar { box-sizing: border-box; border: 1.5px solid #111; border-radius: 5px; background: rgba(20, 20, 20, 0.85); overflow: hidden; }
+.wall-bar i { display: block; height: 100%; background: #66bb6a; }
+.wall-bar i.mid { background: #ffa726; }
+.wall-bar i.low { background: #ef5350; }
+.wall-bar.lg { display: inline-block; flex: none; width: 44px; height: 9px; }
+.lg-ring { display: inline-block; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed #ffd54f; }
+.lg-ring.npc { border: 2px solid #b71c1c; background: rgba(183, 28, 28, 0.4); }
+.lg-ring.foe { border-color: #e53935; }
+.lg-ring.mid { border-color: #26c6da; }
+.lg-ring.ally { border-color: #43a047; }

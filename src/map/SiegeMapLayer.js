@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import { WORLD } from '../systems/SiegeSystem.js';
 import { bus } from '../core/EventBus.js';
+import { WALL_BAR } from './wallBar.js';
 import { EXP_PHASES, phaseIcon, phaseName, AMBUSH_RADIUS_M, tripProgress } from '../systems/ExplorationSystem.js';
 import { RallySystem } from '../systems/RallySystem.js';
 import { rallyTripView } from '../multiplayer/WorldSync.js';
@@ -152,32 +153,18 @@ export const SiegeMapLayer = L.Layer.extend({
       const s = siege.of(base.id);
       const primary = shelter.isPrimary(base);
 
-      // 屍潮範圍
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, WORLD.SPAWN_R * k, 0, Math.PI * 2);
-      ctx.fillStyle = s.zombies.length ? 'rgba(183,28,28,0.07)' : 'rgba(255,255,255,0.03)';
-      ctx.fill();
-      ctx.setLineDash([4, 6]);
-      ctx.strokeStyle = 'rgba(255,82,82,0.35)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // 圍牆（顏色依耐久）與耐久弧
-      const ratio = Math.max(0, Math.min(1, shelter.wallHp(base) / shelter.wallMax(base)));
-      const r = Math.round(229 + (141 - 229) * ratio);
-      const g = Math.round(57 + (110 - 57) * ratio);
-      const b = Math.round(53 + (99 - 53) * ratio);
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, WORLD.WALL_R * k, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgb(${r},${g},${b})`;
-      ctx.lineWidth = Math.max(2, (2 + base.facilities.wall.level * 0.4) * Math.min(k, 2));
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, (WORLD.WALL_R + 6) * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
-      ctx.strokeStyle = ratio < 0.3 ? '#ef5350' : '#66bb6a';
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      // 屍潮範圍：來襲時才顯示（圍牆耐久改成避難所頭上的長條，由 MapService.renderBases 畫）
+      if (s.zombies.length) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, WORLD.SPAWN_R * k, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(183,28,28,0.07)';
+        ctx.fill();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = 'rgba(255,82,82,0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // 防禦設施不畫在地圖上（攻打據點時不論方向都會開火）
 
@@ -228,7 +215,7 @@ export const SiegeMapLayer = L.Layer.extend({
         const label = `${primary ? '⭐ ' : ''}🧟 ${s.zombies.length} 來襲`;
         ctx.font = 'bold 12px sans-serif';
         const w = ctx.measureText(label).width + 12;
-        const y = c.y - WORLD.WALL_R * k - 34;
+        const y = c.y - (this.headY?.[base.id] ?? 48) - WALL_BAR.gap - 14; // 長條正上方
         ctx.fillStyle = 'rgba(127,0,0,0.85)';
         ctx.fillRect(c.x - w / 2, y - 9, w, 18);
         ctx.fillStyle = '#fff';
