@@ -38,6 +38,22 @@ export function pathLength(path) {
   return s;
 }
 
+/**
+ * v19.30：路線太多點時精簡到 max 個（公開給其他玩家用）：每次拿掉對形狀影響最小的點，起點與終點一定保留。
+ * （以前直接取前幾點，別人的地圖上隊伍會停在半路）
+ */
+export function shortPath(path, max = 40) {
+  const out = path.map((p) => ({ lat: p.lat, lon: p.lon }));
+  const bend = (i) => distanceM(out[i - 1], out[i]) + distanceM(out[i], out[i + 1]) - distanceM(out[i - 1], out[i + 1]);
+  while (out.length > Math.max(2, max)) {
+    let k = 1;
+    let best = Infinity;
+    for (let i = 1; i < out.length - 1; i += 1) { const b = bend(i); if (b < best) { best = b; k = i; } }
+    out.splice(k, 1);
+  }
+  return out;
+}
+
 /** 沿折線前進 d 公尺的位置 */
 export function pointAlong(path, d) {
   if (path.length < 2 || d <= 0) return { lat: path[0].lat, lon: path[0].lon };

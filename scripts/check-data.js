@@ -8191,6 +8191,31 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(uc(fk).comp === 3 && uc(fk).reports === 1 && ut(fk) === 1, '競賽未讀數獨立，不計入探索與地圖戰報按鈕');
 }
 
+// ---- v19.30：其他玩家的隊伍路線與狀態 ----
+{
+  const { shortPath, pathLength: plen } = await import('../src/map/routing.js');
+  const { cleanPlayer: cpl, WorldSync: WSy } = await import('../src/multiplayer/WorldSync.js');
+  const { tripProgress: tpg } = await import('../src/systems/ExplorationSystem.js');
+  const zig = Array.from({ length: 60 }, (_, i) => ({ lat: 25 + i * 0.0002, lon: 121 + (i % 7) * 0.0001 }));
+  const sp = shortPath(zig, 40);
+  assert(sp.length === 40 && sp[0].lat === zig[0].lat && sp[39].lat === zig[59].lat && plen(sp) > plen(zig) * 0.9 && shortPath(zig.slice(0, 5)).length === 5, '路線精簡：保留起點終點與形狀');
+  const gw = Game.newGame({ playerName: 'TP', classId: 'warrior', lat: 25, lon: 121 });
+  gw.state.map.pois = fillPois([], 25, 121);
+  gw.shelter.establish(gw.state.map.pois.find((p) => gw.shelter.canEstablish(p).ok));
+  const ld = gw.survivors.leader();
+  const far = gw.state.map.pois.map((p) => ({ p, n: gw.exploration.plan(p, [ld], 5, Date.now(), []).path.length })).sort((a, b) => b.n - a.n)[0];
+  assert(far.n > 20, `有超過 20 個轉折點的路線（${far.n}）`);
+  const go = gw.exploration.start(far.p.id, [ld.id], 5, false, Date.now());
+  assert(go.ok, `路線測試：出發（${go.reason || ''}）`);
+  const pres = JSON.parse(JSON.stringify(WSy.prototype.presence.call({ game: gw, identity: () => ({ id: 'me', token: 't' }) })));
+  const seen = (tr) => { const c = cpl({ ...pres, id: 'zz', trips: [tr] }).trips[0]; const q = tpg(c, c.startAt + c.travelMs + 1000); return Math.abs(q.pos.lat - far.p.lat) + Math.abs(q.pos.lon - far.p.lon); };
+  assert(seen(pres.trips[0]) < 1e-4, '其他玩家的地圖上，隊伍搜索時就在目的地');
+  assert(seen({ ...pres.trips[0], path: go.exp.path.slice(0, 20) }) < 1e-4, '對方還是舊版（路線被截斷）時也補到目的地');
+  go.exp.kind = 'bz';
+  const pb = WSy.prototype.presence.call({ game: gw, identity: () => ({ id: 'me', token: 't' }) });
+  assert(cpl({ ...pb, id: 'zz' }).trips[0].act === 'bz' && !cpl({ ...pb, id: 'zz' }).trips[0].kind, '封鎖區的隊伍標出正在做什麼');
+}
+
 // ---- v19.30：回到避難所後背包放回倉庫 ----
 {
   const gu = Game.newGame({ playerName: 'UP', classId: 'warrior', lat: 25, lon: 121 });

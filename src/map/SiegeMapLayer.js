@@ -241,10 +241,12 @@ export const SiegeMapLayer = L.Layer.extend({
       const trip = raw.rally ? rallyTripView(raw, this.game.rally?.get?.(raw.rally), now) : raw;
       if (!trip || now > trip.endAt) return;
       const p = tripProgress(trip, now);
+      // 標出實際在做什麼（封鎖區、等空投、交戰），不要一律寫搜索中
+      const act = { kind: trip.act, dropWait: trip.act === 'drop' };
       // 其他玩家的隊伍只看得到移動，看不到剩餘時間；被攔截撤回中的隊伍不能再攔截
       if (trip.kind === 'assist') {
         this.drawTrip(ctx, size, p, `🛡️ ${player.name}・協防`, ['rgba(102,187,106,0.6)', '#2e7d32', '#e8f5e9', 'rgba(27,94,32,0.88)'], false, '協防中');
-      } else this.drawTrip(ctx, size, p, `👤 ${player.name}${trip.defeated ? '・🏳️撤回' : ''}`, ['rgba(38,198,218,0.55)', '#00838f', '#e0f7fa', 'rgba(0,77,64,0.85)'], !!trip.defeated);
+      } else this.drawTrip(ctx, size, p, `👤 ${player.name}${trip.defeated ? '・🏳️撤回' : ''}`, ['rgba(38,198,218,0.55)', '#00838f', '#e0f7fa', 'rgba(0,77,64,0.85)'], !!trip.defeated, trip.act === 'bz' ? '封鎖區搜刮中' : trip.act ? phaseName(act, 'searching') : '', trip.act ? phaseIcon(act, 'searching') : '');
       if (trip.id && !trip.defeated) this.teams.push({ kind: 'player', playerId: player.id, tripId: trip.id, pos: p.pos });
     }));
     // 友好玩家的據點正被 NPC 掠奪隊攻打：同樣畫出行軍路線與部隊（只到抵達為止）
@@ -423,7 +425,7 @@ export const SiegeMapLayer = L.Layer.extend({
     pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
   },
 
-  drawTrip(ctx, size, p, name, [line, fill, stroke, labelBg], retreat = false, stayName = '') {
+  drawTrip(ctx, size, p, name, [line, fill, stroke, labelBg], retreat = false, stayName = '', stayIcon = '') {
     const m = this.map.latLngToContainerPoint([p.pos.lat, p.pos.lon]);
     const staying = p.phase === 'searching' && stayName;
     // 駐防、協防抵達後不畫路線
@@ -437,7 +439,7 @@ export const SiegeMapLayer = L.Layer.extend({
     }
     if (m.x < -60 || m.y < -60 || m.x > size.x + 60 || m.y > size.y + 60) return;
     const ph0 = EXP_PHASES[p.phase];
-    const ph = staying ? { ...ph0, icon: /戰鬥/.test(stayName) ? '⚔️' : '🛡️' } : ph0;
+    const ph = staying ? { ...ph0, icon: stayIcon || (/戰鬥/.test(stayName) ? '⚔️' : '🛡️') } : ph0;
     ctx.beginPath();
     ctx.arc(m.x, m.y, 11, 0, Math.PI * 2);
     ctx.fillStyle = fill;
