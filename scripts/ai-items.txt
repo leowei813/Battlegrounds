@@ -287,3 +287,49 @@ machineGun: a machine gun turret on a sandbag tower, big rotary barrels pointing
 flameTower: a flamethrower turret tower with fuel tanks shooting orange fire to the right
 emTower: a tesla coil tower with copper rings and blue electric arcs
 watchPost: a tall wooden watchtower lookout post with a ladder and small roof
+[dungeon]
+drain_weapon: side view of a long suppressed sniper rifle with a big scope, color theme dark teal and black with glowing cyan details
+drain_melee: a curved hunting knife with a serrated back, color theme dark teal and black with glowing cyan details
+drain_helmet: a helmet with four-lens night vision goggles, color theme dark teal and black with glowing cyan details
+drain_armor: a hooded stealth body suit torso with straps, color theme dark teal and black with glowing cyan details
+drain_legs: a pair of slim lightweight armored leg guards, color theme dark teal and black with glowing cyan details
+drain_gloves: a pair of climbing gloves with hooked grip claws, color theme dark teal and black with glowing cyan details
+drain_boots: a pair of soft silent boots, color theme dark teal and black with glowing cyan details
+drain_backpack: a slim scout backpack with a rolled antenna, color theme dark teal and black with glowing cyan details
+drain_accessory: a handheld thermal imaging scanner with a small screen, color theme dark teal and black with glowing cyan details
+greenhouse_weapon: a crossbow with wide curved limbs overgrown with vines and a glowing spore bolt, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_melee: a curved farming sickle with a wooden handle, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_helmet: a gas mask with two round filters and leaves, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_armor: a chest armor woven from thick vines and wood plates, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_legs: a pair of waterproof waders leg guards, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_gloves: a pair of thick gardening gloves, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_boots: a pair of tall rubber rain boots, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_backpack: a wicker and canvas gathering backpack filled with herbs, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_accessory: a handheld plant sensor device with a small leaf probe, color theme moss green and brown with glowing yellow-green spores and vines
+depot_weapon: side view of a bulky electromagnetic shotgun with copper coils, color theme industrial orange and dark steel with electric blue sparks
+depot_melee: a big hydraulic cutter tool with two steel jaws, color theme industrial orange and dark steel with electric blue sparks
+depot_helmet: a welding mask with a dark glass visor, color theme industrial orange and dark steel with electric blue sparks
+depot_armor: a mechanical engineering exoskeleton torso frame with pistons, color theme industrial orange and dark steel with electric blue sparks
+depot_legs: a pair of hydraulic powered leg braces, color theme industrial orange and dark steel with electric blue sparks
+depot_gloves: a pair of thick insulated electrician gloves, color theme industrial orange and dark steel with electric blue sparks
+depot_boots: a pair of heavy magnetic boots with glowing soles, color theme industrial orange and dark steel with electric blue sparks
+depot_backpack: a tool backpack with wrenches and cables, color theme industrial orange and dark steel with electric blue sparks
+depot_accessory: a chunky multi-function wrist watch with a digital screen, color theme industrial orange and dark steel with electric blue sparks
+bunker_weapon: side view of a heavy belt-fed machine gun with a thick barrel, color theme army olive and dark red with heavy riveted steel
+bunker_melee: a huge breaching battle axe, color theme army olive and dark red with heavy riveted steel
+bunker_helmet: a riveted steel combat helmet, color theme army olive and dark red with heavy riveted steel
+bunker_armor: a heavy plated body armor chest piece, color theme army olive and dark red with heavy riveted steel
+bunker_legs: a pair of thick armored leg plates, color theme army olive and dark red with heavy riveted steel
+bunker_gloves: a pair of iron fist gauntlets, color theme army olive and dark red with heavy riveted steel
+bunker_boots: a pair of heavy steel-toe war boots, color theme army olive and dark red with heavy riveted steel
+bunker_backpack: an ammunition backpack with bullet belts, color theme army olive and dark red with heavy riveted steel
+bunker_accessory: a metal war banner badge medal, color theme army olive and dark red with heavy riveted steel
+lab_weapon: side view of a disinfectant spray gun with a tank of glowing liquid, color theme clean white and pale blue with glowing magenta liquid
+lab_melee: a surgical bone saw with a round blade, color theme clean white and pale blue with glowing magenta liquid
+lab_helmet: a full-face biohazard hood with a clear visor, color theme clean white and pale blue with glowing magenta liquid
+lab_armor: a sealed hazmat protective suit torso with hoses, color theme clean white and pale blue with glowing magenta liquid
+lab_legs: a pair of sterile padded leg guards, color theme clean white and pale blue with glowing magenta liquid
+lab_gloves: a pair of medical gloves with blue cuffs, color theme clean white and pale blue with glowing magenta liquid
+lab_boots: a pair of white cleanroom boots, color theme clean white and pale blue with glowing magenta liquid
+lab_backpack: a first aid backpack with a red cross and vials, color theme clean white and pale blue with glowing magenta liquid
+lab_accessory: a vital signs monitor wrist device with a heartbeat line, color theme clean white and pale blue with glowing magenta liquid
