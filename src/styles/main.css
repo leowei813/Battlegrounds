@@ -3155,3 +3155,4 @@ button.za-pill { cursor: pointer; }
 .zdir.on { display: block; }
 .zombie-pin.big span { font-size: 13px; border: 1.5px solid #ffb300; color: #ffca28; }
 .zombie-pin.huge span { font-size: 15px; border: 1.5px solid #ff5252; color: #ff8a80; }
+.cl-ic.max { position: relative; } .cl-ic.max::after { content: '★'; position: absolute; right: -3px; bottom: -4px; color: #ffca28; font-size: 12px; line-height: 1; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000; }
