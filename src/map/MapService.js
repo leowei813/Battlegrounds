@@ -63,7 +63,7 @@ export class MapService {
     const b = WORLD_BOUNDS;
     const pad = 0.0025;
     this.map = L.map(this.container, {
-      zoomControl: true, attributionControl: false, minZoom: 14,
+      zoomControl: false, attributionControl: false, minZoom: 14,
       maxBounds: [[b.s - pad, b.w - pad], [b.n + pad, b.e + pad]], maxBoundsViscosity: 1,
     }).setView([lat, lon], 16);
     // v19.23：拉遠時道路事件只顯示小圖示

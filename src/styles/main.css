@@ -1016,7 +1016,7 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .map-tools .btn.alert-btn.on { background: #c62828; border-color: #ff8a80; box-shadow: 0 0 0 4px #e5393544, 0 0 14px #e53935aa; }
 @keyframes alert-pulse { 50% { box-shadow: 0 0 0 7px #e5393522, 0 0 18px #e53935cc; } }
 .map-overlay.alerting { box-shadow: inset 0 0 0 3px #e53935aa; }
-.map-alert-banner { position: absolute; top: 10px; left: 56px; right: 64px; background: #b71c1cdd; color: #fff; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 700; pointer-events: none; text-align: center; }
+.map-alert-banner { position: absolute; top: 10px; left: 10px; right: 64px; background: #b71c1cdd; color: #fff; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 700; pointer-events: none; text-align: center; }
 .map-alert-banner ~ .siege-banner { top: 46px; }
 /* 分享報告到聊天室 */
 .row-gap { display: inline-flex; gap: 6px; align-items: center; }
@@ -1444,7 +1444,7 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .dg-cnt.low { color: #ff8a65; font-weight: 700; }
 .dg-cnt.ok { color: #a5d6a7; font-weight: 700; }
 /* 左上角：屍潮資訊、副本資訊、隊伍清單由上往下排，內容多時自動往下推（不重疊） */
-.map-topleft { position: absolute; top: 10px; left: 56px; right: 64px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+.map-topleft { position: absolute; top: 10px; left: 10px; right: 64px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
 .map-topleft > .siege-banner, .map-topleft > .map-feed { position: static; left: auto; right: auto; top: auto; }
 .map-topleft > .siege-banner { width: 100%; }
 .map-hint ~ .map-topleft { top: 64px; }
@@ -3122,3 +3122,8 @@ button.za-pill { cursor: pointer; }
 .lg-ring.ally { border-color: #43a047; }
 /* v19.27.1：離開避難所後分頁列高度仍留著，市場的詳細卡會懸在商品中間 */
 .market-page { --sh-nav-h: -4px; }
+/* v19.27.1：地圖右側按鈕可縮小、手機版陣地防線訊息縮小 */
+.map-tools .mt-fold { align-self: center; display: grid; place-items: center; width: 34px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 1px solid #ffca2888; border-radius: 12px; font-size: 12px; line-height: 1; color: #ffca28; }
+.map-tools .mt-fold.warn { background: #c62828; border-color: #ff8a80; color: #fff; }
+.map-tools.fold .btn-icon:not(:has(.ic-lbl)) { display: none; }
+@media (max-width: 560px) { .map-topleft > .pd-hud { width: auto; padding: 3px 8px; border-radius: 9px; font-size: 11px; gap: 5px; line-height: 1.3; } }

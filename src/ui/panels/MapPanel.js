@@ -389,9 +389,12 @@ export class MapPanel {
     const st = this.game.state;
     const has = this.game.shelter.hasShelter();
     const src = { overpass: 'OpenStreetMap', generated: '隨機地圖', none: '—' }[st.map.source] || st.map.source;
+    // v19.27.1：右側按鈕可以縮小，縮小後只留戰報與聊天
+    const fold = !!st.settings?.mapToolsFold;
     const html = `
       ${has ? (st.freeRelocate ? '<div class="map-hint reloc">🏠 地圖已重新規劃：點任何區域的建築都可以<b>免費</b>重新選擇避難所（全部保留）</div>' : '') : '<div class="map-hint">👆 點選地圖上<b>安全區</b>的建築，將它設為你的<b>避難所</b></div>'}
-      <div class="map-tools">
+      <div class="map-tools ${fold ? 'fold' : ''}">
+        ${btn(fold ? '▼' : '▲', 'mapToolsFold', {}, { cls: `mt-fold ${fold && this.game.shelter.alert ? 'warn' : ''}`, title: fold ? '展開按鈕' : '縮小：只留戰報與聊天' })}
         ${btn(mapIc('Shelter', '🏰'), 'gotoShelter', {}, { cls: 'btn-icon', disabled: !has, title: '回到避難所' })}
         ${btn(`${mapIc('Alert', '🔔')}<small class="alert-lbl ${this.game.shelter.alert ? 'on' : ''}">${this.game.shelter.alert ? '警戒中' : '正常'}</small>`, 'mapAlert', {}, { cls: `btn-icon alert-btn ${this.game.shelter.alert ? 'on' : ''}`, disabled: !has, title: this.game.shelter.alert ? '警戒中：按一下解除警戒' : '按一下切換警戒（全部倖存者暫時防禦駐守）' })}
         ${btn(`${mapIc('Log', '📜')}<em class="ic-lbl">戰報</em>${unreadCount(this.game) ? `<small class="unread">${unreadCount(this.game)}</small>` : ''}`, 'messages', {}, { cls: 'btn-icon', title: '消息：探索報告與避難所紀錄' })}
@@ -687,6 +690,15 @@ export class MapPanel {
     if (action === 'dgStatus') { openStatus(this.ui, data.dg); return; }
     if (action === 'dgOpen') { openDungeon(this.ui, data.dg); return; }
     if (action === 'pdOpen') { openPosDef(this.ui); return; }
+    if (action === 'mapToolsFold') {
+      const st = this.game.state;
+      st.settings = st.settings || {};
+      st.settings.mapToolsFold = !st.settings.mapToolsFold;
+      this.game.requestSave?.();
+      this.lastOverlay = '';
+      this.renderOverlay();
+      return;
+    }
     if (action === 'dgFold') {
       const st = this.game.state;
       st.settings = st.settings || {};
