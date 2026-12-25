@@ -52,7 +52,7 @@ function vehicleHtml(game, cars, members, distanceM, squad = null, showAll = fal
 
 const kmOf = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} 公里` : `${Math.round(m)} 公尺`);
 
-/** v19：路線選擇（沿道路／抄捷徑、避開危險路口） */
+/** v19：路線選擇（沿道路／抄捷徑、避開屍群） */
 function routeHtml(game, trip, ids, vids, route) {
   if (!trip?.poi) return '';
   const members = ids.map((id) => game.survivors.get(id)).filter(Boolean);
@@ -74,8 +74,8 @@ function routeHtml(game, trip, ids, vids, route) {
       ${opt('road', route.routeMode !== 'cut', '🛣️ 沿道路', `單程 ${kmOf(road.distanceM)}・來回 ${formatDuration(road.travelMs * 2)}${bridges ? `・🌉${bridges}` : ''}`)}
       ${opt('cut', route.routeMode === 'cut', '🏃 抄捷徑', `來回 ${formatDuration(cut.travelMs * 2)}・${cross ? `<span class="pos">⛰️ 越野 ×${ROADS.cutOffroad}</span>` : `<span class="neg">速度 ×${ROADS.cutSpeed}・伏擊 ×${ROADS.cutAmbush}</span>`}`)}
     </div>
-    ${route.routeMode !== 'cut' ? `<small class="muted block">${pass ? '🚲 直接穿過路障與車禍，不必繞路' : '🚧 路障、車禍封住的路段會自動繞開'}${rawHordes ? `・🧟 ${route.avoidHorde ? (hordes ? `仍會經過 ${hordes} 個屍群路口` : '已繞開屍群佔據的路口') : `會經過 ${rawHordes} 個屍群佔據的路口`}` : ''}</small>
-    ${rawHordes ? `<label class="rt-avoid"><input type="checkbox" data-role="avoidHorde" ${route.avoidHorde ? 'checked' : ''}> 避開危險路口${route.avoidHorde && extra ? `（多 ${kmOf(extra)}）` : ''}</label>` : ''}` : ''}`;
+    ${route.routeMode !== 'cut' ? `<small class="muted block">${pass ? '🚲 直接穿過路障與車禍，不必繞路' : '🚧 路障、車禍封住的路段會自動繞開'}${rawHordes ? `・🧟 ${route.avoidHorde ? (hordes ? `仍會遇到 ${hordes} 群屍群` : '已避開移動中的屍群') : `預計會遇到 ${rawHordes} 群屍群`}` : ''}</small>
+    ${rawHordes ? `<label class="rt-avoid"><input type="checkbox" data-role="avoidHorde" ${route.avoidHorde ? 'checked' : ''}> 避開屍群${route.avoidHorde && extra ? `（多 ${kmOf(extra)}）` : ''}</label>` : ''}` : ''}`;
 }
 
 /** 記住最近派出的隊伍數 */
@@ -117,7 +117,7 @@ export function openTeamPicker(ui, opts) {
   void available;
   const cars = new Set();
   let avoidHostile = false;
-  // v19：路線（沿道路／抄捷徑）與是否避開屍群佔據的路口
+  // v19：路線（沿道路／抄捷徑）與是否避開屍群
   const route = { routeMode: 'road', avoidHorde: false };
   // 臨時小隊：已派出探索的隊伍，可把這個地點加入它的探索佇列（與隊員二選一，點另一邊就切換）
   let squadId = null;

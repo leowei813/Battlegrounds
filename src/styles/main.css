@@ -3150,3 +3150,8 @@ button.za-pill { cursor: pointer; }
 .mev-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mev-row.sel { background: #ffca2826; box-shadow: 0 0 0 1px #ffca28 inset; }
 @media (max-width: 700px) { .mev-list.open { width: 236px; } .mev-row .pre { display: none; } }
+/* v19.28：遊蕩屍群（移動方向、大型與巨型） */
+.zdir { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; display: none; background: #fff; clip-path: polygon(100% 50%, 15% 0, 38% 50%, 15% 100%); pointer-events: none; }
+.zdir.on { display: block; }
+.zombie-pin.big span { font-size: 13px; border: 1.5px solid #ffb300; color: #ffca28; }
+.zombie-pin.huge span { font-size: 15px; border: 1.5px solid #ff5252; color: #ff8a80; }

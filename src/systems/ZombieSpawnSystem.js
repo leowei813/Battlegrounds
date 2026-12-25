@@ -2,6 +2,9 @@ import { SUPPLIES, SUPPLY_KEYS } from '../config/supplies.js';
 import { MAX_TEAM_SIZE } from '../config/constants.js';
 import { HORDE } from '../config/roads.js';
 import { worldNodes, fromM } from '../map/roads.js';
+import {
+  HordeSim, HordeForecast, HORDE_STEP_MS, legPos, headingText,
+} from './hordeSim.js';
 import { POI_TYPES } from '../config/poiTypes.js';
 import { zoneAt, ZONES } from '../config/zones.js';
 import { pickSupply } from './LootStock.js';
@@ -10,17 +13,18 @@ import {
 } from '../config/enemies.js';
 import {
   withSeed,
-  chance, pick, randInt, uid, weightedPick, haversine, offsetLatLon, randFloat,
+  chance, pick, randInt, uid, weightedPick, haversine, offsetLatLon, randFloat, unitPower,
 } from '../utils/math.js';
-import { seeded } from '../multiplayer/worldGrid.js';
+import { seeded, seedOf } from '../multiplayer/worldGrid.js';
 import { WORLD_CENTER } from '../config/world.js';
 import { WorldEventSystem } from './WorldEventSystem.js';
 
 /**
- * v19：屍群佔據路口（取代夜間殭屍群）：依「第幾處＋輪次＋重生代數」決定（所有玩家看到相同的屍群、精英與首領），
- * 被擊退或打傷的狀態寫入共用物件 zk:h<第幾處>_<輪次>，大家同步。
+ * v19.28：遊蕩屍群：依「第幾處＋輪次＋代數」決定（所有玩家看到相同的屍群、路線與合併，見 hordeSim.js），
+ * 被擊退或打傷的狀態寫入共用物件 zk:w<第幾處>_<輪次>，大家同步。
  */
-const HORDE_TICK_MS = 30 * 1000;
+/** 建議戰力 ÷ 敵人戰力總和（依殭屍等級；實際戰鬥模擬約六成勝率） */
+const POWER_K = [[11, 0.58], [26, 0.57], [34, 0.72], [42, 0.82], [49, 1.05]];
 /** v15.11：夜間地圖殭屍群依區域的等級範圍（對齊控制點守軍），人數另見 HORDE.sizeMul */
 export const NIGHT_GROUP_LEVEL = { safe: [8, 12], normal: [15, 20], alert: [22, 27], danger: [30, 35], lethal: [38, 43], abyss: [45, 50] };
 /** v15.11：夜間 Boss：等級＝該區上限＋levelPlus，另帶 minions 隻同區普通殭屍 */
@@ -40,6 +44,14 @@ export const SHARED_ZOMBIES = {
  * 地圖殭屍生成：依區域危險度、日夜時段定時刷新殭屍群，
  * 玩家可派隊伍主動攻擊以獲得經驗、材料與裝備。
  */
+const trimParts = (parts, max) => {
+  let over = parts.reduce((t, x) => t + x.count, 0) - max;
+  const out = parts.map((x) => ({ ...x }));
+  // 從最後加入的開始扣
+  for (let i = out.length - 1; i >= 0 && over > 0; i -= 1) { const n = Math.min(out[i].count, over); out[i].count -= n; over -= n; }
+  return out.filter((x) => x.count > 0);
+};
+
 export class ZombieSpawnSystem {
   constructor(game) {
     this.game = game;
@@ -68,15 +80,15 @@ export class ZombieSpawnSystem {
   update(now) {
     const map = this.game.state.map;
     if (!map.pois.length) return;
-    // v19：屍群佔據路口會隨時間換位置、擊退後重生，每 30 秒重新整理（不需要網路）
-    if (now - (map.lastZombieRefresh || 0) < HORDE_TICK_MS) return;
+    // 每 30 秒重新整理一次（和推算的時間格對齊，不需要網路）
+    if (Math.floor(now / HORDE_STEP_MS) === Math.floor((map.lastZombieRefresh || 0) / HORDE_STEP_MS)) return;
     map.lastZombieRefresh = now;
     this.refresh(now);
   }
 
   /**
-   * v19：屍群佔據路口（取代夜間殭屍群）：全圖同時 HORDE.count 處，白天夜晚都在；
-   * 每處佔據 HORDE.lastMs 後換到別的路口，被擊退後 HORDE.respawnMs 在別的路口重新出現（所有玩家相同）。
+   * 遊蕩屍群：每輪（HORDE.lastMs）全圖重新分布 HORDE.count 群，白天夜晚都在；沿道路移動、靠近時合併，
+   * 被擊退後 HORDE.respawnMs、被合併後 HORDE.refillMs 在別的路口出現新的一群（所有玩家相同）。
    */
   refresh(now = Date.now()) {
     const map = this.game.state.map;
@@ -90,99 +102,195 @@ export class ZombieSpawnSystem {
     }
   }
 
-  /** 屍群佔據的路口（尋路用） */
-  hordeNodes() {
-    return new Set((this.groups || []).filter((g) => g.node).map((g) => g.node));
+  /** 目前是第幾輪 */
+  static hordeRound(now) {
+    const e = Math.floor(now / HORDE.lastMs);
+    return { e, start: e * HORDE.lastMs, end: (e + 1) * HORDE.lastMs };
   }
 
-  /** 第 slot 個屍群目前的輪次（每個 slot 錯開換位時間） */
-  static hordeEpoch(slot, now) {
-    const off = Math.floor((slot * HORDE.lastMs) / HORDE.count);
-    const e = Math.floor((now + off) / HORDE.lastMs);
-    return { e, start: e * HORDE.lastMs - off, end: (e + 1) * HORDE.lastMs - off };
+  /** 產生第 slot 處、第 gen 代的屍群（決定性） */
+  spawnHorde(e, slot, gen, used) {
+    const nodes = worldNodes();
+    const id = `zw_${slot}_${e}_${gen}`;
+    const g = seeded(`zw:${slot}:${e}:${gen}`, () => {
+      let k = randInt(0, nodes.length - 1);
+      for (let t = 0; t < nodes.length && used.has(nodes[k].key); t += 1) k = (k + 1) % nodes.length;
+      const n = nodes[k];
+      const ll = fromM(n.x, n.y);
+      const zone = zoneAt(ll.lat, ll.lon);
+      const d = Math.max(0, zone.danger);
+      let enemyId = weightedPick({
+        walker: 6, infected: 4, berserker: 1 + d, mutant: d * 0.7,
+      });
+      if (chance(zone.danger >= 1 ? 0.18 : zone.danger === 0 ? 0.04 : 0)) enemyId = 'nightStalker';
+      const bossAt = zone.danger >= 1 && chance(0.06 + d * 0.02);
+      const bossId = pick(Object.keys(BOSSES).sort());
+      const [lo0, hi0] = NIGHT_GROUP_LEVEL[zone.id] || [1, 5];
+      const level = randInt(lo0, hi0);
+      const base = Math.max(1, Math.round(randInt(1, 2 + d + 1) * this.encounterMul(ll.lat, ll.lon) * HORDE.sizeMul));
+      return {
+        node: n.key, zone: zone.id, enemyId, bossAt, bossId, level, hi: hi0, base,
+        elite: zone.danger >= 0 && chance(0.05 * (2 + d)),
+        minions: randInt(NIGHT_BOSS.minions[0], NIGHT_BOSS.minions[1]),
+        minionId: weightedPick({ walker: 6, infected: 4, berserker: 1 + d }),
+      };
+    });
+    // 路線用獨立的亂數
+    let s = seedOf(`zwp:${id}`) >>> 0;
+    const rnd = () => {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return { ...g, id, solo: g.bossAt, rnd };
+  }
+
+  /** 推算到 now 為止的屍群（紀錄沒變時接著上次的結果往下算） */
+  simAt(now) {
+    const { e, start, end } = ZombieSpawnSystem.hordeRound(now);
+    const recs = Array.from({ length: HORDE.count }, (_, slot) => this.hordeRec(`w${slot}_${e}`));
+    const sig = `${e}|${recs.map((r) => (r?.k ? Object.entries(r.k).map(([k, v]) => `${k}:${v}`).sort().join() : '')).join('|')}`;
+    const c = this.simCache;
+    if (c && c.sig === sig && c.sim.t <= now) return c.sim.run(now);
+    const sim = new HordeSim({
+      start,
+      end,
+      spawn: (slot, gen, used) => this.spawnHorde(e, slot, gen, used),
+      kills: (slot) => recs[slot]?.k,
+      night: (t) => !!this.game.time.phase(t)?.zombies,
+    }).run(now);
+    // 只保留現在的推算結果（查詢過去或未來的時間不影響）
+    if (Math.abs(now - Date.now()) < 5000) this.simCache = { sig, sim };
+    return sim;
+  }
+
+  /** 屍群目前（或某個時間）的位置與方向；不是遊蕩屍群時回傳 null */
+  posAt(id, now = Date.now()) {
+    const g = this.simCache?.sim.groups.find((x) => x.id === id);
+    if (!g || now >= this.simCache.sim.end) return null;
+    const p = legPos(g, now);
+    return { ...fromM(p.x, p.y), node: p.node, leg: p.leg, heading: headingText(p.leg) };
+  }
+
+  /** 尋路用：隊伍經過各路段的時間會不會遇到屍群 */
+  forecast(at = Date.now(), msPerM = 50, radius = 90) {
+    const { sim } = this.simCache || {};
+    const live = new Set((this.groups || []).map((x) => x.id));
+    return new HordeForecast(sim ? sim.groups.filter((g) => live.has(g.id)) : [], at, msPerM, radius);
+  }
+
+  /** 最近的建築（掉落物參考；依路口記住） */
+  poiNear(node, ll) {
+    const { pois } = this.game.state.map;
+    if (this.nearPois !== pois || this.nearCount !== pois.length) { this.nearPois = pois; this.nearCount = pois.length; this.nearMap = new Map(); }
+    if (!this.nearMap.has(node)) {
+      let poi = null;
+      let best = Infinity;
+      pois.forEach((p) => { const dd = haversine(p.lat, p.lon, ll.lat, ll.lon); if (dd < best) { best = dd; poi = p; } });
+      this.nearMap.set(node, poi?.id || null);
+    }
+    return this.nearMap.get(node);
   }
 
   /** 目前所有的屍群（決定性；套用共用的擊退與傷亡紀錄） */
   hordes(now = Date.now()) {
-    const nodes = worldNodes();
-    if (!nodes.length) return [];
+    if (!worldNodes().length) return [];
+    const { e, end } = ZombieSpawnSystem.hordeRound(now);
+    const sim = this.simAt(now);
     const night = !!this.game.time.phase(now)?.zombies;
     const wxCount = WorldEventSystem.fx('nightCount', now);
     const wxLevel = WorldEventSystem.fx('nightLevel', now);
     const wxReward = WorldEventSystem.fx('killReward', now);
-    const pois = this.game.state.map.pois;
-    const used = new Set();
-    const out = [];
-    for (let slot = 0; slot < HORDE.count; slot += 1) {
-      const { e, end } = ZombieSpawnSystem.hordeEpoch(slot, now);
-      const rec = this.hordeRec(`h${slot}_${e}`);
-      // 擊退後的重生鏈：第 n 代被擊退、經過重生時間才出現第 n+1 代
-      let gen = 0;
-      let hidden = false;
-      for (;;) {
-        const killed = rec?.k?.[`zh_${slot}_${e}_${gen}`];
-        if (!killed) break;
-        const at = Number(killed) || 0;
-        if (now < at + HORDE.respawnMs) { hidden = true; break; }
-        gen += 1;
-        if (gen > 50) { hidden = true; break; }
-      }
-      if (hidden || now >= end) continue;
-      const id = `zh_${slot}_${e}_${gen}`;
-      const g = seeded(`zh:${slot}:${e}:${gen}`, () => {
-        let k = randInt(0, nodes.length - 1);
-        for (let t = 0; t < nodes.length && used.has(nodes[k].key); t += 1) k = (k + 1) % nodes.length;
-        const n = nodes[k];
-        const ll = fromM(n.x, n.y);
-        const zone = zoneAt(ll.lat, ll.lon);
-        const d = Math.max(0, zone.danger);
-        let enemyId = weightedPick({
-          walker: 6, infected: 4, berserker: 1 + d, mutant: d * 0.7,
-        });
-        if (chance(zone.danger >= 1 ? 0.18 : zone.danger === 0 ? 0.04 : 0)) enemyId = 'nightStalker';
-        const bossAt = zone.danger >= 1 && chance(0.06 + d * 0.02);
-        const bossId = pick(Object.keys(BOSSES).sort());
-        const [lo0, hi0] = NIGHT_GROUP_LEVEL[zone.id] || [1, 5];
-        const level = randInt(lo0, hi0);
-        const base = Math.max(1, Math.round(randInt(1, 2 + d + 1) * this.encounterMul(ll.lat, ll.lon) * HORDE.sizeMul));
-        return {
-          node: n.key, lat: ll.lat, lon: ll.lon, zone: zone.id, enemyId, bossAt, bossId, level, hi: hi0, base,
-          elite: zone.danger >= 0 && chance(0.05 * (2 + d)),
-          minions: randInt(NIGHT_BOSS.minions[0], NIGHT_BOSS.minions[1]),
-          minionId: weightedPick({ walker: 6, infected: 4, berserker: 1 + d }),
-        };
-      });
-      used.add(g.node);
-      // 最近的建築（掉落物參考）
-      let poi = null;
-      let best = Infinity;
-      pois.forEach((p) => { const dd = haversine(p.lat, p.lon, g.lat, g.lon); if (dd < best) { best = dd; poi = p; } });
-      // 夜晚：人數增加，部分危險區的屍群由首領帶隊
+    return sim.groups.map((g) => {
+      const rec = this.hordeRec(`w${g.slot}_${e}`);
+      const killed = Number(rec?.k?.[g.id]) || 0;
+      if (killed && killed <= now) return null;
+      const p = legPos(g, now);
+      const ll = fromM(p.x, p.y);
       const boss = night && g.bossAt;
-      const burst = this.game.mapEvents?.burstMul?.(g.lat, g.lon, now) || 1;
-      const count0 = Math.min(HORDE.sizeMax, Math.max(1, Math.round(g.base * (night ? HORDE.nightCount : 1) * wxCount * burst)));
-      const kills = Number(rec?.c?.[id]) || 0;
-      out.push({
-        id,
-        slot,
+      const burst = this.game.mapEvents?.burstMul?.(ll.lat, ll.lon, now) || 1;
+      const levelOf = (x) => x.level + HORDE.levelPlus + wxLevel;
+      let parts = g.parts.map((x) => {
+        const n = Math.min(HORDE.sizeMax, Math.max(1, Math.round(x.base * (night ? HORDE.nightCount : 1) * wxCount * burst)));
+        // 合併前就被打傷的部分
+        const hurt = x.id === g.id ? 0 : Number(this.hordeRec(`w${x.id.split('_')[1]}_${e}`)?.c?.[x.id]) || 0;
+        return { enemyId: x.enemyId, level: levelOf(x), elite: x.elite, count: Math.max(0, n - hurt) };
+      });
+      const kills = Number(rec?.c?.[g.id]) || 0;
+      const total = parts.reduce((t, x) => t + x.count, 0);
+      parts = trimParts(parts, Math.max(1, Math.min(g.parts.length > 1 ? HORDE.mergeMax : HORDE.sizeMax, total) - kills));
+      const count = parts.reduce((t, x) => t + x.count, 0);
+      const main = [...parts].sort((a, b) => b.count - a.count)[0];
+      return {
+        id: g.id,
+        slot: g.slot,
         epoch: e,
-        rec: `h${slot}_${e}`,
-        node: g.node,
-        poiId: poi?.id || null,
-        lat: g.lat,
-        lon: g.lon,
-        enemyId: boss ? g.bossId : g.enemyId,
+        rec: `w${g.slot}_${e}`,
+        node: p.node,
+        poiId: this.poiNear(p.node, ll),
+        lat: ll.lat,
+        lon: ll.lon,
+        enemyId: boss ? g.bossId : main.enemyId,
         zone: g.zone,
-        count: boss ? 1 : Math.max(1, count0 - kills),
-        level: (boss ? g.hi + NIGHT_BOSS.levelPlus : g.level) + HORDE.levelPlus + wxLevel,
-        ...(boss ? { minions: Math.max(1, g.minions - kills), minionId: g.minionId, minionLv: g.level + HORDE.levelPlus + wxLevel } : {}),
-        elite: !boss && g.elite,
+        count: boss ? 1 : count,
+        level: boss ? g.hi + NIGHT_BOSS.levelPlus + HORDE.levelPlus + wxLevel : main.level,
+        ...(boss ? { minions: Math.max(1, g.minions - kills), minionId: g.minionId, minionLv: levelOf(g) } : {}),
+        ...(!boss && parts.length > 1 ? { parts } : {}),
+        ...(g.parts.length > 1 ? { ids: g.parts.map((x) => x.id) } : {}),
+        elite: !boss && parts.length === 1 && main.elite,
         boss,
         until: end,
         ...(wxReward !== 1 ? { reward: wxReward, moon: true } : {}),
-      });
-    }
+      };
+    }).filter(Boolean);
+  }
+
+  /** 某個屍群（可能已經被合併）在某個時間屬於哪一群 */
+  groupAt(id, at = Date.now()) {
+    const g = this.groups.find((x) => x.id === id || x.ids?.includes(id));
+    return g || (String(id).startsWith('zw_') ? this.hordes(at).find((x) => x.id === id || x.ids?.includes(id)) : null) || null;
+  }
+
+  /** 屍群大小（大型、巨型；首領帶隊的不算） */
+  static tierOf(g) {
+    return g.boss || !g.node ? null : HORDE.tiers.find((t) => g.count >= t.min) || null;
+  }
+
+  /** 人數越多越強：生命與攻擊倍率（首領帶隊的不算） */
+  static crowdMul(g) {
+    return g.boss || !g.node ? 1 : 1 + (HORDE.crowd.per10 * Math.max(0, g.count - HORDE.crowd.from)) / 10;
+  }
+
+  /** 戰鬥中的敵人（合併的屍群保留各自的種類與等級） */
+  enemiesOf(g) {
+    const out = [];
+    const list = g.parts?.length ? g.parts : [g];
+    list.forEach((p) => {
+      const mul = this.groupMul({ ...g, elite: p.elite });
+      for (let i = 0; i < p.count; i += 1) out.push(this.game.combat.createEnemy(p.enemyId, p.level, p.elite, mul));
+    });
+    // v15.11：Boss 帶著同區的普通殭屍
+    for (let i = 0; i < (g.minions || 0); i += 1) out.push(this.game.combat.createEnemy(g.minionId || 'walker', g.minionLv || g.level, false, this.groupMul({ ...g, boss: false, elite: false })));
     return out;
+  }
+
+  /** 建議戰力（約六成勝率） */
+  powerOf(g) {
+    const kOf = (lv) => {
+      if (lv <= POWER_K[0][0]) return POWER_K[0][1];
+      const i = POWER_K.findIndex(([l]) => lv <= l);
+      if (i < 0) return POWER_K[POWER_K.length - 1][1];
+      const [l0, k0] = POWER_K[i - 1];
+      const [l1, k1] = POWER_K[i];
+      return k0 + ((k1 - k0) * (lv - l0)) / (l1 - l0);
+    };
+    return this.enemiesOf(g).reduce((t, e) => t + unitPower(e) * kOf(e.level || g.level), 0);
+  }
+
+  /** 金錢、經驗與材料的額外倍率（血月、大型屍群） */
+  rewardMul(g) {
+    return (g.reward || 1) * (1 + (ZombieSpawnSystem.tierOf(g)?.reward || 0));
   }
 
   /** 擊退與傷亡紀錄：共用紀錄＋自己這邊的紀錄（離線或還沒同步時） */
@@ -210,7 +318,7 @@ export class ZombieSpawnSystem {
 
   /** 共用紀錄的編號 */
   recordId(gr) {
-    return gr.rec || `h${gr.slot}_${gr.epoch}`;
+    return gr.rec || `w${gr.slot}_${gr.epoch}`;
   }
 
   /** 套用其他玩家的擊退與傷亡紀錄 */
@@ -219,12 +327,11 @@ export class ZombieSpawnSystem {
     this.refresh(Date.now());
   }
 
-  /** 屍群被擊退：從地圖移除並通知所有玩家（HORDE.respawnMs 後在別的路口重新出現） */
-  killGroup(gr, by = '') {
+  /** 屍群被擊退：從地圖移除並通知所有玩家（HORDE.respawnMs 後在別的路口出現新的一群） */
+  killGroup(gr, by = '', at = Date.now()) {
     const map = this.game.state.map;
     map.zombieGroups = map.zombieGroups.filter((x) => x.id !== gr.id);
     if (gr.slot == null) return null;
-    const at = Date.now();
     this.localRec(this.recordId(gr), (r) => { r.k[gr.id] = at; });
     const res = this.game.shared?.update('zk', this.recordId(gr), (d) => {
       const data = d || { k: {}, c: {} };
@@ -242,7 +349,10 @@ export class ZombieSpawnSystem {
   /** 屍群被打傷（攻擊失敗）：擊倒數同步 */
   hurtGroup(gr, kills) {
     if (gr.minions) gr.minions = Math.max(1, gr.minions - kills);
-    else gr.count = Math.max(1, gr.count - kills);
+    else {
+      gr.count = Math.max(1, gr.count - kills);
+      if (gr.parts) gr.parts = trimParts(gr.parts, gr.count);
+    }
     if (gr.slot == null || kills <= 0) return null;
     this.localRec(this.recordId(gr), (r) => { r.c[gr.id] = (Number(r.c[gr.id]) || 0) + kills; });
     return this.game.shared?.update('zk', this.recordId(gr), (d) => {
@@ -328,12 +438,20 @@ export class ZombieSpawnSystem {
   groupMul(g) {
     const poi = this.game.state.map.pois.find((p) => p.id === g.poiId);
     const z = poi ? zoneAt(poi.lat, poi.lon) : { danger: 0 };
+    // 越大的屍群越危險
+    const tier = ZombieSpawnSystem.crowdMul(g);
     const night = this.game.time.phase()?.zombies ? { hp: NIGHT_MUL.hp + NIGHT_MUL.perDanger * Math.max(0, z.danger), atk: NIGHT_MUL.atk + NIGHT_MUL.perDanger * Math.max(0, z.danger) } : null;
-    return mulOf(ZOMBIE_VS_SURVIVOR, night, g.node ? { hp: HORDE.statMul, atk: HORDE.statMul } : null, MAP_GROUP_MUL[g.boss ? 'boss' : g.elite ? 'elite' : 'normal']);
+    return mulOf(ZOMBIE_VS_SURVIVOR, night, g.node ? { hp: HORDE.statMul * tier, atk: HORDE.statMul * tier } : null, MAP_GROUP_MUL[g.boss ? 'boss' : g.elite ? 'elite' : 'normal']);
   }
 
   groupLabel(g) {
     const e = ALL_ENEMIES[g.enemyId];
+    const t = ZombieSpawnSystem.tierOf(g);
+    if (t || g.parts) {
+      const lv = (g.parts || [g]).map((x) => x.level);
+      const [lo, hi] = [Math.min(...lv), Math.max(...lv)];
+      return `${g.moon ? '🌕' : ''}${t?.name || '混合屍群'} ×${g.count}（Lv${lo}${hi > lo ? `～${hi}` : ''}）`;
+    }
     return `${g.moon ? '🌕' : ''}${g.elite ? '精英' : ''}${e.name} ×${g.count}（Lv${g.level}）${g.minions ? `＋${ALL_ENEMIES[g.minionId]?.name || '殭屍'} ×${g.minions}` : ''}`;
   }
 
@@ -393,6 +511,9 @@ export class ZombieSpawnSystem {
       Object.keys(mats).forEach((k) => { mats[k] = Math.round(mats[k] * (1 + lb)); });
       mats.coins = Math.round((result.coins || 0) * lb);
     }
+    // v19.28：大型、巨型屍群的材料加成（金錢與經驗在結算戰鬥時已加成）
+    const big = ZombieSpawnSystem.tierOf(g)?.reward || 0;
+    if (big) Object.keys(mats).forEach((k) => { if (k !== 'coins') mats[k] = Math.round(mats[k] * (1 + big)); });
     loot.resources = this.game.grant(mats);
     return loot;
   }
@@ -401,22 +522,22 @@ export class ZombieSpawnSystem {
    * @param {{arrived?:boolean, at?:number}} [opts] arrived：派出的隊伍已抵達（隊員在外，不檢查是否在家）
    */
   attackNow(groupId, memberIds, { arrived = false, at = Date.now() } = {}) {
-    const g = this.groups.find((x) => x.id === groupId);
+    // 途中被合併的話，遇到的是合併後的屍群
+    const g = this.groupAt(groupId, at);
     if (!g) return { ok: false, reason: '屍群已被擊退或離開' };
     const members = memberIds.map((id) => this.game.survivors.get(id)).filter(Boolean);
     if (!members.length) return { ok: false, reason: '請選擇隊員' };
     if (members.length > MAX_TEAM_SIZE) return { ok: false, reason: `隊伍最多 ${MAX_TEAM_SIZE} 人` };
     if (!arrived && members.some((m) => !this.game.survivors.isAvailable(m))) return { ok: false, reason: '有隊員無法出戰' };
 
-    const enemies = Array.from({ length: g.count }, () => this.game.combat.createEnemy(g.enemyId, g.level, g.elite, this.groupMul(g)));
-    // v15.11：Boss 帶著同區的普通殭屍
-    for (let i = 0; i < (g.minions || 0); i += 1) enemies.push(this.game.combat.createEnemy(g.minionId || 'walker', g.minionLv || g.level, false, this.groupMul({ ...g, boss: false, elite: false })));
+    const enemies = this.enemiesOf(g);
     const firstStrike = this.game.shelter.primary().facilities.watchtower.level * 0.04;
     const result = this.game.combat.simulate(members, enemies, { firstStrikeBonus: firstStrike, title: `🧟 攻擊 ${this.groupLabel(g)}` });
-    // v15.18：血月的殭屍群：金錢與經驗 +50%
-    if (g.reward) {
-      result.coins = Math.round((result.coins || 0) * g.reward);
-      result.xp = Math.round((result.xp || 0) * g.reward);
+    // 血月、大型屍群：金錢與經驗加成
+    const rw = this.rewardMul(g);
+    if (rw !== 1) {
+      result.coins = Math.round((result.coins || 0) * rw);
+      result.xp = Math.round((result.xp || 0) * rw);
     }
     this.game.combat.applyOutcome(members, result, at);
 
@@ -425,7 +546,7 @@ export class ZombieSpawnSystem {
       this.game.state.stats.battlesWon += 1;
       // v16.1：指揮官個人任務「打贏一次夜間 Boss 殭屍群」
       if (g.boss) members.forEach((m) => this.game.survivors.pqAdd(m, 'nightBoss'));
-      this.killGroup(g, this.game.state.player.name);
+      this.killGroup(g, this.game.state.player.name, at);
       loot = this.victoryLoot(g, result);
     } else {
       this.game.state.stats.battlesLost += 1;

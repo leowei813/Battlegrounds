@@ -315,7 +315,8 @@ export function roadRoute(from, to, opts = {}) {
   const straight = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
   const blocked = opts.blocked || new Set();
   const damaged = opts.damaged || new Set();
-  const hordes = opts.hordes || new Set();
+  /** 屍群預測（HordeForecast）：依經過的時間判斷會不會遇到 */
+  const { hordes } = opts;
   const circles = (opts.avoid || []).map((c) => ({ c: toM(c.lat, c.lon), r: c.r }))
     .filter((c) => c.r > 0 && Math.hypot(P[0] - c.c[0], P[1] - c.c[1]) > c.r && Math.hypot(Q[0] - c.c[0], Q[1] - c.c[1]) > c.r);
   // 沒有道路可走（例如在世界範圍外）：走直線，仍繞開警戒範圍
@@ -352,9 +353,10 @@ export function roadRoute(from, to, opts = {}) {
   // 起點：走到街廓邊上，再沿路段到兩端路口
   const dist = new Map();
   const prev = new Map();
+  const real = new Map(); // 實際走到這裡的成本（不含避開屍群的額外成本）
   const heap = [];
-  const push = (k, c, pv) => {
-    if (c < (dist.get(k) ?? Infinity)) { dist.set(k, c); prev.set(k, pv); heapPush(heap, [c, k]); }
+  const push = (k, c, pv, r = c) => {
+    if (c < (dist.get(k) ?? Infinity)) { dist.set(k, c); real.set(k, r); prev.set(k, pv); heapPush(heap, [c, k]); }
   };
   A.forEach((x) => {
     if (blocked.has(x.edge.id)) return;
@@ -377,12 +379,15 @@ export function roadRoute(from, to, opts = {}) {
     if (c >= best) break;
     const g = goal.get(k);
     if (g && c + g.c < best) { best = c + g.c; bestK = k; }
-    const extra = opts.avoidHorde && hordes.has(k) ? ROADS.hordeAvoidM : 0;
     (net.adj.get(k) || []).forEach(({ to: v, e }) => {
       if (blocked.has(e.id)) return;
       const nv = net.nodes.get(v);
       const nk = net.nodes.get(k);
-      push(v, c + extra + edgeCost(e, e.len, [nk.x, nk.y], [nv.x, nv.y]), { k, e });
+      const r0 = real.get(k);
+      const w = edgeCost(e, e.len, [nk.x, nk.y], [nv.x, nv.y]);
+      const r1 = r0 + e.len / speedOf(e);
+      const meet = opts.avoidHorde && hordes && (hordes.onEdge(e, r0, r1, e.a === k ? 0 : 1, e.a === k ? 1 : 0).length || hordes.near(nv.x, nv.y, r1).length);
+      push(v, c + w + (meet ? ROADS.hordeAvoidM : 0), { k, e }, r1);
     });
   }
   if (bestK == null) return direct();
@@ -412,10 +417,19 @@ export function roadRoute(from, to, opts = {}) {
   let mainM = 0;
   const segs = [[startX.q, xy(keys[0]), startX.edge], ...es.map((e, i) => [xy(keys[i]), xy(keys[i + 1]), e]), [xy(keys[keys.length - 1]), endX.q, endX.edge]];
   let costM = startX.off + endX.off;
+  const met = new Set();
+  let walked = startX.off;
   segs.forEach(([a, b, e]) => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (e.main) mainM += l;
     costM += l / speedOf(e);
+    if (hordes) {
+      const na = net.nodes.get(e.a);
+      const c1 = walked + l / speedOf(e);
+      const f = (q) => Math.min(1, Math.hypot(q[0] - na.x, q[1] - na.y) / e.len);
+      [...hordes.onEdge(e, walked, c1, f(a), f(b)), ...hordes.near(b[0], b[1], c1)].forEach((id) => met.add(id));
+      walked = c1;
+    }
   });
   const path = clean.map(([x, y]) => { const ll = fromM(x, y); return { lat: +ll.lat.toFixed(6), lon: +ll.lon.toFixed(6) }; });
   // 長度以行程進度相同的量測方式計算（與 pathLength 一致），成本依比例換算
@@ -430,7 +444,7 @@ export function roadRoute(from, to, opts = {}) {
     bridges,
     nodes: keys,
     edges: [...new Set(allEdges.map((e) => e.id))],
-    hordes: keys.filter((x) => hordes.has(x)),
+    hordes: [...met],
     road: true,
   };
 }
