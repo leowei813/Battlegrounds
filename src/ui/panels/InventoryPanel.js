@@ -242,7 +242,7 @@ export class InventoryPanel {
         ${v.star || v.locked ? `<span class="cg-tl">${lockIc(v)}${starTag(v.star)}</span>` : ''}${st ? `<span class="cg-tr ${st[1]}">${st[0]}</span>` : ''}
         ${vehicleIcon(v, 44, def.icon)}<b>${def.name}</b>${progressBar(r, barCls(r))}</button>`;
     }).join('');
-    return `<div class="cg">${head}<div class="cg-lay"><div class="cg-list">${cards}</div>${this.vehicleDetail(sel, barCls)}</div></div>`;
+    return `<div class="cg">${head}<div class="cg-lay"><div class="cg-list veh-list">${cards}</div>${this.vehicleDetail(sel, barCls)}</div></div>`;
   }
 
   /** 選取的載具：數值、耐久與維修材料、操作按鈕 */
