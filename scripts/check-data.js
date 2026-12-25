@@ -10361,6 +10361,14 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(ko.cp.failed && ko.cp.stopped && !ko.b.left && !ko.b.draw && ko.cp.events.some((x) => x.includes('全倒')), '隊伍全倒：維持戰敗、停止搜索');
 }
 
+// 地圖：避難所頭上的圍牆耐久長條
+{
+  const { wallBar } = await import('../src/map/wallBar.js');
+  assert(wallBar(1) === null && wallBar(1, true).pct === 100, '圍牆長條：全滿時不顯示，屍潮來襲時一定顯示');
+  assert(wallBar(0.82).tone === 'ok' && wallBar(0.55).tone === 'mid' && wallBar(0.29).tone === 'low', '圍牆長條：依耐久換顏色');
+  assert(wallBar(0.55).pct === 55 && wallBar(0).pct === 0 && wallBar(-1).pct === 0 && wallBar(NaN).pct === 0, '圍牆長條：長度等於剩餘耐久');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);

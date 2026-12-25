@@ -3109,3 +3109,14 @@ button.za-pill { cursor: pointer; }
   .cs-ruin .cs-chips { margin: 4px 0; } .cs-ruin .cs-chips .chip { white-space: nowrap; font-size: 12px; } .cs-ruin .cs-ctrl { flex-wrap: nowrap; margin-top: 2px; } .cs-ruin .cs-ctrl .btn { min-height: 42px; }
 }
 @media (max-width: 380px) { .zp-pd { gap: 3px; padding: 4px; } .zp-pd img { height: 32px; max-width: 28px; } .zp-pd .btn { width: 28px; } .zp-pd .zp-apts i { margin-right: 2px; } }
+/* 避難所頭上的圍牆耐久長條、圖例的圈 */
+.wall-bar { box-sizing: border-box; border: 1.5px solid #111; border-radius: 5px; background: rgba(20, 20, 20, 0.85); overflow: hidden; }
+.wall-bar i { display: block; height: 100%; background: #66bb6a; }
+.wall-bar i.mid { background: #ffa726; }
+.wall-bar i.low { background: #ef5350; }
+.wall-bar.lg { display: inline-block; flex: none; width: 44px; height: 9px; }
+.lg-ring { display: inline-block; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed #ffd54f; }
+.lg-ring.npc { border: 2px solid #b71c1c; background: rgba(183, 28, 28, 0.4); }
+.lg-ring.foe { border-color: #e53935; }
+.lg-ring.mid { border-color: #26c6da; }
+.lg-ring.ally { border-color: #43a047; }
