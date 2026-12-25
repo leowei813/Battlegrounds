@@ -25,7 +25,7 @@ export function collectTabHtml(ui) {
   const tiles = shown.map((x) => `<button class="cl-c ${x === cur ? 'sel' : ''} ${C.setDone(x.b) ? 'full' : ''}" data-action="colSel" data-b="${x.b}" aria-pressed="${x === cur}"><span>${x.pt.icon}</span><b>${x.pt.name}</b><span class="d">${x.list.map((c) => collectIcon(c, 24, !C.star(c.id))).join('')}</span></button>`).join('');
   const item = (c) => {
     const s = C.star(c.id);
-    if (!s) return `<div class="cl-it ${TC[c.tier]} no"><div class="ic">${collectIcon(c, 34, true)}</div><b>？？？</b><small>${COLLECT_TIERS[c.tier].name}・尚未發現</small></div>`;
+    if (!s) return `<div class="cl-it ${TC[c.tier]} no"><div class="ic">${collectIcon(c, 34, true)}</div><b>？？？</b><div class="st"><i>${'★'.repeat(COLLECT.maxStar)}</i></div><small>${COLLECT_TIERS[c.tier].name}・尚未發現</small></div>`;
     return `<div class="cl-it ${TC[c.tier]}" title="每星 ${collectFxText(c, 1).replace(c.fx.text, '').trim()}"><div class="ic">${collectIcon(c, 34)}</div><b>${c.name}</b><div class="st">${'★'.repeat(s)}<i>${'★'.repeat(COLLECT.maxStar - s)}</i></div><small>${collectFxText(c, s)}</small></div>`;
   };
   const det = cur ? `<div class="cl-group ${C.setDone(cur.b) ? 'full' : ''}"><div class="cl-gh"><span>${cur.pt.icon} ${cur.pt.name} <small>${cur.n}/${cur.list.length}</small></span>${C.setDone(cur.b) ? '<span class="set">✨ 套組：多 1 種物資</span>' : '<small>集滿 3 件：多 1 種物資</small>'}</div><div class="cl-row">${cur.list.map(item).join('')}</div></div>` : '';
