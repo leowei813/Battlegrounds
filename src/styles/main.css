@@ -3120,3 +3120,5 @@ button.za-pill { cursor: pointer; }
 .lg-ring.foe { border-color: #e53935; }
 .lg-ring.mid { border-color: #26c6da; }
 .lg-ring.ally { border-color: #43a047; }
+/* v19.27.1：離開避難所後分頁列高度仍留著，市場的詳細卡會懸在商品中間 */
+.market-page { --sh-nav-h: -4px; }
