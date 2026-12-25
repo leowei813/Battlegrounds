@@ -53,6 +53,9 @@ function legendIcon(type, p) {
   return it ? `<img class="legend-svg" src="${it.src}" width="34" height="${Math.round((34 * it.h) / it.w)}" alt="">` : `<span class="poi-pin" style="--c:${p.color}">${p.icon}</span>`;
 }
 
+/** NPC 據點：偵查各等級多知道什麼（對應 NpcSystem.intelView） */
+const NPC_INTEL = [[1, '得知大約等級'], [3, '得知確切等級、守軍與累積天數'], [5, '得知大約累積物資'], [7, '得知確切物資與戰力'], [9, '得知下次掠奪時間'], [11, '得知圍牆與防禦火力'], [15, '讓掠奪隊行軍變慢']];
+
 export class MapPanel {
   constructor(ui) {
     this.ui = ui;
@@ -307,31 +310,33 @@ export class MapPanel {
     const sh = g.shelter.primary();
     const dist = sh ? Math.round(haversine(sh.lat, sh.lon, n.lat, n.lon)) : null;
     const trip = n.trip && n.trip.endAt > now ? n.trip : null;
-    const unknown = '<span class="muted">？？？（需提升偵查）</span>';
-    const garrison = v.garrison
-      ? `${v.garrison.map((e) => `${e.icon}${e.name}`).join('、')}${v.wounded ? `<span class="neg">（${v.wounded} 名守軍傷亡中，約 ${formatDuration(Math.max(0, (n.healAt || now) - now))} 後補回 1 名）</span>` : ''}`
-      : unknown;
-    const loot = v.resources ? `💰${v.coins} ${v.resources.map(([k, x]) => `${icoOf(k)}${x}`).join(' ')}` : unknown;
     const B = NPC_BASE;
+    const cell = (label, val) => `<div>${label}<b>${val ?? '？？？'}</b></div>`;
     const accPct = v.accum != null ? Math.round((v.accum / B.accumDays) * 100) : 0;
+    const next = NPC_INTEL.find(([lv]) => v.lv < lv);
+    const kinds = new Map();
+    for (const e of v.garrison || []) kinds.set(`${e.icon}${e.name}`, (kinds.get(`${e.icon}${e.name}`) || 0) + 1);
+    const help = [
+      kinds.size ? `🛡️ 守軍：${[...kinds].map(([k, c]) => `${k}${c > 1 ? ` ×${c}` : ''}`).join('、')}` : '',
+      '⚔️ 約需 3 位玩家集結；守軍會使用藥品，隊伍帶藥品會更容易打贏（建議戰力不含藥品）',
+      `📦 物資最多累積 ${B.accumDays} 天，消滅時可全部掠奪，依集結規則分配`,
+      `🚫 封鎖範圍：方圓 ${B.blockM} 公尺內的 ${g.npcs.blockedCount(n)} 個建築不能採集`,
+      `🔍 採集範圍：方圓 ${B.gatherM} 公尺`,
+      `♻️ 被消滅後 ${Math.round(B.respawnMs / 3600000)} 小時，會在地圖上其他地方重新出現`,
+      '✨ 集結時每支隊伍各抽一次特殊物品',
+    ].filter(Boolean).join('<br>');
     return `
-      <p>🏴‍☠️ <b>${escapeHtml(n.name)}</b>・${v.level}・<span class="zone-tag" style="--zc:${zone.color}">${zone.name}</span>${dist != null ? `・距避難所 ${dist} 公尺` : ''}</p>
-      <p class="muted">🔭 偵查 Lv${v.lv}：${v.lv >= 15 ? '情報完整，掠奪隊行軍較慢' : v.lv >= 11 ? '可得知圍牆與防禦火力' : v.lv >= 9 ? '可得知下次掠奪時間' : v.lv >= 7 ? '可得知確切累積物資與戰力' : v.lv >= 5 ? '可得知大約累積物資' : v.lv >= 3 ? '可得知確切等級、守軍、傷亡與累積天數' : v.lv >= 1 ? '只知道大約等級' : '只知道名稱'}（研究「偵查」取得更多情報）</p>
-      <p>守軍：${garrison}</p>
-      <div class="npc-box">
-        <p>⚔️ 建議戰力 <b>${v.power != null ? `${fmtPower(v.power)}` : '？？？'}</b> 以上（約需 3 位玩家集結）${helpQ('守軍會使用藥品；隊伍藥品欄帶藥品會更容易打贏，建議戰力不含藥品。')}</p>
-        <p>📦 <b>累積物資</b>（消滅時可全部掠奪，依集結規則分配）</p>
-        ${v.accum != null ? `<div class="npc-acc"><i style="width:${accPct}%"></i></div><p class="muted">已累積 ${(Math.floor(v.accum * 10) / 10).toFixed(1)} 天／最多 ${B.accumDays} 天</p>` : '<p class="muted">累積天數：？？？（偵查 Lv3 可得知）</p>'}
-        <p>${loot}</p>
-        <p class="muted">🚫 封鎖範圍：方圓 ${B.blockM} 公尺內的 ${g.npcs.blockedCount(n)} 個建築不能採集</p>
-        <p class="muted">🔍 採集範圍：方圓 ${B.gatherM} 公尺${trip && trip.kind === 'explore' ? `・正在搜刮「${escapeHtml(trip.target)}」・剩 ${formatDuration(trip.endAt - now)}` : ''}</p>
-        <p class="muted">♻️ 被消滅後 ${Math.round(B.respawnMs / 3600000)} 小時，會在地圖上其他地方重新出現</p>
-      </div>
-      ${v.defense ? `<p class="muted">🧱 圍牆耐久 ${v.defense.wall.toLocaleString()}・防禦火力 ${v.defense.dps.toLocaleString()}/秒（攻打時要先破牆，期間持續受到射擊）</p>` : ''}
-      ${v.nextRaid != null ? `<p class="muted">🏴‍☠️ 下次掠奪約在 ${formatDuration(v.nextRaid)} 後（夜晚不出動）</p>` : ''}
-      ${trip && trip.kind === 'raid' ? `<p class="neg">⚔️ 掠奪隊正前往「${escapeHtml(trip.target)}」・剩 ${formatDuration(trip.endAt - now)}</p>` : ''}
-      <div class="sp-hint">✨ <b>特殊物品</b>：攻陷時 ${Math.round(LOCK_ITEM.npcChance * 100)}% 機率在保險箱找到 🔒「${LOCK_ITEM.name}」×1（集結時每支隊伍各抽一次）</div>
-      <div class="btn-row">${btn('⚔️ 派隊攻打', 'attackNpc', {}, { cls: 'btn-danger', disabled: !g.shelter.hasShelter() })}${(() => {
+      <div class="npc-top">${v.level} <span class="zone-tag" style="--zc:${zone.color}">${zone.name}</span>${dist != null ? `<span class="muted">距避難所 ${dist.toLocaleString()} 公尺</span>` : ''}${helpQ(help, 'npc-info')}</div>
+      <div class="npc-k">${cell('⚔️ 建議戰力', v.power != null ? fmtPower(v.power) : null)}${cell('🛡️ 守軍', v.garrison ? `${v.garrison.length} 名` : null)}${cell('📦 累積物資', v.accum != null ? `${(Math.floor(v.accum * 10) / 10).toFixed(1)}/${B.accumDays} 天` : null)}</div>
+      ${v.accum != null ? `<div class="npc-acc"><i style="width:${accPct}%"></i></div>` : ''}
+      ${v.resources ? `<p class="npc-l">💰${v.coins} ${v.resources.map(([k, x]) => `${icoOf(k)}${x}`).join(' ')}</p>` : ''}
+      ${v.defense ? `<p class="npc-l">🧱 圍牆 ${v.defense.wall.toLocaleString()}・火力 ${v.defense.dps.toLocaleString()}/秒</p>` : ''}
+      ${v.nextRaid != null ? `<p class="npc-l">🏴‍☠️ 下次掠奪約 ${formatDuration(v.nextRaid)} 後（夜晚不出動）</p>` : ''}
+      ${trip && trip.kind === 'explore' ? `<p class="npc-l">🔍 正在搜刮「${escapeHtml(trip.target)}」・剩 ${formatDuration(trip.endAt - now)}</p>` : ''}
+      ${trip && trip.kind === 'raid' ? `<p class="npc-l neg">⚔️ 掠奪隊正前往「${escapeHtml(trip.target)}」・剩 ${formatDuration(trip.endAt - now)}</p>` : ''}
+      <p class="npc-l npc-i">🔭 偵查 Lv${v.lv}：${next ? `研究「偵查」升到 Lv${next[0]} 可${next[1]}` : '情報完整，掠奪隊行軍較慢'}</p>
+      <p class="npc-l">✨ 攻陷時 ${Math.round(LOCK_ITEM.npcChance * 100)}% 機率得到 🔒「${LOCK_ITEM.name}」</p>
+      <div class="btn-row npc-go">${btn('⚔️ 派隊攻打', 'attackNpc', {}, { cls: 'btn-danger', disabled: !g.shelter.hasShelter() })}${(() => {
     const c = g.rally.canStart({ kind: 'npc', id: n.id });
     return btn(`${rallyFlag(16)} 發起集結`, 'rallyNpc', {}, { cls: 'btn-primary', disabled: !c.ok || !n.sid, title: c.reason || (n.sid ? '' : '這個據點不能集結') });
   })()}</div>`;
@@ -378,6 +383,7 @@ export class MapPanel {
   renderOverlay() {
     if (Date.now() - this.lastRender > 5000) this.renderMap(true);
     this.renderDrops();
+    this.service.renderWallBars(this.game.state.bases);
     this.service.renderEvents(eventPins(this.game));
     this.ui.mapRoot.dataset.phase = this.game.time.phaseId(); // 地圖依日夜變暗
     const st = this.game.state;
@@ -887,7 +893,7 @@ export class MapPanel {
     // v18.7：圖例用地圖上的等距建築圖示（中型；只有固定規模的用該規模）
     const rows = Object.entries(POI_TYPES).filter(([, p]) => !p.removed).map(([k, p]) => `<div class="legend-row">${legendIcon(k, p)} ${p.name} <span class="danger">${stars(p.danger)}</span><small>${Object.keys(p.loot).map((k) => LOOT_CATS[k].icon).join('')}</small></div>`).join('');
     // v15.18：避難所沒有大小之分、只能建在安全區，圖例不再列據點規模與各區屍潮倍率
-    this.ui.modal.open({ title: '🧾 圖例', body: `${rows}<h4>區域危險度</h4>${ZONES.map((z) => `<div class="legend-row"><span class="zone-tag" style="--zc:${z.color}">${z.name}</span><small>物資 ×${z.lootMul}</small></div>`).join('')}<div class="legend-row">${poiIconImg('npc', 'base', 34)?.html || '🏴‍☠️'} NPC 據點：會升級、探索與掠奪，可攻打搶奪資源</div><p class="muted">據點的旗幟與圍牆顏色：金黃是你的據點（旗上白星為主要據點）、綠色是友好玩家、青色是其他玩家、紅色是敵對玩家。</p><p class="muted">☠ 越多越危險；距離避難所越遠危險度越高。紅框為探索範圍。</p><p class="muted">地圖底色代表區域危險度，區域交界有細邊界線；縮小地圖時建築以色點表示（顏色代表建築類型），放大後顯示建築圖示，造型越大代表據點規模越大。右側 ☣️ 按鈕可開關危險度圖層。</p>` });
+    this.ui.modal.open({ title: '🧾 圖例', body: `${rows}<h4>區域危險度</h4>${ZONES.map((z) => `<div class="legend-row"><span class="zone-tag" style="--zc:${z.color}">${z.name}</span><small>物資 ×${z.lootMul}</small></div>`).join('')}<div class="legend-row">${poiIconImg('npc', 'base', 34)?.html || '🏴‍☠️'} NPC 據點：會升級、探索與掠奪，可攻打搶奪資源</div><p class="muted">據點的旗幟與圍牆顏色：金黃是你的據點（旗上白星為主要據點）、綠色是友好玩家、青色是其他玩家、紅色是敵對玩家。</p><h4>地圖上的圈與長條</h4><div class="legend-row"><i class="lg-ring own"></i> 黃圈<small>自己的警戒範圍，NPC 打不過你的駐守就會繞路</small></div><div class="legend-row"><i class="lg-ring npc"></i> 紅色實心圈<small>NPC 封鎖範圍，裡面的建築不能採集</small></div><div class="legend-row"><i class="lg-ring foe"></i><i class="lg-ring mid"></i><i class="lg-ring ally"></i> 其他玩家<small>紅敵對・青中立・綠友好（可通過）</small></div><div class="legend-row"><span class="wall-bar lg"><i class="mid" style="width:55%"></i></span> 圍牆耐久<small>受損或屍潮來襲時顯示</small></div><p class="muted">☠ 越多越危險；距離避難所越遠危險度越高。紅框為探索範圍。</p><p class="muted">地圖底色代表區域危險度，區域交界有細邊界線；縮小地圖時建築以色點表示（顏色代表建築類型），放大後顯示建築圖示，造型越大代表據點規模越大。右側 ☣️ 按鈕可開關危險度圖層。</p>` });
   }
 
   poiBody(poi) {

@@ -1,7 +1,7 @@
 /**
  * v19：等距斜向路網（純函式、決定性，所有玩家相同）。
  * 以兩組斜向道路為骨架再彎曲、斜切、拿掉部分支線，形成彎路、丁字路口、死巷與大小不一的街廓。
- * 河流由北往南穿過地圖；主幹道跨河一律有橋，支線約 35% 有橋，其餘在河邊中斷。
+ * 河流由北往南穿過地圖；主幹道跨河一律有橋，支線約 35% 有橋，橋距太遠處再補橋；其餘跨河支線不存在（也不畫）。
  * 座標：世界左上角為原點的公尺座標（x 往東、y 往南）。
  */
 import { WORLD_BOUNDS as WB } from '../config/world.js';
@@ -89,7 +89,7 @@ export function roadNet() {
   }));
   const edges = new Map();
   const adj = new Map();
-  /** 被河切斷的支線（底圖畫到河邊為止） */
+  /** 被河切斷的支線：補橋的候選，沒補到的就不存在 */
   const cut = [];
   const add = (p, q, id, isMain, lane = false) => {
     const t = crossT([p.x, p.y], [q.x, q.y]);
@@ -137,6 +137,21 @@ export function roadNet() {
       unlink(e);
       if (near(e.a, e.b, 8)) edges.delete(e.id); else { adj.set(e.a, back[0]); adj.set(e.b, back[1]); }
     });
+  // 兩座橋相距太遠時，在中間挑一條被河切斷的支線補橋
+  const crossY = (e, t) => { const p = nodes.get(e.a); const q = nodes.get(e.b); return p.y + (q.y - p.y) * t; };
+  for (;;) {
+    const ys = [0, ...[...edges.values()].filter((e) => e.bridge).map((e) => crossY(e, e.bt)).sort((a, b) => a - b), WORLD_H];
+    let g = 0;
+    for (let i = 1; i < ys.length - 1; i += 1) if (ys[i + 1] - ys[i] > ys[g + 1] - ys[g]) g = i;
+    if (ys[g + 1] - ys[g] < ROADS.bridgeGapM) break;
+    const mid = (ys[g] + ys[g + 1]) / 2;
+    const c = cut.filter((v) => { const y = crossY(v, v.t); return y > ys[g] + 60 && y < ys[g + 1] - 60 && adj.get(v.a)?.length && adj.get(v.b)?.length; })
+      .sort((a, b) => Math.abs(crossY(a, a.t) - mid) - Math.abs(crossY(b, b.t) - mid))[0];
+    if (!c) break;
+    const p = nodes.get(c.a); const q = nodes.get(c.b);
+    const e = { id: c.id, a: c.a, b: c.b, main: false, bridge: true, lane: false, len: Math.hypot(q.x - p.x, q.y - p.y), bt: c.t };
+    edges.set(e.id, e); adj.get(e.a).push({ to: e.b, e }); adj.get(e.b).push({ to: e.a, e });
+  }
   // 公園（菱形街廓）
   const parks = [];
   for (let i = 0; i < o1.length - 1; i += 1) {
@@ -151,7 +166,7 @@ export function roadNet() {
     }
   }
   NET = {
-    nodes, edges, adj, cut, river, lake, parks, crossT, key, grid: gridOf(nodes, edges),
+    nodes, edges, adj, river, lake, parks, crossT, key, grid: gridOf(nodes, edges),
   };
   return NET;
 }

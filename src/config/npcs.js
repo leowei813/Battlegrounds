@@ -57,7 +57,7 @@ export const NPC_BASE = {
   minFromShelterM: 400,
   apartM: 600,
   respawnMs: 24 * 3600000,
-  accumDays: 3,
+  accumDays: 5, // v19.27：3 → 5 天
   tripsPerDay: 20,
   takePct: 0.6,
   lootPct: 1, // v19.21：50% → 100%（只能一次打下，需要集結）

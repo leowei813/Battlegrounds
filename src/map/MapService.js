@@ -1,3 +1,4 @@
+import { ZOMBIE_ART } from '../ui/zombieArt.js';
 import { formatDuration } from '../utils/math.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -7,6 +8,7 @@ import { BASE_SIZES } from '../config/civilization.js';
 import { bus, EVT } from '../core/EventBus.js';
 import { escapeHtml } from '../utils/dom.js';
 import { SiegeMapLayer } from './SiegeMapLayer.js';
+import { WALL_BAR, wallBar } from './wallBar.js';
 import { PoiCanvasLayer } from './PoiCanvasLayer.js';
 import { poiIcon, poiIconImg } from './poiIcons.js';
 import { zombieDataUrl } from '../ui/zombieArt.js';
@@ -29,6 +31,14 @@ const MEV_W = { sos: 52, caravan: 54, nest: 54, crash: 56, migrate: 56 };
 
 /** v19.21：事件圖示腳下的光圈（顏色跟著事件種類）；放在圖示外層，動畫不會讓圖示陰影重畫 */
 const halo = (color, im, w = 84) => `<span class="ev-halo" style="--c:${color};top:${im.ay}px;width:${w}px;height:${Math.round(w / 2)}px"></span>`;
+
+const SWORD = '<path d="M9 6l5 1 20 21-5 5L8 12z" fill="#eceff1"/><path d="M9 6l24 25-3 2L8 12z" fill="#90a4ae" stroke="none"/><path d="M26 35l9-10 4 4-9 9z" fill="#ffb74d"/><path d="M35 34l7 7-3 3-7-7z" fill="#8d5a3a"/>';
+const SWORDS = `<svg viewBox="0 0 48 48" width="20" height="20"><g stroke="#1b1412" stroke-width="2.4" stroke-linejoin="round"><g>${SWORD}</g><g transform="matrix(-1 0 0 1 48 0)">${SWORD}</g></g></svg>`;
+/** v19.27：據點上方的警示（siege 屍潮、raid 被攻打），小箭頭指著據點；up 為據點中心到圖示頂端的距離 */
+function baseAlertIcon(kind, text, up) {
+  const ic = kind === 'siege' ? `<img src="${ZOMBIE_ART.walker}" alt="">` : SWORDS;
+  return L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="base-alert" style="bottom:${Math.round(up) + 6}px"><span>${ic}</span>${escapeHtml(text)}</div>` });
+}
 
 export class MapService {
   /**
@@ -83,6 +93,7 @@ export class MapService {
     this.routeRenderer = L.svg({ pane: 'routePane' });
     this.layers.zombies = L.layerGroup().addTo(this.map);
     this.layers.shelter = L.layerGroup().addTo(this.map);
+    this.layers.wallBars = L.layerGroup().addTo(this.map);
     this.layers.others = L.layerGroup().addTo(this.map);
     this.layers.npcs = L.layerGroup().addTo(this.map);
     this.layers.infected = L.layerGroup().addTo(this.map);
@@ -212,7 +223,7 @@ export class MapService {
     return { icon, d: ay * 2 };
   }
 
-  /** NPC 據點（紅色骷髏旗，標示等級）：v18 紅色封鎖範圍（裡面的建築不能採集）、橘色虛線採集範圍、名稱與累積天數 */
+  /** NPC 據點（紅色骷髏旗，標示等級）：v18 紅色封鎖範圍（裡面的建築不能採集）、名稱與累積天數 */
   renderNpcs(list = []) {
     if (!this.map) return;
     const iv = (n) => this.game.npcs.intelView(n);
@@ -224,10 +235,7 @@ export class MapService {
     list.forEach((n) => {
       const v = iv(n);
       L.circle([n.lat, n.lon], {
-        radius: NPC_BASE.gatherM, color: '#ff8a65', weight: 1.5, dashArray: '6 6', fill: false, interactive: false,
-      }).addTo(this.layers.npcs);
-      L.circle([n.lat, n.lon], {
-        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 1.5, opacity: 0.7, fillColor: '#b71c1c', fillOpacity: 0.17, interactive: false,
+        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 1.2, opacity: 0.4, fillColor: '#b71c1c', fillOpacity: 0.06, interactive: false,
       }).addTo(this.layers.npcs);
       // v18.8：深棕色要塞、黑旗
       const im = poiIconImg('npc', 'base', 64);
@@ -377,21 +385,21 @@ export class MapService {
         .on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
         .bindTooltip(`${{ hostile: '⚔️ 敵對', friend: '🤝 友好', neutral: '👤 中立' }[rel]}・${escapeHtml(p.name)}・${escapeHtml(b.name)}`, { direction: 'top', offset: [0, -d / 2] })
         .addTo(this.layers.others);
-      // 友好玩家正遭到屍潮攻擊：顯示 🧟 圖示與狀況，點擊可協防
+      // 友好玩家正遭到屍潮攻擊：據點上方顯示屍潮波次，點擊可協防
       if (rel === 'friend' && b.siege) {
         const s = b.siege;
         L.marker([b.lat, b.lon], {
-          icon: L.divIcon({ className: 'siege-badge', html: '<span>🧟</span>', iconSize: [26, 26], iconAnchor: [d / 2 + 20, d / 2 + 14] }),
+          icon: baseAlertIcon('siege', `屍潮 ${s.wave}/${s.maxWaves}`, d / 2),
           zIndexOffset: 950,
         }).on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
           .bindTooltip(`🧟 ${escapeHtml(p.name)} 正遭到屍潮攻擊：第 ${s.wave}/${s.maxWaves} 波・剩 ${s.left} 隻・圍牆 ${s.wallPct}%${s.helpers ? `・🛡️ ${s.helpers} 位協防中` : ''}（點擊查看）`, { direction: 'top' })
           .addTo(this.layers.others);
       }
-      // 友好玩家正被 NPC 或玩家攻打：顯示 ⚔️ 圖示
+      // 友好玩家正被 NPC 或玩家攻打：據點上方顯示提示
       const raids = rel === 'friend' ? (b.raids || []).filter((r) => r.at > Date.now()) : [];
       if (raids.length) {
         L.marker([b.lat, b.lon], {
-          icon: L.divIcon({ className: 'siege-badge raid-badge', html: '<span>⚔️</span>', iconSize: [26, 26], iconAnchor: [d / 2 + 20, -d / 2 + 6] }),
+          icon: baseAlertIcon('raid', '被攻打', d / 2 + (b.siege ? 32 : 0)), // 同時有屍潮時往上排，不重疊
           zIndexOffset: 950,
         }).on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
           .bindTooltip(`⚔️ ${escapeHtml(p.name)} 的據點正被攻打：${raids.map((r) => `${escapeHtml(r.by)}（約 ${Math.max(1, Math.round((r.at - Date.now()) / 60000))} 分鐘後抵達）`).join('、')}`, { direction: 'top' })
@@ -416,8 +424,30 @@ export class MapService {
     return this.routeCache.get(key);
   }
 
+  /** 圍牆耐久：受損或屍潮來襲時在避難所頭上顯示長條（每秒更新，內容沒變就不重畫） */
+  renderWallBars(bases = []) {
+    if (!this.map) return;
+    const g = this.game;
+    const list = bases.map((b) => ({ b, bar: wallBar(g.shelter.wallHp(b) / g.shelter.wallMax(b), g.siege.of(b.id).zombies.length > 0) })).filter((x) => x.bar);
+    const key = list.map(({ b, bar }) => `${b.id}:${b.size}:${b.lat},${b.lon}:${bar.pct}`).join('|');
+    if (key === this.wallBarKey) return;
+    this.wallBarKey = key;
+    this.layers.wallBars.clearLayers();
+    list.forEach(({ b, bar }) => {
+      const { d } = this.baseIcon(b.size, true, 'shelter-pin');
+      L.marker([b.lat, b.lon], {
+        interactive: false,
+        zIndexOffset: 1100,
+        icon: L.divIcon({
+          className: 'wall-bar', iconSize: [WALL_BAR.w, WALL_BAR.h], iconAnchor: [WALL_BAR.w / 2, d / 2 + WALL_BAR.gap], html: `<i class="${bar.tone}" style="width:${bar.pct}%"></i>`,
+        }),
+      }).addTo(this.layers.wallBars);
+    });
+  }
+
   /** 據點、探索範圍、補給線與探索路線（數量少，每次重建） */
   renderBases(state, sh) {
+    this.renderWallBars(state.bases);
     this.layers.shelter.clearLayers();
     this.layers.range.clearLayers();
     state.bases.forEach((b) => {
@@ -427,6 +457,7 @@ export class MapService {
         radius: this.game.territory.alertRadius(b), color: '#ffd54f', weight: 1, dashArray: '2 4', fillOpacity: 0, interactive: false,
       }).addTo(this.layers.range);
       const { icon, d } = this.baseIcon(b.size, primary, 'shelter-pin');
+      (this.siegeLayer.headY ||= {})[b.id] = d / 2; // 屍潮標籤的高度
       L.marker([b.lat, b.lon], { icon, zIndexOffset: primary ? 1000 : 900, title: b.name })
         .on('click', () => bus.emit(EVT.OPEN_POI, { poiId: b.poiId }))
         .bindTooltip(`${primary ? '⭐ 避難所' : '🏴 前哨站'}・${escapeHtml(b.name)}`, { direction: 'top', offset: [0, -d / 2] })

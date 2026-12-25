@@ -6,6 +6,7 @@ import { RARITIES } from '../config/equipment.js';
 import { PET_KEEP_ORDER } from '../systems/PetSystem.js';
 import { petCard, petStatText, petSkillHtml } from './petCards.js';
 import { svIcon, petIcon } from './itemIcons.js';
+import { svPickCard } from './survivorCard.js';
 
 /** v18.6：避難所「🐾 寵物」分頁與寵物相關視窗的操作 */
 export const PET_ACTIONS = ['petSel', 'petFilter', 'petAdopt', 'petDismiss', 'petAssign', 'petRecall', 'petRelease', 'petLock', 'petSell', 'petStray', 'petPick'];
@@ -88,15 +89,26 @@ export function openAssign(ui, petId) {
   const g = ui.game;
   const p = g.pets.get(petId);
   if (!p) return;
-  const rows = g.state.survivors.filter((sv) => sv.status === 'idle').map((sv) => {
-    const cur = g.pets.of(sv);
-    return `<div class="card row-between"><div><b>${svIcon(g, sv, 20)} ${escapeHtml(sv.name)}</b> <small class="muted">${g.survivors.className(sv)} Lv${sv.level}</small>
-      <small class="muted block">${cur ? `目前帶著 ${escapeHtml(g.pets.name(cur))}（會回到寵物屋）` : '沒有寵物'}</small></div>${btn(cur?.id === p.id ? '目前主人' : '選擇', 'petPick', { pet: p.id, sv: sv.id }, { cls: 'btn-xs btn-primary', disabled: cur?.id === p.id })}</div>`;
-  }).join('');
+  let pick = null;
+  const body = () => {
+    const cards = g.state.survivors.filter((sv) => sv.status === 'idle').map((sv) => {
+      const cur = g.pets.of(sv);
+      const own = cur?.id === p.id;
+      return svPickCard(g, sv, { action: 'petTo', sel: pick === sv.id, off: own, sub: own ? '目前主人' : cur ? `🐾 ${escapeHtml(cur.name)}` : '' });
+    }).join('');
+    const to = g.survivors.get(pick);
+    const cur = to && g.pets.of(to);
+    return `<p class="gd-top">${petStatText(g, p)}</p>${cards ? `<div class="svc-grid">${cards}</div>
+      <div class="pick-foot svc-foot">${cur ? `<small class="muted">${escapeHtml(cur.name)} 會回到寵物屋</small>` : ''}${btn(to ? `🐾 交給 ${escapeHtml(to.name)}` : '請選一名倖存者', 'petPick', { pet: p.id, sv: pick || '' }, { cls: 'btn-primary', disabled: !to })}</div>`
+      : '<p class="muted">沒有在避難所的倖存者（外出中的不能更換寵物）。</p>'}`;
+  };
   ui.modal.open({
     title: `🐾 ${g.pets.name(p)} 要跟著誰？`,
-    body: `<p class="muted">${petStatText(g, p)}</p><div class="grid">${rows || '<p class="muted">沒有在避難所的倖存者（外出中的不能更換寵物）。</p>'}</div>`,
-    onAction: (action, data) => { if (action === 'petPick') { ui.result(g.pets.assign(data.pet, data.sv)); ui.modal.close(); ui.refresh(true); } },
+    body: body(),
+    onAction: (action, data, m) => {
+      if (action === 'petTo') { pick = data.sv; m.update(body()); }
+      if (action === 'petPick') { ui.result(g.pets.assign(data.pet, data.sv)); ui.modal.close(); ui.refresh(true); }
+    },
   });
 }
 

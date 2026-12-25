@@ -37,6 +37,7 @@ import { zoneAt } from '../config/zones.js';
 import { BASE_SIZES, baseSizeOf } from '../config/civilization.js';
 import { pathLength, pointAlong } from '../map/routing.js';
 import { trimReports } from './reportList.js';
+import { SEARCH_FIGHT_SEC } from './CombatSystem.js';
 import { ROADS, HORDE } from '../config/roads.js';
 import { roadNet } from '../map/roads.js';
 import {
@@ -1793,7 +1794,7 @@ export class ExplorationSystem {
         cp.events.push(`🧟 ${tag}遭遇 ${n} 隻殭屍`);
       }
       const fs = this.game.shelter.primary().facilities.watchtower.level * 0.04;
-      const result = this.game.combat.simulate(members, enemies, { firstStrikeBonus: fs, recoverTo: cp.gained, ref: exp, title: `🔍 ${ctx.poi.name}：${enemies[0]?.name || '殭屍'}${enemies.length > 1 ? ` ×${enemies.length}` : ''}` });
+      const result = this.game.combat.simulate(members, enemies, { firstStrikeBonus: fs, recoverTo: cp.gained, ref: exp, maxTime: SEARCH_FIGHT_SEC, drawOk: true, title: `🔍 ${ctx.poi.name}：${enemies[0]?.name || '殭屍'}${enemies.length > 1 ? ` ×${enemies.length}` : ''}` });
       this.game.combat.applyOutcome(members, result, at);
       if (result.refills) cp.events.push(`💊 ${result.refills.join('；')}`);
       cp.kills += result.kills.length;
@@ -1807,9 +1808,12 @@ export class ExplorationSystem {
           cp.items.push(item);
           cp.events.push(`  ↳ 精英掉落 ${RARITIES[item.rarity].name}「${item.name}」`);
         }
+      } else if (result.left) {
+        // v19.27：時間到但隊伍還有人站著＝未分勝負：物資不減半、繼續搜索，沒有勝利獎勵
+        cp.events.push(`  ↳ ⏱️ 時間到，還剩 ${result.left} 隻，未分勝負！擊殺 ${result.kills.length}，繼續搜索`);
       } else {
         cp.failed = true;
-        cp.events.push('  ↳ 戰鬥失敗，隊伍帶著部分物資撤退！');
+        cp.events.push('  ↳ 💀 隊伍全倒，帶著部分物資撤退！');
         Object.keys(cp.gained).forEach((key) => { cp.gained[key] *= 0.5; });
         this.stopSearch(exp, at);
         return;

@@ -42,18 +42,32 @@ export class SurvivorPanel {
     this.game = ui.game;
   }
 
-  /** 能力頁的小方格：數值、素質（領袖不顯示）、每級成長 */
+  /** 能力技能頁的能力格：圖示、數值、素質 % 與底部細條（領袖不顯示素質） */
   abilityCells(sv, s) {
-    const g = this.game;
+    const icon = statIcons(20);
     const val = {
       hp: s.hp.toLocaleString(), atk: s.atk.toLocaleString(), def: s.def.toLocaleString(), crit: `${(s.crit * 100).toFixed(1)}%`, dodge: `${(s.dodge * 100).toFixed(1)}%`, atkSpeed: s.atkSpeed,
     };
     return `<div class="abc-grid">${QUALITY_KEYS.map((k) => {
-      const q = g.survivors.qualityOf(sv, k);
-      const per = ['hp', 'atk', 'def'].includes(k) ? `每級 +${g.survivors.growthPerLevel(sv, k).toFixed(1)}` : '';
-      const c = q >= 100 ? 'max' : q >= 70 ? 'hi' : q >= 40 ? 'mid' : '';
-      return `<div class="abc ${sv.isLeader ? '' : c}"><small>${QUALITY_NAMES[k]}<i>${per}</i></small><b>${val[k]}</b>${sv.isLeader ? '' : `<small>素質 ${q}%</small><span class="ab-bar ${c}"><i style="width:${q}%"></i></span>`}</div>`;
+      const q = this.game.survivors.qualityOf(sv, k);
+      const c = sv.isLeader ? '' : q >= 100 ? 'max' : q >= 70 ? 'hi' : q >= 40 ? 'mid' : '';
+      return `<div class="abc ${c}"><span class="ic">${icon[k]}</span><small>${QUALITY_NAMES[k]}</small><small class="q">${sv.isLeader ? '' : `${q}%`}</small><b>${val[k]}</b>${sv.isLeader ? '' : `<i style="width:${q}%"></i>`}</div>`;
     }).join('')}</div>`;
+  }
+
+  /** 技能格：全部列出，綠框＝生效、黃框＝等級未到、灰色＝品級不足 */
+  skillCells(sv) {
+    const svs = this.game.survivors;
+    const list = CLASSES[sv.classId].skills;
+    const slots = svs.skillSlots(sv);
+    const lv = svs.skillLevel(sv);
+    const cells = list.map((sk, i) => {
+      const st = i >= slots ? 'no' : lv >= sk.unlock ? 'on' : 'lv';
+      const tag = { on: '✓ 生效', lv: `Lv${sk.unlock} 解鎖`, no: '🔒 品級' }[st];
+      return { st, html: `<div class="skc ${st}"><b>${sk.name}</b><em>${tag}</em><small>${sk.desc}</small></div>` };
+    });
+    const help = '<div><b>綠框</b>：已生效。</div><div><b>黃框</b>：升到標示的等級就會生效。</div><div><b>灰色</b>：品級不足，無法解放；品級越高可解放的技能越多。</div>';
+    return `<div class="ab-head"><b>技能${helpQ(help, 'sv-sk')}</b><small class="muted">${cells.filter((c) => c.st === 'on').length}/${list.length} 生效</small></div><div class="skc-grid">${cells.map((c) => c.html).join('')}</div>`;
   }
 
   /** 候選人的能力格（兩欄小方塊）：圖示＋能力、數值靠右，下方細素質條＋素質 %（100% 金色） */
@@ -450,10 +464,7 @@ export class SurvivorPanel {
     if (action === 'svTab') this.tab = data.t;
     if (action === 'gearSel') this.gearSel = data.slot;
     if (action === 'equipAll') { quickEquipAll(this.ui); return; }
-    if (action === 'advPick') {
-      const a = CLASS_QUESTS[this.game.survivors.get(data.id)?.classId]?.adv.find((x) => x.id === data.adv);
-      if (a && confirm(`轉職為「${a.name}」？\n${a.desc}\n\n轉職是永久的，之後不能更換。`)) this.ui.result(this.game.survivors.chooseAdv(data.id, data.adv));
-    }
+    if (action === 'questOpen') { this.openQuest(data.id); return; }
     if (action === 'accept') this.ui.result(g.survivors.acceptCandidate(data.id));
     if (action === 'reject') this.ui.result(g.survivors.rejectCandidate(data.id));
     if (action === 'recruit') { this.autoHit = null; this.ui.result(g.survivors.recruitRoll()); }
@@ -591,11 +602,46 @@ export class SurvivorPanel {
     return `<b>工作（閒置在避難所時生效）</b><ul class="skill-list">${rows}</ul>`;
   }
 
-  /** v16：特質卡片 */
-  traitCard(sv) {
+  /** v16：特質（一行小標籤） */
+  traitRow(sv) {
     const list = this.game.survivors.traitsOf(sv);
     if (!list.length) return '';
-    return `<section class="sh-card"><h3>🧬 特質</h3><ul class="skill-list">${list.map((k) => `<li class="on"><b>${badge('tr', k, 18, TRAITS[k].icon)} ${TRAITS[k].name}</b>　${TRAITS[k].desc}</li>`).join('')}</ul></section>`;
+    return `<div class="trt"><b>特質</b>${list.map((k) => `<span>${badge('tr', k, 16, TRAITS[k].icon)}<b>${TRAITS[k].name}</b>${TRAITS[k].desc}</span>`).join('')}</div>`;
+  }
+
+  /** 轉職任務（一行）：三個步驟的進度，點開看完整內容；完成後亮起 */
+  questRow(sv) {
+    const svs = this.game.survivors;
+    const q = CLASS_QUESTS[sv.classId];
+    if (!q) return '';
+    const adv = svs.advOf(sv);
+    const ready = !adv && svs.questDone(sv);
+    const num = (st) => (st.key === 'farmMin' ? `${Math.floor(st.have / 60)}/${st.need / 60}時` : `${st.have}/${st.need}`);
+    const right = adv ? '<i class="ok">✓ 已轉職</i>' : ready ? '<i class="go">可以轉職</i>'
+      : !svs.questUnlocked(sv) ? `<i>Lv${svs.questLevel(sv)} 解鎖</i>`
+        : svs.questSteps(sv).map((st) => `<i class="${st.done ? 'ok' : ''}">${st.done ? '✓' : num(st)}</i>`).join('');
+    return `<button class="pq-row ${ready ? 'ready' : ''}" data-action="questOpen" data-id="${sv.id}">📜 <b>轉職：${adv ? adv.name : q.name}</b><span class="st">${right}</span>▸</button>`;
+  }
+
+  /** 轉職任務的完整內容（視窗） */
+  openQuest(id) {
+    const get = () => this.game.survivors.get(id);
+    if (!get()) return;
+    this.ui.modal.open({
+      title: `📜 轉職任務：${escapeHtml(get().name)}`,
+      body: this.questCard(get()),
+      onAction: (action, data, m) => {
+        if (action !== 'advPick') return;
+        this.pickAdv(data);
+        m.update(this.questCard(get()));
+        this.ui.refresh(true);
+      },
+    });
+  }
+
+  pickAdv(data) {
+    const a = CLASS_QUESTS[this.game.survivors.get(data.id)?.classId]?.adv.find((x) => x.id === data.adv);
+    if (a && confirm(`轉職為「${a.name}」？\n${a.desc}\n\n轉職是永久的，之後不能更換。`)) this.ui.result(this.game.survivors.chooseAdv(data.id, data.adv));
   }
 
   /** v16：個人任務與轉職 */
@@ -616,19 +662,18 @@ export class SurvivorPanel {
       return `<div class="spec ${pick ? 'pick' : ''}"><b>${badge('adv', a.id, 22, a.icon)} ${a.name}</b><small class="muted block">${a.desc}</small>${action}</div>`;
     }).join('');
     const sub = adv ? '（已轉職）' : !svs.questUnlocked(sv) ? `（Lv${lv} 解鎖）` : done ? '（已完成，可以轉職）' : '（三個步驟同時計算・完成後轉職）';
-    return `<section class="sh-card pq-card"><h3>📜 個人任務：${q.name} <small class="muted">${sub}</small></h3>${rows}
+    return `<section class="sh-card pq-card"><h3>${q.name} <small class="muted">${sub}</small></h3>${rows}
       <div class="label">${adv ? '已轉職' : '完成後可選擇的轉職（二選一，永久）'}</div><div class="spec-grid">${opts}</div></section>`;
   }
 
-  /** 右側（手機版為全頁）的倖存者詳情：概要／裝備／背包／技能 */
+  /** 右側（手機版為全頁）的倖存者詳情：裝備／能力技能／背包 */
   detailBody(id) {
     const g = this.game;
     const sv = g.survivors.get(id);
     if (!sv) return '<p class="muted">沒有倖存者。</p>';
     const cls = CLASSES[sv.classId];
     const s = g.survivors.stats(sv);
-    const tab = ['gear', 'overview', 'bag', 'skills'].includes(this.tab) ? this.tab : 'gear';
-    const skillSlots = g.survivors.skillSlots(sv);
+    const tab = ['gear', 'overview', 'bag'].includes(this.tab) ? this.tab : 'gear';
     const hp = g.survivors.hpOf(sv);
     const max = g.survivors.maxHp(sv);
     const load = g.survivors.bagLoad(sv);
@@ -661,23 +706,16 @@ export class SurvivorPanel {
         ${idle ? btn('⚡ 快速換裝', 'quickEquip', {}, { cls: 'btn-primary', title: '從倉庫與在家隊員的背包，每個部位換上戰力最高的裝備' }) : ''}
         ${idle ? btn('🧺 脫裝', 'quickUnequip', {}, { title: '卸下身上全部裝備放回倉庫（倉庫滿了放自己的背包）', disabled: !SLOT_KEYS.some((k) => sv.equipment[k]) }) : ''}
       </div>
-      <div class="sv-tabs">${tabBtn('gear', '裝備')}${tabBtn('overview', '能力')}${tabBtn('bag', `背包 ${eq.bagSlotsUsed(sv)}/${eq.bagSlotCap(sv)}`)}${tabBtn('skills', `技能 ${Math.min(skillSlots, cls.skills.length)}/${cls.skills.length}`)}</div>`;
-    const abHelp = `<div>素質越高，基礎能力與每次升級的成長越多；素質 100% 以金色顯示。</div><div>素質在招募時決定；建造「脫胎換骨還你漂漂重生器」後可以重新洗鍊。</div>${hurt ? '<div>受傷時有醫療站或醫生照護才會慢慢恢復，也可以直接用藥；重傷要回到 30% 生命才能行動。</div>' : ''}`;
-    const statsCard = `<div class="ab-head"><b>能力${sv.isLeader ? '' : helpQ(abHelp, 'sv-ab')}</b><small class="muted">成長 ×${g.survivors.growthMul(sv)}・暴傷 +${Math.round((s.critDmg - 1) * 100)}%${s.lifeSteal ? `・吸血 ${(s.lifeSteal * 100).toFixed(1)}%` : ''}</small>${sv.isLeader ? '' : this.avgQ(sv, '平均素質')}</div>${this.abilityCells(sv, s)}`;
+      <div class="sv-tabs">${tabBtn('gear', '裝備')}${tabBtn('overview', '能力技能')}${tabBtn('bag', `背包 ${eq.bagSlotsUsed(sv)}/${eq.bagSlotCap(sv)}`)}</div>`;
+    const abHelp = `<div>每升 1 級：生命 +${g.survivors.growthPerLevel(sv, 'hp').toFixed(1)}、攻擊 +${g.survivors.growthPerLevel(sv, 'atk').toFixed(1)}、防禦 +${g.survivors.growthPerLevel(sv, 'def').toFixed(1)}。</div><div>右上角的 % 是素質，素質越高，基礎能力與每次升級的成長越多；素質 100% 以金色顯示。</div><div>素質在招募時決定；建造「脫胎換骨還你漂漂重生器」後可以重新洗鍊。</div>${hurt ? '<div>受傷時有醫療站或醫生照護才會慢慢恢復，也可以直接用藥；重傷要回到 30% 生命才能行動。</div>' : ''}`;
+    const statsCard = `<div class="ab-head"><b>能力${helpQ(abHelp, 'sv-ab')}</b><small class="muted">成長 ×${g.survivors.growthMul(sv)}・暴傷 +${Math.round((s.critDmg - 1) * 100)}%${s.lifeSteal ? `・吸血 ${(s.lifeSteal * 100).toFixed(1)}%` : ''}</small>${sv.isLeader ? '' : this.avgQ(sv, '平均素質')}</div>${this.abilityCells(sv, s)}`;
     const canRb = !sv.isLeader && g.rebirth.level() > 0;
     const foot = sv.isLeader ? '' : `<div class="sv-acts2">${canRb ? btn('🧬 超渡他', 'rebirth', {}, { cls: 'rb-go', disabled: !idle, title: idle ? '' : '倖存者要在避難所內才能超渡' }) : ''}${btn('🚪 驅逐', 'dismiss', {}, { cls: 'btn-ghost', disabled: sv.status === 'exploring' })}</div>`;
     const bagCard = `<section class="sh-card">${this.bagHtml(sv)}</section>`;
-    const skills = cls.skills.map((sk, i) => {
-      const locked = i >= skillSlots;
-      const on = !locked && g.survivors.skillLevel(sv) >= sk.unlock;
-      return `<li class="${on ? 'on' : 'off'}"><b>${sk.name}</b>（Lv${sk.unlock}）${sk.desc}${locked ? ' <span class="tag">🔒 品級不足</span>' : ''}</li>`;
-    }).join('');
-    const skillsCard = `${this.questCard(sv)}<section class="sh-card"><h3>技能 <small class="muted">（品級可解放 ${skillSlots}/${cls.skills.length} 個）</small></h3><ul class="skill-list">${skills}</ul></section>`;
     const body = {
       gear: this.gearTab(sv),
-      overview: `${statsCard}${this.traitCard(sv)}${foot}`,
+      overview: `<div class="sv-ov">${statsCard}${this.skillCells(sv)}${this.traitRow(sv)}${this.questRow(sv)}${foot}</div>`,
       bag: bagCard,
-      skills: skillsCard,
     }[tab];
     // 滑動切換後的進場動畫（只播一次）
     const anim = this.swipeDir ? (this.swipeDir > 0 ? 'sv-in-next' : 'sv-in-prev') : '';

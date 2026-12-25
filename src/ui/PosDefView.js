@@ -9,6 +9,7 @@ import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js'
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { zombieArtCanvas, drawZombie, walkMs } from './zombieArt.js';
 import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame, drawSpot, drawBeam } from './turretArt.js';
+import { wavePlan, facHpAt, wallAt, eventAt, bindSlots, zombieHp, REPLAY_CAP } from './posDefReplay.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
@@ -35,15 +36,6 @@ const FAC_BASE = {
   mine1: [0.5, 0.55, 0.98], mine2: [0.5, 0.56, 0.98], mine3: [0.5, 0.5, 0.98],
   fence1: [0.5, 0.71, 0.98], fence2: [0.47, 0.68, 0.9], fence3: [0.48, 0.7, 0.97],
 };
-/** 重播到目前時間點，設施剩下的耐久比例（0～1）；舊戰報沒有紀錄時回傳 null */
-export function facHpAt(rep, key, w, f) {
-  const h = rep?.facHp?.[key];
-  if (!h || h[w] == null) return null;
-  const b = rep.broke?.[key];
-  if (b && (w > b[0] || (w === b[0] && f >= b[1]))) return 0;
-  const to = h[w + 1] ?? h[w];
-  return Math.max(0, h[w] + (to - h[w]) * Math.min(1, b && w === b[0] ? f / Math.max(0.01, b[1]) : f)) / 100;
-}
 /** 殭屍手繪圖（畫布，載入中為 null）；draw 以腳底為基準、等比縮放、面向左 */
 const zImg = (sp) => zombieArtCanvas(sp, '#e53935');
 function drawZ(ctx, sp, a, q, hh, act = 'idle', p = 0) {
@@ -76,7 +68,7 @@ export function openPosDef(ui, tab = '') {
   const now = Date.now();
   const v = {
     tab: tab || (g.pdef.phase(now) === 'live' ? 'live' : 'build'),
-    sel: null, fac: 'mg', card: null, trig: 'w4', lane: 'M', amt: 100, wave: 3,
+    sel: null, fac: 'mg', card: null, trig: 'w4', lane: 'M', amt: null, amtFor: '', asAmt: null, wave: 3,
     z: 1, tx: 0, ty: 0, replayAt: 0, mobile: mobileNow(), sig: '',
   };
   const m = ui.modal.open({ title: '🏰 陣地防線', body: '<div class="pd-root"></div>', wide: true, onAction: (a, d, h, el) => onAction(ui, v, a, d, el), onClose: () => stop(v) });
@@ -84,6 +76,21 @@ export function openPosDef(ui, tab = '') {
   v.m = m;
   v.root = m.body.querySelector('.pd-root');
   v.root.addEventListener('change', (e) => { const k = e.target?.dataset?.pd; if (k) v[k] = e.target.value; });
+  // 滑桿：拖曳時只更新數字、材料與按鈕，放開後才重繪
+  const slide = (e, done) => {
+    const r = e.target;
+    const kind = r?.dataset?.pdr;
+    if (!kind) return;
+    const n = Number(r.value) || 0;
+    if (kind === 'as') v.asAmt = n; else { v.amt = n; v.amtFor = r.dataset.t; }
+    v.drag = !done;
+    if (done) { v.sig = ''; refresh(ui, v); return; }
+    r.style.setProperty('--p', `${(n / (Number(r.max) || 1)) * 100}%`);
+    r.nextElementSibling.textContent = fmt(n);
+    r.closest('.pd-card').querySelector('.pd-dyn').innerHTML = kind === 'as' ? assistDyn(ui, n) : donDyn(ui, v, r.dataset.t);
+  };
+  v.root.addEventListener('input', (e) => slide(e, false));
+  v.root.addEventListener('change', (e) => slide(e, true));
   layout(ui, v);
   v.timer = setInterval(() => { if (!document.body.contains(v.root)) { stop(v); return; } tick(ui, v); }, 1000);
   const onChange = () => refresh(ui, v);
@@ -107,29 +114,30 @@ function showBoard(v) {
 function layout(ui, v) {
   const g = ui.game;
   v.mobile = mobileNow();
+  v.winW = window.innerWidth;
   const flags = g.pdef.flags().length;
   const tabs = [['build', '🛠️ 建造'], ['base', '🏕️ 基地'], ['tac', '🃏 戰術卡'], ['live', '📺 觀戰']]
     .map(([k, n]) => `<button class="pd-tab ${k === v.tab ? 'on' : ''}" data-action="pdTab" data-tab="${k}">${n}${k === 'build' && flags ? `<span class="dot">${flags}</span>` : ''}</button>`).join('');
-  v.root.innerHTML = `<div class="pd-hdr"></div><div class="pd-tabs">${tabs}</div><div class="pd-lay ${v.mobile ? 'mob' : ''}">${showBoard(v) ? '<div class="pd-left"></div>' : ''}<div class="pd-side"></div></div>`;
+  v.root.innerHTML = `<div class="pd-top"><div class="pd-tabs">${tabs}</div><div class="pd-hdr"></div></div><div class="pd-lay ${v.mobile ? 'mob' : ''}">${showBoard(v) ? '<div class="pd-left"></div>' : ''}<div class="pd-side"></div></div>`;
   v.sig = '';
   if (showBoard(v)) mountBoard(ui, v); else { cancelAnimationFrame(v.raf); v.board = null; }
   refresh(ui, v);
 }
 
 function tick(ui, v) {
-  if (v.mobile !== mobileNow()) { layout(ui, v); return; }
+  if (v.mobile !== mobileNow() || v.winW !== window.innerWidth) { layout(ui, v); return; }
   header(ui, v);
   refresh(ui, v);
 }
 
 /** 只有資料改變時才重繪側欄 */
 function refresh(ui, v) {
-  if (v.stopped) return;
+  if (v.stopped || v.drag) return;
   const g = ui.game;
   const now = Date.now();
   header(ui, v);
   const st = g.pdef.state;
-  const sig = JSON.stringify([v.tab, v.sel, v.fac, v.card, v.trig, v.lane, v.amt, v.wave, v.replayAt ? 1 : 0, g.pdef.phase(now), st, g.pdef.st.hand, g.pdef.st.today, g.pdef.st.free, Math.floor(now / 30000), g.state.player?.tokens, v.tab === 'tac' || v.tab === 'live' ? g.pdef.contrib(PosDefSystem.cycle(now)) : 0, v.tab === 'live' ? liveSig(g, v, now) : 0]);
+  const sig = JSON.stringify([v.tab, v.sel, v.fac, v.card, v.trig, v.lane, v.amt, v.amtFor, v.asAmt, v.wave, v.replayAt ? 1 : 0, g.pdef.phase(now), st, g.pdef.st.hand, g.pdef.st.today, g.pdef.st.free, Math.floor(now / 30000), g.state.player?.tokens, v.tab === 'tac' || v.tab === 'live' ? g.pdef.contrib(PosDefSystem.cycle(now)) : 0, v.tab === 'live' ? liveSig(g, v, now) : 0]);
   if (sig === v.sig) return;
   v.sig = sig;
   const side = v.root.querySelector('.pd-side');
@@ -194,16 +202,21 @@ const bgHtml = (sc) => `<div class="pd-bg" style="width:${sc.w}px;height:${sc.h}
 
 function mountBoard(ui, v) {
   const left = v.root.querySelector('.pd-left');
-  const px = v.mobile ? Math.min(560, window.innerWidth - 36) : 600;
+  // 網頁版：扣掉側欄與上方列後盡量放大；手機版：左右貼齊、加高（觀戰更高）
+  const ar = PD_BG.h / PD_BG.w;
+  const room = v.root.clientWidth - 24 - 12 - 380;
+  const px = v.mobile ? Math.min(700, v.root.clientWidth) : Math.round(Math.max(560, Math.min(room, (window.innerHeight - 170) / ar)));
   const sc = artScene(px);
   const VW = sc.w;
-  const VH = v.mobile ? Math.round(sc.h * 1.02) : sc.h;
-  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px">${bgHtml(sc)}<canvas width="${Math.round(sc.w * CV_R)}" height="${Math.round(sc.h * CV_R)}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
+  const cr = Math.min(CV_R, 2600 / sc.w); // 畫布太大時降低倍率，避免拖慢
+  const VH = v.mobile ? Math.round(Math.max(sc.h, window.innerHeight * (v.tab === 'live' ? 0.5 : 0.36))) : sc.h;
+  v.root.style.setProperty('--pd-h', `${VH}px`);
+  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px">${bgHtml(sc)}<canvas width="${Math.round(sc.w * cr)}" height="${Math.round(sc.h * cr)}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
   <div class="pd-mini"><div class="pd-mini-in" style="width:${sc.w}px;height:${sc.h}px;transform:scale(${(86 / sc.w).toFixed(4)},${(58 / sc.h).toFixed(4)})">${bgHtml(sc)}</div><i></i></div><div class="pd-zlv"></div><div class="pd-zctl"><button data-action="pdZoom" data-d="1">＋</button><button data-action="pdZoom" data-d="-1">－</button><button data-action="pdZoom" data-d="0">⟲</button></div><div class="pd-pop" hidden></div><div class="pd-banners"></div></div>`;
   const vp = left.querySelector('.pd-vp');
   const cv = left.querySelector('canvas');
   v.board = { sc, VW, VH, vp, cv, ctx: cv.getContext('2d'), zm: left.querySelector('.pd-zm'), mini: left.querySelector('.pd-mini i'), miniBox: left.querySelector('.pd-mini'), zlv: left.querySelector('.pd-zlv'), pop: left.querySelector('.pd-pop'), banners: left.querySelector('.pd-banners'), cache: null };
-  v.board.ctx.scale(CV_R, CV_R);
+  v.board.ctx.scale(cr, cr);
   // 建造時預設放大到可建造的區域；觀戰時看整片戰場
   if (v.tab === 'live') { v.z = 1.45; const [lx, ly] = sc.proj(0, 2); v.tx = VW / 2 - lx * v.z; v.ty = VH * 0.5 - ly * v.z; } else if (!v.zoomed) {
     const [gx, gy] = sc.proj(0, 6, 0);
@@ -218,7 +231,7 @@ function mountBoard(ui, v) {
 
 function clampView(v) {
   const b = v.board;
-  v.z = Math.max(1, Math.min(3, v.z));
+  v.z = Math.max(b.VH / b.sc.h, 1, Math.min(3, v.z));
   v.tx = Math.min(0, Math.max(b.VW - b.sc.w * v.z, v.tx));
   v.ty = Math.min(0, Math.max(b.VH - b.sc.h * v.z, v.ty));
 }
@@ -328,7 +341,7 @@ function showPop(ui, v) {
   if (s) {
     const need = PosDefSystem.needOf(v.sel, st);
     html = `<b>${PDEF_FACS[s.t].icon} ${branchName(s) || PDEF_FACS[s.t].name} Lv${s.lv}</b><div class="mu">第 ${r + 1} 排・第 ${c + 1} 格${need ? `・升級 ${Math.round(((s.pts || 0) / need) * 100)}%` : '・已滿級'}</div>${s.dmg ? '<div class="bad">⚠️ 受損（效果減半）</div>' : ''}
-      <div class="btns">${s.dmg ? `<button class="btn sm r" data-action="pdRepair" data-k="${v.sel}">🔧 修復</button>` : need ? `<button class="btn sm p" data-action="pdDonate" data-t="${v.sel}">捐獻 ${v.amt}</button>` : ''}${s.fl ? '' : `<button class="btn sm" data-action="pdFlag" data-k="${v.sel}">🚩 求援</button>`}<button class="btn sm" data-action="pdPopClose">✕</button></div>`;
+      <div class="btns">${s.dmg ? `<button class="btn sm r" data-action="pdRepair" data-k="${v.sel}">🔧 修復</button>` : need ? `<button class="btn sm p" data-action="pdDonate" data-t="${v.sel}" data-n="${Math.min(g.pdef.maxDonation(), PosDefSystem.nextNeed(v.sel, st))}">⬆ 升級 ${fmt(Math.min(g.pdef.maxDonation(), PosDefSystem.nextNeed(v.sel, st)))}</button>` : ''}${s.fl ? '' : `<button class="btn sm" data-action="pdFlag" data-k="${v.sel}">🚩 求援</button>`}<button class="btn sm" data-action="pdPopClose">✕</button></div>`;
   } else {
     html = `<b>空地</b><div class="mu">第 ${r + 1} 排・第 ${c + 1} 格</div>${open ? '<div>在右側選擇要建造的設施</div>' : `<div class="bad">🔒 升級防線後開放</div>`}<div class="btns"><button class="btn sm" data-action="pdPopClose">✕</button></div>`;
   }
@@ -407,6 +420,7 @@ function draw(ui, v, t) {
   ctx.fillRect(0, 0, sc.w, sc.h);
   const L = v.tab === 'live' ? live(g, v, now) : null;
   const pr = L?.rep ? progress(L, now) : null;
+  if (pr) bindSlots(L.rep, st.slots);
   const open = g.pdef.openRows(st);
   // 格子
   const diamond = (x, y, h, stroke, fill, dash) => {
@@ -463,7 +477,8 @@ function draw(ui, v, t) {
   v.aimT = t;
   const slotGeo = (x, y) => { const [lx, ly] = sc.proj(x - CELL_H, y + CELL_H); const [rx, ry] = sc.proj(x + CELL_H, y - CELL_H); return { tilt: (ry - ly) / (rx - lx), S: (rx - lx) * 0.49 }; };
   const smashed = new Set(pr ? L.rep.smashed || [] : []);
-  const hpNow = (key) => (pr ? facHpAt(L.rep, key, pr.w, pr.f) : null);
+  const cap = mob ? REPLAY_CAP.mobile : REPLAY_CAP.web;
+  const hpNow = (key) => (pr ? facHpAt(L.rep, key, pr.w, pr.f, cap) : null);
   const down = (key) => { const h = hpNow(key); return h === null ? !!pr && smashed.has(key) && pr.w >= 4 : h <= 0; };
   Object.entries(st.slots).forEach(([key, s]) => {
     const [c, r] = cellOf(key);
@@ -482,7 +497,7 @@ function draw(ui, v, t) {
       ctx.save(); ctx.shadowColor = '#000'; ctx.shadowBlur = 7; ctx.lineWidth = 0.8;
       diamond(x, y, CELL_H + 0.12, null, '#2b2a1fd9'); ctx.shadowBlur = 0; diamond(x, y, CELL_H + 0.12, '#6b6448aa', '#4a452f66'); ctx.restore();
       ctx.save();
-      if (s.dmg || down(key)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
+      if ((s.dmg && hpNow(key) === null) || down(key)) ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t / 200);
       if (tur) {
         const A = v.aim[key]; const G = slotGeo(x, y);
         drawTurret(ctx, turretKey(s), A ? A.a : REST, a, q, G.S, G.tilt, A ? A.kick : 0);
@@ -516,26 +531,15 @@ function draw(ui, v, t) {
   const fx = [];
   let wallNow = null;
   if (pr && L.rep.waves[pr.w]) {
-    const W = L.rep.waves[pr.w];
-    const cap = mob ? 120 : 250;
-    const N = Math.max(6, Math.min(cap, Math.round(W.n / 2)));
-    const lanes = L.rep.plan.lanes[pr.w] || [0, 6];
-    const killRate = W.n ? W.kills / W.n : 1;
-    const R = (i, kk) => { const s0 = Math.sin(i * 127.1 + kk * 311.7 + pr.w * 17.3) * 43758.5453; return s0 - Math.floor(s0); };
-    const mix = Object.keys(PDEF_ZT);
-    // v19.21：會攻擊的設施（照明、受損中的不算）；被打的殭屍顯示血條與攻擊特效
-    const guns = Object.entries(st.slots).filter(([key, s2]) => s2.t !== 'light' && !isTurret(s2.t) && !down(key)).map(([key, s2]) => { const [c, r] = cellOf(key); return { t: s2.t, x: COLS[c], y: ROWS[r] }; });
-    let leakN = 0; let hitN = 0;
-    for (let i = 0; i < N; i += 1) if (!(R(i, 4) < killRate)) leakN += 1;
-    for (let i = 0; i < N; i += 1) {
-      const sp = ZART[mix[Math.floor(R(i, 7) * (pr.w === 2 ? 3 : pr.w === 1 ? 2 : 4))]] || 'walker';
-      const ph0 = R(i, 2) * 0.25;
+    const P = wavePlan(L.rep, pr.w, cap);
+    // 正在被啃咬的設施（畫面上碰到的殭屍改播撲咬）
+    const bitten = Object.keys(P.cell).filter((key) => hpNow(key) > 0).map(cellOf);
+    for (const z of P.zs) {
+      const { i, kind, col, ph, dur, dies, dieAt } = z;
+      const sp = ZART[kind] || 'walker';
       // 每隻殭屍在這一波結束前（0.92）一定走到防線或被擊倒，不會留到下一波
-      const p = Math.max(0, (pr.f - ph0) / ((0.92 - ph0) * (0.8 + R(i, 3) * 0.2)));
+      const p = Math.max(0, (pr.f - ph) / dur);
       if (p <= 0) continue;
-      const dies = R(i, 4) < killRate;
-      const dieAt = 0.45 + R(i, 5) * 0.5;
-      const col = lanes[0] + R(i, 1) * (lanes[1] - lanes[0] + 1);
       const x0 = -14 + col * 4 + Math.sin(t / 700 + i) * 0.4;
       const pp = dies ? Math.min(p, dieAt) : Math.min(p, 1);
       const yy = Y0 + pp * (YW - Y0);
@@ -546,39 +550,32 @@ function draw(ui, v, t) {
       }
       if (!dies && p >= 1) {
         // 衝到防線：撲上去攻擊一下就消失（同時扣防線耐久）
-        hitN += 1;
         const kk = (p - 1) / 0.05;
         if (kk < 1) { const [a, q] = sc.proj(x0, YW - 0.5); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; drawZ(ctx, sp, a, q - kk * 4, zw * 1.1, 'bite', kk); ctx.globalAlpha = (1 - kk) * 0.9; ctx.fillStyle = '#ff5252'; ctx.font = `900 ${Math.round(11 * k + 5)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); ctx.restore(); }]); }
         continue;
       }
-      // 正在被攻擊：擊倒前一小段時間顯示血條與特效
-      const hw = 0.16;
-      const hp = dies && p > dieAt - hw ? Math.max(0, (dieAt - p) / hw) : 1;
+      // 血條只在被設施攻擊的這段時間下降
+      const hp = zombieHp(z, pr.f);
       const [a, q] = sc.proj(x0, yy);
       const bob = 0;
+      const bite = bitten.some(([c, r]) => Math.floor(col) === c && Math.abs(ROWS[r] - yy) <= 2);
       items.push([x0 + yy, () => {
-        drawZ(ctx, sp, a, q + bob, zw * 1.1, 'walk', t / walkMs(sp) + i * 0.37);
+        drawZ(ctx, sp, a, q + bob, zw * 1.1, bite ? 'bite' : 'walk', bite ? (t / 700 + i * 0.37) % 1 : t / walkMs(sp) + i * 0.37);
         if (hp < 1) {
           const bw = zw * 0.55; const by = q + bob - zw * 1.02;
           ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, by - 0.6, bw + 1.2, 2.8);
           ctx.fillStyle = hp < 0.35 ? '#ff5252' : '#ffb300'; ctx.fillRect(a - bw / 2, by, bw * hp, 1.6);
         }
       }]);
-      foes.push({ id: `${pr.w}:${i}`, x: x0, y: yy, hp });
-      if (hp < 1 && guns.length) {
-        // 依射程挑攻擊的設施：貼近的陷阱、火焰優先，遠的由機槍射擊
-        const RG = { mine: 4, spike: 4, fence: 4 };
-        const inR = guns.map((gg) => [gg, Math.hypot(gg.x - x0, gg.y - yy)]).filter(([gg, d]) => d <= RG[gg.t]).sort((m, n) => RG[m[0].t] - RG[n[0].t] || m[1] - n[1]);
-        const gsel = inR.length ? inR[i % Math.min(2, inR.length)][0] : null;
-        if (gsel && fx.length < (mob ? 10 : 16)) fx.push([gsel, x0, yy, i]);
-      }
+      foes.push({ id: `${pr.w}:${i}`, x: x0, y: yy, hp, z });
+      if (hp < 1 && st.slots[z.gun] && !isTurret(st.slots[z.gun].t)) { const [c, r] = cellOf(z.gun); fx.push([{ t: st.slots[z.gun].t, x: COLS[c], y: ROWS[r] }, x0, yy, i]); }
     }
-    wallNow = W.wallBefore - (W.wallBefore - W.wall) * (leakN ? Math.min(1, hitN / leakN) : Math.min(1, pr.f));
+    wallNow = wallAt(L.rep, pr.w, pr.f, cap);
     v.wallNow = wallNow;
     if (pr.w === 4) {
       const B = L.rep.plan.boss;
       const bp = Math.min(1, pr.f * 1.1);
-      const bk = L.rep.waves[4]?.leak > 0 ? 1 : 0.8;
+      const bk = P.bossHit ? 1 : 0.8;
       if (bp < bk || L.rep.held === false) {
         const bx = COLS[(L.rep.plan.lanes[4] || [2])[0] + 1] || 0;
         const by = Y0 + Math.min(bp, 1) * (YW - Y0);
@@ -608,7 +605,7 @@ function draw(ui, v, t) {
     const [c, r] = cellOf(key); const gx = COLS[c]; const gy = ROWS[r];
     const A = v.aim[key] = v.aim[key] || { a: REST, kick: 0, tid: null, shot: 0 };
     A.kick *= Math.exp(-adt * 14);
-    if (down(key) || s.dmg) return;
+    if (down(key) || (s.dmg && !(pr && hpNow(key) !== null))) return;
     if (s.t === 'light') {
       // 光圈平順移到目標；沒有敵人時在前方來回掃（建造頁光束調淡，不蓋住格子）
       const f = pickTarget(foes, gx, gy, TURRET_RANGE.light, A.tid, lit);
@@ -624,14 +621,18 @@ function draw(ui, v, t) {
       for (let n = 0; n < (s.lv >= 3 ? 2 : 1); n += 1) { const m = muzzleAt(turretKey(s), n, A.a, px, py, G.S, G.tilt); shots.push(() => { ctx.save(); if (!L) ctx.globalAlpha = 0.4; drawBeam(ctx, m, qx, qy - rr * 0.1, rr, G.S); ctx.restore(); }); }
       return;
     }
-    const z = pickTarget(foes, gx, gy, TURRET_RANGE[s.t], A.tid, taken);
+    // 重播：依走位安排，先瞄準下一隻，輪到牠時才開火；沒有安排時跟著最近的殭屍轉
+    const mine = foes.filter((f) => f.z.gun === key).sort((m, n) => m.z.hit[1] - n.z.hit[1])[0];
+    const near = mine && pr.f > mine.z.hit[0] - 0.05 ? mine : null;
+    const z = near || pickTarget(foes, gx, gy, TURRET_RANGE[s.t], A.tid, taken);
+    const firing = !!near && pr.f >= near.z.hit[0];
     A.tid = z?.id || null;
     if (!z) { [A.a] = turnTo(A.a, REST + Math.sin(t / 1700 + c * 1.3 + r) * 0.5, adt * 1.2); return; }
     taken[z.id] = (taken[z.id] || 0) + 1;
     const G = slotGeo(gx, gy); const [px, py] = sc.proj(gx, gy); const [zx, zy] = sc.proj(z.x, z.y);
-    const [na, off] = turnTo(A.a, angleTo(zx - px, zy - py, G.tilt), adt * 5.5);
+    const [na] = turnTo(A.a, angleTo(zx - px, zy - py, G.tilt), firing ? 9 : adt * 7);
     A.a = na;
-    if (off > 0.16) return;
+    if (!firing) return;
     const [hx, hy] = sc.proj(z.x, z.y, 1.6);
     const at = (n) => muzzleAt(turretKey(s), n, na, px, py, G.S, G.tilt);
     if (s.t === 'mg') {
@@ -671,17 +672,19 @@ function draw(ui, v, t) {
   else if (b.banners.innerHTML) b.banners.innerHTML = '';
 }
 
+const evT = (rep, e) => eventAt(rep, e, mobileNow() ? REPLAY_CAP.mobile : REPLAY_CAP.web);
+
 function waveWall(rep, pr) {
   const W = rep.waves[pr.w];
   if (!W) return rep.wallEnd;
-  return W.wallBefore + (W.wall - W.wallBefore) * Math.min(1, pr.f);
+  return wallAt(rep, pr.w, pr.f, mobileNow() ? REPLAY_CAP.mobile : REPLAY_CAP.web);
 }
 
 function banners(v, L, pr) {
   const b = v.board;
   const W = L.rep.waves[pr.w];
   const start = pr.f < 0.12 && W ? [[pr.w, 0, `☣ 第 ${pr.w + 1} 波・${W.name} ${fmt(W.n)} 隻來襲`, pr.w === 4 ? 'boss' : '']] : [];
-  const evs = [...start, ...(L.rep.events || []).filter((e) => e[3] !== 'cb' && e[3] !== 'brk' && e[0] === pr.w && pr.f >= e[1] && pr.f - e[1] < 0.18)].slice(-2);
+  const evs = [...start, ...(L.rep.events || []).filter((e) => e[3] !== 'cb' && e[3] !== 'brk' && e[0] === pr.w && pr.f >= evT(L.rep, e) && pr.f - evT(L.rep, e) < 0.18)].slice(-2);
   const html = evs.map((e, i) => `<div class="pd-ban ${e[3]} ${i ? 'b2' : ''}">${escapeHtml(e[2])}</div>`).join('');
   if (b.banners.dataset.h !== html) { b.banners.innerHTML = html; b.banners.dataset.h = html; }
 }
@@ -711,17 +714,64 @@ function costHtml(g, cost) {
   return Object.entries(cost).map(([k, n]) => { const have = Math.floor(amountOf(g.state, k)); return `<span class="${have < n ? 'bad' : ''}">${nm(k)} ${n}<small>／${fmt(have)}</small></span>`; }).join('');
 }
 
-function donateBox(ui, v, target, need) {
+/** 捐獻點數：沒指定時預設「補滿耐久」或「升到下一級」 */
+function donInfo(ui, v, target) {
   const g = ui.game;
-  const max = g.pdef.maxDonation();
-  const amt = Math.min(v.amt, max);
+  const st = g.pdef.state;
+  const have = g.pdef.maxDonation();
+  const total = PosDefSystem.totalNeed(target, st);
+  const max = Math.min(have, total);
+  const gap = target === 'wall' ? PosDefSystem.wallGap(st) : 0;
+  const next = PosDefSystem.nextNeed(target, st);
+  const def = Math.min(max, next || gap);
+  const amt = v.amtFor === target && v.amt != null ? Math.min(v.amt, max) : def;
+  return { have, total, max, gap, next, amt };
+}
+
+/** 隨滑桿變動的部分：使用材料與捐獻按鈕 */
+function donDyn(ui, v, target) {
+  const g = ui.game;
+  const { amt } = donInfo(ui, v, target);
   const pick = g.pdef.pickDonation(amt);
   const ex = g.pdef.st.ex;
-  const chips = [...Object.entries(pick.use).map(([k, n]) => `<button class="pd-mat" data-action="pdEx" data-k="${k}">${nm(k)}×${n}</button>`),
+  const chips = [...Object.entries(pick.use).map(([k, n]) => `<button class="pd-mat" data-action="pdEx" data-k="${k}">${nm(k)}×${fmt(n)}</button>`),
     ...ex.map((k) => `<button class="pd-mat off" data-action="pdEx" data-k="${k}">${nm(k)}</button>`)].join('') || '<span class="mu">沒有可以捐的材料</span>';
-  const amts = [50, 100, 200, 500].map((n) => `<button class="pd-amt ${v.amt === n ? 'on' : ''}" data-action="pdAmt" data-n="${n}">${n}</button>`).join('');
-  return `<div class="pd-don"><div class="pd-lb">捐獻點數</div><div class="pd-amts">${amts}<button class="pd-amt ${v.amt >= 99999 ? 'on' : ''}" data-action="pdAmt" data-n="99999">全部 ${fmt(max)}</button></div>
-  <div class="pd-lb">使用材料（點一下可排除）</div><div class="pd-mats">${chips}</div><div class="btns"><button class="btn p" data-action="pdDonate" data-t="${target}" ${pick.pts > 0 && need ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點</button></div></div>`;
+  const r = pick.pts > 0 ? g.pdef.previewDonate(target, pick.pts) : {};
+  const eff = [r.repaired ? (r.full ? '補滿耐久' : `耐久 +${fmt(r.repaired)}`) : '', r.up ? `升到 Lv${r.up}` : ''].filter(Boolean).join('、');
+  return `<div class="pd-mats">${chips}</div><button class="pd-go" data-action="pdDonate" data-t="${target}" data-n="${amt}" ${pick.pts > 0 ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點${eff ? `<small>→ ${eff}</small>` : ''}</button>`;
+}
+
+const slider = (kind, target, amt, max) => `<div class="pd-sl"><input type="range" min="0" max="${Math.max(1, max)}" value="${amt}" step="1" style="--p:${max ? (amt / max) * 100 : 0}%" data-pdr="${kind}" data-t="${target}" aria-label="捐獻點數" ${max ? '' : 'disabled'}><b>${fmt(amt)}</b></div>`;
+
+function donateBox(ui, v, target, need) {
+  if (!need) return '';
+  const st = ui.game.pdef.state;
+  const { total, max, gap, next, amt } = donInfo(ui, v, target);
+  const lv = target === 'wall' ? st.wall.lv : (st.base[target] || st.slots[target]).lv;
+  const pre = [];
+  if (gap) pre.push(['補滿耐久', gap]);
+  if (next) pre.push([`升到 Lv${lv + 1}`, next]);
+  if (max < total) pre.push(['全部捐', max]); else if (total > (next || gap)) pre.push(['升到最高', total]);
+  const btns = pre.map(([n, x]) => `<button class="${amt === x ? 'on' : ''}" data-action="pdAmt" data-t="${target}" data-n="${x}" ${x > max || !x ? 'disabled' : ''}>${n}<small>${fmt(x)} 點</small></button>`).join('');
+  return `<div class="pd-don"><div class="pd-pre">${btns}</div>${slider('don', target, amt, max)}<div class="pd-dyn">${donDyn(ui, v, target)}</div></div>`;
+}
+
+/** 一鍵支援：修復 → 補耐久 → 升級最接近完成的 */
+function assistDyn(ui, amt) {
+  const p = ui.game.pdef.assistPlan(amt);
+  const t = PosDefSystem.assistText(p);
+  return `<button class="pd-go" data-action="pdAssist" data-n="${amt}" ${p.total > 0 ? '' : 'disabled'}>支援 ${fmt(p.total)} 點${t ? `<small>→ ${t}</small>` : ''}</button>`;
+}
+
+function assistCard(ui, v) {
+  const g = ui.game;
+  const st = g.pdef.state;
+  const max = g.pdef.assistMax();
+  // 預設：修復、補滿耐久，再升級一座最接近完成的
+  const dmg = Object.keys(st.slots).filter((k) => st.slots[k].dmg).reduce((a, k) => a + pointsOf(g.pdef.repairCost(k, st)), 0);
+  const near = ['wall', ...PDEF_BASE_KEYS, ...Object.keys(st.slots)].map((k) => PosDefSystem.nextNeed(k, st) - (k === 'wall' ? PosDefSystem.wallGap(st) : 0)).filter((n) => n > 0).sort((a, b) => a - b)[0] || 0;
+  const amt = Math.min(max, v.asAmt ?? dmg + PosDefSystem.wallGap(st) + near);
+  return `<div class="pd-card pd-as"><h4>⚡ 一鍵支援${pdHelp('assist', '依序修復受損設施、補滿防線耐久，再升級離下一級最近的設施或建築。<br>用的是自己倉庫的材料；基地分頁排除的材料不會拿來捐。<br>點戰場上的格子可以建造，或單獨升級、投票、插旗求援。')}</h4>${slider('as', '', amt, max)}<div class="pd-dyn">${assistDyn(ui, amt)}</div></div>`;
 }
 
 function facDetail(ui, v, key) {
@@ -788,7 +838,7 @@ function buildTab(ui, v) {
   const st = g.pdef.state;
   let sel = '';
   if (v.sel) sel = st.slots[v.sel] ? facDetail(ui, v, v.sel) : buildCard(ui, v, v.sel);
-  else sel = `<div class="pd-card hint">👆 點戰場上的格子：空地可以建造，已有的設施可以捐獻升級、投票進化或插旗求援。</div>`;
+  else sel = assistCard(ui, v);
   return `${myCard(ui)}${sel}${flagsCard(ui)}${intelCard(ui, v)}`;
 }
 
@@ -906,7 +956,7 @@ function liveTab(ui, v) {
     const W = rep.waves[pr.w];
     const wl = v.wallNow ?? waveWall(rep, pr);
     const sums = rep.waves.slice(0, pr.w).map((w, i) => [i, 1, `✅ 第 ${i + 1} 波・${w.name}：擊殺 ${fmt(w.kills)} / ${fmt(w.n)}${w.leak ? `・${fmt(w.leak)} 隻衝到防線` : ''}`, 'win']);
-    const feed = [...(rep.events || []).filter((e) => e[0] < pr.w || (e[0] === pr.w && e[1] <= pr.f)), ...sums].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(-8).reverse().map((e) => `<div class="fe ${e[3]}">${escapeHtml(e[2])}</div>`).join('') || '<div class="mu">屍潮逼近中…</div>';
+    const feed = [...(rep.events || []).filter((e) => e[0] < pr.w || (e[0] === pr.w && evT(rep, e) <= pr.f)), ...sums].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(-8).reverse().map((e) => `<div class="fe ${e[3]}">${escapeHtml(e[2])}</div>`).join('') || '<div class="mu">屍潮逼近中…</div>';
     const shown = rep.waves.slice(0, pr.w).reduce((s, w) => s + w.kills, 0) + Math.round((W?.kills || 0) * Math.min(1, pr.f));
     const end = pr.done ? `<div class="pd-card ${rep.held ? 'win' : 'lose'}"><h4>${rep.held ? '🎉 守住了！' : '☠️ 防線失守'}</h4><div class="mu">擊殺 ${fmt(rep.kills)} / ${fmt(rep.total)} 隻・獎勵已自動發放（見事件紀錄與報告）</div></div>` : '';
     return `<div class="pd-card status"><div><div class="live"><i></i>${v.replayAt ? '重播' : '直播中'}・第 ${pr.w + 1} / 5 波・${W?.name || ''}</div><small>參與 ${rep.players} 人・擊殺 ${fmt(shown)} 隻</small></div><div style="flex:1;margin-left:10px"><small>防線耐久</small><div class="hpbig"><i style="width:${Math.max(0, (wl / rep.wallMax) * 100)}%"></i><span>${fmt(wl)} / ${fmt(rep.wallMax)}</span></div></div></div>
@@ -942,7 +992,7 @@ async function onAction(ui, v, a, d, el) {
     case 'pdPopClose': if (v.board) v.board.pop.hidden = true; v.sel = null; redo(); return;
     case 'pdSel': v.sel = d.k; if (v.tab !== 'build') { v.tab = 'build'; layout(ui, v); } else redo(); return;
     case 'pdFac': v.fac = d.f; redo(); return;
-    case 'pdAmt': v.amt = Number(d.n) || 100; redo(); return;
+    case 'pdAmt': v.amt = Number(d.n) || 0; v.amtFor = d.t; redo(); return;
     case 'pdBsel': v.bsel = d.k; redo(); return;
     case 'pdEx': g.pdef.toggleEx(d.k); g.save?.(); redo(); return;
     case 'pdCard': v.card = v.card === d.k ? null : d.k; redo(); return;
@@ -960,14 +1010,15 @@ async function onAction(ui, v, a, d, el) {
     case 'pdUnbook': toast(g.pdef.unbook(Number(d.i))); redo(); return;
     default: break;
   }
-  if (!['pdBuild', 'pdDonate', 'pdRepair', 'pdVote', 'pdFlag'].includes(a)) return;
+  if (!['pdBuild', 'pdDonate', 'pdAssist', 'pdRepair', 'pdVote', 'pdFlag'].includes(a)) return;
   if (v.busy) return;
   v.busy = true;
   if (el) el.disabled = true;
   try {
     let r;
     if (a === 'pdBuild') r = await g.pdef.build(d.k, v.fac);
-    if (a === 'pdDonate') r = await g.pdef.donate(d.t, v.amt >= 99999 ? 1e9 : v.amt);
+    if (a === 'pdDonate') { r = await g.pdef.donate(d.t, Number(d.n) || 0); if (r?.ok) v.amt = null; }
+    if (a === 'pdAssist') { r = await g.pdef.assist(Number(d.n) || 0); if (r?.ok) v.asAmt = null; }
     if (a === 'pdRepair') r = await g.pdef.repair(d.k);
     if (a === 'pdVote') r = await g.pdef.vote(d.k, d.s);
     if (a === 'pdFlag') r = await g.pdef.flag(d.k);

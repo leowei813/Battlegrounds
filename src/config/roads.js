@@ -15,6 +15,8 @@ export const ROADS = {
   mainFrac: 0.26,
   /** 支線跨河時有橋的比例（主幹道一律有橋） */
   subBridge: 0.35,
+  /** 兩座橋相距超過此距離（公尺）時，在中間補一座支線橋 */
+  bridgeGapM: 260,
   /** 主幹道上載具速度倍率 */
   mainSpeed: 1.5,
   /** 沿道路時每公里的時間、油耗與磨損再除以此值 */
@@ -92,7 +94,6 @@ export const ROAD_CLEAR_REWARD = {
 export const ROAD_REPAIR = {
   /** 選用存量較充足的材料（廢鐵稀缺度 ×1.0、鋼筋 ×0.66），木材為基本資源 */
   need: { wood: 600, scrap: 200, rebar: 80 },
-  step: { wood: [20, 100], scrap: [10, 50], rebar: [5, 20] },
   /** 每捐 1 份材料得到的金錢 */
   coinPer: { wood: 2.5, scrap: 5, rebar: 12.5 },
   /** 修復完成時每位捐獻者的獎勵 */
