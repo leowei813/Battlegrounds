@@ -2980,21 +2980,10 @@ button.za-pill { cursor: pointer; }
 .cs-ruin .cs-zflash { animation-name: cs-zfr; }
 @keyframes cs-zfr { 0% { opacity: 0; transform: scale(.3); } 15% { opacity: 1; transform: scale(1.15); } 70% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.3); } }
 
-/* v19.25：殭屍動作圖（5 格：站立、跨步一、跨步二、撲咬、倒地） */
-.zb-spr { --cw: calc(var(--zh) * 1.409); display: block; width: var(--cw); height: calc(var(--zh) * 1.227); background-size: 500% 100%; background-position: 0 0; background-repeat: no-repeat; }
 .zr-run { margin-left: 8px; top: -3px; }
 .zr-run .zr-body::before { content: ""; position: absolute; left: 24%; right: 24%; bottom: 1px; height: 7px; border-radius: 50%; background: var(--zg); opacity: .5; }
-.zr-run .zb-spr { position: relative; }
 .zr-run.walk .zr-body { animation: none; }
-.zr-run.walk .zb-spr { animation: zb-walk .62s step-end infinite; }
-.zr-run.walk .zb-spr.fast { animation-duration: .46s; }
-.zr-run.walk.speed .zb-spr { animation-duration: .38s; }
-.zr-lane:nth-child(even) .zb-spr { animation-delay: -.2s; }
-.zr-run.lunge .zb-spr { animation: none !important; background-position: 75% 0; }
-.zr-run.climb .zb-spr { background-position: 25% 0; }
 .zr-run.fall .zr-body, .zr-run.shoved .zr-body { animation: zr-drop .5s ease-out both; }
-.zr-run.fall .zb-spr, .zr-run.shoved .zb-spr { animation: zb-down 1.2s step-end both; }
-.zr-run.bitten .zb-spr { filter: drop-shadow(0 0 5px #ff1744) sepia(1) saturate(4) hue-rotate(-30deg); }
 /* v19.26：細緻動作圖（16 欄 × 4 列：走路、撲咬、倒地、待機） */
 .zb-fine { display: block; width: calc(var(--zh) * 1.714); height: calc(var(--zh) * 1.393); background-size: 1600% 400%; background-position: 0 100%; background-repeat: no-repeat; position: relative; }
 .zr-run .zb-fine { margin-left: calc(var(--zh) * -.06); margin-top: calc(var(--zh) * -.12); }
@@ -3011,8 +3000,6 @@ button.za-pill { cursor: pointer; }
 @keyframes zf-idle { from { background-position: 0 100%; } to { background-position: 53.3333% 100%; } }
 @keyframes zf-bite { from { background-position: 0 33.3333%; } to { background-position: 66.6667% 33.3333%; } }
 @keyframes zf-fall { 0% { background-position: 0 66.6667%; animation-timing-function: steps(11); } 45% { background-position: 73.3333% 66.6667%; animation-timing-function: step-end; } 72% { background-position: 73.3333% 66.6667%; animation-timing-function: steps(11); } 100% { background-position: 0 66.6667%; } }
-@keyframes zb-walk { 0%, 50% { background-position: 0 0; } 25% { background-position: 25% 0; } 75% { background-position: 50% 0; } 100% { background-position: 0 0; } }
-@keyframes zb-down { 0% { background-position: 75% 0; } 12%, 80% { background-position: 100% 0; } 90%, 100% { background-position: 0 0; } }
 @keyframes zr-drop { 0% { transform: translateY(-9px); } 60% { transform: translateY(2px); } 100% { transform: none; } }
 
 /* v19.27：陣地防線戰場放大 */
