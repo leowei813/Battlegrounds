@@ -371,7 +371,9 @@ export class PosDefSystem {
     const y = JSON.parse(JSON.stringify(x));
     const res = this.spread(y, pick.pts);
     if (res.used < pick.pts) pick = res.used > 0 ? this.pickDonation(res.used, reserve) : { use: {}, pts: 0 };
-    return { fixes, fixed, pick, ...res, total: pointsOf(reserve) + pick.pts };
+    const use = { ...reserve };
+    Object.entries(pick.use).forEach(([k, n]) => { use[k] = (use[k] || 0) + n; });
+    return { fixes, fixed, pick, ...res, use, total: pointsOf(reserve) + pick.pts };
   }
 
   /** 一鍵支援 */

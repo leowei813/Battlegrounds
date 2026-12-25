@@ -1,6 +1,6 @@
 import {
   PDEF, PDEF_FACS, PDEF_FAC_KEYS, PDEF_FAC_UP, PDEF_BRANCH, PDEF_COMBOS, PDEF_WALL, PDEF_BASE, PDEF_BASE_KEYS, PDEF_RADAR,
-  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM, facHpMax,
+  PDEF_ZT, PDEF_BOSS, PDEF_TRAITS, PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_TRIGGERS, PDEF_REWARD, PDEF_LVM, facHpMax, PDEF_POINTS,
 } from '../config/posDefense.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { RESOURCES } from '../config/constants.js';
@@ -138,7 +138,7 @@ function refresh(ui, v) {
   header(ui, v);
   const st = g.pdef.state;
   const sig = JSON.stringify([v.tab, v.sel, v.fac, v.card, v.trig, v.lane, v.amt, v.amtFor, v.asAmt, v.wave, v.replayAt ? 1 : 0, g.pdef.phase(now), st, g.pdef.st.hand, g.pdef.st.today, g.pdef.st.free, Math.floor(now / 30000), g.state.player?.tokens, v.tab === 'tac' || v.tab === 'live' ? g.pdef.contrib(PosDefSystem.cycle(now)) : 0, v.tab === 'live' ? liveSig(g, v, now) : 0]);
-  if (sig === v.sig) return;
+  if (sig === v.sig) { refreshMats(ui, v); return; }
   v.sig = sig;
   const side = v.root.querySelector('.pd-side');
   if (!side) return;
@@ -728,14 +728,36 @@ function donInfo(ui, v, target) {
   return { have, total, max, gap, next, amt };
 }
 
+/** 會用掉的材料：一種一格「名稱 −用量 剩 n」；ex＝排除的材料；click＝點一下排除／恢復。剩不到兩成或少於 50 個時標橘色 */
+function matHtml(g, use, ex = [], click = true) {
+  const tag = click ? 'button' : 'div';
+  const cell = (k, n, off) => {
+    const have = Math.floor(amountOf(g.state, k));
+    const left = have - n;
+    return `<${tag} class="pm ${off ? 'off' : left < have * 0.2 || left < 50 ? 'low' : ''}"${click ? ` data-action="pdEx" data-k="${k}"` : ''}><span>${nm(k)}</span><em>${off ? '不捐' : `−${fmt(n)}`}</em><small>剩 <b>${fmt(left)}</b></small></${tag}>`;
+  };
+  return [...Object.entries(use).filter(([, n]) => n > 0).map(([k, n]) => cell(k, n)), ...ex.map((k) => cell(k, 0, true))].join('');
+}
+
+/** 倉庫存量變動時，只更新「使用材料與按鈕」這一塊（不重畫滑桿） */
+function refreshMats(ui, v) {
+  const sig = JSON.stringify(Object.keys(PDEF_POINTS).map((k) => Math.floor(amountOf(ui.game.state, k))));
+  if (sig === v.matSig) return;
+  if (v.root.querySelector('.pd-dyn:active')) return; // 正按著按鈕，下一次再更新
+  v.matSig = sig;
+  v.root.querySelectorAll('.pd-side input[data-pdr]').forEach((r) => {
+    const box = r.closest('.pd-card')?.querySelector('.pd-dyn');
+    if (box) box.innerHTML = r.dataset.pdr === 'as' ? assistDyn(ui, Number(r.value) || 0) : donDyn(ui, v, r.dataset.t);
+  });
+}
+
 /** 隨滑桿變動的部分：使用材料與捐獻按鈕 */
 function donDyn(ui, v, target) {
   const g = ui.game;
   const { amt } = donInfo(ui, v, target);
   const pick = g.pdef.pickDonation(amt);
   const ex = g.pdef.st.ex;
-  const chips = [...Object.entries(pick.use).map(([k, n]) => `<button class="pd-mat" data-action="pdEx" data-k="${k}">${nm(k)}×${fmt(n)}</button>`),
-    ...ex.map((k) => `<button class="pd-mat off" data-action="pdEx" data-k="${k}">${nm(k)}</button>`)].join('') || '<span class="mu">沒有可以捐的材料</span>';
+  const chips = matHtml(g, pick.use, ex) || '<span class="mu">沒有可以捐的材料</span>';
   const r = pick.pts > 0 ? g.pdef.previewDonate(target, pick.pts) : {};
   const eff = [r.repaired ? (r.full ? '補滿耐久' : `耐久 +${fmt(r.repaired)}`) : '', r.up ? `升到 Lv${r.up}` : ''].filter(Boolean).join('、');
   return `<div class="pd-mats">${chips}</div><button class="pd-go" data-action="pdDonate" data-t="${target}" data-n="${amt}" ${pick.pts > 0 ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點${eff ? `<small>→ ${eff}</small>` : ''}</button>`;
@@ -760,7 +782,8 @@ function donateBox(ui, v, target, need) {
 function assistDyn(ui, amt) {
   const p = ui.game.pdef.assistPlan(amt);
   const t = PosDefSystem.assistText(p);
-  return `<button class="pd-go" data-action="pdAssist" data-n="${amt}" ${p.total > 0 ? '' : 'disabled'}>支援 ${fmt(p.total)} 點${t ? `<small>→ ${t}</small>` : ''}</button>`;
+  const mats = matHtml(ui.game, p.use, [], false);
+  return `${mats ? `<div class="pd-mats">${mats}</div>` : ''}<button class="pd-go" data-action="pdAssist" data-n="${amt}" ${p.total > 0 ? '' : 'disabled'}>支援 ${fmt(p.total)} 點${t ? `<small>→ ${t}</small>` : ''}</button>`;
 }
 
 function assistCard(ui, v) {

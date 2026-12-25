@@ -10279,6 +10279,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   Object.keys(pA.pdef.repairCost('0,4')).forEach((k) => pA.grant({ [k]: 500 }, true));
   const near0 = PDS.nextNeed('0,4', { ...pA.pdef.state, slots: { '0,4': { ...pA.pdef.state.slots['0,4'] } } });
   const pre = pA.pdef.assistPlan(cost0 + gap0 + near0);
+  assert(pointsOfCost(pre.use) === pre.total, '陣地防線：一鍵支援列出的材料包含修復花費，合計等於支援點數');
   assert(pre.fixed === 1 && pre.wall === 200 && pre.ups >= 1, '陣地防線：一鍵支援試算');
   const pa0 = pA.pdef.today(now0).pts;
   const wa0 = pA.state.resources.wood;

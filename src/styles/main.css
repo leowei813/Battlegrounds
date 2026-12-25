@@ -2396,9 +2396,11 @@ body.fx-on .ev-halo::after { animation: ev-halo 2.4s ease-out infinite; }
 .zr-track.zr-bg .zr-nm, .zr-track.zr-bg .zr-no { text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 /* v19.19：陣地防線基地頁籤（建築小卡＋詳細區）、捐獻排除材料 */
 .pd-lb { font-size: 12px; color: #bcaaa4; margin: 4px 0 4px; }
-.pd-mats { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
-.pd-mat { padding: 3px 9px; border-radius: 12px; border: 1px solid #8d6e6366; background: #3e2f2366; color: #efebe9; font-size: 12px; cursor: pointer; }
-.pd-mat.off { opacity: .45; text-decoration: line-through; }
+.pd-mats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px; margin-bottom: 7px; } .pd-mats > .mu { grid-column: 1 / -1; }
+.pm { display: flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 7px; border-radius: 7px; border: 1px solid #8d6e6366; background: #3e2f2366; color: #efebe9; font: inherit; font-size: 12px; text-align: left; white-space: nowrap; } button.pm { cursor: pointer; }
+.pm span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .pm em, .pm small { flex: none; font-size: 11.5px; } .pm em { font-style: normal; color: #ffcc80; } .pm small { color: #bcaaa4; } .pm small b { color: #aed581; font-weight: 600; }
+.pm.low { border-color: #ff8a65; } .pm.low small b { color: #ff8a65; }
+.pm.off { opacity: .5; border-style: dashed; } .pm.off span { text-decoration: line-through; } .pm.off em { color: inherit; }
 .bt-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .bt-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; padding: 7px 7px 8px; border-radius: 12px; border: 2px solid #ffffff14; background: #ffffff08; color: #efebe9; cursor: pointer; text-align: center; font: inherit; }
 .bt-tile.sel { border-color: #ffca28; box-shadow: 0 0 0 2px #ffca2833; background: #ffca280f; }
