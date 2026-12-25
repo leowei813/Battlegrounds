@@ -94,7 +94,6 @@ export const ROAD_CLEAR_REWARD = {
 export const ROAD_REPAIR = {
   /** 選用存量較充足的材料（廢鐵稀缺度 ×1.0、鋼筋 ×0.66），木材為基本資源 */
   need: { wood: 600, scrap: 200, rebar: 80 },
-  step: { wood: [20, 100], scrap: [10, 50], rebar: [5, 20] },
   /** 每捐 1 份材料得到的金錢 */
   coinPer: { wood: 2.5, scrap: 5, rebar: 12.5 },
   /** 修復完成時每位捐獻者的獎勵 */

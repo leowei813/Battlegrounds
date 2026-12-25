@@ -7,7 +7,7 @@ import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
 import { edgeLine } from '../map/roads.js';
 import { amountOf } from '../systems/costUtils.js';
-import { btn } from './components.js';
+import { btn, helpQ } from './components.js';
 import { openTeamPicker } from './TeamPicker.js';
 
 /** v19：道路事件（路障、車禍、損壞路段）的地圖圖示與視窗 */
@@ -47,27 +47,34 @@ function clearBody(g, e) {
     ${teamLine}<div class="btn-row">${btn(`${T.icon} 派隊清除`, 'revGo', {}, { cls: 'btn-danger', disabled: !can.ok })}</div>${can.ok ? '' : `<p class="muted">${escapeHtml(can.reason)}</p>`}`;
 }
 
-function repairBody(g, e) {
+/** 損壞路段的說明（收在標題旁的「?」） */
+function repairHelp(g, e) {
   const rv = g.roadEvents;
-  const T = ROAD_EVENT_TYPES[e.type];
   const st = rv.repair(e);
-  const medal = ['🥇', '🥈', '🥉'];
   const me = rv.me();
+  const rank = st.ranking.slice(0, 5).map((r, i) => `<div>${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${escapeHtml(r.n)}${r.p === me ? '（你）' : ''} ${r.u.toLocaleString()} 份</div>`).join('');
+  return `<div>${escapeHtml(ROAD_EVENT_TYPES[e.type].desc)}</div>
+    <div>距避難所 ${rv.distanceTo(e).toLocaleString()} 公尺，經過速度：載具 <b>×${ROAD_EVENT.damageSpeed}</b>、步行 <b>×${ROAD_EVENT.damageWalk}</b></div>
+    <div>每份獎勵：${Object.entries(ROAD_REPAIR.coinPer).map(([k, n]) => `${rv.nameOf(k)} 💰${n}`).join('、')}；修好時每位捐獻者再得 💰${ROAD_REPAIR.done.coins.toLocaleString()}</div>
+    <div>點材料可以排除不捐；倉庫不夠時有多少捐多少。你已捐 <b>${st.mine.toLocaleString()}</b> 份</div>${rank}`;
+}
+
+function repairBody(g, e, ex) {
+  const rv = g.roadEvents;
+  const st = rv.repair(e);
   const mats = Object.entries(ROAD_REPAIR.need).map(([k, need]) => {
-    const got = Math.min(need, Number(st.got[k]) || 0);
-    const have = amountOf(g.state, k);
-    const [a, b] = ROAD_REPAIR.step[k];
-    const full = got >= need;
-    const give = (n, cls) => btn(`捐 ${n}`, 'revGive', { k, n }, { cls: `btn-xs ${cls}`, disabled: full || have < Math.min(n, need - got) });
-    return card(`${rv.iconOf(k)} ${rv.nameOf(k)} ${got.toLocaleString()} / ${need.toLocaleString()}`, `<small class="muted">倉庫 ${Math.floor(have).toLocaleString()}・每份 💰${ROAD_REPAIR.coinPer[k]}</small><div class="btn-row">${full ? '<span class="pos">✓ 已捐滿</span>' : `${give(a, 'btn-primary')}${give(b, '')}`}</div>`);
+    const lack = Math.max(0, need - (Number(st.got[k]) || 0));
+    const have = Math.floor(amountOf(g.state, k));
+    const cls = !lack ? 'done' : ex.has(k) ? 'off' : have < lack ? 'low' : '';
+    return `<button class="${cls}" data-action="revEx" data-k="${k}" ${lack ? '' : 'disabled'}>${rv.iconOf(k)} ${rv.nameOf(k)} ${lack ? (have < lack && !ex.has(k) ? `${have}/${lack}` : lack) : '✓'}</button>`;
   }).join('');
-  const rank = st.ranking.slice(0, 5).map((r, i) => `<div class="ev-row${r.p === me ? ' me' : ''}"><span>${medal[i] || `${i + 1}.`} ${escapeHtml(r.n)}${r.p === me ? '（你）' : ''}</span><b>${r.u.toLocaleString()} 份</b></div>`).join('');
-  return `<p><span class="tag">🛠️ 修復中</span> ${zoneTag(e.lat, e.lon)}・距避難所 ${rv.distanceTo(e).toLocaleString()} 公尺・經過速度：載具 <b>×${ROAD_EVENT.damageSpeed}</b>、步行 <b>×${ROAD_EVENT.damageWalk}</b></p>
-    <p>${escapeHtml(T.desc)}</p>
-    <div class="bar"><div class="bar-fill" style="width:${Math.round(st.pct * 1000) / 10}%"></div><span>修復進度 ${Math.floor(st.pct * 100)}%・參與 ${st.ranking.length} 人</span></div>
-    <div class="ev-grid" style="margin-top:8px">${mats}</div>
-    <div class="ev-grid" style="margin-top:8px">${card('🎁 每次捐獻', '依捐獻份量得到 💰 金錢')}${card('🏁 完成獎勵', `所有捐獻者各得 💰${ROAD_REPAIR.done.coins.toLocaleString()}`)}${card('🙋 你已捐', `<b>${st.mine.toLocaleString()}</b> 份`)}</div>
-    ${rank ? `<div class="ev-sec">本段捐獻排行</div>${rank}` : ''}`;
+  const all = rv.donatePlan(e, 1, ex);
+  const half = rv.donatePlan(e, 0.5, ex);
+  const fills = Object.entries(ROAD_REPAIR.need).every(([k, n]) => (Number(st.got[k]) || 0) + (all.use[k] || 0) >= n);
+  const pct = Math.floor(st.pct * 100);
+  return `<div class="bar"><div class="bar-fill" style="width:${pct}%"></div><span>修復 ${pct}%・${st.ranking.length} 人</span></div>
+    <div class="rr-mats">${mats}</div>
+    <div class="rr-go">${btn('捐一半', 'revGive', { f: 0.5 }, { disabled: !half.coins })}${btn(`🛠️ ${fills ? '一鍵捐滿' : '全部捐出'} 💰${all.coins.toLocaleString()}`, 'revGive', { f: 1 }, { cls: 'btn-primary', disabled: !all.coins })}</div>`;
 }
 
 export function openRev(panel, id) {
@@ -75,22 +82,43 @@ export function openRev(panel, id) {
   const e = g.roadEvents?.get(id);
   if (!e) return;
   const T = ROAD_EVENT_TYPES[e.type];
+  const damage = e.type === 'damage';
+  const ex = new Set();
+  let busy = false;
+  let el = null;
+  // 標題列：區域標籤與說明（內容隨進度更新，不影響展開狀態）
+  const head = (cur) => {
+    const h = el?.querySelector('.modal-head h3');
+    if (!h) return;
+    if (!h.querySelector('.help-tip')) h.insertAdjacentHTML('beforeend', `${zoneTag(e.lat, e.lon)}${helpQ('', `rr-${id}`)}`);
+    h.querySelector('.help-tip').innerHTML = repairHelp(g, cur);
+  };
   const body = () => {
     const cur = g.roadEvents.get(id);
     if (!cur) return '<p class="muted">這個道路事件已經結束了。</p>';
-    return cur.type === 'damage' ? repairBody(g, cur) : clearBody(g, cur);
+    if (cur.type !== 'damage') return clearBody(g, cur);
+    head(cur);
+    return repairBody(g, cur, ex);
   };
-  ui.modal.open({
+  const m0 = ui.modal.open({
     title: `${T.icon} ${T.name}`,
     body: body(),
     live: body,
-    wide: true,
+    wide: !damage,
     onAction: (action, data, m) => {
       if (action === 'revGive') {
-        g.roadEvents.donate(e.id, data.k, Number(data.n)).then((r) => {
+        const cur = g.roadEvents.get(id);
+        if (busy || !cur) return;
+        busy = true;
+        g.roadEvents.donateMany(id, g.roadEvents.donatePlan(cur, Number(data.f) || 1, ex).use).then((r) => {
           ui.result(r);
           m.update(body());
-        });
+        }).finally(() => { busy = false; });
+        return;
+      }
+      if (action === 'revEx') {
+        if (ex.has(data.k)) ex.delete(data.k); else ex.add(data.k);
+        m.update(body());
         return;
       }
       if (action !== 'revGo') return;
@@ -111,4 +139,9 @@ export function openRev(panel, id) {
       });
     },
   });
+  if (damage && m0?.el) {
+    el = m0.el;
+    el.querySelector('.modal').classList.add('rr-modal');
+    head(e);
+  }
 }

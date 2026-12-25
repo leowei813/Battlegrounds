@@ -269,28 +269,49 @@ export class RoadEventSystem {
     return RESOURCES[key]?.icon || SUPPLIES[key]?.icon || '🔩';
   }
 
-  /** 捐獻：每捐 1 份得到金錢；材料湊齊時路段修好，所有捐獻者可領完成獎勵 */
+  /** 一鍵捐獻的內容：每種材料還差多少、倉庫有多少就捐多少；frac 為比例，ex 為排除的材料 */
+  donatePlan(e, frac = 1, ex = new Set()) {
+    const { got } = this.repair(e);
+    const use = {};
+    let coins = 0;
+    for (const [k, need] of Object.entries(ROAD_REPAIR.need)) {
+      const left = Math.max(0, need - (Number(got[k]) || 0));
+      const n = ex.has(k) ? 0 : Math.min(Math.ceil(left * frac), Math.floor(amountOf(this.game.state, k)));
+      if (n > 0) { use[k] = n; coins += n * (ROAD_REPAIR.coinPer[k] || 1); }
+    }
+    return { use, coins: Math.round(coins) };
+  }
+
+  /** 捐獻單一材料 */
   async donate(id, key, qty) {
+    const need = ROAD_REPAIR.need[key];
+    if (!need) return { ok: false, reason: '不需要這種材料' };
+    const e = this.get(id);
+    const n = Math.min(Math.max(1, Math.floor(Number(qty) || 0)), e ? Math.max(1, need - (Number(this.repair(e).got[key]) || 0)) : 1);
+    if (amountOf(this.game.state, key) < n) return { ok: false, reason: `${this.nameOf(key)}不足（需要 ${n}）` };
+    return this.donateMany(id, { [key]: n });
+  }
+
+  /** 捐獻（可一次多種材料）：每捐 1 份得到金錢；材料湊齊時路段修好，所有捐獻者可領完成獎勵 */
+  async donateMany(id, want) {
     const g = this.game;
     const e = this.get(id);
     if (!e || e.type !== 'damage') return { ok: false, reason: '這段路已經修好了' };
-    const need = ROAD_REPAIR.need[key];
-    if (!need) return { ok: false, reason: '不需要這種材料' };
-    const n = Math.max(1, Math.floor(Number(qty) || 0));
-    const left = need - (Number(this.repair(e).got[key]) || 0);
-    if (left <= 0) return { ok: false, reason: `${this.nameOf(key)}已經捐滿了` };
-    const give = Math.min(n, left);
-    if (amountOf(g.state, key) < give) return { ok: false, reason: `${this.nameOf(key)}不足（需要 ${give}）` };
+    const give = Object.entries(want).map(([k, n]) => [k, Math.min(Math.floor(Number(n) || 0), Math.floor(amountOf(g.state, k)))]).filter(([k, n]) => ROAD_REPAIR.need[k] && n > 0);
+    if (!give.length) return { ok: false, reason: '沒有可以捐的材料' };
     const me = this.me();
     const name = String(g.state.player?.name || '倖存者').slice(0, 16);
     const res = await g.shared.update(ROAD_EVENT.kind, e.rec, (d) => {
       const data = d && (Number(d.g) || 0) === e.gen ? { ...d } : { g: e.gen, got: {}, d: {}, hist: d?.hist || [] };
       if (d?.fixedAt && (Number(d.g) || 0) > e.gen) return { fail: '這段路已經修好了' };
       data.got = { ...(data.got || {}) };
-      const l2 = need - (Number(data.got[key]) || 0);
-      if (l2 <= 0) return { fail: `${this.nameOf(key)}已經捐滿了` };
-      const u = Math.min(give, l2);
-      data.got[key] = (Number(data.got[key]) || 0) + u;
+      const used = {};
+      let u = 0;
+      for (const [k, n] of give) {
+        const x = Math.min(n, ROAD_REPAIR.need[k] - (Number(data.got[k]) || 0));
+        if (x > 0) { data.got[k] = (Number(data.got[k]) || 0) + x; used[k] = x; u += x; }
+      }
+      if (!u) return { fail: give.length === 1 ? `${this.nameOf(give[0][0])}已經捐滿了` : '這些材料已經捐滿了' };
       data.d = { ...(data.d || {}) };
       data.d[me] = [name, (Number(data.d[me]?.[1]) || 0) + u];
       const full = Object.entries(ROAD_REPAIR.need).every(([k, v]) => (Number(data.got[k]) || 0) >= v);
@@ -301,17 +322,17 @@ export class RoadEventSystem {
         data.d = {};
         data.fixedAt = Date.now();
       }
-      return { data, result: { u, full } };
+      return { data, result: { used, u, full } };
     }, { lat: null, lon: null });
     if (!res.ok) return res;
-    const { u, full } = res.result;
-    payCost(g.state, { [key]: u });
-    const coins = Math.round(u * (ROAD_REPAIR.coinPer[key] || 1));
+    const { used, u, full } = res.result;
+    payCost(g.state, used);
+    const coins = Math.round(Object.entries(used).reduce((a, [k, n]) => a + n * (ROAD_REPAIR.coinPer[k] || 1), 0));
     g.grant({ coins });
     const s = g.state.stats;
     s.roadDonated = (s.roadDonated || 0) + u;
     this.cache = null;
-    g.log(`🛠️ 捐出 ${this.nameOf(key)} ×${u} 修復道路（💰${coins}）${full ? '，路段修好了！' : ''}`, 'success');
+    g.log(`🛠️ 捐出 ${Object.entries(used).map(([k, n]) => `${this.nameOf(k)} ×${n}`).join('、')} 修復道路（💰${coins}）${full ? '，路段修好了！' : ''}`, 'success');
     if (full) this.claimDone();
     g.bus.emit('map:changed');
     g.changed();

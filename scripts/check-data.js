@@ -2508,12 +2508,17 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const d1 = await gr.roadEvents.donate(dm.id, 'wood', 100);
   assert(d1.ok && d1.u === 100 && gr.state.player.coins === c1 + 100 * ROAD_REPAIR.coinPer.wood && gr.state.resources.wood === 4900, '捐獻材料修復道路並得到金錢');
   assert(gr.roadEvents.repair(dm).got.wood === 100, '捐獻進度全服共用');
-  let full = false;
-  for (const [k, v] of Object.entries(ROAD_REPAIR.need)) {
-    // eslint-disable-next-line no-await-in-loop
-    const r = await gr.roadEvents.donate(dm.id, k, v);
-    full = full || r.full;
-  }
+  // 一鍵捐獻：依缺口與倉庫計算、可排除材料、一次捐滿
+  const half = gr.roadEvents.donatePlan(dm, 0.5, new Set(['rebar']));
+  assert(half.use.wood === 250 && half.use.scrap === 100 && !half.use.rebar, '修路捐一半並可排除材料');
+  gr.state.resources.wood = 30;
+  assert(gr.roadEvents.donatePlan(dm).use.wood === 30, '倉庫不夠時有多少捐多少');
+  gr.state.resources.wood = 4900;
+  const pl = gr.roadEvents.donatePlan(dm);
+  const c2 = gr.state.player.coins;
+  const dAll = await gr.roadEvents.donateMany(dm.id, pl.use);
+  const full = dAll.full;
+  assert(dAll.coins === pl.coins && gr.state.player.coins === c2 + pl.coins + ROAD_REPAIR.done.coins && gr.state.resources.wood === 4400, '一鍵捐滿的金錢與扣除的材料正確');
   assert(full && !gr.roadEvents.list(Date.now() + 1000).some((e) => e.id === dm.id), '材料捐滿後路段修好');
   assert(gr.roadEvents.st.claimed.length === 1 && gr.roadEvents.claimDone() === 0, '修好時捐獻者領一次完成獎勵');
   const next = gr.roadEvents.list(Date.now() + 61 * 60000).find((e) => e.type === 'damage' && e.slot === dm.slot);
@@ -10170,6 +10175,24 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(pA.pdef.st.ex.includes(exK) && !pk2.use[exK], '陣地防線：排除的材料不會被拿去捐獻');
   pA.pdef.toggleEx(exK);
   assert(!pA.pdef.st.ex.includes(exK), '陣地防線：再點一次恢復使用該材料');
+  // 一鍵支援：修復 → 補耐久 → 升級最接近的
+  await pA.pdef.write((x) => { x.slots['0,4'].dmg = 1; x.slots['0,4'].fl = 'fix'; x.wall.hp -= 200; x.wall.pts = 0; return true; });
+  const gap0 = PDS.wallGap(pA.pdef.state);
+  const cost0 = pointsOfCost(pA.pdef.repairCost('0,4'));
+  Object.keys(pA.pdef.repairCost('0,4')).forEach((k) => pA.grant({ [k]: 500 }, true));
+  const near0 = PDS.nextNeed('0,4', { ...pA.pdef.state, slots: { '0,4': { ...pA.pdef.state.slots['0,4'] } } });
+  const pre = pA.pdef.assistPlan(cost0 + gap0 + near0);
+  assert(pre.fixed === 1 && pre.wall === 200 && pre.ups >= 1, '陣地防線：一鍵支援試算');
+  const pa0 = pA.pdef.today(now0).pts;
+  const wa0 = pA.state.resources.wood;
+  rr = await pA.pdef.assist(cost0 + gap0 + near0, now0);
+  assert(rr.ok && !pA.pdef.state.slots['0,4'].dmg && PDS.wallGap(pA.pdef.state) === 0 && pA.state.resources.wood <= wa0, '陣地防線：一鍵支援修復並補滿耐久');
+  assert(rr.pts === pre.total && pA.pdef.today(now0).pts === pa0 + rr.pts + PCFG.PDEF.helpBonus, '陣地防線：一鍵支援記入貢獻與求援');
+  const tn = PDS.totalNeed('eng', pA.pdef.state);
+  pA.state.resources.wood += 200000;
+  rr = await pA.pdef.donate('eng', 1e9, now0);
+  assert(rr.ok && PDS.totalNeed('eng', pA.pdef.state) === 0 && pointsOfCost(rr.use) < tn + 10, '陣地防線：捐獻不會超過升到最高需要的點數');
+  await pA.pdef.write((x) => { x.base.eng = { lv: 0, pts: 0 }; return true; });
   // 戰術卡
   assert(pA.pdef.claimFree(now0).ok && !pA.pdef.claimFree(now0).ok && pA.pdef.handCount() === 1, '陣地防線：每日免費普通卡');
   pA.state.player.tokens = 500;

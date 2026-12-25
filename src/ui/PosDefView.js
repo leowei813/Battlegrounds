@@ -68,7 +68,7 @@ export function openPosDef(ui, tab = '') {
   const now = Date.now();
   const v = {
     tab: tab || (g.pdef.phase(now) === 'live' ? 'live' : 'build'),
-    sel: null, fac: 'mg', card: null, trig: 'w4', lane: 'M', amt: 100, wave: 3,
+    sel: null, fac: 'mg', card: null, trig: 'w4', lane: 'M', amt: null, amtFor: '', asAmt: null, wave: 3,
     z: 1, tx: 0, ty: 0, replayAt: 0, mobile: mobileNow(), sig: '',
   };
   const m = ui.modal.open({ title: '🏰 陣地防線', body: '<div class="pd-root"></div>', wide: true, onAction: (a, d, h, el) => onAction(ui, v, a, d, el), onClose: () => stop(v) });
@@ -76,6 +76,21 @@ export function openPosDef(ui, tab = '') {
   v.m = m;
   v.root = m.body.querySelector('.pd-root');
   v.root.addEventListener('change', (e) => { const k = e.target?.dataset?.pd; if (k) v[k] = e.target.value; });
+  // 滑桿：拖曳時只更新數字、材料與按鈕，放開後才重繪
+  const slide = (e, done) => {
+    const r = e.target;
+    const kind = r?.dataset?.pdr;
+    if (!kind) return;
+    const n = Number(r.value) || 0;
+    if (kind === 'as') v.asAmt = n; else { v.amt = n; v.amtFor = r.dataset.t; }
+    v.drag = !done;
+    if (done) { v.sig = ''; refresh(ui, v); return; }
+    r.style.setProperty('--p', `${(n / (Number(r.max) || 1)) * 100}%`);
+    r.nextElementSibling.textContent = fmt(n);
+    r.closest('.pd-card').querySelector('.pd-dyn').innerHTML = kind === 'as' ? assistDyn(ui, n) : donDyn(ui, v, r.dataset.t);
+  };
+  v.root.addEventListener('input', (e) => slide(e, false));
+  v.root.addEventListener('change', (e) => slide(e, true));
   layout(ui, v);
   v.timer = setInterval(() => { if (!document.body.contains(v.root)) { stop(v); return; } tick(ui, v); }, 1000);
   const onChange = () => refresh(ui, v);
@@ -99,29 +114,30 @@ function showBoard(v) {
 function layout(ui, v) {
   const g = ui.game;
   v.mobile = mobileNow();
+  v.winW = window.innerWidth;
   const flags = g.pdef.flags().length;
   const tabs = [['build', '🛠️ 建造'], ['base', '🏕️ 基地'], ['tac', '🃏 戰術卡'], ['live', '📺 觀戰']]
     .map(([k, n]) => `<button class="pd-tab ${k === v.tab ? 'on' : ''}" data-action="pdTab" data-tab="${k}">${n}${k === 'build' && flags ? `<span class="dot">${flags}</span>` : ''}</button>`).join('');
-  v.root.innerHTML = `<div class="pd-hdr"></div><div class="pd-tabs">${tabs}</div><div class="pd-lay ${v.mobile ? 'mob' : ''}">${showBoard(v) ? '<div class="pd-left"></div>' : ''}<div class="pd-side"></div></div>`;
+  v.root.innerHTML = `<div class="pd-top"><div class="pd-tabs">${tabs}</div><div class="pd-hdr"></div></div><div class="pd-lay ${v.mobile ? 'mob' : ''}">${showBoard(v) ? '<div class="pd-left"></div>' : ''}<div class="pd-side"></div></div>`;
   v.sig = '';
   if (showBoard(v)) mountBoard(ui, v); else { cancelAnimationFrame(v.raf); v.board = null; }
   refresh(ui, v);
 }
 
 function tick(ui, v) {
-  if (v.mobile !== mobileNow()) { layout(ui, v); return; }
+  if (v.mobile !== mobileNow() || v.winW !== window.innerWidth) { layout(ui, v); return; }
   header(ui, v);
   refresh(ui, v);
 }
 
 /** 只有資料改變時才重繪側欄 */
 function refresh(ui, v) {
-  if (v.stopped) return;
+  if (v.stopped || v.drag) return;
   const g = ui.game;
   const now = Date.now();
   header(ui, v);
   const st = g.pdef.state;
-  const sig = JSON.stringify([v.tab, v.sel, v.fac, v.card, v.trig, v.lane, v.amt, v.wave, v.replayAt ? 1 : 0, g.pdef.phase(now), st, g.pdef.st.hand, g.pdef.st.today, g.pdef.st.free, Math.floor(now / 30000), g.state.player?.tokens, v.tab === 'tac' || v.tab === 'live' ? g.pdef.contrib(PosDefSystem.cycle(now)) : 0, v.tab === 'live' ? liveSig(g, v, now) : 0]);
+  const sig = JSON.stringify([v.tab, v.sel, v.fac, v.card, v.trig, v.lane, v.amt, v.amtFor, v.asAmt, v.wave, v.replayAt ? 1 : 0, g.pdef.phase(now), st, g.pdef.st.hand, g.pdef.st.today, g.pdef.st.free, Math.floor(now / 30000), g.state.player?.tokens, v.tab === 'tac' || v.tab === 'live' ? g.pdef.contrib(PosDefSystem.cycle(now)) : 0, v.tab === 'live' ? liveSig(g, v, now) : 0]);
   if (sig === v.sig) return;
   v.sig = sig;
   const side = v.root.querySelector('.pd-side');
@@ -186,16 +202,21 @@ const bgHtml = (sc) => `<div class="pd-bg" style="width:${sc.w}px;height:${sc.h}
 
 function mountBoard(ui, v) {
   const left = v.root.querySelector('.pd-left');
-  const px = v.mobile ? Math.min(560, window.innerWidth - 36) : 600;
+  // 網頁版：扣掉側欄與上方列後盡量放大；手機版：左右貼齊、加高（觀戰更高）
+  const ar = PD_BG.h / PD_BG.w;
+  const room = v.root.clientWidth - 24 - 12 - 380;
+  const px = v.mobile ? Math.min(700, v.root.clientWidth) : Math.round(Math.max(560, Math.min(room, (window.innerHeight - 170) / ar)));
   const sc = artScene(px);
   const VW = sc.w;
-  const VH = v.mobile ? Math.round(sc.h * 1.02) : sc.h;
-  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px">${bgHtml(sc)}<canvas width="${Math.round(sc.w * CV_R)}" height="${Math.round(sc.h * CV_R)}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
+  const cr = Math.min(CV_R, 2600 / sc.w); // 畫布太大時降低倍率，避免拖慢
+  const VH = v.mobile ? Math.round(Math.max(sc.h, window.innerHeight * (v.tab === 'live' ? 0.5 : 0.36))) : sc.h;
+  v.root.style.setProperty('--pd-h', `${VH}px`);
+  left.innerHTML = `<div class="pd-vp" style="width:${VW}px;height:${VH}px"><div class="pd-zm"><div class="pd-stage" style="width:${sc.w}px;height:${sc.h}px">${bgHtml(sc)}<canvas width="${Math.round(sc.w * cr)}" height="${Math.round(sc.h * cr)}" style="width:${sc.w}px;height:${sc.h}px"></canvas><div class="pd-tags"></div></div></div>
   <div class="pd-mini"><div class="pd-mini-in" style="width:${sc.w}px;height:${sc.h}px;transform:scale(${(86 / sc.w).toFixed(4)},${(58 / sc.h).toFixed(4)})">${bgHtml(sc)}</div><i></i></div><div class="pd-zlv"></div><div class="pd-zctl"><button data-action="pdZoom" data-d="1">＋</button><button data-action="pdZoom" data-d="-1">－</button><button data-action="pdZoom" data-d="0">⟲</button></div><div class="pd-pop" hidden></div><div class="pd-banners"></div></div>`;
   const vp = left.querySelector('.pd-vp');
   const cv = left.querySelector('canvas');
   v.board = { sc, VW, VH, vp, cv, ctx: cv.getContext('2d'), zm: left.querySelector('.pd-zm'), mini: left.querySelector('.pd-mini i'), miniBox: left.querySelector('.pd-mini'), zlv: left.querySelector('.pd-zlv'), pop: left.querySelector('.pd-pop'), banners: left.querySelector('.pd-banners'), cache: null };
-  v.board.ctx.scale(CV_R, CV_R);
+  v.board.ctx.scale(cr, cr);
   // 建造時預設放大到可建造的區域；觀戰時看整片戰場
   if (v.tab === 'live') { v.z = 1.45; const [lx, ly] = sc.proj(0, 2); v.tx = VW / 2 - lx * v.z; v.ty = VH * 0.5 - ly * v.z; } else if (!v.zoomed) {
     const [gx, gy] = sc.proj(0, 6, 0);
@@ -210,7 +231,7 @@ function mountBoard(ui, v) {
 
 function clampView(v) {
   const b = v.board;
-  v.z = Math.max(1, Math.min(3, v.z));
+  v.z = Math.max(b.VH / b.sc.h, 1, Math.min(3, v.z));
   v.tx = Math.min(0, Math.max(b.VW - b.sc.w * v.z, v.tx));
   v.ty = Math.min(0, Math.max(b.VH - b.sc.h * v.z, v.ty));
 }
@@ -320,7 +341,7 @@ function showPop(ui, v) {
   if (s) {
     const need = PosDefSystem.needOf(v.sel, st);
     html = `<b>${PDEF_FACS[s.t].icon} ${branchName(s) || PDEF_FACS[s.t].name} Lv${s.lv}</b><div class="mu">第 ${r + 1} 排・第 ${c + 1} 格${need ? `・升級 ${Math.round(((s.pts || 0) / need) * 100)}%` : '・已滿級'}</div>${s.dmg ? '<div class="bad">⚠️ 受損（效果減半）</div>' : ''}
-      <div class="btns">${s.dmg ? `<button class="btn sm r" data-action="pdRepair" data-k="${v.sel}">🔧 修復</button>` : need ? `<button class="btn sm p" data-action="pdDonate" data-t="${v.sel}">捐獻 ${v.amt}</button>` : ''}${s.fl ? '' : `<button class="btn sm" data-action="pdFlag" data-k="${v.sel}">🚩 求援</button>`}<button class="btn sm" data-action="pdPopClose">✕</button></div>`;
+      <div class="btns">${s.dmg ? `<button class="btn sm r" data-action="pdRepair" data-k="${v.sel}">🔧 修復</button>` : need ? `<button class="btn sm p" data-action="pdDonate" data-t="${v.sel}" data-n="${Math.min(g.pdef.maxDonation(), PosDefSystem.nextNeed(v.sel, st))}">⬆ 升級 ${fmt(Math.min(g.pdef.maxDonation(), PosDefSystem.nextNeed(v.sel, st)))}</button>` : ''}${s.fl ? '' : `<button class="btn sm" data-action="pdFlag" data-k="${v.sel}">🚩 求援</button>`}<button class="btn sm" data-action="pdPopClose">✕</button></div>`;
   } else {
     html = `<b>空地</b><div class="mu">第 ${r + 1} 排・第 ${c + 1} 格</div>${open ? '<div>在右側選擇要建造的設施</div>' : `<div class="bad">🔒 升級防線後開放</div>`}<div class="btns"><button class="btn sm" data-action="pdPopClose">✕</button></div>`;
   }
@@ -693,17 +714,64 @@ function costHtml(g, cost) {
   return Object.entries(cost).map(([k, n]) => { const have = Math.floor(amountOf(g.state, k)); return `<span class="${have < n ? 'bad' : ''}">${nm(k)} ${n}<small>／${fmt(have)}</small></span>`; }).join('');
 }
 
-function donateBox(ui, v, target, need) {
+/** 捐獻點數：沒指定時預設「補滿耐久」或「升到下一級」 */
+function donInfo(ui, v, target) {
   const g = ui.game;
-  const max = g.pdef.maxDonation();
-  const amt = Math.min(v.amt, max);
+  const st = g.pdef.state;
+  const have = g.pdef.maxDonation();
+  const total = PosDefSystem.totalNeed(target, st);
+  const max = Math.min(have, total);
+  const gap = target === 'wall' ? PosDefSystem.wallGap(st) : 0;
+  const next = PosDefSystem.nextNeed(target, st);
+  const def = Math.min(max, next || gap);
+  const amt = v.amtFor === target && v.amt != null ? Math.min(v.amt, max) : def;
+  return { have, total, max, gap, next, amt };
+}
+
+/** 隨滑桿變動的部分：使用材料與捐獻按鈕 */
+function donDyn(ui, v, target) {
+  const g = ui.game;
+  const { amt } = donInfo(ui, v, target);
   const pick = g.pdef.pickDonation(amt);
   const ex = g.pdef.st.ex;
-  const chips = [...Object.entries(pick.use).map(([k, n]) => `<button class="pd-mat" data-action="pdEx" data-k="${k}">${nm(k)}×${n}</button>`),
+  const chips = [...Object.entries(pick.use).map(([k, n]) => `<button class="pd-mat" data-action="pdEx" data-k="${k}">${nm(k)}×${fmt(n)}</button>`),
     ...ex.map((k) => `<button class="pd-mat off" data-action="pdEx" data-k="${k}">${nm(k)}</button>`)].join('') || '<span class="mu">沒有可以捐的材料</span>';
-  const amts = [50, 100, 200, 500].map((n) => `<button class="pd-amt ${v.amt === n ? 'on' : ''}" data-action="pdAmt" data-n="${n}">${n}</button>`).join('');
-  return `<div class="pd-don"><div class="pd-lb">捐獻點數</div><div class="pd-amts">${amts}<button class="pd-amt ${v.amt >= 99999 ? 'on' : ''}" data-action="pdAmt" data-n="99999">全部 ${fmt(max)}</button></div>
-  <div class="pd-lb">使用材料（點一下可排除）</div><div class="pd-mats">${chips}</div><div class="btns"><button class="btn p" data-action="pdDonate" data-t="${target}" ${pick.pts > 0 && need ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點</button></div></div>`;
+  const r = pick.pts > 0 ? g.pdef.previewDonate(target, pick.pts) : {};
+  const eff = [r.repaired ? (r.full ? '補滿耐久' : `耐久 +${fmt(r.repaired)}`) : '', r.up ? `升到 Lv${r.up}` : ''].filter(Boolean).join('、');
+  return `<div class="pd-mats">${chips}</div><button class="pd-go" data-action="pdDonate" data-t="${target}" data-n="${amt}" ${pick.pts > 0 ? '' : 'disabled'}>捐獻 ${fmt(pick.pts)} 點${eff ? `<small>→ ${eff}</small>` : ''}</button>`;
+}
+
+const slider = (kind, target, amt, max) => `<div class="pd-sl"><input type="range" min="0" max="${Math.max(1, max)}" value="${amt}" step="1" style="--p:${max ? (amt / max) * 100 : 0}%" data-pdr="${kind}" data-t="${target}" aria-label="捐獻點數" ${max ? '' : 'disabled'}><b>${fmt(amt)}</b></div>`;
+
+function donateBox(ui, v, target, need) {
+  if (!need) return '';
+  const st = ui.game.pdef.state;
+  const { total, max, gap, next, amt } = donInfo(ui, v, target);
+  const lv = target === 'wall' ? st.wall.lv : (st.base[target] || st.slots[target]).lv;
+  const pre = [];
+  if (gap) pre.push(['補滿耐久', gap]);
+  if (next) pre.push([`升到 Lv${lv + 1}`, next]);
+  if (max < total) pre.push(['全部捐', max]); else if (total > (next || gap)) pre.push(['升到最高', total]);
+  const btns = pre.map(([n, x]) => `<button class="${amt === x ? 'on' : ''}" data-action="pdAmt" data-t="${target}" data-n="${x}" ${x > max || !x ? 'disabled' : ''}>${n}<small>${fmt(x)} 點</small></button>`).join('');
+  return `<div class="pd-don"><div class="pd-pre">${btns}</div>${slider('don', target, amt, max)}<div class="pd-dyn">${donDyn(ui, v, target)}</div></div>`;
+}
+
+/** 一鍵支援：修復 → 補耐久 → 升級最接近完成的 */
+function assistDyn(ui, amt) {
+  const p = ui.game.pdef.assistPlan(amt);
+  const t = PosDefSystem.assistText(p);
+  return `<button class="pd-go" data-action="pdAssist" data-n="${amt}" ${p.total > 0 ? '' : 'disabled'}>支援 ${fmt(p.total)} 點${t ? `<small>→ ${t}</small>` : ''}</button>`;
+}
+
+function assistCard(ui, v) {
+  const g = ui.game;
+  const st = g.pdef.state;
+  const max = g.pdef.assistMax();
+  // 預設：修復、補滿耐久，再升級一座最接近完成的
+  const dmg = Object.keys(st.slots).filter((k) => st.slots[k].dmg).reduce((a, k) => a + pointsOf(g.pdef.repairCost(k, st)), 0);
+  const near = ['wall', ...PDEF_BASE_KEYS, ...Object.keys(st.slots)].map((k) => PosDefSystem.nextNeed(k, st) - (k === 'wall' ? PosDefSystem.wallGap(st) : 0)).filter((n) => n > 0).sort((a, b) => a - b)[0] || 0;
+  const amt = Math.min(max, v.asAmt ?? dmg + PosDefSystem.wallGap(st) + near);
+  return `<div class="pd-card pd-as"><h4>⚡ 一鍵支援${pdHelp('assist', '依序修復受損設施、補滿防線耐久，再升級離下一級最近的設施或建築。<br>用的是自己倉庫的材料；基地分頁排除的材料不會拿來捐。<br>點戰場上的格子可以建造，或單獨升級、投票、插旗求援。')}</h4>${slider('as', '', amt, max)}<div class="pd-dyn">${assistDyn(ui, amt)}</div></div>`;
 }
 
 function facDetail(ui, v, key) {
@@ -770,7 +838,7 @@ function buildTab(ui, v) {
   const st = g.pdef.state;
   let sel = '';
   if (v.sel) sel = st.slots[v.sel] ? facDetail(ui, v, v.sel) : buildCard(ui, v, v.sel);
-  else sel = `<div class="pd-card hint">👆 點戰場上的格子：空地可以建造，已有的設施可以捐獻升級、投票進化或插旗求援。</div>`;
+  else sel = assistCard(ui, v);
   return `${myCard(ui)}${sel}${flagsCard(ui)}${intelCard(ui, v)}`;
 }
 
@@ -924,7 +992,7 @@ async function onAction(ui, v, a, d, el) {
     case 'pdPopClose': if (v.board) v.board.pop.hidden = true; v.sel = null; redo(); return;
     case 'pdSel': v.sel = d.k; if (v.tab !== 'build') { v.tab = 'build'; layout(ui, v); } else redo(); return;
     case 'pdFac': v.fac = d.f; redo(); return;
-    case 'pdAmt': v.amt = Number(d.n) || 100; redo(); return;
+    case 'pdAmt': v.amt = Number(d.n) || 0; v.amtFor = d.t; redo(); return;
     case 'pdBsel': v.bsel = d.k; redo(); return;
     case 'pdEx': g.pdef.toggleEx(d.k); g.save?.(); redo(); return;
     case 'pdCard': v.card = v.card === d.k ? null : d.k; redo(); return;
@@ -942,14 +1010,15 @@ async function onAction(ui, v, a, d, el) {
     case 'pdUnbook': toast(g.pdef.unbook(Number(d.i))); redo(); return;
     default: break;
   }
-  if (!['pdBuild', 'pdDonate', 'pdRepair', 'pdVote', 'pdFlag'].includes(a)) return;
+  if (!['pdBuild', 'pdDonate', 'pdAssist', 'pdRepair', 'pdVote', 'pdFlag'].includes(a)) return;
   if (v.busy) return;
   v.busy = true;
   if (el) el.disabled = true;
   try {
     let r;
     if (a === 'pdBuild') r = await g.pdef.build(d.k, v.fac);
-    if (a === 'pdDonate') r = await g.pdef.donate(d.t, v.amt >= 99999 ? 1e9 : v.amt);
+    if (a === 'pdDonate') { r = await g.pdef.donate(d.t, Number(d.n) || 0); if (r?.ok) v.amt = null; }
+    if (a === 'pdAssist') { r = await g.pdef.assist(Number(d.n) || 0); if (r?.ok) v.asAmt = null; }
     if (a === 'pdRepair') r = await g.pdef.repair(d.k);
     if (a === 'pdVote') r = await g.pdef.vote(d.k, d.s);
     if (a === 'pdFlag') r = await g.pdef.flag(d.k);
