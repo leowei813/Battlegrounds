@@ -30,7 +30,7 @@ import { AUTO_HOME_LABEL } from '../../systems/AutoHomeSystem.js';
 import { PLASTIC_SPOTS } from '../../systems/LootStock.js';
 import { openRev } from '../RoadEventView.js';
 import {
-  eventPins, openBoss, openBz, mevListHtml, openMev,
+  eventPins, openBoss, openBz, mevListHtml, limitedGo,
 } from '../EventModeView.js';
 import { openTeamPicker } from '../TeamPicker.js';
 import { openMessages, unreadCount } from '../MessageDialog.js';
@@ -412,7 +412,9 @@ export class MapPanel {
     this.overlay.classList.toggle('alerting', has && this.game.shelter.alert);
     if (html !== this.lastOverlay) {
       this.lastOverlay = html;
+      const top = this.overlay.querySelector('.mev-rows')?.scrollTop || 0;
       this.overlay.innerHTML = html;
+      if (top) this.overlay.querySelector('.mev-rows')?.scrollTo(0, top); // 更新剩餘時間時保留捲動位置
     }
   }
 
@@ -715,7 +717,11 @@ export class MapPanel {
       this.renderOverlay();
       return;
     }
-    if (action === 'openMev') { openMev(this, data.id); return; }
+    if (action === 'limitedGo') {
+      limitedGo(this, data.key);
+      this.renderOverlay();
+      return;
+    }
     if (action === 'gotoShelter' && sh) this.service.focus(sh.lat, sh.lon);
     if (action === 'messages') openMessages(this.ui);
     if (action === 'chat') this.ui.chatView.toggle();

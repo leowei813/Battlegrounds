@@ -10401,6 +10401,23 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(wallBar(0.55).pct === 55 && wallBar(0).pct === 0 && wallBar(-1).pct === 0 && wallBar(NaN).pct === 0, '圍牆長條：長度等於剩餘耐久');
 }
 
+{
+  // v19.27.1：限時清單（世界王、空投、地圖事件）
+  const { limitedList } = await import('../src/ui/EventModeView.js');
+  const now = 1e12;
+  const at = (id, km, x = {}) => ({ id, lat: 25 + km / 111, lon: 121.5, landAt: now - 1, npcAt: now + 6e5, expireAt: now + 9e5, ...x });
+  const drops = [at('far', 2), at('taken', 0.1), at('near', 0.5), at('fall', 1, { landAt: now + 6e4 * 5 })];
+  const fake = {
+    shelter: { primary: () => ({ lat: 25, lon: 121.5 }) },
+    worldBoss: { active: () => ({ id: 'b', name: '惡鬼', lat: 25.03, lon: 121.5, end: now + 3 * 3600000 }) },
+    airdrop: { list: () => drops, status: (d) => ({ state: d.id === 'taken' ? 'taken' : d.landAt > now ? 'falling' : 'landed' }) },
+  };
+  const l = limitedList(fake, now);
+  assert(l.map((x) => x.id).join() === 'b,near,fall,far', '限時清單：世界王在最前，空投由近到遠，被拿走的不列');
+  assert(l[0].time === '3 時' && l[1].time === '10 分' && l[2].time === '5 分後', '限時清單：剩餘時間與降落時間');
+  assert(limitedList({}, now).length === 0, '限時清單：沒有事件時是空的');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);
