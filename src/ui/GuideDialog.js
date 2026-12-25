@@ -2,6 +2,7 @@
  * 📖 遊戲說明：改版後第一次登入自動顯示，設定頁可以重複查看。
  * 內容：新地圖與 NPC 據點（v18）＋基本玩法。
  */
+import { freeMoveLeft } from '../systems/freeMove.js';
 import { NPC_BASE } from '../config/npcs.js';
 
 /** 說明的版本：內容大改時提高，讓所有人再看一次 */
@@ -73,7 +74,7 @@ export function openGuide(ui, { tab = 'new', onClose } = {}) {
   let cur = tab;
   const body = () => {
     const t = TABS.find((x) => x.id === cur) || TABS[0];
-    const reloc = g.state.freeRelocate ? `<div class="guide-reloc">🏠 地圖已重新規劃（v18）：你有<b>一次免費</b>重新選擇避難所的機會（任何區域都可以），設施、資源、防禦建築全部保留。
+    const reloc = freeMoveLeft(g.state) ? `<div class="guide-reloc">🏠 地圖已重新規劃（v18）：你有<b>一次免費</b>重新選擇避難所的機會（任何區域都可以），設施、資源、防禦建築全部保留（3 天內有效）。
       <div class="btn-row"><button class="btn btn-primary" data-action="relocGo">前往選擇位置</button><button class="btn btn-ghost" data-action="relocLater">稍後再說</button><button class="btn btn-ghost" data-action="relocSkip">留在原地</button></div></div>` : '';
     return `<div class="guide"><div class="chips guide-tabs">${TABS.map((x) => `<button class="chip ${x.id === cur ? 'active' : ''}" data-action="guideTab" data-t="${x.id}">${x.name}</button>`).join('')}</div>
       <div class="guide-body">${t.html}</div>${reloc}</div>`;

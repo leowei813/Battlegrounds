@@ -1,3 +1,4 @@
+import { freeMoveLeft } from '../../systems/freeMove.js';
 import { fmtQty } from '../../utils/math.js';
 import { LOCK_ITEM } from '../../config/rebirth.js';
 import { RARITY_ORDER } from '../../config/equipment.js';
@@ -392,7 +393,7 @@ export class MapPanel {
     // v19.27.1：右側按鈕可以縮小，縮小後只留戰報與聊天
     const fold = !!st.settings?.mapToolsFold;
     const html = `
-      ${has ? (st.freeRelocate ? '<div class="map-hint reloc">🏠 地圖已重新規劃：點任何區域的建築都可以<b>免費</b>重新選擇避難所（全部保留）</div>' : '') : '<div class="map-hint">👆 點選地圖上<b>安全區</b>的建築，將它設為你的<b>避難所</b></div>'}
+      ${has ? (freeMoveLeft(st) ? `<div class="map-hint reloc">🏠 地圖已重新規劃：點任何區域的建築都可以<b>免費</b>重新選擇避難所（全部保留，剩 ${formatDuration(freeMoveLeft(st))}）</div>` : '') : '<div class="map-hint">👆 點選地圖上<b>安全區</b>的建築，將它設為你的<b>避難所</b></div>'}
       <div class="map-tools ${fold ? 'fold' : ''}">
         ${btn(fold ? '▼' : '▲', 'mapToolsFold', {}, { cls: `mt-fold ${fold && this.game.shelter.alert ? 'warn' : ''}`, title: fold ? '展開按鈕' : '縮小：只留戰報與聊天' })}
         ${btn(mapIc('Shelter', '🏰'), 'gotoShelter', {}, { cls: 'btn-icon', disabled: !has, title: '回到避難所' })}
@@ -942,7 +943,7 @@ export class MapPanel {
         if (!ce.ok) establish += `<small class="block neg">🚫 ${escapeHtml(ce.reason)}</small>`;
       }
       // v18：改版後一次免費重新選擇避難所（v18.2：不限區域）
-      if (g.state.freeRelocate) {
+      if (freeMoveLeft(g.state)) {
         const fm = g.shelter.canFreeMove(poi);
         actions.push(btn('🏠 免費搬到這裡', 'freeMove', {}, { cls: 'btn-primary', disabled: !fm.ok, title: fm.reason || '' }));
         if (!fm.ok) establish = `<small class="block muted">🏠 免費重選避難所：${escapeHtml(fm.reason)}</small>`;

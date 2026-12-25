@@ -87,6 +87,22 @@ export function roadNet() {
     const jt = main1[i] || main2[j] ? 0.4 : 1;
     nodes.set(key(i, j), { key: key(i, j), i, j, x: p[0] + w[0] + (rhash(i, j, 31) - 0.5) * ROADS.jitter * jt, y: p[1] + w[1] + (rhash(i, j, 32) - 0.5) * ROADS.jitter * jt });
   }));
+  // 落在河裡的路口移到較近的岸邊（路不會沿著河走）
+  nodes.forEach((n) => {
+    if (n.y < 0 || n.y > WORLD_H) return;
+    for (let k = 0; k < 4; k += 1) {
+      let d = Infinity; let c = null;
+      for (let i = 1; i < river.length; i += 1) {
+        const [ax, ay] = river[i - 1]; const dx = river[i][0] - ax; const dy = river[i][1] - ay;
+        const t = Math.max(0, Math.min(1, ((n.x - ax) * dx + (n.y - ay) * dy) / (dx * dx + dy * dy)));
+        const q = [ax + dx * t, ay + dy * t]; const l = Math.hypot(n.x - q[0], n.y - q[1]);
+        if (l < d) { d = l; c = q; }
+      }
+      if (d >= ROADS.bankM - 0.5) break;
+      const u = d > 0.5 ? [(n.x - c[0]) / d, (n.y - c[1]) / d] : [1, 0];
+      n.x = c[0] + u[0] * ROADS.bankM; n.y = c[1] + u[1] * ROADS.bankM;
+    }
+  });
   const edges = new Map();
   const adj = new Map();
   /** 被河切斷的支線：補橋的候選，沒補到的就不存在 */
@@ -120,6 +136,7 @@ export function roadNet() {
     const A = nodes.get(a); const B = nodes.get(b);
     if (A && B) add(A, B, `${p.key}d`, false, true);
   });
+  const gone = [];
   // 拿掉部分支線：形成丁字路口、死巷與大小不一的街廓；拿掉後兩端仍要在 8 段路以內互通
   const unlink = (e) => { [e.a, e.b].forEach((k) => { adj.set(k, adj.get(k).filter((x) => x.e !== e)); }); };
   const near = (from, to, max) => {
@@ -135,7 +152,7 @@ export function roadNet() {
     .sort((a, b) => (a.id < b.id ? -1 : 1)).forEach((e) => {
       const back = [adj.get(e.a), adj.get(e.b)];
       unlink(e);
-      if (near(e.a, e.b, 8)) edges.delete(e.id); else { adj.set(e.a, back[0]); adj.set(e.b, back[1]); }
+      if (near(e.a, e.b, 8)) { edges.delete(e.id); gone.push(e); } else { adj.set(e.a, back[0]); adj.set(e.b, back[1]); }
     });
   // 兩座橋相距太遠時，在中間挑一條被河切斷的支線補橋
   const crossY = (e, t) => { const p = nodes.get(e.a); const q = nodes.get(e.b); return p.y + (q.y - p.y) * t; };
@@ -152,6 +169,25 @@ export function roadNet() {
     const e = { id: c.id, a: c.a, b: c.b, main: false, bridge: true, lane: false, len: Math.hypot(q.x - p.x, q.y - p.y), bt: c.t };
     edges.set(e.id, e); adj.get(e.a).push({ to: e.b, e }); adj.get(e.b).push({ to: e.a, e });
   }
+  // v19.27.1：拿掉支線後兩端要繞太遠的缺口，把原本的支線接回去（最嚴重的先接）
+  const walk = (from, to, max = Infinity) => {
+    const d = new Map([[from, 0]]);
+    const h = [[0, from]];
+    while (h.length) {
+      const [c, k] = heapPop(h);
+      if (k === to) return c;
+      if (c > max) return Infinity;
+      if (c > d.get(k)) continue;
+      (adj.get(k) || []).forEach(({ to: v, e }) => { if (c + e.len < (d.get(v) ?? Infinity)) { d.set(v, c + e.len); heapPush(h, [c + e.len, v]); } });
+    }
+    return Infinity;
+  };
+  gone.map((e) => ({ e, d: walk(e.a, e.b) })).filter((x) => x.d > ROADS.gapM).sort((a, b) => b.d - a.d || (a.e.id < b.e.id ? -1 : 1)).forEach(({ e }) => {
+    if (walk(e.a, e.b, ROADS.gapM) <= ROADS.gapM) return;
+    edges.set(e.id, e);
+    adj.get(e.a).push({ to: e.b, e });
+    adj.get(e.b).push({ to: e.a, e });
+  });
   // 公園（菱形街廓）
   const parks = [];
   for (let i = 0; i < o1.length - 1; i += 1) {

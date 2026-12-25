@@ -2569,7 +2569,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   {
     const net = rd.roadNet(); const wn = rd.worldNodes();
     const deg = wn.map((x) => (net.adj.get(x.key) || []).length);
-    assert(wn.length > 180 && deg.filter((d) => d === 3).length > 40 && deg.filter((d) => d === 1).length > 3, `路口 ${wn.length} 個，有丁字路口與死巷`);
+    assert(wn.length > 180 && deg.filter((d) => d === 3).length > 40 && deg.filter((d) => d === 1).length >= 1, `路口 ${wn.length} 個，有丁字路口與死巷`);
     assert(offs.filter((o) => o < 9).length < inside.length * 0.01, '地點不會壓在道路上');
     let bad = 0; let tot = 0; let edge = 0;
     for (let i = 0; i < ps.length; i += 9) {
@@ -6709,8 +6709,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   old.facilities.farm.level = 14;
   gf.state.resources.food = 777;
   const mig = SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 33 });
-  assert(mig.freeRelocate === true && mig.guideSeen === 0, 'v18：舊存檔（有據點）升級後獲得一次免費重選，仍顯示新玩法說明');
-  gf.state.freeRelocate = true;
+  assert(!mig.freeRelocate && mig.guideSeen === 0, 'v19.27.1：舊存檔未使用的免費搬家取消，仍顯示新玩法說明');
+  const { grantFreeMove, freeMoveLeft, FREE_MOVE_MS } = await import('../src/systems/freeMove.js');
+  grantFreeMove(gf.state, Date.now() - FREE_MOVE_MS - 1000);
+  assert(FREE_MOVE_MS === 3 * 86400000 && !freeMoveLeft(gf.state) && gf.shelter.canFreeMove(safe[2]).reason === '免費搬家已過期', '免費搬家超過 3 天自動失效');
+  grantFreeMove(gf.state);
   // v18.2：免費重選不限區域，但不能搬進 NPC 據點的封鎖範圍
   const abyss2 = gf.state.map.pois.find((p) => Z.zoneIndexAt(p.lat, p.lon) === 5 && p.id !== abyss.id);
   gf.state.npcs.list.push({ id: 'npcB', name: '封鎖幫', lat: abyss2.lat, lon: abyss2.lon, level: 1, resources: {}, coins: 0 });
@@ -6725,11 +6728,10 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(GUIDE_VERSION === 17, 'v17：遊戲說明版本 17（改版後重新顯示）');
   // v15：地圖重劃後再給一次免費重選（沒用掉的不重複增加）；不在安全區的避難所自動搬進安全區
   const used = SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 34 });
-  assert(used.freeRelocate === true && used.guideSeen === 0, 'v18：用過免費重選的舊存檔，v18 再給一次');
+  assert(!used.freeRelocate && used.guideSeen === 0, 'v19.27.1：舊存檔不再給免費搬家');
   const kept = SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 34, freeRelocate: true });
-  assert(kept.freeRelocate === true, 'v18：還沒用掉的免費重選不會重複累加（仍是一次）');
-  assert(SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 42 }).freeRelocate === true, '存檔 42 有據點：升級到 v18 獲得一次免費重選');
-  assert(!SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 43, freeRelocate: false }).freeRelocate, '已是 v18 存檔：不會再給免費重選');
+  assert(!kept.freeRelocate, 'v19.27.1：還沒用掉的免費搬家取消');
+  assert(!SaveManager.migrate({ ...JSON.parse(JSON.stringify(gf.state)), version: 61, freeRelocate: true }).freeRelocate, '存檔 61 未使用的免費搬家取消');
   const mv = gf.shelter.primary();
   const normalPoi = gf.state.map.pois.find((p) => Z.zoneIndexAt(p.lat, p.lon) === 1);
   Object.assign(mv, { lat: normalPoi.lat, lon: normalPoi.lon, poiId: normalPoi.id, name: normalPoi.name });
@@ -8722,7 +8724,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(!mg.expeditions.length && msv.status === 'idle', 'v18 遷移：駐防控制點的隊伍回家');
   assert(mg.reports.length === 1 && mg.reports[0].id === 'r3', 'v18 遷移：控制點報告移除，其他報告保留');
   assert(!mg.research.levels.d_cpguard, 'v18 遷移：「據點駐防」研究移除');
-  assert(mg.freeRelocate === true && mg.v18Notice === true && mg.cpRefund?.pending === true && !mg.cpRefund.done, 'v18 遷移：有據點的玩家獲得一次免費重選、標記建築退還、顯示更新說明');
+  assert(!mg.freeRelocate && mg.v18Notice === true && mg.cpRefund?.pending === true && !mg.cpRefund.done, 'v18 遷移：標記建築退還、顯示更新說明');
   const noBase = SaveManager.migrate({ ...JSON.parse(oldStr), bases: [] });
   assert(!noBase.freeRelocate, 'v18 遷移：沒有據點的玩家不需要免費重選');
 
@@ -8840,7 +8842,7 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const gv = Game.newGame({ playerName: 'V18', classId: 'warrior', lat: 25, lon: 121 });
   gv.state.map.pois = fillPois([], 25, 121);
   gv.shelter.establish(gv.state.map.pois.find((p) => ZN18.inPlayerSafe(p.lat, p.lon) && gv.shelter.canEstablish(p).ok));
-  gv.state.freeRelocate = true;
+  (await import('../src/systems/freeMove.js')).grantFreeMove(gv.state);
   gv.state.cpRefund = { pending: true, done: false, got: null };
   const body = v18Body(gv);
   assert(/v18Go/.test(body) && /免費重選/.test(body) && /正在確認控制點/.test(body) && /屍潮強度和改版前相同/.test(body), '更新說明：顯示安全區屍潮不變、免費重選按鈕、退還確認中');
@@ -10359,6 +10361,36 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(!dr.cp.failed && !dr.cp.stopped && dr.cp.gained.food >= 30 && dr.cp.events.some((x) => x.includes('時間到')), `未分勝負：物資不減半、繼續搜索（${dr.cp.gained.food}，${dr.cp.events.join("｜")}）`);
   const ko = run({ hp: 1e9, maxHp: 1e9, atk: 1e7 });
   assert(ko.cp.failed && ko.cp.stopped && !ko.b.left && !ko.b.draw && ko.cp.events.some((x) => x.includes('全倒')), '隊伍全倒：維持戰敗、停止搜索');
+}
+
+// v19.27.1：道路缺口補上、路口不落在河裡、舊存檔的據點跟著地點移動
+{
+  const rd = await import('../src/map/roads.js');
+  const net = rd.roadNet();
+  const inside = [...net.nodes.values()].filter((n) => n.x > 0 && n.y > 0 && n.x < rd.WORLD_W && n.y < rd.WORLD_H);
+  assert(inside.every((n) => rd.riverDist([n.x, n.y]) > 30), '路口都在岸上，不會沿著河走');
+  const a = rd.fromM(1805, 1406); const b = rd.fromM(989, 1771);
+  const r = rd.roadRoute(a, b);
+  assert(r.road && r.lengthM < 1300, `河西南側的小路接通（${Math.round(r.lengthM)} 公尺）`);
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  let far = 0; let n = 0; let max = 0;
+  while (n < 400) {
+    const p = [60 + rnd() * (rd.WORLD_W - 120), 60 + rnd() * (rd.WORLD_H - 120)]; const q = [60 + rnd() * (rd.WORLD_W - 120), 60 + rnd() * (rd.WORLD_H - 120)];
+    const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (d < 300 || d > 1200) continue;
+    const k = rd.roadRoute(rd.fromM(...p), rd.fromM(...q)).lengthM / d;
+    n += 1; if (k > 2) far += 1; max = Math.max(max, k);
+  }
+  assert(far / n < 0.1 && max < 4, `繞路超過兩倍的路線不到一成（${far}/${n}，最多 ${max.toFixed(1)} 倍）`);
+  const { generateWorldPois } = await import('../src/map/WorldGen.js');
+  const poi = generateWorldPois()[10];
+  const gm = Game.newGame({ playerName: 'MV', classId: 'scout', lat: 25, lon: 121 });
+  gm.state.map.pois = fillPois([], 25, 121);
+  gm.shelter.establish(gm.state.map.pois.find((p) => gm.shelter.canEstablish(p).ok));
+  const sv61 = JSON.parse(JSON.stringify(gm.state));
+  Object.assign(sv61, { version: 61 }); Object.assign(sv61.bases[0], { poiId: poi.id, lat: 1, lon: 1 });
+  const mv = SaveManager.migrate(sv61);
+  assert(mv.bases[0].lat === poi.lat && mv.bases[0].lon === poi.lon, '遷移：據點跟著所在地點移動');
 }
 
 // 地圖：避難所頭上的圍牆耐久長條
