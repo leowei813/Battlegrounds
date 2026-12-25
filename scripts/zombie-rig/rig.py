@@ -33,7 +33,7 @@ R.update({
  'breaker':dict(img='breaker-rig5',style='hammer',armR=60,bh=106,fill=[([(340,205),(400,200),(412,250),(408,310),(350,325),(330,300)],(158,84,45))],farArm=[(508,310),(515,385),(585,435),(625,465)],nearArm=[(362,250),(262,300),(255,425),(255,490)],farLeg=[(365,480),(345,575),(255,640),(270,700)],farSole=[(240,718),(318,708)],nearLeg=[(420,480),(505,550),(530,655),(620,655)],nearSole=[(525,712),(632,665)],hip=(395,465),neck=(455,245),head=(515,105),
   torso=[(335,205),(420,165),(440,185),(470,260),(492,318),(505,278),(520,290),(524,335),(500,364),(488,400),(465,425),(477,452),(440,465),(380,458),(302,425),(328,365),(325,325),(350,318),(402,300),(405,240),(385,205),(355,197)],
   headPoly=[(430,170),(445,150),(440,110),(510,85),(570,110),(612,190),(592,270),(565,302),(530,298),(500,275),(490,318),(465,265),(440,205)]),
- 'climber':dict(img='climber-rig5',style='crawl',wid=30,bh=82,erase=(704,232,760,278),bgcut=1,fill=[([(445,300),(545,300),(545,426),(470,440),(440,440)],(66,176,170))],line=[(440,447,545,425)],line_nearLeg=[(358,448,322,450),(322,450,306,468),(306,468,262,510),(262,510,230,545)],line_farLeg=[(285,528,222,552),(222,552,205,530),(205,530,225,492),(225,492,262,455)],
+ 'climber':dict(img='climber-rig5',style='crawl',wid=30,bh=82,erase=(704,232,760,278),bgcut=1,fill=[([(440,398),(545,385),(545,426),(470,440),(440,440)],(39,113,111)),([(445,300),(545,300),(545,386),(440,399)],(66,176,170))],line=[(440,447,545,425)],line_nearLeg=[(358,448,322,450),(322,450,306,468),(306,468,262,510),(262,510,230,545)],line_farLeg=[(285,528,222,552),(222,552,205,530),(205,530,225,492),(225,492,262,455)],
   part=dict(nearLeg=[(310,300),(240,325),(214,400),(188,455),(155,455),(148,475),(75,475),(65,645),(190,645),(188,585),(156,535),(185,553),(230,545),(262,508),(306,466),(322,448),(360,446),(350,380)],
    farLeg=[(322,448),(306,466),(262,508),(230,545),(208,535),(208,590),(290,590),(288,528),(322,536),(370,452),(360,446)],
    nearArm=[(452,350),(466,312),(500,296),(530,312),(543,345),(538,380),(541,436),(545,470),(592,503),(655,540),(692,556),(720,582),(727,628),(705,660),(618,662),(615,600),(480,522),(463,490),(470,440),(448,424),(456,380)],
@@ -143,7 +143,7 @@ def pose(g,st):
     N['torso']=([g['hip'],g['neck']],[hip],[ang(g['hip'],g['neck'])-ln]); nk=rot(g['neck'],g['hip'],hip,-ln)
     N['head']=([g['neck'],g['head']],[nk],[ang(g['neck'],g['head'])-d(st['head'])])
     for s in('far','near'):
-        L=g[s+'Leg']; th,fl,so=st[s+'Leg']; b=hip+np.subtract(L[0],g['hip']); sr=math.atan2(-(g[s+'Sole'][1][1]-g[s+'Sole'][0][1]),g[s+'Sole'][1][0]-g[s+'Sole'][0][0]); fr=ang(L[2],L[3]); a=[d(th),d(th-fl),fr+(d(so)-sr)]
+        L=g[s+'Leg']; th,fl,so=st[s+'Leg']; b=hip+np.subtract(L[0],g['hip']); sr=math.atan2(-(g[s+'Sole'][1][1]-g[s+'Sole'][0][1]),g[s+'Sole'][1][0]-g[s+'Sole'][0][0]); fr=ang(L[2],L[3]); a=[d(th),d(fl),d(so)] if st.get('abs') else [d(th),d(th-fl),fr+(d(so)-sr)]
         N[s+'Leg']=(L,limb(L,b,a),a); N[s+'Sole']=[rot(p,L[2],N[s+'Leg'][1][2],a[2]-fr) for p in g[s+'Sole']]
         A=g[s+'Arm']; ab=rot(A[0],g['hip'],hip,-ln); aa=[d(v) for v in st[s+'Arm']]; N[s+'Arm']=(A,limb(A,ab,aa),aa)
     return N
@@ -213,14 +213,14 @@ def hidle(i): a=idle(i); c=math.sin(2*math.pi*i/8); a['nearArm']=(-24+1.5*c,-4+2
 def ik(b,t,l1,l2,s):
     v=np.subtract(t,b); D=min(max(math.hypot(*v),abs(l1-l2)+1),l1+l2-.5); f=math.atan2(v[0],v[1]); al=math.acos(np.clip((l1*l1+D*D-l2*l2)/(2*l1*D),-1,1)); a=f+s*al
     k=np.array(b)+l1*np.array([math.sin(a),math.cos(a)]); w=np.array(b)+D*np.array([math.sin(f),math.cos(f)])-k; return math.degrees(a),math.degrees(math.atan2(w[0],w[1]))
-CL={'nearArm':(-1,(502,625),575,40.,8.),'farArm':(-1,(535,648),535,50.,20.),'nearLeg':(1,(78,172),522,23.,-14.),'farLeg':(1,(188,262),550,68.,40.)} # 彎向、腳步前後範圍、手腕／腳踝高度、著地與抬起角度
+CL={'nearArm':(-1,(502,625),575,40.,8.),'farArm':(-1,(535,648),535,50.,20.),'nearLeg':(1,(92,192),522,23.,-14.),'farLeg':(1,(188,262),550,68.,40.)} # 彎向、腳步前後範圍、手腕／腳踝高度、著地與抬起角度
 def foot(n,p):
     s,(x0,x1),y,a0,a1=CL[n]; p%=1; m=.62
     if p<m: return (x1+(x0-x1)*p/m,y),a0
     u=(p-m)/(1-m); q=math.sin(math.pi*u); return (x0+(x1-x0)*E(u),y-46*q),a0+(a1-a0)*math.sin(math.pi*min(1,u*1.15))
 def crawl(tg,lean=0.,head=0.,dx=0.,dy=0.):
     """tg：各肢（落點, 末節角度）或三個角度；dx,dy 身體位移（816 格）"""
-    r=R['climber']; ln=d(lean); H=np.array(r['hip'])+(dx,dy); st=dict(lean=lean,head=head,ground=False,hip=((dx-90)*Q,G-(650-r['hip'][1]-dy)*Q-280))
+    r=R['climber']; ln=d(lean); H=np.array(r['hip'])+(dx,dy); st=dict(lean=lean,head=head,ground=False,abs=1,hip=((dx-90)*Q,G-(650-r['hip'][1]-dy)*Q-280))
     for n,v in tg.items():
         if len(v)==3: st[n]=v; continue
         ch=r[n]; b=rot(ch[0],r['hip'],H,-ln) if 'Arm' in n else H+np.subtract(ch[0],r['hip']); a=ik(b,v[0],math.dist(ch[0],ch[1]),math.dist(ch[1],ch[2]),CL[n][0]); st[n]=(a[0],a[1],v[1])
@@ -233,14 +233,14 @@ def lim(st): return {n:st[n] for n in CL}
 def cbite(i):
     u=i/9; A=crawl(REST); B=crawl(REST,lean=5,head=-6,dx=-38,dy=26); FT={n:REST[n] for n in('nearLeg','farLeg')}
     C=crawl(dict(FT,nearArm=(62.,84.,72.),farArm=(78.,88.,80.)),lean=-17,head=-4,dx=62,dy=-14)
-    f=lambda a,b,t: dict(mix({k:v for k,v in a.items() if k!='ground'},{k:v for k,v in b.items() if k!='ground'},t),ground=False)
+    f=lambda a,b,t: dict(mix({k:v for k,v in a.items() if k not in('ground','abs')},{k:v for k,v in b.items() if k not in('ground','abs')},t),ground=False,abs=1)
     if u<.35: return f(A,B,E(u/.35))
     if u<.6: return f(B,C,((u-.35)/.25)**1.5)
     return f(C,A,E((u-.6)/.4)*.85)
 def cfall(i):
     u=i/11; A=crawl(REST); B=crawl({n:((t[0]-14,t[1]),a) for n,(t,a) in REST.items()},lean=-13,head=-20,dx=-40,dy=-14)
-    C=crawl(dict(nearArm=(52.,84.,84.),farArm=(62.,86.,88.),nearLeg=(-90.,-99.,-104.),farLeg=(-84.,-95.,-92.)),lean=9,head=16,dx=-8,dy=168)
-    f=lambda a,b,t: dict(mix({k:v for k,v in a.items() if k!='ground'},{k:v for k,v in b.items() if k!='ground'},t),ground=False)
+    C=crawl(dict(nearArm=(52.,84.,84.),farArm=(62.,86.,88.),nearLeg=(-74.,-80.,-34.),farLeg=(-66.,-76.,-20.)),lean=9,head=16,dx=-8,dy=168)
+    f=lambda a,b,t: dict(mix({k:v for k,v in a.items() if k not in('ground','abs')},{k:v for k,v in b.items() if k not in('ground','abs')},t),ground=False,abs=1)
     if u<.28: return f(A,B,E(u/.28))
     t=min(1,(u-.28)/.42); a=f(B,C,t*t)
     if u>.7: a['hip']=(a['hip'][0],a['hip'][1]-9*math.sin((u-.7)/.3*math.pi)*(u<.97))
