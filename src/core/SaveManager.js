@@ -794,6 +794,18 @@ export class SaveManager {
       if (!data.pdef || typeof data.pdef !== 'object') data.pdef = {}; // v19.18：陣地防線（手牌、當日貢獻）
       if (!Array.isArray(data.seenIntros)) data.seenIntros = []; // v19.18：看過的新玩法介紹
     }
+    if (v < 60) {
+      // v19.23：道路重新規劃，地點微調位置，據點跟著所在地點移動；屍群位置重算
+      const byId = new Map(generateWorldPois().map((p) => [p.id, p]));
+      (data.bases || []).forEach((b) => {
+        const p = b && byId.get(b.poiId);
+        if (p) { b.lat = p.lat; b.lon = p.lon; }
+      });
+      if (data.map) { data.map.zombieGroups = []; data.map.lastZombieRefresh = 0; }
+    }
+    if (v < 61) {
+      if (!data.zarena || typeof data.zarena !== 'object') data.zarena = {}; // v19.24：屍鬥大競技場（報名、已結算的日期）
+    }
     data.version = SAVE_VERSION;
     return data;
   }

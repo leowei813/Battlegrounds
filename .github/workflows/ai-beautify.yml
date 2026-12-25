@@ -1,4 +1,4 @@
-# 手動執行：用 Cloudflare Workers AI（FLUX.2 [klein] 4B）美化遊戲圖片，結果放到 ai-art/ 新資料夾並開 PR 比對，不覆蓋原圖。
+# 手動執行：用 Cloudflare Workers AI（FLUX）美化遊戲圖片，結果放到 ai-art/ 新資料夾並開 PR 比對，不覆蓋原圖。
 #
 # 需要的 Secrets（Settings → Secrets and variables → Actions）：CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN
 # 開 PR 需要：Settings → Actions → General → Workflow permissions 勾選「Allow GitHub Actions to create and approve pull requests」
@@ -16,13 +16,17 @@ on:
         required: false
         default: '1'
       source:
-        description: 來源：concept:walker＝不用現有圖片重新設計、zombies＝現有殭屍圖、zombies:walker+tank、或專案內圖片檔／資料夾（逗號分隔）
+        description: 來源：concept:walker＝不用現有圖片重新設計、items:rifle+smg＝裝備道具群組或單件、zombies＝現有殭屍圖、zombies:walker+tank、或專案內圖片檔／資料夾（逗號分隔）
         required: false
         default: zombies
       size:
         description: 輸出長邊像素（256～1920）
         required: false
         default: '768'
+      model:
+        description: 模型：klein＝FLUX.2 klein 4B（可帶參考圖）、schnell＝FLUX.1 schnell（只用文字描述）
+        required: false
+        default: klein
       seed:
         description: 固定種子（選填，數字）
         required: false
@@ -61,6 +65,7 @@ jobs:
           AI_SOURCE: ${{ inputs.source }}
           AI_SIZE: ${{ inputs.size }}
           AI_SEED: ${{ inputs.seed }}
+          AI_MODEL: ${{ inputs.model }}
           AI_OUT: ai-art/run-${{ github.run_id }}
         run: node scripts/ai-beautify.mjs
 

@@ -26,6 +26,7 @@ import { LOADOUT_MAX, AMMO_CAP_OPTIONS, MED_NONE, KEEP_ORDER, AUTO_RECRUIT_ORDER
 import {
   btn, costHtml, survivorCard, geneStar, compareHtml, itemCard, statLine, progressBar, rarityTag, hpBar, survivorStatus, metaOf, icoOf, affixChips, towerTag, rallyFlag,
   helpQ, helpRow,
+  lockIc,
 } from '../components.js';
 import {
   RARITIES, ITEM_MODELS, ITEM_TYPES, itemWeight, STACK_MAX,
@@ -695,11 +696,11 @@ export class SurvivorPanel {
       const warn = slot === 'weapon' && it && g.equipment.ammoWarn(it, sv);
       const n = it ? 0 : this.candidates(sv.id, slot).length;
       return `<button class="st-cell ${sel === slot ? 'sel' : ''} ${it ? '' : 'empty'} ${warn ? 'warn' : ''}" style="--rc:${it ? RARITIES[it.rarity].color : '#78909c'}" data-action="gearSel" data-slot="${slot}" title="${escapeHtml(`${SLOTS[slot].name}：${it?.name || '空'}`)}">
-        <small>${SLOTS[slot].name.replace('武器', '')}</small>${it ? `<b>${it.level}</b>` : ''}${it ? gearIcon(it, 34, SLOTS[slot].icon) : iconImg(SLOT_ICON[slot], 34, SLOTS[slot].icon)}
+        <small>${SLOTS[slot].name.replace('武器', '')}${lockIc(it)}</small>${it ? `<b>${it.level}</b>` : ''}${it ? gearIcon(it, 34, SLOTS[slot].icon) : iconImg(SLOT_ICON[slot], 34, SLOTS[slot].icon)}
         <span>${warn ? `⚠️ ${warn.level === 'low' ? '彈藥不足' : '無彈藥'}` : it ? escapeHtml(it.name) : n ? `可裝 ${n} 件` : '空'}</span>${it?.star ? `<i class="sg-star">${starTag(it.star)}</i>` : ''}</button>`;
     }).join('');
     const p = g.pets.of(sv);
-    const pet = `<button class="st-cell ${sel === 'pet' ? 'sel' : ''} ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#78909c'}" data-action="gearSel" data-slot="pet"><small>寵物</small>${p ? `<b>${p.level}</b>${petIcon(p, 34, PET_SPECIES[p.species].icon)}` : iconImg('dog', 34, '🐾')}<span>${p ? escapeHtml(g.pets.name(p)) : '空'}</span></button>`;
+    const pet = `<button class="st-cell ${sel === 'pet' ? 'sel' : ''} ${p ? '' : 'empty'}" style="--rc:${p ? petRarityColor(p.rarity) : '#78909c'}" data-action="gearSel" data-slot="pet"><small>寵物${lockIc(p)}</small>${p ? `<b>${p.level}</b>${petIcon(p, 34, PET_SPECIES[p.species].icon)}` : iconImg('dog', 34, '🐾')}<span>${p ? escapeHtml(g.pets.name(p)) : '空'}</span></button>`;
     const help = '戰鬥時優先使用遠程武器，子彈不足時自動改用近戰武器；生命低於 35% 時自動使用藥品欄的藥。子彈與藥品都會自動補給。';
     return `<div class="sg-lay"><div class="sg-main"><div class="sg-grid">${cells}${pet}</div>
         <div class="gear-head sg-pills">${this.medPill(sv)}${this.cagePill(sv)}${helpQ(help, 'sv-gear')}</div>
@@ -878,7 +879,7 @@ export class SurvivorPanel {
       ...stacks.map((k) => `<button class="bag-tile ${this.bagSel === k ? 'on' : ''}" data-action="bagSel" data-k="${k}" title="${metaOf(k).name}">
         <span class="bag-ico">${icoOf(k, 24)}</span><small>${metaOf(k).name}</small><b>×${Math.floor(bag[k])}</b></button>`),
       ...items.map((it) => `<button class="bag-tile item ${this.bagSel === `item:${it.id}` ? 'on' : ''}" data-action="bagSel" data-k="item:${it.id}" style="--rc:${RARITIES[it.rarity].color}" title="${escapeHtml(it.name)}">
-        <span class="bag-ico">${gearIcon(it, 24, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span><small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
+        <span class="bag-ico">${gearIcon(it, 24, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔')}</span>${lockIc(it)}<small>${escapeHtml(it.name)}</small><b>戰力 ${it.power}</b></button>`),
     ];
     const used = eq.bagSlotsUsed(sv);
     for (let i = used; i < slots; i += 1) cells.push('<span class="bag-tile empty"></span>');

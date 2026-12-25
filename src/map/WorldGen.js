@@ -101,11 +101,21 @@ function awayFromRiver(p) {
  * @param {object[]} pois 會直接修改座標
  */
 const MIN_GAP = 16;
+const ROAD_GAP = 13;
 function spreadOut(pois) {
   const m = pois.map((p) => toM(p.lat, p.lon));
   const order = pois.map((_, i) => i).sort((a, b) => (pois[a].id < pois[b].id ? -1 : 1));
-  for (let pass = 0; pass < 4; pass += 1) {
+  for (let pass = 0; pass < 6; pass += 1) {
     let moved = 0;
+    // 不壓在道路上：離道路中心至少 ROAD_GAP
+    m.forEach((q, i) => {
+      const nr = nearestRoad(q);
+      if (!nr || nr.off >= ROAD_GAP) return;
+      let u = [q[0] - nr.q[0], q[1] - nr.q[1]]; let l = Math.hypot(...u);
+      if (l < 0.5) { u = [0.5, 0.866]; l = 1; }
+      m[i] = [nr.q[0] + (u[0] / l) * (ROAD_GAP + 0.5), nr.q[1] + (u[1] / l) * (ROAD_GAP + 0.5)];
+      moved += 1;
+    });
     order.forEach((i, oi) => {
       for (let oj = 0; oj < oi; oj += 1) {
         const j = order[oj];

@@ -56,6 +56,10 @@ export class MapService {
       zoomControl: true, attributionControl: false, minZoom: 14,
       maxBounds: [[b.s - pad, b.w - pad], [b.n + pad, b.e + pad]], maxBoundsViscosity: 1,
     }).setView([lat, lon], 16);
+    // v19.23：拉遠時道路事件只顯示小圖示
+    const farClass = () => this.container.classList.toggle('map-far', this.map.getZoom() < 17);
+    this.map.on('zoomend', farClass);
+    farClass();
     // v19：繪本插畫風底圖（路網、河流、危險度地面），取代 OpenStreetMap 與區域底色
     this.baseLayer = new BaseMapLayer({ bounds: [[b.s, b.w], [b.n, b.e]], maxZoom: 19 }).addTo(this.map);
     // 範圍外完全遮住（不顯示、不載入），範圍邊框
@@ -223,7 +227,7 @@ export class MapService {
         radius: NPC_BASE.gatherM, color: '#ff8a65', weight: 1.5, dashArray: '6 6', fill: false, interactive: false,
       }).addTo(this.layers.npcs);
       L.circle([n.lat, n.lon], {
-        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 2, fillColor: '#b71c1c', fillOpacity: 0.28, interactive: false,
+        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 1.5, opacity: 0.7, fillColor: '#b71c1c', fillOpacity: 0.17, interactive: false,
       }).addTo(this.layers.npcs);
       // v18.8：深棕色要塞、黑旗
       const im = poiIconImg('npc', 'base', 64);
@@ -277,12 +281,12 @@ export class MapService {
       if (d.kind === 'rev') {
         if (d.line) {
           L.polyline(d.line.map((q) => [q.lat, q.lon]), {
-            color: d.color, weight: 7, opacity: 0.55, dashArray: d.type === 'damage' ? '6 6' : null, interactive: false,
+            color: d.road, weight: 9, opacity: 0.8, dashArray: d.type === 'damage' ? '10 12' : null, interactive: false,
           }).addTo(this.layers.events);
         }
         const im = poiIconImg('rev', d.type, 50);
         L.marker([d.lat, d.lon], {
-          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin rev-pin${lineRises(d.line) ? ' flip' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
+          icon: L.divIcon({ className: '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `<div class="mev-pin rev-pin${lineRises(d.line) ? ' flip' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 884,
         }).on('click', () => bus.emit('ui:openRev', { id: d.id })).addTo(this.layers.events);
         return;
@@ -298,7 +302,7 @@ export class MapService {
       }
       if (d.kind === 'bz') {
         L.circle([d.lat, d.lon], {
-          radius: d.r, color: '#ff9100', weight: 3, dashArray: '8 6', fillColor: '#ff9100', fillOpacity: 0.12, interactive: false,
+          radius: d.r, color: '#ff9100', weight: 2, opacity: 0.7, dashArray: '8 6', fillColor: '#ff9100', fillOpacity: 0.07, interactive: false,
         }).addTo(this.layers.events);
       }
       // v19.10：屍王改用各自的方塊造型

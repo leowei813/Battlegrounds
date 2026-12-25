@@ -1,3 +1,4 @@
+import { bindDragSort } from './dragSort.js';
 import { openDungeon } from './DungeonView.js';
 import { bindHelpQ } from './components.js';
 import { formatDuration } from '../utils/math.js';
@@ -123,6 +124,8 @@ export class UIManager {
     bindHelpQ(document); // v19.17：說明問號
 
     // 記錄左右捲動與觸控狀態（見 refresh）
+    bindDragSort(this, { sel: '.zp-list .zp-card[data-id]', move: (id, t, after) => this.game.zpen.move(id, t, after) });
+    bindDragSort(this, { sel: '.pet-list .cg-card[data-id]:not(.new)', move: (id, t, after) => this.game.pets.move(id, t, after) });
     this.panelEl.addEventListener('scroll', (e) => {
       if (e.target === this.panelEl || !e.target.matches?.(H_SCROLL)) return;
       this.hScrollAt = Date.now();
@@ -343,7 +346,7 @@ export class UIManager {
     if (this.tab === 'market' && panel.sub === 'exchange' && panel.exForm?.view === 'market'
       && Date.now() - (this.mkAutoAt || 0) > 30000 && this.game.market) {
       this.mkAutoAt = Date.now();
-      this.game.market.refresh().then(() => this.refresh(true));
+      this.game.market.refresh().then(() => this.refresh()); // 正在輸入搜尋或數量時不打斷
     }
     if (this.tab === 'map') {
       panel.renderOverlay();

@@ -61,7 +61,7 @@ function routeHtml(game, trip, ids, vids, route) {
   const road = plan({ routeMode: 'road', avoidHorde: route.avoidHorde });
   const raw = route.avoidHorde ? plan({ routeMode: 'road', avoidHorde: false }) : road;
   const cut = plan({ routeMode: 'cut' });
-  const offroad = vehicles.some((v) => (VEHICLES[v.type]?.traits || []).includes('offroad'));
+  const { pass, cross } = game.vehicles.tripStats(members, vehicles);
   const mainPct = road.distanceM ? Math.round((road.mainM / road.distanceM) * 100) : 0;
   const hordes = (road.hordes || []).length + (road.back?.hordes || []).length;
   const rawHordes = (raw.hordes || []).length + (raw.back?.hordes || []).length;
@@ -69,12 +69,12 @@ function routeHtml(game, trip, ids, vids, route) {
   const opt = (mode, on, title, lines) => `<button class="rt-opt ${on ? 'on' : ''}" data-action="route" data-mode="${mode}"><span><b>${title}</b><small>${lines}</small></span></button>`;
   void mainPct;
   const extra = Math.max(0, road.distanceM - raw.distanceM);
-  return `<div class="label pk-label">🛣️ 路線${helpQ(`沿道路：走道路，主幹道載具速度 ×${ROADS.mainSpeed}；路障、車禍封住的路段會自動繞開。<br>抄捷徑：直線前進，${offroad ? '' : `速度 ×${ROADS.cutSpeed}、`}伏擊機率 ×${ROADS.cutAmbush}，越野載具不減速。<br>路線會自動繞開 NPC、敵對與中立玩家據點的警戒範圍。`, 'tp-route2')}</div>
+  return `<div class="label pk-label">🛣️ 路線${helpQ(`沿道路：走道路，主幹道載具速度 ×${ROADS.mainSpeed}；路障、車禍封住的路段會自動繞開，全隊都騎人力載具時可直接穿過。<br>抄捷徑：直線前進，速度 ×${ROADS.cutSpeed}、伏擊機率 ×${ROADS.cutAmbush}；全隊都搭越野載具時改為速度 ×${ROADS.cutOffroad}，伏擊機率不增加。<br>路線會自動繞開 NPC、敵對與中立玩家據點的警戒範圍。`, 'tp-route2')}</div>
     <div class="rt-opts">
       ${opt('road', route.routeMode !== 'cut', '🛣️ 沿道路', `單程 ${kmOf(road.distanceM)}・來回 ${formatDuration(road.travelMs * 2)}${bridges ? `・🌉${bridges}` : ''}`)}
-      ${opt('cut', route.routeMode === 'cut', '🏃 抄捷徑', `來回 ${formatDuration(cut.travelMs * 2)}・<span class="neg">${offroad ? '' : `速度 ×${ROADS.cutSpeed}・`}伏擊 ×${ROADS.cutAmbush}</span>`)}
+      ${opt('cut', route.routeMode === 'cut', '🏃 抄捷徑', `來回 ${formatDuration(cut.travelMs * 2)}・${cross ? `<span class="pos">⛰️ 越野 ×${ROADS.cutOffroad}</span>` : `<span class="neg">速度 ×${ROADS.cutSpeed}・伏擊 ×${ROADS.cutAmbush}</span>`}`)}
     </div>
-    ${route.routeMode !== 'cut' ? `<small class="muted block">🚧 路障、車禍封住的路段會自動繞開${rawHordes ? `・🧟 ${route.avoidHorde ? (hordes ? `仍會經過 ${hordes} 個屍群路口` : '已繞開屍群佔據的路口') : `會經過 ${rawHordes} 個屍群佔據的路口`}` : ''}</small>
+    ${route.routeMode !== 'cut' ? `<small class="muted block">${pass ? '🚲 直接穿過路障與車禍，不必繞路' : '🚧 路障、車禍封住的路段會自動繞開'}${rawHordes ? `・🧟 ${route.avoidHorde ? (hordes ? `仍會經過 ${hordes} 個屍群路口` : '已繞開屍群佔據的路口') : `會經過 ${rawHordes} 個屍群佔據的路口`}` : ''}</small>
     ${rawHordes ? `<label class="rt-avoid"><input type="checkbox" data-role="avoidHorde" ${route.avoidHorde ? 'checked' : ''}> 避開危險路口${route.avoidHorde && extra ? `（多 ${kmOf(extra)}）` : ''}</label>` : ''}` : ''}`;
 }
 

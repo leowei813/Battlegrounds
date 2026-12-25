@@ -8,6 +8,7 @@ import { btn, helpQ, helpRow } from './components.js';
 import { openTeamPicker } from './TeamPicker.js';
 import { fmtWan } from '../systems/WorldBossSystem.js';
 import { lootBrief } from '../systems/BlockadeSystem.js';
+import { MapEventSystem } from '../systems/MapEventSystem.js';
 import { MAP_EVENT_TYPES, NEST } from '../config/mapEvents.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { cmPins } from './CommissionView.js';
@@ -47,7 +48,7 @@ export function eventPins(game, now = Date.now()) {
     const left = game.mapEvents.persists?.(e) ? '直到被打掉' : `剩 ${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`;
     let label = `${T.name}・${left}`;
     let { lat, lon } = e;
-    if (e.type === 'nest') label = `${T.name}・${Math.ceil(game.mapEvents.status(e, now).pct * 100)}%・${left}`;
+    if (e.type === 'nest') label = `${T.name}・${MapEventSystem.pctText(game.mapEvents.status(e, now).pct)}・${left}`;
     if (e.type === 'crash' || e.type === 'sos') label = `${T.name}・建議 ${fmtWan(game.mapEvents.guardDef(e, now).power)}・${left}`;
     if (e.type === 'migrate') ({ lat, lon } = game.mapEvents.migratePos(e, now));
     out.push({
@@ -304,8 +305,8 @@ function mevBody(game, e, sel) {
     const keep = mv.persists(e);
     return `${head}
       <div class="label">巢穴耐久（全服共同）</div>
-      <div class="bar nest"><div class="bar-fill" style="width:${Math.round((st.pct ?? 1) * 1000) / 10}%"></div><span>${fmtWan(st.left ?? NEST.hp)} / ${fmtWan(st.hp ?? NEST.hp)}（${Math.ceil((st.pct ?? 1) * 100)}%）・參與 ${rank.length} 人</span></div>
-      ${helpRow(keep ? `巢穴會一直存在到被打掉為止。打掉後參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。出現超過 45 分鐘還沒打掉：附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%，打掉後恢復。${st.burst ? '<b>（目前已爆發）</b>' : ''}` : `45 分鐘內打掉：參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。`, '規則說明')}
+      <div class="bar nest"><div class="bar-fill" style="width:${Math.round((st.pct ?? 1) * 1000) / 10}%"></div><span>${fmtWan(st.left ?? NEST.hp)} / ${fmtWan(st.hp ?? NEST.hp)}（${MapEventSystem.pctText(st.pct)}）・參與 ${rank.length} 人</span></div>
+      ${helpRow(keep ? `巢穴會一直存在到被打掉為止（每週一凌晨 0 點換新的一輪）。打掉後參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。出現超過 45 分鐘還沒打掉：附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%，打掉後恢復。${st.burst ? '<b>（目前已爆發）</b>' : ''}` : `45 分鐘內打掉：參與的玩家依傷害分獎勵，約 2 分鐘後結算，明細出現在「戰報」。沒打掉：巢穴爆發，接下來 ${NEST.burst.hours} 小時附近（${NEST.burst.radiusM / 1000} 公里內）殭屍群數量 +${Math.round((NEST.burst.count - 1) * 100)}%。`, '規則說明')}
       ${rows ? `<div class="ev-sec">參與排行</div>${rows}` : ''}${mi >= 8 ? `<div class="ev-row me"><span>${mi + 1}. 你</span><b>${fmtWan(rank[mi].d)}</b></div>` : ''}
       <div class="ev-sec">打掉後的獎勵（依傷害比例分配）</div>
       <div class="ev-grid">${card('🔩 3～5 階材料', '依傷害比例分配')}${card('⚙️ 稀有材料', `傷害最高的人另外 +${NEST.topParts}`)}${card('⭐ 經驗', `參戰隊員各得升級所需的 ${Math.round(NEST.xpPct * 100)}%`)}</div>

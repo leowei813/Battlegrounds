@@ -2,6 +2,7 @@ import { escapeHtml } from '../utils/dom.js';
 import {
   PET, PET_SPECIES, PET_STAT_NAMES, petRarityName, petRarityColor, petXpToNext,
 } from '../config/pets.js';
+import { lockIc } from './components.js';
 import { badge, petIcon } from './itemIcons.js';
 
 const fmt = (k, v) => (k === 'carry' ? `+${Math.round(v)}` : `+${+(v * 100).toFixed(1)}%`);
@@ -36,7 +37,7 @@ export function petCard(g, p, { xp = false, owner = '', actions = '', extra = ''
   const need = petXpToNext(lv);
   const xpPct = lv >= PET.maxLevel ? 100 : Math.min(100, Math.round(((p.xp || 0) / need) * 100));
   return `<div class="pet-card" style="--rc:${petRarityColor(p.rarity)}">
-    <div class="pet-top"><span class="pet-ic">${petIcon(p, 40, sp?.icon || '🐾')}</span><div><b>${petRarityName(p.rarity)} ${sp?.name || '寵物'}「${escapeHtml(p.name)}」</b><small>${sp?.type === 'combat' ? '⚔️ 戰鬥型' : '🧭 探索型'}・Lv ${lv}/${PET.maxLevel}${xp && lv < PET.maxLevel ? `・經驗 ${p.xp || 0}/${need}` : ''}</small></div></div>
+    <div class="pet-top"><span class="pet-ic">${petIcon(p, 40, sp?.icon || '🐾')}</span><div><b>${petRarityName(p.rarity)} ${sp?.name || '寵物'}「${escapeHtml(p.name)}」</b>${lockIc(p)}<small>${sp?.type === 'combat' ? '⚔️ 戰鬥型' : '🧭 探索型'}・Lv ${lv}/${PET.maxLevel}${xp && lv < PET.maxLevel ? `・經驗 ${p.xp || 0}/${need}` : ''}</small></div></div>
     ${xp ? `<div class="bar xp"><div class="bar-fill" style="width:${xpPct}%"></div></div>` : ''}
     <div class="pet-st">${petStatText(g, p)}</div>
     ${petSkillHtml(g, p)}

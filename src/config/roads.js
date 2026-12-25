@@ -1,35 +1,50 @@
 /**
- * v19：道路玩法設定（等距斜向路網、沿路移動、道路事件、屍群佔據路口）。
+ * v19：道路玩法設定（斜向彎曲路網、沿路移動、道路事件、屍群佔據路口）。
  */
 export const ROADS = {
   /** 路網：平行道路間距（公尺）＝ base + 雜湊 × vary */
-  spacing: 170,
-  spacingVary: 150,
+  spacing: 85,
+  spacingVary: 70,
+  /** 道路彎曲幅度、路口隨機位移（公尺） */
+  bend: 62,
+  jitter: 34,
+  /** 街廓由斜向小路切開的比例、拿掉支線的比例 */
+  diagonal: 0.13,
+  drop: 0.24,
   /** 主幹道比例 */
-  mainFrac: 0.4,
+  mainFrac: 0.26,
   /** 支線跨河時有橋的比例（主幹道一律有橋） */
   subBridge: 0.35,
   /** 主幹道上載具速度倍率 */
   mainSpeed: 1.5,
   /** 沿道路時每公里的時間、油耗與磨損再除以此值 */
   roadPerKmDiv: 1.4,
-  /** 抄捷徑：速度倍率（越野載具不減速）、伏擊倍率 */
+  /** 抄捷徑：速度倍率、伏擊倍率（越野載具改用 cutOffroad，且不增加伏擊） */
   cutSpeed: 0.75,
+  cutOffroad: 1.4,
   cutAmbush: 1.5,
   /** 橋上伏擊倍率 */
   bridgeAmbush: 1.5,
   /** 避開危險路口時，經過屍群路口的額外成本（公尺） */
   hordeAvoidM: 2500,
+  /** 尋路的固定成本（公尺）：走出地圖範圍、穿過據點警戒範圍 */
+  outsideM: 8000,
+  zoneM: 60000,
 };
 
 /** 屍群佔據路口（取代 v15 夜間殭屍群） */
 export const HORDE = {
   /** 全圖同時數量 */
-  count: 10,
+  count: 30,
   /** 每處佔據的時間（之後換到別的路口） */
   lastMs: 4 * 3600 * 1000,
   /** 擊退後多久在別的路口重新出現 */
   respawnMs: 30 * 60 * 1000,
+  /** 每群人數倍率、人數上限、等級加成、生命與攻擊倍率（v19.23） */
+  sizeMul: 2.9,
+  sizeMax: 26,
+  levelPlus: 1,
+  statMul: 1.2,
   /** 夜晚人數倍率 */
   nightCount: 1.5,
   /** 經過時遭遇的基礎機率（區域、安靜載具、偵察、研究可降低） */
@@ -51,15 +66,15 @@ export const ROAD_EVENT = {
 
 export const ROAD_EVENT_TYPES = {
   block: {
-    name: '路障', icon: '🚧', color: '#ff9800', count: 5,
+    name: '路障', icon: '🚧', color: '#ff9800', road: '#ff9100', count: 9,
     desc: '倒下的路障擋住了這段路，所有經過的路線都會自動繞路。派隊清除後恢復通行，先到先得。',
   },
   crash: {
-    name: '車禍堵路', icon: '🚗', color: '#e53935', count: 3,
+    name: '車禍堵路', icon: '🚗', color: '#e53935', road: '#ff1744', count: 5,
     desc: '撞在一起的車輛堵住了這段路。清除時可以順便搜刮殘骸，先到先得；油箱可能起火，隊員有機會輕傷。',
   },
   damage: {
-    name: '損壞路段', icon: '🛠️', color: '#90a4ae', count: 6,
+    name: '損壞路段', icon: '🛠️', color: '#90a4ae', road: '#ffd600', count: 10,
     desc: '路面塌陷，經過這段速度變慢，載具影響最大。全服玩家一起捐材料修復，每次捐獻都有獎勵，修好時所有捐獻者再得一份完成獎勵。',
   },
 };

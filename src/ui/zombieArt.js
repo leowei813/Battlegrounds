@@ -273,6 +273,84 @@ export function zombieArtCanvas(sp, glow = null) {
   return artCanvas.get(k).cv;
 }
 
+/** v19.25：動作圖（每種一條 5 格：站立、跨步一、跨步二、撲咬、倒地；面朝右） */
+export const ZOMBIE_SHEET = {
+  climber: new URL('../assets/zombies/act/climber.webp', import.meta.url).href,
+  night: new URL('../assets/zombies/act/night.webp', import.meta.url).href,
+  breaker: new URL('../assets/zombies/act/breaker.webp', import.meta.url).href,
+};
+const WALK = [0, 1, 0, 2];
+/** v19.26：細緻動作圖（骨架產生，工具在 scripts/zombie-rig；尚未製作的種類沿用 5 格動作圖）。16 欄 × 4 列 */
+export const ZOMBIE_FINE = {
+  walker: new URL('../assets/zombies/fine/walker.webp', import.meta.url).href,
+  infected: new URL('../assets/zombies/fine/infected.webp', import.meta.url).href,
+  tank: new URL('../assets/zombies/fine/tank.webp', import.meta.url).href,
+  berserker: new URL('../assets/zombies/fine/berserker.webp', import.meta.url).href,
+  mutant: new URL('../assets/zombies/fine/mutant.webp', import.meta.url).href,
+  armored: new URL('../assets/zombies/fine/armored.webp', import.meta.url).href,
+  exploder: new URL('../assets/zombies/fine/exploder.webp', import.meta.url).href,
+  screamer: new URL('../assets/zombies/fine/screamer.webp', import.meta.url).href,
+};
+const FINE = { w: 192, h: 156, x: 86, foot: 142, body: 112, walk: [0, 16], bite: [1, 10], fall: [2, 12], idle: [3, 8] };
+/** 走路一個循環（兩步）的毫秒數 */
+export const walkMs = (sp) => (sp === 'berserker' || sp === 'climber' ? 620 : sp === 'tank' ? 1050 : 880);
+const CELL_W = 248, CELL_H = 216, CELL_FOOT = 200, BODY = 176;
+const sheets = new Map();
+/** 載入動作圖並預先縮成幾種大小（大量殭屍時省效能、縮小也不會鋸齒） */
+function sheetOf(sp) {
+  const fine = !!ZOMBIE_FINE[sp];
+  const url = ZOMBIE_FINE[sp] || ZOMBIE_SHEET[sp];
+  if (typeof Image === 'undefined' || !url) return null;
+  if (!sheets.has(sp)) {
+    const rec = { fine, lv: null };
+    sheets.set(sp, rec);
+    const im = new Image();
+    im.onload = () => {
+      const lv = [];
+      let src = im;
+      for (const k of [1, 0.5, 0.25]) {
+        const cv = document.createElement('canvas');
+        cv.width = im.naturalWidth * k; cv.height = im.naturalHeight * k;
+        const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+        g.drawImage(src, 0, 0, cv.width, cv.height);
+        lv.push([k, cv]); src = cv;
+      }
+      rec.lv = lv;
+    };
+    im.src = url;
+  }
+  const rec = sheets.get(sp);
+  return rec.lv ? rec : null;
+}
+/**
+ * 畫一隻有動作的殭屍：x、y 為腳底，h 為站立身高，dir 1 朝右、-1 朝左；還沒載入或沒有動作圖時回傳 false
+ * act：walk／idle（p 為循環次數，取小數）、bite／fall（p 為 0～1 進度）
+ */
+export function drawZombie(c, sp, x, y, h, act = 'idle', p = 0, dir = 1) {
+  const rec = sheetOf(sp);
+  if (!rec) return false;
+  const loop = act === 'walk' || act === 'idle';
+  const q0 = loop ? ((p % 1) + 1) % 1 : Math.max(0, Math.min(0.9999, p));
+  let W = CELL_W, H = CELL_H, X = CELL_W / 2, F = CELL_FOOT, B = BODY, col, row = 0;
+  if (rec.fine) {
+    ({ w: W, h: H, x: X, foot: F, body: B } = FINE);
+    row = FINE[act][0]; col = Math.floor(q0 * FINE[act][1]);
+  } else col = act === 'walk' ? WALK[Math.floor(q0 * 4)] : act === 'bite' ? 3 : act === 'fall' && q0 > 0.25 ? 4 : 0;
+  const k = h / B, dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+  let use = rec.lv[0];
+  for (const l of rec.lv) if (l[0] >= k * dpr * 0.95) use = l;
+  const [q, cv] = use;
+  c.save(); c.translate(x, y); if (dir < 0) c.scale(-1, 1);
+  c.drawImage(cv, col * W * q, row * H * q, W * q, H * q, -X * k, -F * k, W * k, H * k);
+  c.restore();
+  return true;
+}
+/** 網頁元素用的動作圖（由 CSS 切換格子） */
+export function zombieSprite(sp, h = 36, cls = '') {
+  const fine = ZOMBIE_FINE[sp];
+  return `<i class="${fine ? 'zb-fine' : 'zb-spr'} ${cls}" style="--zh:${h}px;--zt:${walkMs(sp)}ms;background-image:url(${fine || ZOMBIE_SHEET[sp] || ZOMBIE_SHEET.night})"></i>`;
+}
+
 const imgCache = new Map();
 /** 圖案的 data URL（給 <img> 或 canvas 使用） */
 export function zombieDataUrl(sp, px = 72, glow = '#9e9e9e') {

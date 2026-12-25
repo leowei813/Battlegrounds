@@ -16,6 +16,8 @@ export const VEHICLE_FUEL = { perKmMul: 3, perTrip: 1 };
 /** 載具特性的倍率（多個特性相乘，沒有則 1） */
 export const traitMul = (def, key) => (def.traits || []).reduce((m, t) => m * (VEHICLE_TRAITS[t]?.[key] ?? 1), 1);
 
+const hasTrait = (def, key) => (def.traits || []).some((t) => VEHICLE_TRAITS[t]?.[key]);
+
 export class VehicleSystem {
   constructor(game) {
     this.game = game;
@@ -85,8 +87,50 @@ export class VehicleSystem {
     };
   }
 
-  /** 加入車庫（滿了則回傳 false） */
+  /** v19.23：探索找到時要保留的載具種類（null = 全部保留） */
+  keepTypes() {
+    const k = this.game.state.vehKeep;
+    return Array.isArray(k) ? k.filter((t) => VEHICLES[t]) : null;
+  }
+
+  keeps(type) {
+    const k = this.keepTypes();
+    return !k || k.includes(type);
+  }
+
+  setKeep(types) {
+    const all = Object.keys(VEHICLES);
+    const list = all.filter((t) => types.includes(t));
+    this.game.state.vehKeep = list.length === all.length ? null : list;
+    this.game.bus.emit('vehicles:changed');
+  }
+
+  /** 車庫裡不在保留名單的載具（上鎖、升過星、出勤或已指定的不算） */
+  unkept() {
+    return this.list.filter((v) => !this.keeps(v.type) && !v.locked && !v.star && v.status === 'idle');
+  }
+
+  /** 拆解車庫裡不在保留名單的載具 */
+  scrapUnkept() {
+    const list = this.unkept();
+    if (!list.length) return { ok: false, reason: '沒有可以拆解的載具' };
+    const n = list.filter((v) => this.scrap(v.id).ok).length;
+    return { ok: true, n, msg: `🔨 已拆解 ${n} 台沒有保留的載具` };
+  }
+
+  /** 拆解可得的材料 */
+  scrapGain(v) {
+    const n = Math.round(this.def(v).durability * 0.06);
+    return { scrap: n * 2, bolt: n, rubber: Math.ceil(n / 2) };
+  }
+
+  /** 加入車庫（滿了則回傳 false）；探索找到但不保留的種類直接拆成材料，不佔車位 */
   add(v, source = '') {
+    if (source === '探索' && !this.keeps(v.type)) {
+      const g = this.game.grant(this.scrapGain(v));
+      this.game.log(`🔨 找到 ${this.def(v).name}，不在保留名單，已自動拆解：廢鐵 ${g.scrap || 0}、螺栓 ${g.bolt || 0}、橡膠 ${g.rubber || 0}`, 'info');
+      return true;
+    }
     if (this.isFull()) return false;
     this.list.push(v);
     this.game.log(`🚗 獲得載具 ${this.def(v).icon} ${this.def(v).name}${source ? `（${source}）` : ''}`, 'success');
@@ -117,8 +161,7 @@ export class VehicleSystem {
     if (v.status === 'reserved') return { ok: false, reason: '已指定給臨時小隊，無法拆解' };
     if (v.status !== 'idle') return { ok: false, reason: '載具出勤中' };
     this.game.state.vehicles = this.list.filter((x) => x.id !== id);
-    const n = Math.round(this.def(v).durability * 0.06);
-    const gain = this.game.grant({ scrap: n * 2, bolt: n, rubber: Math.ceil(n / 2) });
+    const gain = this.game.grant(this.scrapGain(v));
     this.game.bus.emit('vehicles:changed');
     return { ok: true, msg: `已拆解 ${this.def(v).name}，回收廢鐵 ${gain.scrap || 0}、螺栓 ${gain.bolt || 0}、橡膠 ${gain.rubber || 0}` };
   }
@@ -216,6 +259,9 @@ export class VehicleSystem {
       // 特性：伏擊機率與受傷取最差的一台（沒有載具 = 1）
       ambushMul: defs.length ? Math.max(...defs.map((d) => traitMul(d, 'ambush'))) : 1,
       hurtMul: defs.length ? Math.max(...defs.map((d) => traitMul(d, 'hurt'))) : 1,
+      // v19.23：穿過路障、越野：每台都有這個特性，而且全隊都有座位
+      pass: seated && defs.every((d) => hasTrait(d, 'pass')),
+      cross: seated && defs.every((d) => hasTrait(d, 'cross')),
     };
   }
 

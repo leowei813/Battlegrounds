@@ -1,6 +1,6 @@
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
-import { btn, helpQ, progressBar } from './components.js';
+import { btn, helpQ, lockIc, progressBar } from './components.js';
 import { PET, PET_SPECIES, petRarityColor, petRarityName, petXpToNext } from '../config/pets.js';
 import { RARITIES } from '../config/equipment.js';
 import { PET_KEEP_ORDER } from '../systems/PetSystem.js';
@@ -8,7 +8,7 @@ import { petCard, petStatText, petSkillHtml } from './petCards.js';
 import { svIcon, petIcon } from './itemIcons.js';
 
 /** v18.6：避難所「🐾 寵物」分頁與寵物相關視窗的操作 */
-export const PET_ACTIONS = ['petSel', 'petFilter', 'petAdopt', 'petDismiss', 'petAssign', 'petRecall', 'petRelease', 'petSell', 'petStray', 'petPick'];
+export const PET_ACTIONS = ['petSel', 'petFilter', 'petAdopt', 'petDismiss', 'petAssign', 'petRecall', 'petRelease', 'petLock', 'petSell', 'petStray', 'petPick'];
 
 /** 小卡片：等級（或待收養）、圖案、名字、主人（或剩餘時間） */
 function petMini(g, p, sel, stray, now) {
@@ -16,7 +16,7 @@ function petMini(g, p, sel, stray, now) {
   const o = p.owner ? g.survivors.get(p.owner) : null;
   const sub = stray ? `剩 ${formatDuration(Math.max(0, PET.strayMs - (now - (p.at || 0))))}` : o ? `${svIcon(g, o, 14)}<span>${escapeHtml(o.name)}</span>` : '未指派';
   return `<button class="cg-card ${sel ? 'sel' : ''} ${stray ? 'new' : ''}" style="--rc:${petRarityColor(p.rarity)}" data-action="petSel" data-id="${p.id}" title="${escapeHtml(g.pets.name(p))}">
-    ${stray ? '<span class="cg-tr new">待收養</span>' : `<span class="cg-tl">Lv${p.level || 1}</span>`}${petIcon(p, 44, sp.icon)}<b>${escapeHtml(p.name)}</b><small>${sub}</small></button>`;
+    ${stray ? '<span class="cg-tr new">待收養</span>' : `<span class="cg-tl">${lockIc(p)}Lv${p.level || 1}</span>`}${petIcon(p, 44, sp.icon)}<b>${escapeHtml(p.name)}</b><small>${sub}</small></button>`;
 }
 
 /** 選取的寵物（或待收養的流浪動物）：能力、技能與操作按鈕 */
@@ -37,11 +37,13 @@ function petDetail(g, p, stray, now) {
   } else {
     const o = p.owner ? g.survivors.get(p.owner) : null;
     sub = `Lv${lv}/${PET.maxLevel}・${o ? `跟隨 ${escapeHtml(o.name)}` : '未指派'}`;
+    const lk = btn(p.locked ? '🔓 解鎖' : '🔒 上鎖', 'petLock', { id: p.id }, { cls: 'btn-sm', title: '上鎖後不能放生、不能刊登交易所' });
+    const lockTip = p.locked ? '已上鎖，請先解鎖' : '';
     actions = p.owner
-      ? btn('更換主人', 'petAssign', { id: p.id }, { cls: 'btn-sm btn-primary' }) + btn('收回', 'petRecall', { id: p.id }, { cls: 'btn-sm' })
+      ? btn('更換主人', 'petAssign', { id: p.id }, { cls: 'btn-sm btn-primary' }) + btn('收回', 'petRecall', { id: p.id }, { cls: 'btn-sm' }) + lk
       : btn('指派主人', 'petAssign', { id: p.id }, { cls: 'btn-sm btn-primary' })
-        + ((g.market?.level() || 0) >= 1 ? btn('📤 交易所', 'petSell', {}, { cls: 'btn-sm', title: '刊登交易所' }) : '')
-        + btn('放生', 'petRelease', { id: p.id }, { cls: 'btn-sm btn-ghost' });
+        + ((g.market?.level() || 0) >= 1 ? btn('📤 交易所', 'petSell', {}, { cls: 'btn-sm', disabled: !!p.locked, title: lockTip || '刊登交易所' }) : '') + lk
+        + btn('放生', 'petRelease', { id: p.id }, { cls: 'btn-sm btn-ghost', disabled: !!p.locked, title: lockTip });
   }
   return `<aside class="cg-detail" style="--rc:${petRarityColor(p.rarity)}">
     <div class="cg-top">${petIcon(p, 54, sp.icon)}<div class="grow"><b>${petRarityName(p.rarity)} ${sp.name}「${escapeHtml(p.name)}」</b><small>${sub}</small></div></div>
@@ -72,11 +74,11 @@ export function petsTabHtml(ui) {
   const head = `<div class="cg-head">🐾 寵物屋${lv > 0 ? ` Lv${lv}・${list.length}/${P.cap()}` : ''}${helpQ(`${help}${listed ? `<div>另有 ${listed} 隻掛在交易所，也佔名額。</div>` : ''}`, 'pet-intro')}${keep}</div>`;
   const noHouse = lv < 1 ? '<p class="neg">需要先在「設施」建造寵物屋，才能收養寵物。</p>' : '';
   const chips = list.length ? `<div class="chips">${[['all', `全部 ${list.length}`], ['combat', '⚔️ 戰鬥'], ['explore', '🧭 探索'], ['idle', `未指派 ${list.filter((p) => !p.owner).length}`]]
-    .map(([k, l]) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="petFilter" data-f="${k}">${l}</button>`).join('')}</div>` : '';
+    .map(([k, l]) => `<button class="chip ${filter === k ? 'active' : ''}" data-action="petFilter" data-f="${k}">${l}</button>`).join('')}${helpQ('卡片可以自己排位子：電腦按住卡片拖曳，手機長按卡片再拖到想放的位置。待收養的固定排在最前面。', 'pet-order')}</div>` : '';
   const all = [...strays, ...shown];
   const sel = all.find((p) => p.id === ui.petSel) || shown[0] || strays[0];
   const body = sel
-    ? `<div class="cg-lay"><div class="cg-list">${all.map((p) => petMini(g, p, p === sel, strays.includes(p), now)).join('')}</div>${petDetail(g, sel, strays.includes(sel), now)}</div>`
+    ? `<div class="cg-lay"><div class="cg-list pet-list">${all.map((p) => petMini(g, p, p === sel, strays.includes(p), now)).join('')}</div>${petDetail(g, sel, strays.includes(sel), now)}</div>`
     : `<p class="muted">${list.length ? '沒有符合的寵物。' : '還沒有寵物。'}</p>`;
   return `<div class="cg">${head}${noHouse}${chips}${body}</div>`;
 }
@@ -162,13 +164,14 @@ export function petAction(ui, action, data) {
   else if (action === 'petDismiss') ui.result(g.pets.dismiss(data.id));
   else if (action === 'petAssign') openAssign(ui, data.id);
   else if (action === 'petRecall') ui.result(g.pets.assign(data.id, null));
+  else if (action === 'petLock') ui.result(g.pets.toggleLock(data.id));
   else if (action === 'petRelease') {
     const p = g.pets.get(data.id);
     if (p && confirm(`放生${g.pets.name(p)}？會退回 🥫${Math.round(g.pets.fee(p) * PET.releaseRefund).toLocaleString()}，不能復原。`)) ui.result(g.pets.release(data.id));
   } else if (action === 'petSell') {
     ui.switchTab('market');
     const mp = ui.panels.market;
-    if (mp) { mp.sub = 'exchange'; mp.exForm = { ...(mp.exForm || {}), view: 'post', side: 'sell' }; }
+    if (mp) { mp.sub = 'exchange'; mp.exForm = { ...(mp.exForm || {}), view: 'post', side: 'sell', cat: 'pet' }; }
   } else if (action === 'petStray') openStray(ui, data.id);
   else if (action === 'petPick') { ui.result(g.pets.assign(data.pet, data.sv)); }
   ui.refresh(true);

@@ -138,7 +138,7 @@ export class TerritorySystem {
    * @returns {{ path, lengthM, costM, mainM, bridges:string[], hordes:string[], road:boolean, cut?:boolean }}
    */
   routeInfo(from, to, {
-    ignore = [], mode = null, routeMode = null, vehicle = false, avoidHorde = false,
+    ignore = [], mode = null, routeMode = null, vehicle = false, avoidHorde = false, pass = false, cross = false,
   } = {}) {
     const m = mode || routeMode || 'road';
     const avoid = this.zones().filter((z) => !ignore.includes(z.id) && z.relation !== 'friend');
@@ -151,12 +151,13 @@ export class TerritorySystem {
     }
     const rs = this.game.roadEvents?.routeState?.() || {};
     // 前往清除路障、車禍時，目的地那段路本身不算封住
-    let { blocked } = rs;
+    // v19.23：人力載具穿過路障與車禍；越野載具在損壞路段不減速
+    let blocked = pass ? null : rs.blocked;
     const own = [from?.roadEdge, to?.roadEdge].filter(Boolean);
     if (blocked && own.length) blocked = new Set([...blocked].filter((x) => !own.includes(x)));
     const hordes = this.game.zombies?.hordeNodes?.() || new Set();
     return roadRoute(from, to, {
-      vehicle, blocked, damaged: rs.damaged, hordes, avoidHorde, avoid,
+      vehicle, blocked, damaged: cross ? null : rs.damaged, hordes, avoidHorde, avoid,
     });
   }
 

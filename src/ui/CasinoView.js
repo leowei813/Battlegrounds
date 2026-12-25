@@ -5,6 +5,10 @@ import { btn, helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { sfx, csMuted, csSetMuted } from './casinoSfx.js';
 
+/** 小瑪莉圖案與底圖（末日風） */
+const art = (k) => new URL(`../assets/slot/${k}.webp`, import.meta.url).href;
+const sym = (k, cls = '') => `<img class="cs-sym ${cls}" src="${art(`sym-${k}`)}" alt="" draggable="false">`;
+const VARS = ['metal', 'tile', 'room', 'sign', 'splat'].map((k) => `--${k}:url('${art(k)}')`).join(';');
 /** v19.16：結果特效時間、骰子轉動時間 */
 const FX_MS = 2600;
 const DICE_MS = 1100;
@@ -25,10 +29,8 @@ const POS = (() => {
 
 const fmt = (n) => Number(n || 0).toLocaleString();
 const cellHtml = (k) => {
-  if (k === 'zombie') return '💀<small>殭屍</small>';
-  if (k === 'lucky') return '🍀<small>好運</small>';
-  if (k === 'card') return '🃏<small>升級卡</small>';
-  return `${SLOT_SYMBOLS[k].icon}<small>×${SLOT_SYMBOLS[k].mul}</small>`;
+  const tag = { zombie: '殭屍', lucky: '好運', card: '升級卡' }[k];
+  return `${sym(k)}<small>${tag || `×${SLOT_SYMBOLS[k].mul}`}</small>`;
 };
 
 /** 中間螢幕：轉動中／結果／待領（v19.16：結果特效、骰子） */
@@ -50,10 +52,10 @@ function screenHtml(ui, anim) {
   const delay = `style="--d:-${Math.max(0, Math.round(ft))}ms"`;
   const k = last.kind;
   let head;
-  if (k === 'zombie') head = '💀 殭屍！這局全輸';
-  else if (k === 'lucky') head = `🍀 好運燈：再送 ${last.extra.length} 盞`;
-  else if (k === 'card') head = last.card ? `🃏 升級卡！得到 ${UPGRADE_CARDS[last.card].icon} <b>${UPGRADE_CARDS[last.card].name}升級卡</b> ×1` : '🃏 升級卡';
-  else if (SLOT_SYMBOLS[k]) head = `${SLOT_SYMBOLS[k].icon} ${SLOT_SYMBOLS[k].name} ×${SLOT_SYMBOLS[k].mul}${last.win ? '' : '・沒押中'}`;
+  if (k === 'zombie') head = `${sym('zombie', 's')} 被殭屍咬走了，這局全輸`;
+  else if (k === 'lucky') head = `${sym('lucky', 's')} 好運燈：再送 ${last.extra.length} 盞`;
+  else if (k === 'card') head = last.card ? `${sym('card', 's')} 升級卡！得到 ${UPGRADE_CARDS[last.card].icon} <b>${UPGRADE_CARDS[last.card].name}升級卡</b> ×1` : `${sym('card', 's')} 升級卡`;
+  else if (SLOT_SYMBOLS[k]) head = `${sym(k, 's')} ${SLOT_SYMBOLS[k].name} ×${SLOT_SYMBOLS[k].mul}${last.win ? '' : '・沒押中'}`;
   else head = '';
   let fxHtml = '';
   if (fxOn && fx.mode === 'spin') {
@@ -61,7 +63,7 @@ function screenHtml(ui, anim) {
       const n = fx.big ? 26 : 12;
       fxHtml += `<div class="cs-rain" ${delay}>${Array.from({ length: n }, (_, i) => `<i style="left:${(i * 37) % 96}%;animation-delay:calc(var(--d) + ${(i * 97) % 700}ms)">🪙</i>`).join('')}</div>`;
       fxHtml += fx.big ? `<div class="cs-jack" ${delay}>🎉 大獎！🎉</div>` : `<div class="cs-wintxt" ${delay}>WIN!</div>`;
-    } else if (k === 'zombie') fxHtml += `<div class="cs-zflash" ${delay}>💀</div>`;
+    } else if (k === 'zombie') fxHtml += `<div class="cs-zflash" ${delay}>${sym('zombie')}<i></i></div>`;
     else if (k === 'card' && last.card) fxHtml += `<div class="cs-cardfx" ${delay}>${upgradeCard(last.card)}</div>`;
   }
   let diceHtml = '';
@@ -94,17 +96,16 @@ export function casinoBody(ui) {
     const s = SLOT_SYMBOLS[k];
     const n = Number(st.bets[k]) || 0;
     const hit = fxOn && st.last?.win > 0 && n && [st.last.idx, ...(st.last.extra || [])].some((i) => SLOT_RING[i] === k);
-    return `<button class="cs-bet ${n ? 'has' : ''} ${hit ? 'hit' : ''}" data-action="csBet" data-k="${k}" ${busy ? 'disabled' : ''}><span class="i">${s.icon}</span><b>${n}</b><span class="x">${s.name} ×${s.mul}</span>${pop && pop.k === k ? `<span class="cs-plus" style="--d:-${Date.now() - pop.t}ms">+${pop.n}</span>` : ''}</button>`;
+    return `<button class="cs-bet ${n ? 'has' : ''} ${hit ? 'hit' : ''}" data-action="csBet" data-k="${k}" ${busy ? 'disabled' : ''}><span class="i">${sym(k)}</span><b>${n}</b><span class="x">${s.name} ×${s.mul}</span>${pop && pop.k === k ? `<span class="cs-plus" style="--d:-${Date.now() - pop.t}ms">+${pop.n}</span>` : ''}</button>`;
   }).join('');
   const total = cs.betTotal();
   const can = cs.canSpin();
   const chips = CASINO.chips.map((c) => `<button class="chip ${c === chip ? 'active' : ''}" data-action="csChip" data-c="${c}">💰${c}</button>`).join('');
   const pct = Math.min(100, (st.wagered / CASINO.dailyMax) * 100);
-  const pay = [...SLOT_KEYS].map((k) => `<tr><td>${SLOT_SYMBOLS[k].icon} ${SLOT_SYMBOLS[k].name}</td><td>×${SLOT_SYMBOLS[k].mul}</td></tr>`).join('');
-  return `<p class="muted cs-intro">🎰 <b>廢墟小瑪莉</b>${helpQ(`選籌碼後點圖案押注，按「開始」燈會繞圈跑，停在你押的圖案就依倍數贏得獎金，獎金換成 🎟️ 兌換幣（每 💰${fmt(CASINO.tokenRate)} = 🎟️1）。每種圖案最多押 💰${CASINO.betMax}，每天最多下注 💰${fmt(CASINO.dailyMax)}。`, 'cs-intro')}・今天已下注 💰${fmt(st.wagered)} / ${fmt(CASINO.dailyMax)}</p>
-  <div class="cs-layout">
-    <div class="cs-machine ${busy ? 'spin' : ''} ${fxOn && fx.big && st.last?.win > 0 ? 'jack' : ''}"><i class="cs-bulbs"></i>
-      <div class="cs-marq"><span>🎰 廢墟小瑪莉 🎰</span><button class="cs-mute" data-action="csMute" title="音效">${csMuted() ? '🔇' : '🔊'}</button></div>
+  const pay = [...SLOT_KEYS].map((k) => `<tr><td>${sym(k, 's')} ${SLOT_SYMBOLS[k].name}</td><td>×${SLOT_SYMBOLS[k].mul}</td></tr>`).join('');
+  return `<div class="cs-layout cs-ruin" style="${VARS}">
+    <div class="cs-machine ${busy ? 'spin' : ''} ${fxOn && fx.big && st.last?.win > 0 ? 'jack' : ''}">
+      <div class="cs-marq"><span class="cs-q">${helpQ(`選籌碼後點圖案押注，按「開始」燈會繞圈跑，停在你押的圖案就依倍數贏得獎金，獎金換成 🎟️ 兌換幣（每 💰${fmt(CASINO.tokenRate)} = 🎟️1）。每種圖案最多押 💰${CASINO.betMax}，每天最多下注 💰${fmt(CASINO.dailyMax)}。`, 'cs-intro')}</span><span class="cs-sign"><b>廢</b><b>墟</b><b class="dead">小</b><b>瑪</b><b class="flk">莉</b></span><button class="cs-mute" data-action="csMute" title="音效">${csMuted() ? '🔇' : '🔊'}</button></div>
       <div class="cs-ring">${ring}<div class="cs-center">${screenHtml(ui, anim)}</div></div>
       <div class="chips cs-chips"><small class="muted">籌碼</small>${chips}<span class="cs-quota ${cs.betRoom() < chip ? 'low' : ''}">今日額度剩 <b>💰${fmt(cs.betRoom())}</b></span></div>
       <div class="cs-bets">${bets}</div>

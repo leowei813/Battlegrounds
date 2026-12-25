@@ -4,28 +4,47 @@ import { SUPPLIES, SUPPLY_KEYS, SUPPLY_CATS } from '../config/supplies.js';
 import {
   MAX_LISTING_QTY, MAX_LISTING_PRICE, listingEnd, goodName, goodIcon, listingName, isSingle,
 } from '../systems/MarketSystem.js';
-import { formatDuration } from '../utils/math.js';
+import { formatDuration, formatNumber } from '../utils/math.js';
 import { DG_CORES, DG_CORE_KEYS } from '../config/dungeons.js';
-import { btn, metaOf, icoOf, itemCard, helpQ, helpRow } from './components.js';
+import {
+  btn, metaOf, itemCard, helpQ,
+} from './components.js';
+import { iconImg, petIcon } from './itemIcons.js';
+import {
+  subTabs, catChips, cellBox, goodCell, gearCell, goodMeta, itemIc, detailTop, emptyDetail, qtyRow, syncQty, pickOf,
+} from './marketParts.js';
+import { RARITIES, ITEM_TYPES } from '../config/equipment.js';
+import { PET_SPECIES, petRarityColor, petRarityName } from '../config/pets.js';
 import { amountOf } from '../systems/costUtils.js';
 import { TRADE_POST } from '../config/broadcast.js';
 import { CommissionSystem } from '../systems/CommissionSystem.js';
 import { petCard } from './petCards.js';
 
-const label = (k) => `${goodIcon(k)} ${goodName(k)}`;
-/** 設計圖刊登的卡片 */
-const bpCard = (g, d, actions) => {
-  const info = g.equipment.blueprintInfo(d.bp) || { name: d.bpName || '設計圖', label: '', color: '#90a4ae' };
-  return `<div class="card row-between ${info.dungeon ? 'dg-bp' : ''}"><div><b>📜 <span style="color:${info.color}">${escapeHtml(info.name)}</span></b> <small style="color:${info.color}">${escapeHtml(info.label)}</small>
-    <small class="muted block">💰${(d.price || 0).toLocaleString()}</small></div><span class="trade-row">${actions}</span></div>`;
-};
-const have = (g, k) => Math.floor(RESOURCE_KEYS.includes(k) ? g.state.resources[k] || 0 : DG_CORES[k] ? g.state.dgCores?.[k] || 0 : g.state.supplies?.[k] || 0);
+/** 剩餘時間：超過 1 天只寫天數 */
+const leftText = (ms) => (ms >= 86400000 ? `${Math.floor(ms / 86400000)} 天` : formatDuration(Math.max(0, ms)));
 
-/** v18.4：刊登表單預設選到的物品（和下拉選單的順序相同） */
-function firstKey(g, side) {
-  const ok = (k) => (side === 'sell' ? have(g, k) > 0 : true);
-  return RESOURCE_KEYS.find(ok) || Object.keys(SUPPLY_CATS).flatMap((cat) => SUPPLY_KEYS.filter((k) => SUPPLIES[k].cat === cat)).find(ok) || DG_CORE_KEYS.find(ok) || null;
+/** 一筆刊登或收購單：圖示、名稱、說明、價格、按鈕 */
+const line = ({
+  icon, name, color = '', sub, price, per = '', act = '', info = '', cls = '',
+}) => `<div class="mq-r ${cls}"${info ? ` data-action="exInfo" data-id="${info}"` : ''}>${icon}<span class="mq-nm"><b${color ? ` style="color:${color}"` : ''}>${name}</b><small>${sub}</small></span><span class="mq-p">${price}${per ? `<small>${per}</small>` : ''}</span><span class="mq-ra">${act}</span></div>`;
+
+/** 刊登內容的圖示、名稱、顏色、補充說明 */
+function goodsOf(g, d) {
+  if (d.item) {
+    const r = RARITIES[d.item.rarity] || RARITIES.common;
+    return { icon: itemIc(d.item), name: escapeHtml(d.item.name), color: r.color, note: `Lv${d.item.level}・戰力 ${d.item.power}` };
+  }
+  if (d.bp) {
+    const i = g.equipment.blueprintInfo(d.bp) || { name: d.bpName || '設計圖', label: '', color: '#90a4ae' };
+    return { icon: '<i class="mq-em">📜</i>', name: escapeHtml(i.name), color: i.color, note: escapeHtml(i.label) };
+  }
+  if (d.pet) {
+    const sp = PET_SPECIES[d.pet.species];
+    return { icon: petIcon(d.pet, 32, sp?.icon || '🐾'), name: `${petRarityName(d.pet.rarity)} ${sp?.name || '寵物'}「${escapeHtml(d.pet.name)}」`, color: petRarityColor(d.pet.rarity), note: `Lv${d.pet.level || 1}` };
+  }
+  return { icon: iconImg(d.key, 32, goodIcon(d.key)), name: goodName(d.key), note: '' };
 }
+const have = (g, k) => Math.floor(RESOURCE_KEYS.includes(k) ? g.state.resources[k] || 0 : DG_CORES[k] ? g.state.dgCores?.[k] || 0 : g.state.supplies?.[k] || 0);
 
 /** v18.4：市場行情（其他玩家的最低賣價、最高收購價，黑市與商隊價格） */
 export function quoteOf(g, key, now = Date.now()) {
@@ -41,46 +60,153 @@ export function quoteOf(g, key, now = Date.now()) {
   };
 }
 
-function quoteHtml(g, key, now) {
-  if (!key) return '';
+/** 行情摘要（一行）：最低賣價、最高收購、黑市回收、商隊收購 */
+function quoteText(g, key, now) {
   const q = quoteOf(g, key, now);
-  const bm = g.blackMarket;
-  const extra = [];
+  const out = [q.sell != null ? `最低賣價 💰${q.sell.toLocaleString()}` : '沒有人在賣', q.buy != null ? `最高收購 💰${q.buy.toLocaleString()}` : '沒有人在收購'];
   if (SUPPLIES[key]) {
-    extra.push(`🕶️ 黑市售價 💰${bm.supplyPrice(key)}`);
-    extra.push(`黑市回收 💰${Math.round(bm.buybackUnit(key) * 100) / 100}`);
-    if (CommissionSystem.valueOf(key) > 0 && g.caravan?.level()) extra.push(`🚚 商隊收購約 💰${Math.round(g.caravan.unitPrice(key) * 10) / 10}／個`);
+    out.push(`黑市回收 💰${Math.round(g.blackMarket.buybackUnit(key) * 100) / 100}`);
+    if (CommissionSystem.valueOf(key) > 0 && g.caravan?.level()) out.push(`商隊約 💰${Math.round(g.caravan.unitPrice(key) * 10) / 10}`);
   }
-  return `<div class="mkt">📊 <b>${label(key)} 目前行情</b><br>📤 最低賣價 ${q.sell != null ? `<b>💰${q.sell}</b>（${q.sellN} 筆，共 ${q.sellQty} 個）` : '<span class="muted">沒有人在賣</span>'}・📥 最高收購 ${q.buy != null ? `<b>💰${q.buy}</b>（${q.buyN} 筆）` : '<span class="muted">沒有人在收購</span>'}${extra.length ? `<br><span class="muted">${extra.join('・')}</span>` : ''}</div>`;
+  return out.join('・');
 }
 
 /** v18.4：商隊收購單 */
 function caravanHtml(g, now) {
-  const cv = g.caravan;
-  const lv = cv.level();
-  const orders = cv.orders(now);
-  const tomorrow = new Date(now + 8 * 3600000);
-  tomorrow.setUTCHours(24, 0, 0, 0);
-  const left = tomorrow.getTime() - 8 * 3600000 - now;
-  const cards = orders.map((o) => {
+  const cards = g.caravan.orders(now).map((o) => {
     const sp = SUPPLIES[o.key];
     const n = Math.floor(amountOf(g.state, o.key));
-    const bmGive = Math.floor(g.blackMarket.buybackUnit(o.key) * o.qty);
     const act = o.done ? '<span class="tag tag-green">✓ 已賣</span>'
-      : n >= o.qty ? btn('賣出', 'cvSell', { id: o.id }, { cls: 'btn-xs btn-primary' })
-        : btn(`差 ${o.qty - n}`, 'cvSell', { id: o.id }, { cls: 'btn-xs', disabled: true });
-    // v19.4：精簡成一列（名稱與數量／價格／按鈕）
-    return `<div class="cv-row ${o.done ? 'done' : ''}"><span class="cv-nm"><b>${icoOf(o.key)} ${sp.name} ×${o.qty}</b><small>${sp.tier} 階${o.done ? '' : `・有 ${n}`}</small></span>
-      <span class="cv-p">💰${o.coins.toLocaleString()}${o.done ? '' : `<small>黑市 ${bmGive}</small>`}</span>${act}</div>`;
+      : n >= o.qty ? btn('賣出', 'cvSell', { id: o.id }, { cls: 'btn-sm btn-primary' })
+        : btn(`差 ${(o.qty - n).toLocaleString()}`, 'cvSell', { id: o.id }, { cls: 'btn-sm', disabled: true });
+    return line({
+      icon: iconImg(o.key, 32, sp.icon), name: `${sp.name} ×${o.qty}`, sub: `${'★'.repeat(sp.tier)}${o.done ? '' : `・有 ${n.toLocaleString()}`}`, price: `💰${o.coins.toLocaleString()}`, per: o.done ? '' : `黑市 ${Math.floor(g.blackMarket.buybackUnit(o.key) * o.qty).toLocaleString()}`, act, cls: o.done ? 'done' : '',
+    });
   }).join('');
-  return `<p>🚚 <b>商隊收購單</b>：鐵輪商隊用高於黑市的價格收購材料，交出就拿到金錢。每天 00:00 刷新・交易所 Lv${lv}：每天 ${cv.count()} 張・收購價為黑市回收價的 <b>×${TRADE_POST.priceMul(lv).toFixed(1)}</b>。</p>
-    <div class="cv-list">${cards || '<p class="muted">今天沒有收購單。</p>'}</div>
-    <p class="muted" style="font-size:12px">明天 00:00 刷新（剩 ${formatDuration(Math.max(0, left))}）${helpQ('收購單會優先挑你倉庫裡夠交、數量多的材料。升級交易所：張數與收購價都會提高。')}</p>`;
+  return cards ? `<div class="mq-l">${cards}</div>` : '<p class="muted">今天沒有收購單。</p>';
+}
+
+/** 我的刊登 */
+function mineHtml(ui, now) {
+  const g = ui.game;
+  const rows = g.market.mine().map((m) => {
+    const d = m.live || m;
+    const o = goodsOf(g, m);
+    const pending = (d.filled || 0) - (d.paid || 0);
+    const single = isSingle(m);
+    const last = (d.fills || []).slice(-1)[0];
+    return line({
+      ...o,
+      name: `${o.name}${single ? '' : ` ×${m.qty}`}`,
+      sub: `${m.side === 'sell' ? '📤 賣出' : '📥 收購'}・成交 ${d.filled || 0}/${m.qty}${pending > 0 ? `・待收 ${pending}` : ''}・${d.status === 'open' ? `剩 ${leftText(listingEnd(d) - now)}` : '已結束'}${last ? `・🤝 ${escapeHtml(last.name)}` : ''}`,
+      price: `💰${(m.price * (single ? 1 : m.qty)).toLocaleString()}`,
+      per: single ? '' : `每個 ${m.price.toLocaleString()}`,
+      act: `${pending > 0 ? btn('收取', 'exCollect', { id: m.id }, { cls: 'btn-sm btn-primary', disabled: ui.exBusy }) : ''}${d.status === 'open' ? btn('下架', 'exCancel', { id: m.id }, { cls: 'btn-sm btn-ghost', disabled: ui.exBusy }) : ''}`,
+    });
+  }).join('');
+  return `<div class="mq-right">${btn('＋ 刊登', 'exView', { v: 'post' }, { cls: 'btn-sm btn-primary' })}</div>${rows ? `<div class="mq-l">${rows}</div>` : '<p class="muted">目前沒有刊登。</p>'}`;
+}
+
+/** 這筆刊登目前最多能買（或賣給對方）幾個 */
+function dealMax(g, d) {
+  const left = d.qty - d.filled;
+  if (d.side === 'buy') return Math.min(left, have(g, d.key));
+  const n = Math.floor(g.state.player.coins / Math.max(1, d.price));
+  return Math.min(isSingle(d) ? 1 : left, n);
+}
+
+/** 市場清單（搜尋時只重畫這一塊） */
+export function marketList(ui, form = {}) {
+  const g = ui.game;
+  const mk = g.market;
+  const now = Date.now();
+  const side = form.mside === 'buy' ? 'buy' : 'sell';
+  const q = (form.q || '').trim();
+  const rows = mk.listings(now).filter((d) => d.side === side && (!q || (d.key ? goodName(d.key) : listingName(d)).includes(q))).map((d) => {
+    const single = isSingle(d);
+    const left = d.qty - d.filled;
+    const o = goodsOf(g, d);
+    const act = d.mine ? btn('下架', 'exCancel', { id: d.id }, { cls: 'btn-sm btn-ghost', disabled: ui.exBusy || !mk.state.mine[d.id] })
+      : btn(side === 'sell' ? '購買' : '賣給他', 'exDeal', { id: d.id }, { cls: 'btn-sm btn-primary', disabled: dealMax(g, d) < 1 || ui.exBusy });
+    const who = d.mine ? `👤 你・剩 ${leftText(listingEnd(d) - now)}` : `👤 ${escapeHtml(d.ownerName)}`;
+    return line({
+      ...o,
+      name: `${o.name}${single ? '' : ` ×${left.toLocaleString()}`}`,
+      sub: `${who}${o.note ? `・${o.note}` : ''}${side === 'buy' && !d.mine ? `・你有 ${have(g, d.key).toLocaleString()}` : ''}`,
+      price: `💰${(d.price * (single ? 1 : left)).toLocaleString()}`,
+      per: single ? (d.item ? 'ⓘ 能力' : d.pet ? 'ⓘ 詳細' : '設計圖') : `每個 ${d.price.toLocaleString()}`,
+      act,
+      info: d.item || d.pet ? d.id : '',
+      cls: d.mine ? 'mine' : '',
+    });
+  }).join('');
+  if (rows) return `<div class="mq-l">${rows}</div>`;
+  return `<p class="muted">${q ? '找不到符合的刊登。' : side === 'sell' ? '目前沒有人在賣東西。' : '目前沒有人在收購。'}</p>`;
+}
+
+const POST_CATS = [['res', '基礎'], ...Object.entries(SUPPLY_CATS).map(([k, c]) => [k, c.name]), ['core', '核心']];
+const POST_SINGLE = [['gear', '裝備'], ['bp', '圖紙'], ['pet', '寵物']];
+/** 分類裡可以刊登的項目：材料類為代號，裝備、圖紙、寵物為物件 */
+function postList(g, side, cat) {
+  if (cat === 'gear') return g.equipment.storeItems().filter((i) => !i.locked && !i.bound);
+  if (cat === 'bp') return g.state.inventory.blueprints.filter((b) => g.equipment.blueprintInfo(b));
+  if (cat === 'pet') return (g.pets?.list || []).filter((p) => !p.owner && !p.locked);
+  const keys = cat === 'res' ? RESOURCE_KEYS : cat === 'core' ? DG_CORE_KEYS : SUPPLY_KEYS.filter((k) => SUPPLIES[k].cat === cat).sort((a, b) => SUPPLIES[b].tier - SUPPLIES[a].tier);
+  return side === 'sell' ? keys.filter((k) => have(g, k) > 0) : keys;
+}
+/** 裝備、圖紙、寵物刊登時的價格欄位、預設價格與操作 */
+const SINGLE_POST = { gear: ['gearPrice', 100, 'exPostItem'], bp: ['bpPrice', 500, 'exPostBp'], pet: ['petPrice', 5000, 'exPostPet'] };
+
+export const exchangeTotal = (f) => `總額 💰${(Math.max(0, Math.floor(Number(f.qty ?? 10) || 0)) * Math.max(0, Math.floor(Number(f.price ?? 5) || 0))).toLocaleString()}`;
+
+/** 刊登：分類、圖示格，數量與價格在詳細卡 */
+function postHtml(ui, form, now) {
+  const g = ui.game;
+  const mk = g.market;
+  const side = form.side === 'buy' ? 'buy' : 'sell';
+  const cats = side === 'sell' ? [...POST_CATS, ...POST_SINGLE] : POST_CATS;
+  const cat = cats.some(([k]) => k === form.cat) ? form.cat : 'part';
+  const list = postList(g, side, cat);
+  const ids = list.map((x) => x.id || x);
+  const sel = pickOf(form.key, ids);
+  const full = mk.openCount(side) >= mk.limit();
+  const o = (id) => ({ action: 'exPick', data: { key: id }, sel: id === sel });
+  const single = SINGLE_POST[cat];
+  const cells = list.map((x) => {
+    if (cat === 'gear') return gearCell(x, o(x.id));
+    if (single) { const i = goodsOf(g, { [cat]: x }); return cellBox({ ...o(x.id), color: i.color, icon: i.icon, name: cat === 'pet' ? x.name : g.equipment.blueprintInfo(x).name, tl: cat === 'pet' ? `Lv${x.level || 1}` : '' }); }
+    return goodCell(x, { ...o(x), n: formatNumber(have(g, x)) });
+  }).join('');
+  let detail = emptyDetail(list.length ? '點一格選擇要刊登的東西' : '沒有可以刊登的東西');
+  if (sel) {
+    const off = { cls: 'btn-primary', disabled: full || ui.exBusy };
+    if (single) {
+      const x = list.find((y) => y.id === sel);
+      const i = goodsOf(g, { [cat]: x });
+      const [field, def, action] = single;
+      const note = cat === 'gear' ? `${(RARITIES[x.rarity] || RARITIES.common).name} ${ITEM_TYPES[x.type]?.name || ''}・${i.note}` : cat === 'bp' ? `${i.note}・黑市回收 💰${g.blackMarket.blueprintBuyback(x).toLocaleString()}` : i.note;
+      detail = `<aside class="cg-detail mq-d demand-form">${detailTop(i.icon, `<span style="color:${i.color}">${i.name}</span>`, note)}
+        <label class="mq-price">價格 💰<input type="number" class="d-single" data-f="${field}" min="1" max="${MAX_LISTING_PRICE}" value="${form[field] ?? def}" inputmode="numeric"></label>
+        <div class="mq-acts">${btn('📤 刊登賣出', action, { id: sel }, off)}${cat === 'bp' ? '' : btn('ⓘ 詳細', 'exPostInfo', { id: sel, cat })}</div></aside>`;
+    } else {
+      const max = side === 'sell' ? Math.min(MAX_LISTING_QTY, have(g, sel)) : 500;
+      const want = Math.max(1, Math.floor(Number(form.qty ?? 10)) || 1);
+      const n = side === 'sell' ? Math.min(want, max) : want;
+      detail = `<aside class="cg-detail mq-d demand-form">${detailTop(iconImg(sel, 44, goodMeta(sel).icon || metaOf(sel).icon), goodName(sel), quoteText(g, sel, now))}
+        ${qtyRow('exQty', n, { min: 1, max, hard: side === 'sell' ? max : MAX_LISTING_QTY, attrs: 'class="d-qty"' })}
+        <label class="mq-price">單價 💰<input type="number" class="d-price" min="${side === 'buy' ? 1 : 0}" max="${MAX_LISTING_PRICE}" value="${form.price ?? 5}" inputmode="numeric"><small class="d-total">${exchangeTotal({ ...form, qty: n })}</small></label>
+        ${btn(side === 'sell' ? '📤 刊登賣出' : '📥 刊登收購', 'exPost', { key: sel }, off)}</aside>`;
+    }
+  }
+  return `<div class="mq-f">${btn('‹ 返回', 'exView', { v: 'mine' }, { cls: 'btn-xs btn-ghost' })}<div class="chips mq-fc">${catChips([['sell', '📤 賣出'], ['buy', '📥 收購']], side, 'exSide')}</div></div>
+    <div class="chips mq-fc">${catChips(cats, cat, 'exCat')}</div>
+    ${full ? `<p class="neg">${side === 'sell' ? '賣單' : '收購'}已達上限，升級交易所可增加。</p>` : ''}
+    <div class="cg-lay st-lay mq-lay"><div class="mq-g">${cells}</div>${detail}</div>`;
 }
 
 /**
- * 交易所分頁：交易市場（刊登賣單／收購，與其他玩家即時成交）。
- * @param {{side?:string, key?:string, itemId?:string, qty?:number, price?:number, view?:string}} form 表單目前輸入的值
+ * 交易所分頁：商隊收購、交易市場（與其他玩家即時成交）、我的刊登（含刊登）。
+ * @param {{view?:string, side?:string, cat?:string, key?:string, qty?:number, price?:number, mside?:string, q?:string}} form 目前的選擇與輸入
  */
 export function exchangeBody(ui, form = {}) {
   const g = ui.game;
@@ -88,99 +214,56 @@ export function exchangeBody(ui, form = {}) {
   const lv = mk.level();
   if (lv < 1) return '<p class="muted">需要先在避難所建造🏪交易所，才能使用交易市場。</p>';
   const now = Date.now();
-  const view = form.view || 'caravan';
-  const cvOpen = g.caravan?.openCount(now) || 0;
-  const tabs = `<div class="chips">${[['caravan', `🚚 商隊收購 ${cvOpen}/${g.caravan?.count() || 0}`], ['market', '🛒 市場'], ['mine', `📋 我的刊登 ${mk.mine().length}`], ['post', '➕ 刊登']]
-    .map(([v, t]) => `<button class="chip ${view === v ? 'active' : ''}" data-action="exView" data-v="${v}">${t}</button>`).join('')}</div>`;
-  const head = `<p>🏪 交易所 Lv${lv}：可同時刊登賣單 <b>${mk.limit()}</b> 筆、收購 <b>${mk.limit()}</b> 筆（目前 ${mk.openCount('sell')}／${mk.openCount('buy')}）。💰 你的金錢：<b>${g.state.player.coins}</b></p>
-    ${helpRow(`刊登時物品（賣單）或金錢（收購）會先保管在市場上；其他玩家即時成交，對方不在線上也可以。成交的貨款或物品在你上線時自動收進倉庫。刊登 ${Math.round(mk.listingMs() / 86400000)} 天後自動下架退還（交易所等級越高越久，最多 7 天）。`, '交易規則')}${tabs}`;
-  if (view === 'caravan') return `${head}${caravanHtml(g, now)}`;
-  if (view === 'mine') {
-    const rows = mk.mine().map((m) => {
-      const d = m.live || m;
-      const what = isSingle(m) ? escapeHtml(listingName(m)) : `${label(m.key)} ×${m.qty}`;
-      const pending = (d.filled || 0) - (d.paid || 0);
-      const left = Math.max(0, listingEnd(m.live || m) - now);
-      return `<div class="card row-between"><div><b>${m.side === 'sell' ? '📤 賣出' : '📥 收購'} ${what}</b>
-        <small class="muted block">${isSingle(m) ? `💰${m.price}` : `每個 💰${m.price}`}・已成交 ${d.filled || 0}/${m.qty}${pending > 0 ? `・待收取 ${pending}` : ''}${d.status === 'open' ? `・${formatDuration(left)}後下架` : '・已結束'}</small>
-        ${(d.fills || []).slice(-3).map((f) => `<small class="block">🤝 ${escapeHtml(f.name)} ${m.side === 'sell' ? '買了' : '賣來'} ${f.n}</small>`).join('')}</div>
-        <span>${pending > 0 ? btn('收取', 'exCollect', { id: m.id }, { cls: 'btn-xs btn-primary' }) : ''}${d.status === 'open' ? btn('下架', 'exCancel', { id: m.id }, { cls: 'btn-xs btn-ghost' }) : ''}</span></div>`;
-    }).join('');
-    return `${head}<div class="grid">${rows || '<p class="muted">目前沒有刊登。</p>'}</div>`;
-  }
-  if (view === 'post') {
-    const side = form.side === 'buy' ? 'buy' : 'sell';
-    const opt = (k, text) => `<option value="${k}" ${form.key === k ? 'selected' : ''}>${text}</option>`;
-    const keys = (k) => (side === 'sell' ? have(g, k) > 0 : true);
-    const opts = [
-      `<optgroup label="基礎物資">${RESOURCE_KEYS.filter(keys).map((k) => opt(k, `${metaOf(k).icon} ${metaOf(k).name}${side === 'sell' ? `（${have(g, k)}）` : ''}`)).join('')}</optgroup>`,
-      ...Object.entries(SUPPLY_CATS).map(([cat, c]) => `<optgroup label="${c.name}">${SUPPLY_KEYS.filter((k) => SUPPLIES[k].cat === cat && keys(k)).map((k) => opt(k, `${SUPPLIES[k].icon} ${SUPPLIES[k].name}${side === 'sell' ? `（${have(g, k)}）` : ''}`)).join('')}</optgroup>`),
-      `<optgroup label="副本核心材料">${DG_CORE_KEYS.filter(keys).map((k) => opt(k, `${DG_CORES[k].icon} ${DG_CORES[k].name}${side === 'sell' ? `（${have(g, k)}）` : ''}`)).join('')}</optgroup>`,
-    ].join('');
-    const gear = side === 'sell' ? g.equipment.storeItems().filter((i) => !i.locked && !i.bound) : [];
-    const full = mk.openCount(side) >= mk.limit();
-    return `${head}
-      <div class="chips"><button class="chip ${side === 'sell' ? 'active' : ''}" data-action="exSide" data-v="sell">📤 賣出</button><button class="chip ${side === 'buy' ? 'active' : ''}" data-action="exSide" data-v="buy">📥 收購</button></div>
-      ${full ? `<p class="neg">${side === 'sell' ? '賣單' : '收購'}已達上限，升級交易所可增加。</p>` : ''}
-      <div class="trade-row demand-form" data-side="${side}">
-        <label>物品 <select class="d-key">${opts}</select></label>
-        <label>數量 <input type="number" class="d-qty" min="1" max="${MAX_LISTING_QTY}" value="${form.qty ?? 10}" inputmode="numeric"></label>
-        <label>單價 💰<input type="number" class="d-price" min="${side === 'buy' ? 1 : 0}" max="${MAX_LISTING_PRICE}" value="${form.price ?? 5}" inputmode="numeric"></label>
-        ${btn(side === 'sell' ? '📤 刊登賣出' : '📥 刊登收購', 'exPost', {}, { cls: 'btn-sm btn-primary', disabled: full || ui.exBusy })}
-      </div>
-      ${quoteHtml(g, form.key || firstKey(g, side), now)}
-      <p class="muted">${side === 'sell' ? '賣出的物品會立即從倉庫移到市場保管。' : `收購總額（數量 × 單價）會立即從金錢扣除並保管。`}</p>
-      ${side === 'sell' ? `<h4>刊登裝備</h4><div class="trade-row"><label>價格 💰<input type="number" class="d-gear-price" min="1" max="${MAX_LISTING_PRICE}" value="${form.gearPrice ?? 100}" inputmode="numeric"></label></div>
-        <div class="grid">${gear.map((it) => itemCard(it, { compact: true, actions: btn('📤 刊登', 'exPostItem', { id: it.id }, { cls: 'btn-xs btn-primary', disabled: full || ui.exBusy }) })).join('') || '<p class="muted">倉庫裡沒有可刊登的裝備（上鎖與穿戴中的不能刊登）。</p>'}</div>
-        <h4>📜 刊登設計圖</h4><div class="trade-row"><label>價格 💰<input type="number" class="d-bp-price" min="1" max="${MAX_LISTING_PRICE}" value="${form.bpPrice ?? 500}" inputmode="numeric"></label></div>
-        <div class="grid">${g.state.inventory.blueprints.filter((bp) => g.equipment.blueprintInfo(bp)).map((bp) => {
-    const info = g.equipment.blueprintInfo(bp);
-    return `<div class="card row-between ${info.dungeon ? 'dg-bp' : ''}"><div><b>📜 <span style="color:${info.color}">${escapeHtml(info.name)}</span></b> <small style="color:${info.color}">${escapeHtml(info.label)}</small>
-      <small class="muted block">黑市回收價 💰${g.blackMarket.blueprintBuyback(bp).toLocaleString()}</small></div>${btn('📤 刊登', 'exPostBp', { id: bp.id }, { cls: 'btn-xs btn-primary', disabled: full || ui.exBusy })}</div>`;
-  }).join('') || '<p class="muted">沒有可刊登的設計圖。</p>'}</div>
-        <h4>🐾 刊登寵物</h4><div class="trade-row"><label>價格 💰<input type="number" class="d-pet-price" min="1" max="${MAX_LISTING_PRICE}" value="${form.petPrice ?? 5000}" inputmode="numeric"></label></div>
-        <div class="pet-grid">${(g.pets?.list || []).filter((p) => !p.owner).map((p) => petCard(g, p, { actions: btn('📤 刊登', 'exPostPet', { id: p.id }, { cls: 'btn-xs btn-primary', disabled: full || ui.exBusy }) })).join('') || '<p class="muted">寵物屋裡沒有可刊登的寵物（跟著倖存者的寵物要先收回）。</p>'}</div>` : ''}`;
-  }
+  const view = ['market', 'mine', 'post'].includes(form.view) ? form.view : 'caravan';
   const list = mk.listings(now);
-  const row = (d) => {
-    // 自己的刊登：標「我的」，可以直接下架（不能自己買）
-    if (d.mine) {
-      const off = btn('下架', 'exCancel', { id: d.id }, { cls: 'btn-xs btn-ghost', disabled: ui.exBusy || !mk.state.mine[d.id] });
-      const info = `<small class="muted block">👤 你${d.item ? `・💰${d.price}` : `・每個 💰${d.price}`}・剩 ${formatDuration(Math.max(0, listingEnd(d) - now))}</small>`;
-      if (d.pet) return `<div class="mk-mine">${petCard(g, d.pet, { owner: `👤 你・💰${d.price.toLocaleString()}・剩 ${formatDuration(Math.max(0, listingEnd(d) - now))}`, actions: `<span class="tag tag-amber">我的</span>${off}` })}</div>`;
-      if (d.bp) return `<div class="mk-mine">${bpCard(g, d, `<span class="tag tag-amber">我的</span>${off}`)}</div>`;
-      if (d.item) return `<div class="mk-mine">${itemCard(d.item, { compact: true, actions: `<span class="tag tag-amber">我的</span>${off}` })}</div>`;
-      return `<div class="card row-between mk-mine"><div><b>${label(d.key)} ×${d.qty - d.filled}</b> <span class="tag tag-amber">我的</span>${info}</div><span class="trade-row">${off}</span></div>`;
-    }
-    const what = isSingle(d) ? '' : `${label(d.key)} ×${d.qty - d.filled}`;
-    const max = isSingle(d) ? 1 : d.side === 'sell' ? Math.min(d.qty - d.filled, Math.floor(g.state.player.coins / Math.max(1, d.price))) : Math.min(d.qty - d.filled, have(g, d.key));
-    const act = d.side === 'sell'
-      ? `${isSingle(d) ? '' : `<input type="number" class="mk-qty" data-id="${d.id}" min="1" max="${Math.max(1, max)}" value="${Math.max(1, Math.min(max, d.qty - d.filled))}" inputmode="numeric">`}${btn(isSingle(d) ? `💰${d.price.toLocaleString()} 購買` : '購買', 'mkBuy', { id: d.id }, { cls: 'btn-xs btn-primary', disabled: max < 1 || ui.exBusy })}`
-      : `<input type="number" class="mk-qty" data-id="${d.id}" min="1" max="${Math.max(1, max)}" value="${Math.max(1, max)}" inputmode="numeric">${btn('賣給他', 'mkSell', { id: d.id }, { cls: 'btn-xs btn-primary', disabled: max < 1 || ui.exBusy })}`;
-    if (d.pet) return petCard(g, d.pet, { owner: `👤 ${escapeHtml(d.ownerName)}`, actions: act });
-    if (d.bp) return bpCard(g, d, `<small class="muted">👤 ${escapeHtml(d.ownerName)}</small>${act}`);
-    if (d.item) return itemCard(d.item, { compact: true, actions: `<small class="muted">👤 ${escapeHtml(d.ownerName)}</small>${act}` });
-    return `<div class="card row-between"><div><b>${what}</b>
-      <small class="muted block">👤 ${escapeHtml(d.ownerName)}・每個 💰${d.price}${d.side === 'buy' ? `・你有 ${have(g, d.key)}` : ''}</small></div><span class="trade-row">${act}</span></div>`;
-  };
-  const sells = list.filter((d) => d.side === 'sell');
-  const buys = list.filter((d) => d.side === 'buy');
-  return `${head}${g.shared.online ? '' : '<p class="neg">目前未連線到伺服器，看不到其他玩家的刊登。</p>'}
-    <div class="row-between"><span></span>${btn('🔄 重新整理', 'exRefresh', {}, { cls: 'btn-xs btn-ghost' })}</div>
-    <h4>📤 出售中（${sells.length}）</h4><div class="grid">${sells.map(row).join('') || '<p class="muted">目前沒有人在賣東西。</p>'}</div>
-    <h4>📥 收購中（${buys.length}）</h4><div class="grid">${buys.map(row).join('') || '<p class="muted">目前沒有人在收購。</p>'}</div>`;
+  const tabs = (right) => subTabs([['caravan', `商隊 ${g.caravan?.openCount(now) || 0}`], ['market', `市場 ${list.length}`], ['mine', `我的刊登 ${mk.mine().length}`]], view === 'post' ? 'mine' : view, 'exView', right);
+  if (view === 'caravan') {
+    const h = Math.max(1, Math.ceil((86400000 - ((now + 8 * 3600000) % 86400000)) / 3600000));
+    return tabs(`⏱ ${h} 小時內刷新${helpQ(`鐵輪商隊用高於黑市的價格收購材料，交出就拿到金錢，每天 00:00 刷新。交易所 Lv${lv}：每天 ${g.caravan.count()} 張，收購價為黑市回收價的 ×${TRADE_POST.priceMul(lv).toFixed(1)}；升級交易所，張數與收購價都會提高。收購單會優先挑你倉庫裡夠交、數量多的材料。`, 'cv-rule')}`) + caravanHtml(g, now);
+  }
+  const rule = helpQ(`刊登時物品（賣單）或金錢（收購）會先保管在市場上；其他玩家即時成交，對方不在線上也可以。成交的貨款或物品在你上線時自動收進倉庫。刊登 ${Math.round(mk.listingMs() / 86400000)} 天後自動下架退還（交易所等級越高越久，最多 7 天）。`, 'ex-rule');
+  if (view === 'market') {
+    const cnt = (s) => list.filter((d) => d.side === s).length;
+    return `${tabs(rule)}${g.shared.online ? '' : '<p class="neg">目前未連線到伺服器，看不到其他玩家的刊登。</p>'}
+      <div class="mq-f mq-mk"><div class="chips mq-fc">${catChips([['sell', `出售中 ${cnt('sell')}`], ['buy', `收購中 ${cnt('buy')}`]], form.mside === 'buy' ? 'buy' : 'sell', 'exMside')}</div><input type="search" placeholder="🔍 搜尋" value="${escapeHtml(form.q || '')}" data-role="exSearch" aria-label="搜尋">${btn('🔄', 'exRefresh', {}, { cls: 'btn-sm btn-ghost', title: '重新整理' })}${btn('＋ 刊登', 'exView', { v: 'post' }, { cls: 'btn-sm btn-primary' })}</div>
+      <div class="mq-box">${marketList(ui, form)}</div>`;
+  }
+  return tabs(`賣單 ${mk.openCount('sell')}/${mk.limit()}・收購 ${mk.openCount('buy')}/${mk.limit()}${rule}`) + (view === 'post' ? postHtml(ui, form, now) : mineHtml(ui, now));
 }
 
-/** 讀取刊登表單目前的值 */
+/** 讀取刊登詳細卡目前輸入的值 */
 export function exchangeForm(root, prev = {}) {
   const f = root?.querySelector('.demand-form');
-  const gp = root?.querySelector('.d-gear-price');
-  const bpp = root?.querySelector('.d-bp-price');
-  const ptp = root?.querySelector('.d-pet-price');
   if (!f) return prev;
-  return {
-    ...prev, key: f.querySelector('.d-key')?.value, qty: f.querySelector('.d-qty')?.value, price: f.querySelector('.d-price')?.value, gearPrice: gp?.value ?? prev.gearPrice, bpPrice: bpp?.value ?? prev.bpPrice, petPrice: ptp?.value ?? prev.petPrice,
-  };
+  const one = f.querySelector('.d-single');
+  if (one) return { ...prev, [one.dataset.f]: one.value };
+  return { ...prev, qty: f.querySelector('.d-qty[type=number]')?.value ?? prev.qty, price: f.querySelector('.d-price')?.value ?? prev.price };
+}
+
+/** 購買（或賣給對方）的數量視窗；只有 1 件時直接成交 */
+function openDeal(ui, id, run) {
+  const g = ui.game;
+  const mk = g.market;
+  const d = mk.listings().find((x) => x.id === id);
+  if (!d) { ui.result({ ok: false, reason: '這筆刊登已經結束了' }); return; }
+  const sell = d.side === 'sell';
+  const go = (n) => run(sell ? mk.buy(id, n) : mk.sellTo(id, n));
+  const max = dealMax(g, d);
+  if (isSingle(d) || max <= 1) { go(1); return; }
+  const text = (n) => `${sell ? '購買' : '賣出'} ${n.toLocaleString()} 個　💰${(n * d.price).toLocaleString()}`;
+  let n = max;
+  const m = ui.modal.open({
+    title: sell ? '購買' : '賣給收購者',
+    body: `<div class="mq-d mq-deal">${detailTop(iconImg(d.key, 44, goodIcon(d.key)), goodName(d.key), `👤 ${escapeHtml(d.ownerName)}・每個 💰${d.price.toLocaleString()}・你有 ${have(g, d.key).toLocaleString()}`)}${qtyRow('deal', n, { min: 1, max })}${btn(text(n), 'dealGo', {}, { cls: 'btn-primary' })}</div>`,
+    onAction: (a, _, h) => { if (a === 'dealGo' && n > 0) { h.close(); go(n); } },
+  });
+  m.body?.addEventListener('input', (e) => {
+    syncQty(e.target);
+    n = Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0)));
+    const b = m.body.querySelector('[data-action="dealGo"]');
+    b.textContent = text(n);
+    b.disabled = n < 1;
+  });
 }
 
 /** 交易所分頁的操作；回傳是否處理了 */
@@ -191,7 +274,6 @@ export function exchangeAction(ui, action, data, root, form, setForm) {
     ui.exBusy = true;
     p.then((r) => { ui.exBusy = false; ui.result(r); ui.refresh(true); });
   };
-  const qtyOf = (id) => Number(root?.querySelector(`.mk-qty[data-id="${id}"]`)?.value) || 1;
   if (action === 'cvSell') {
     ui.result(g.caravan.sell(data.id));
     return true;
@@ -201,28 +283,35 @@ export function exchangeAction(ui, action, data, root, form, setForm) {
   } else if (action === 'exView') {
     setForm({ ...form, view: data.v });
     if (data.v === 'market') mk.refresh().then(() => ui.refresh(true));
-  } else if (action === 'exSide') setForm({ ...exchangeForm(root, form), side: data.v, key: undefined });
-  else if (ui.exBusy && ['exPost', 'exPostItem', 'exPostBp', 'exPostPet', 'mkBuy', 'mkSell', 'exCancel', 'exCollect'].includes(action)) return true;
+  } else if (action === 'exSide') setForm({ ...form, side: data.v, key: undefined });
+  else if (action === 'exCat') setForm({ ...form, cat: data.v, key: undefined });
+  else if (action === 'exPick') setForm({ ...form, key: data.key });
+  else if (action === 'exMside') setForm({ ...form, mside: data.v });
+  else if (action === 'exInfo' || action === 'exPostInfo') {
+    const d = action === 'exInfo' ? mk.listings().find((x) => x.id === data.id) : data.cat === 'pet' ? { pet: g.pets.get(data.id) } : { item: g.equipment.getItem(data.id) };
+    if (d?.pet) ui.modal.open({ title: d.pet.name, body: petCard(g, d.pet) });
+    else if (d?.item) ui.modal.open({ title: d.item.name, body: itemCard(d.item) });
+  }
+  else if (ui.exBusy && ['exPost', 'exPostItem', 'exPostBp', 'exPostPet', 'exDeal', 'exCancel', 'exCollect'].includes(action)) return true;
   else if (action === 'exPost') {
     const f = exchangeForm(root, form);
     setForm(f);
     run(mk.post({
-      side: form.side === 'buy' ? 'buy' : 'sell', key: f.key, qty: f.qty, price: f.price,
+      side: form.side === 'buy' ? 'buy' : 'sell', key: data.key, qty: f.qty, price: f.price,
     }));
   } else if (action === 'exPostItem') {
     const f = exchangeForm(root, form);
     setForm(f);
-    run(mk.post({ side: 'sell', itemId: data.id, price: f.gearPrice }));
+    run(mk.post({ side: 'sell', itemId: data.id, price: f.gearPrice ?? 100 }));
   } else if (action === 'exPostBp') {
     const f = exchangeForm(root, form);
     setForm(f);
-    run(mk.post({ side: 'sell', bpId: data.id, price: f.bpPrice }));
+    run(mk.post({ side: 'sell', bpId: data.id, price: f.bpPrice ?? 500 }));
   } else if (action === 'exPostPet') {
     const f = exchangeForm(root, form);
     setForm(f);
-    run(mk.post({ side: 'sell', petId: data.id, price: f.petPrice }));
-  } else if (action === 'mkBuy') run(mk.buy(data.id, qtyOf(data.id)));
-  else if (action === 'mkSell') run(mk.sellTo(data.id, qtyOf(data.id)));
+    run(mk.post({ side: 'sell', petId: data.id, price: f.petPrice ?? 5000 }));
+  } else if (action === 'exDeal') openDeal(ui, data.id, run);
   else if (action === 'exCancel') {
     if (confirm('下架這筆刊登？未成交的部分會退還。')) run(mk.cancel(data.id));
   } else if (action === 'exCollect') run(mk.collect(data.id).then((r) => (r.ok ? { ok: true, msg: '已收取' } : r)));

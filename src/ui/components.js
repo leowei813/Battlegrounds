@@ -178,7 +178,7 @@ export function itemCard(item, {
     <div class="item-head">
       <span class="item-icon" style="--rc:${r.color}">${gearIcon(item, 36, ITEM_MODELS[item.model]?.icon || ITEM_TYPES[item.type]?.icon || '❔')}</span>
       <div class="item-title">
-        <b>${escapeHtml(item.name)}</b>${starTag(item.star)}${item.locked ? ' 🔒' : ''}${compact ? weaponTag(item.type) : ''}${ammoWarn ? ` <span class="ammo-badge">⚠️ ${ammoWarn.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}
+        <b>${escapeHtml(item.name)}</b>${starTag(item.star)}${item.locked ? ` ${lockIc(item)}` : ''}${compact ? weaponTag(item.type) : ''}${ammoWarn ? ` <span class="ammo-badge">⚠️ ${ammoWarn.level === 'low' ? '彈藥不足' : '無彈藥'}</span>` : ''}
         <small>${rarityTag(item.rarity)} ${ITEM_TYPES[item.type]?.name || ''}${item.tier ? ` T${item.tier}` : ''} · Lv${item.level} · 戰力 ${item.power} · ⚖️${itemWeight(item)} ${compact ? '' : qualityTag(item)}${compact ? '' : weaponTag(item.type, true)}</small>
       </div>
     </div>
@@ -302,6 +302,9 @@ const helpKey = (html) => {
   for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
   return `h${(h >>> 0).toString(36)}`;
 };
+/** v19.23：卡片上的上鎖小圖示（裝備、寵物、殭屍、載具共用） */
+export const lockIc = (x) => (x?.locked ? '<i class="lk-ic" title="已上鎖">🔒</i>' : '');
+
 /** 說明問號：html＝點開後顯示的說明；key 不給時依說明文字（忽略數字）自動產生 */
 export function helpQ(html, key = '', label = '') {
   const k = key || helpKey(html);
