@@ -13,14 +13,14 @@ chainsaw: an orange gasoline chainsaw with a long toothed bar
 [crossbow]
 woodBow: a crude homemade wooden longbow with a rope string and one arrow
 recurve: a recurve bow with curved wooden limbs and one arrow
-huntXbow: a hunting crossbow with a wooden stock and a loaded bolt
+huntXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, brown wooden hunting stock
 pistolXbow: a small one-handed pistol crossbow with a loaded bolt
 compound: a black compound bow with round cams and cables
 huntCompound: a camouflage hunting compound bow with sights, stabilizer and a side arrow quiver
-tacXbow: a black tactical crossbow with a red dot scope, rails and a loaded bolt
-repeater: an ancient style repeating crossbow with a wooden box magazine on top
-heavyXbow: a massive heavy steel crossbow with thick limbs and a crank
-carbonXbow: a futuristic carbon fiber compound crossbow with a scope and glowing green sight
+tacXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, matte black tactical stock, red dot scope
+repeater: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, wooden stock with a wooden box magazine of bolts on top
+heavyXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, very thick wood and iron stock, heavy steel limbs, hand crank winch
+carbonXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, black carbon fiber stock, green scope
 [pistol]
 revolver: a six-shot steel revolver with a wooden grip
 m1911: an M1911 pistol, steel slide with brown wooden grips
@@ -83,7 +83,7 @@ dp28: a DP-28 machine gun with a large flat round pan magazine on top, wooden st
 mg3: an MG3 machine gun, long perforated barrel shroud, ammo belt and bipod
 rpk: an RPK machine gun with a big round drum magazine under the receiver, long barrel, wooden stock and bipod
 ultimax: an Ultimax 100 light machine gun, slim black with a round drum magazine and foregrip
-m249: an M249 light machine gun, black with a green ammo box, ammo belt and bipod
+m249: a belt fed light machine gun with folded bipod, black body, dark olive green metal ammo box under the receiver, brass bullet belt
 negev: an IWI Negev light machine gun, short compact black with a big square fabric ammo pouch hanging under it, a brass ammo belt and foregrip
 pkm: a PKM machine gun with a skeleton wooden stock, ammo belt box and bipod
 m60: an M60 machine gun, chunky black with a long ammo belt and bipod
@@ -253,3 +253,11 @@ ammo556: a clip of slim pointed 5.56 rifle cartridges
 ammo762: a belt of large 7.62 machine gun cartridges
 ammo308: three long .308 sniper cartridges
 arrow: a bundle of three arrows with steel tips and feathers
+
+[redo]
+carbonXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, black carbon fiber stock, green scope
+huntXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, brown wooden hunting stock
+heavyXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, very thick wood and iron stock, heavy steel limbs, hand crank winch
+repeater: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, wooden stock with a wooden box magazine of bolts on top
+tacXbow: T-shaped medieval style crossbow seen from above at an angle, two long curved bow limbs spreading wide left and right at the front tip, a taut bowstring pulled back to the trigger, a bolt lying in the groove, matte black tactical stock, red dot scope
+m249: a belt fed light machine gun with folded bipod, black body, dark olive green metal ammo box under the receiver, brass bullet belt
