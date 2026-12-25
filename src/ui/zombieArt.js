@@ -336,7 +336,10 @@ export function drawZombie(c, sp, x, y, h, act = 'idle', p = 0, dir = 1) {
     ({ w: W, h: H, x: X, foot: F, body: B } = FINE);
     row = FINE[act][0]; col = Math.floor(q0 * FINE[act][1]);
   } else col = act === 'walk' ? WALK[Math.floor(q0 * 4)] : act === 'bite' ? 3 : act === 'fall' && q0 > 0.25 ? 4 : 0;
-  const k = h / B, dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+  const k = h / B;
+  // 依畫布實際倍率挑圖（畫布解析度可能高於螢幕倍率，只看螢幕倍率會拿到太小的圖而模糊）
+  const t = c.getTransform?.();
+  const dpr = t ? Math.hypot(t.a, t.b) : (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
   let use = rec.lv[0];
   for (const l of rec.lv) if (l[0] >= k * dpr * 0.95) use = l;
   const [q, cv] = use;
