@@ -21,6 +21,27 @@ export function spotPos(i) {
   return { x: q(cos(a) * k), y: q(sin(a) * k) };
 }
 
+/** 毒氣圈與補給位置（和指令無關，所以能提前一個階段預告）：補給在圈的偏外側，兩箱大致相對 */
+export function arenaPlan(seed) {
+  const zrnd = rngOf(`${seed}:zone`), brnd = rngOf(`${seed}:crate`);
+  let x = 0, y = 0, r = 1;
+  const zones = [], boxes = [];
+  for (let ph = 0; ph < ZARENA.phases; ph += 1) {
+    const nr = ZFIGHT.safe[ph];
+    if (ph) { const a = zrnd() * PI2; const m = Math.max(0, r - nr) * zrnd(); x += cos(a) * m; y += sin(a) * m; }
+    r = nr;
+    zones.push([q(x), q(y), r]);
+    const a0 = brnd() * PI2;
+    boxes.push(!ZFIGHT.supPh.includes(ph) ? [] : Array.from({ length: ZFIGHT.supN }, (_, b) => {
+      const a = a0 + (b * PI2) / ZFIGHT.supN + (b ? (brnd() - 0.5) * 1.2 : 0);
+      const [r0, r1] = ZFIGHT.supR;
+      const m = r * q(Math.sqrt(r0 * r0 + (r1 * r1 - r0 * r0) * brnd()));
+      return [q(x + cos(a) * m), q(y + sin(a) * m)];
+    }));
+  }
+  return { zones, boxes };
+}
+
 /** 分場：玩家依種子排序平均分配，每場補滿 24 隻；想要的進場位置重複時換到最近的空位 */
 export function arenaGroups(day, players) {
   if (!players.length) return [];
@@ -118,12 +139,12 @@ export function oddsRunner(list, seed, sims = ZARENA.oddsSims) {
 
 /**
  * 模擬一場混戰。list：24 隻 { sp, s, spot }；orders：每隻每階段的指令（0～7）
- * 回傳 { rank, surv, pts, ko, dmg, sup, frames, zones }；frames[t] = { e:[[x, y, 血量比例, 能量, 指令, 狀態, 咬倒, 積分]], ev:[…] }
+ * 回傳 { rank, surv, pts, ko, dmg, sup, frames, zones, boxes }；frames[t] = { e:[[x, y, 血量比例, 能量, 指令, 狀態, 咬倒, 積分]], ev:[…] }
  */
 export function fight(list, orders, seed, { light = false } = {}) {
   const c = ZFIGHT;
   const rnd = rngOf(seed);
-  const zrnd = rngOf(`${seed}:zone`); // 毒氣圈位置與指令無關，才能提前預告下一圈
+  const { zones, boxes } = arenaPlan(seed);
   const n = list.length;
   const mean = list.reduce((t, e) => t + ZSTAT_KEYS.reduce((a, k) => a + (e.s[k] || 0), 0) / 4, 0) / n || 1;
   const all = list.map((e, i) => {
@@ -139,9 +160,11 @@ export function fight(list, orders, seed, { light = false } = {}) {
   /** 目前積分（存活分、咬倒、傷害、補給） */
   const score = (e, sv) => Math.round((sv + e.ko * c.ptKO + e.sup * c.ptSup + Math.min(c.ptDmgMax, e.dmg / mh) * c.ptDmg) * 10) / 10;
   let cx = 0, cy = 0, sr = 1, tick = 0;
+  let crates = [];
+  /** 離這隻最近、還沒被拿走的補給 */
+  const crateOf = (e) => crates.reduce((p, b) => (!p || D(e, b) < D(e, p) ? b : p), null);
   let ev = [];
   const frames = [];
-  const zones = [];
   const alive = () => all.filter((e) => !e.dead);
   const hurt = (t, d0, by) => {
     if (t.dead) return;
@@ -164,6 +187,7 @@ export function fight(list, orders, seed, { light = false } = {}) {
     if (t.ord === 'roam') d *= c.roamIn;
     if (t.ord === 'hold') d *= c.holdIn;
     if (t.ord === 'hunt') d *= c.huntIn;
+    if (t.ord === 'supply') d *= c.supIn;
     ev.push(['hit', t.i, a.i, Math.round(t.iron > tick ? d * 0.45 : d), crit ? 1 : 0]);
     hurt(t, d, a);
     if (t.ord === 'hold' && !t.dead) hurt(a, t.atk * c.holdCounter, t);
@@ -187,24 +211,21 @@ export function fight(list, orders, seed, { light = false } = {}) {
       else near.forEach((t) => hit(a, t, 1.6));
     } else if (a.sp === 'armored') { use(); a.iron = tick + 9; }
   };
-  const snap = (crate) => {
+  const snap = () => {
     if (light) return;
     const left = alive().length;
-    frames.push({ e: all.map((e) => [Math.round(e.x * 1e4) / 1e4, Math.round(e.y * 1e4) / 1e4, Math.max(0, Math.round((e.hp / e.mx) * 1000) / 1000), Math.round(e.ch), ZORDER_KEYS.indexOf(e.ord), e.dead ? 1 : e.hide > tick ? 2 : e.rage > tick ? 3 : e.iron > tick ? 4 : 0, e.ko, score(e, e.dead ? e.sv : n - left)]), ev, crate: crate ? 1 : 0 });
+    frames.push({ e: all.map((e) => [Math.round(e.x * 1e4) / 1e4, Math.round(e.y * 1e4) / 1e4, Math.max(0, Math.round((e.hp / e.mx) * 1000) / 1000), Math.round(e.ch), ZORDER_KEYS.indexOf(e.ord), e.dead ? 1 : e.hide > tick ? 2 : e.rage > tick ? 3 : e.iron > tick ? 4 : 0, e.ko, score(e, e.dead ? e.sv : n - left)]), ev, crate: crates.map((b) => b.i) });
     ev = [];
   };
-  snap(false);
+  snap();
   for (let ph = 0; ph < ZARENA.phases; ph += 1) {
-    const nr = c.safe[ph];
-    if (ph) { const a = zrnd() * PI2; const m = Math.max(0, sr - nr) * zrnd(); cx += cos(a) * m; cy += sin(a) * m; }
-    sr = nr;
-    zones.push([q(cx), q(cy), sr]);
-    let crate = ph >= 1 && ph <= 4 ? { x: cx, y: cy } : null;
-    alive().forEach((e) => { const o = orders[e.i] === 'smart' ? smartOrder(e, ph, all, { crate }) : orders[e.i]?.[ph] ?? 0; e.ord = ZORDER_KEYS[o % 4]; e.keep = o >= 4; });
+    [cx, cy, sr] = zones[ph];
+    crates = boxes[ph].map(([x, y], i) => ({ i, x, y }));
+    alive().forEach((e) => { const o = orders[e.i] === 'smart' ? smartOrder(e, ph, all, { crate: crateOf(e) }) : orders[e.i]?.[ph] ?? 0; e.ord = ZORDER_KEYS[o % 4]; e.keep = o >= 4; });
     for (let k = 0; k < ZARENA.ticks; k += 1) {
       tick += 1;
       const L = alive();
-      if (L.length <= 1) { snap(crate); continue; }
+      if (L.length <= 1) { snap(); continue; }
       for (let z = L.length - 1; z > 0; z -= 1) { const j = Math.floor(rnd() * (z + 1)); [L[z], L[j]] = [L[j], L[z]]; }
       for (const e of L) {
         if (e.dead) continue;
@@ -218,8 +239,9 @@ export function fight(list, orders, seed, { light = false } = {}) {
         let t = null, td = 9;
         for (const x of vis) { const d = D(e, x) * (e.ord === 'hunt' ? 0.6 + (0.4 * x.hp) / x.mx : 1); if (d < td) { td = d; t = x; } }
         const rd = t ? D(e, t) : 9;
+        const crate = e.ord === 'supply' ? crateOf(e) : null;
         let gx = e.x, gy = e.y;
-        if (out) { gx = cx; gy = cy; } else if (e.ord === 'hunt' && t) { gx = t.x; gy = t.y; } else if (e.ord === 'supply' && crate) { gx = crate.x; gy = crate.y; } else if (e.ord === 'supply' && t && rd < 0.25) { gx = t.x; gy = t.y; } else if (e.ord === 'roam') {
+        if (out) { gx = cx; gy = cy; } else if (e.ord === 'hunt' && t) { gx = t.x; gy = t.y; } else if (e.ord === 'supply' && crate) { gx = crate.x; gy = crate.y; } else if (e.ord === 'supply' && t) { gx = t.x; gy = t.y; } else if (e.ord === 'roam') {
           e.jx += (rnd() - 0.5) * 0.8;
           let ax = cos(e.jx) * 0.05, ay = sin(e.jx) * 0.05;
           for (const x of vis) { const d = D(e, x) + 0.02; if (d < 0.3) { ax += ((e.x - x.x) / d) * (0.012 / d); ay += ((e.y - x.y) / d) * (0.012 / d); } }
@@ -232,8 +254,8 @@ export function fight(list, orders, seed, { light = false } = {}) {
         if (d > 0.001 && !(e.ord === 'hunt' && !out && rd < c.reach * 0.8)) { const m = Math.min(v, d); e.x += ((gx - e.x) / d) * m; e.y += ((gy - e.y) / d) * m; }
         const w = len(e.x, e.y);
         if (w > 0.97) { e.x *= 0.97 / w; e.y *= 0.97 / w; }
-        if (crate && e.ord === 'supply' && len(e.x - crate.x, e.y - crate.y) < 0.05) {
-          e.hp = Math.min(e.mx, e.hp + e.mx * c.supHeal); e.ch = Math.min(100, e.ch + c.supCh); e.sup += 1; crate = null; ev.push(['sup', e.i]);
+        if (crate && len(e.x - crate.x, e.y - crate.y) < 0.05) {
+          e.hp = Math.min(e.mx, e.hp + e.mx * c.supHeal); e.ch = Math.min(100, e.ch + c.supCh); e.sup += 1; crates = crates.filter((b) => b !== crate); ev.push(['sup', e.i]);
         }
         e.cd -= 1;
         if (t && !t.dead && e.cd <= 0 && D(e, t) < c.reach) {
@@ -244,7 +266,7 @@ export function fight(list, orders, seed, { light = false } = {}) {
           hit(e, t, m);
         }
       }
-      snap(crate);
+      snap();
     }
   }
   const surv = [];
@@ -252,5 +274,5 @@ export function fight(list, orders, seed, { light = false } = {}) {
   const pts = all.map((e) => score(e, n - surv[e.i]));
   const rank = [];
   all.map((e) => e.i).sort((a, b) => pts[b] - pts[a] || surv[a] - surv[b]).forEach((i, r) => { rank[i] = r + 1; });
-  return { rank, surv, pts, ko: all.map((e) => e.ko), dmg: all.map((e) => Math.round(e.dmg)), sup: all.map((e) => e.sup), dead: all.map((e) => e.dead), zones, frames };
+  return { rank, surv, pts, ko: all.map((e) => e.ko), dmg: all.map((e) => Math.round(e.dmg)), sup: all.map((e) => e.sup), dead: all.map((e) => e.dead), zones, boxes, frames };
 }

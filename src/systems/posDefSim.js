@@ -120,16 +120,16 @@ export function simulate(input) {
   // 設施
   const facs = Object.entries(input.slots || {}).map(([k, s]) => {
     const [c, r] = cellOf(k);
-    return { key: k, c, r, x: COLS[c], y: ROWS[r], t: s.t, lv: s.lv || 1, br: s.br || null, dmg: !!s.dmg, ...{ F: facStat(s) }, kills: 0, crit: 0, combo: 1, armed: true, dead: false, hpMax: facHpMax(s.t, s.lv || 1), hp: facHpMax(s.t, s.lv || 1) * (s.dmg ? 0.5 : 1) };
+    return { key: k, c, r, x: COLS[c], y: ROWS[r], t: s.t, lv: s.lv || 1, br: s.br || null, dmg: !!s.dmg, ...{ F: facStat(s) }, kills: 0, dealt: 0, crit: 0, combo: 1, armed: true, dead: false, hpMax: facHpMax(s.t, s.lv || 1), hp: facHpMax(s.t, s.lv || 1) * (s.dmg ? 0.5 : 1) };
   }).filter((f) => PDEF_FACS[f.t]);
   // 組合技
   const combos = { 照明暴擊: 0, 麻痺引爆: 0, 減速灼燒: 0 };
   const link = () => {
     const live = facs.filter((f) => !f.dead);
-    live.forEach((f) => { f.crit = 0; f.combo = 1; f.comboName = null; });
+    live.forEach((f) => { f.crit = 0; f.critBy = null; f.combo = 1; f.comboName = null; });
     live.forEach((f) => {
     if (f.t === 'light') {
-      neighbors(live, f, f.F.reach || 1).filter((o) => o.t === 'mg').forEach((o) => { o.crit = Math.max(o.crit, (f.F.buff || 0.25) * (PDEF_LVM[f.lv] / 1.6) * (fog ? 2 : 1) * (f.dmg ? 0.5 : 1)); o.comboName = '照明暴擊'; });
+      neighbors(live, f, f.F.reach || 1).filter((o) => o.t === 'mg').forEach((o) => { const cr = (f.F.buff || 0.25) * (PDEF_LVM[f.lv] / 1.6) * (fog ? 2 : 1) * (f.dmg ? 0.5 : 1); if (cr > o.crit) { o.crit = cr; o.critBy = f; } o.comboName = '照明暴擊'; });
     }
     if (f.t === 'fence') neighbors(live, f).filter((o) => o.t === 'mine').forEach((o) => { o.combo = 2; o.comboName = '麻痺引爆'; });
     if (f.t === 'spike') neighbors(live, f).filter((o) => o.t === 'fire').forEach((o) => { o.combo = 1.4; o.comboName = '減速灼燒'; });
@@ -144,6 +144,17 @@ export function simulate(input) {
   const ev = (w, t, text, type = '') => { if (events.length < 120) events.push([w, Math.round(t * 100) / 100, text, type]); };
   const waves = [];
   const cardKills = {};
+  const cardDmg = {};
+  const cardHit = (pid, d) => { if (pid && d > 0) cardDmg[pid] = (cardDmg[pid] || 0) + d; };
+  /** 傷害記給誰（只影響貢獻，不影響戰鬥）：探照燈分到暴擊多打的部分，電網、尖刺分到受控殭屍所受傷害的一部分 */
+  const credit = (f, z, d, critPart) => {
+    let left = Math.min(z.hp, d);
+    if (left <= 0) return;
+    if (critPart > 0 && f.critBy) { const a = left * critPart; f.critBy.dealt += a; left -= a; }
+    const by = z.stun > 0 && z.stunBy ? z.stunBy : z.slowBy;
+    if (by && by !== f) { const a = left * PDEF.assist; by.dealt += a; left -= a; }
+    f.dealt += left;
+  };
   const smashed = new Set();
   let kills = 0;
   // 依波次整理戰術卡（同一波同種卡效果遞減）
@@ -192,7 +203,7 @@ export function simulate(input) {
         const [a, b] = LANES[cd.lane] || LANES.M;
         const inLane = alive.filter((z) => z.x >= COLS[a] - 2 && z.x <= COLS[b] + 2);
         let k0 = kills;
-        const hurt = (z, d) => { z.hp -= d; if (z.hp <= 0) { kills += 1; } };
+        const hurt = (z, d) => { cardHit(cd.pid, Math.min(z.hp, d)); z.hp -= d; if (z.hp <= 0) { kills += 1; } };
         const C = PDEF_CARDS[cd.k];
         const nm = cd.name ? `${cd.name}的` : '';
         if (cd.k === 'repair') { const add = Math.round(wallMax * 0.08 * m); wall = Math.min(wallMax, wall + add); ev(w, t, `🔧 ${nm}緊急修補：防線 +${add}`, 'sup'); return; }
@@ -200,8 +211,8 @@ export function simulate(input) {
         if (cd.k === 'barrier') { slowZone = { a, b, until: t * 400 + 10 }; ev(w, t, `🚧 ${nm}拒馬：${LANE_NAMES[cd.lane] || ''}減速`, 'sup'); return; }
         if (cd.k === 'rearm') { facs.forEach((f) => { if (f.t === 'mine') f.armed = true; }); ev(w, t, `🧨 ${nm}地雷補給：所有地雷重新裝填`, 'sup'); return; }
         if (cd.k === 'lure') { if (boss) { boss.lured = 1; boss.x = COLS[a + 1]; } ev(w, t, `📢 ${nm}誘敵廣播：首領被引開、受傷 +30%`, 'sup'); return; }
-        if (cd.k === 'airmg') { temp.push({ key: `air${temp.length}`, c: a + 1, r: 2, x: COLS[a + 1], y: ROWS[2], t: 'mg', lv: 3, F: facStat({ t: 'mg', br: 'hmg' }), kills: 0, crit: 0, combo: m, armed: true, temp: true, pid: cd.pid }); ev(w, t, `🪂 ${nm}空投重機槍到${LANE_NAMES[cd.lane] || ''}`, 'sup'); return; }
-        if (cd.k === 'gas') { alive.forEach((z) => { z.gas = Math.max(z.gas, 0.004 * m); }); ev(w, t, `☣️ ${nm}毒氣罐：整波持續掉血`, 'sup'); return; }
+        if (cd.k === 'airmg') { temp.push({ key: `air${temp.length}`, c: a + 1, r: 2, x: COLS[a + 1], y: ROWS[2], t: 'mg', lv: 3, F: facStat({ t: 'mg', br: 'hmg' }), kills: 0, dealt: 0, crit: 0, combo: m, armed: true, temp: true, pid: cd.pid }); ev(w, t, `🪂 ${nm}空投重機槍到${LANE_NAMES[cd.lane] || ''}`, 'sup'); return; }
+        if (cd.k === 'gas') { alive.forEach((z) => { if (0.004 * m > z.gas) { z.gas = 0.004 * m; z.gasBy = cd.pid; } }); ev(w, t, `☣️ ${nm}毒氣罐：整波持續掉血`, 'sup'); return; }
         // 直接傷害：直升機（一整排）、迫擊砲（指定區域）、賽季卡（全場）
         const base = PDEF_ZT.walker.hp * hpMul;
         if (cd.k === 'heli') inLane.filter(() => rnd() < 0.5).slice(0, Math.ceil(n * 0.08 * m)).forEach((z) => hurt(z, base * 2.5));
@@ -228,7 +239,7 @@ export function simulate(input) {
       for (const z of zs) {
         if (z.hp <= 0 || z.y >= YW) continue;
         any = true;
-        if (z.gas) { z.hp -= z.max * z.gas * dt * 5; if (z.hp <= 0) { kills += 1; continue; } }
+        if (z.gas) { cardHit(z.gasBy, Math.min(z.hp, z.max * z.gas * dt * 5)); z.hp -= z.max * z.gas * dt * 5; if (z.hp <= 0) { kills += 1; continue; } }
         if (z.stun > 0) { z.stun -= dt; } else {
           let sp = z.sp * (1 - z.slow);
           if (z.lured) sp *= 0.5;
@@ -236,6 +247,7 @@ export function simulate(input) {
           z.y += sp * dt;
         }
         z.slow = 0;
+        z.slowBy = null;
         if (z.y >= YW) {
           wall -= z.wall;
           leak += 1;
@@ -265,31 +277,32 @@ export function simulate(input) {
           for (const z of buckets[c]) if (z.hp > 0 && z.y > f.y - F.range && z.y < f.y + 3 && Math.abs(z.x - f.x) <= 2 + span * 4) near.push(z);
         }
         if (!near.length) continue;
-        const hit = (z, d) => {
+        const hit = (z, d, critPart = 0) => {
           const ar = z.armor ? 1 - z.armor * (1 - (F.pierce ?? 1)) : 1;
+          credit(f, z, d * ar * (z.lured ? 1.3 : 1), critPart);
           z.hp -= d * ar * (z.lured ? 1.3 : 1);
           if (z.hp <= 0) { kills += 1; f.kills += 1; if (f.comboName) combos[f.comboName] += 1; }
         };
         if (f.t === 'fence') {
           near.forEach((z) => {
             if (z.climb || z.fenced || z.boss) return;
-            z.stun = F.stun; z.fenced = true;
+            z.stun = F.stun; z.stunBy = f; z.fenced = true;
             if (F.dps) hit(z, F.dps * lvm);
           });
           continue;
         }
-        if (f.t === 'spike') { near.forEach((z) => { z.slow = Math.max(z.slow, Math.min(0.8, F.slow)); hit(z, F.dps * lvm * dt); }); continue; }
+        if (f.t === 'spike') { near.forEach((z) => { const sl = Math.min(0.8, F.slow); if (sl > z.slow) { z.slow = sl; z.slowBy = f; } hit(z, F.dps * lvm * dt); }); continue; }
         if (f.t === 'mine') {
           if (!f.armed) continue;
           const close = near.filter((z) => Math.abs(z.y - f.y) < 2 * (F.range / 3));
           if (!close.length) continue;
-          close.forEach((z) => { hit(z, F.burst * lvm * f.combo); if (F.stun) z.stun = Math.max(z.stun, F.stun); });
+          close.forEach((z) => { hit(z, F.burst * lvm * f.combo); if (F.stun) { z.stun = Math.max(z.stun, F.stun); z.stunBy = f; } });
           f.armed = false;
           continue;
         }
         if (F.aoe) { near.slice(0, F.maxT || 999).forEach((z) => hit(z, F.dps * lvm * f.combo * dt)); continue; }
         near.sort((p, q) => q.y - p.y);
-        hit(near[0], F.dps * lvm * (1 + f.crit + flare) * dt);
+        hit(near[0], F.dps * lvm * (1 + f.crit + flare) * dt, f.crit / (1 + f.crit + flare));
       }
       // 殭屍經過設施時會攻擊它
       for (const f of facs) {
@@ -315,7 +328,7 @@ export function simulate(input) {
     const combo = Object.fromEntries(Object.entries(combos).map(([k, v]) => [k, v - comboStart[k]]).filter(([, v]) => v > 0));
     Object.entries(combo).forEach(([k, v]) => { if (v >= 5) ev(w, 0.6, `${k === '照明暴擊' ? '🔦' : k === '麻痺引爆' ? '⚡' : '🔥'} ${k}！連鎖擊殺 ${v} 隻`, 'cb'); });
     if (boss && boss.hp <= 0) ev(w, 0.9, `🎉 首領「${PDEF_BOSS[boss.ty].name}」被擊倒！`, 'win');
-    temp.forEach((f) => { if (f.pid) cardKills[f.pid] = (cardKills[f.pid] || 0) + f.kills; });
+    temp.forEach((f) => { cardHit(f.pid, f.dealt); if (f.pid) cardKills[f.pid] = (cardKills[f.pid] || 0) + f.kills; });
     waves.push({ name: W.name, n, kills: wk, leak, wall: Math.max(0, Math.round(wall)), wallBefore: Math.round(wallBefore) });
     if (wall <= 0) {
       ev(w, 0.95, '☠️ 防線被突破了！', 'lose');
@@ -326,11 +339,12 @@ export function simulate(input) {
 
   function finish(held) {
     const facKills = {};
-    facs.forEach((f) => { if (f.kills) facKills[f.key] = f.kills; });
+    const facDmg = {};
+    facs.forEach((f) => { if (f.kills) facKills[f.key] = f.kills; if (f.dealt > 0) facDmg[f.key] = f.dealt; });
     return {
       day: input.day, held, total, hpMul: Math.round(hpMul * 1000) / 1000, rating: Math.round(rating * 10) / 10,
       wallMax, wallStart: Math.round(wallStart), wallEnd: Math.max(0, Math.round(wall)),
-      waves, kills, facKills, cardKills, smashed: [...smashed], facHp, broke, events, plan: { traits: plan.traits, boss: plan.boss, lanes: plan.lanes },
+      waves, kills, facKills, cardKills, facDmg, cardDmg, smashed: [...smashed], facHp, broke, events, plan: { traits: plan.traits, boss: plan.boss, lanes: plan.lanes },
     };
   }
 }

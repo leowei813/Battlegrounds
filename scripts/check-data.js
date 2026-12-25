@@ -10331,6 +10331,15 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   // 失守：防線剩一半、部分設施受損
   const lose = pA.pdef.computeReport(dayP + 1, { ...PDS.fresh(), slots: { '0,5': { t: 'light', lv: 1 }, '1,5': { t: 'fence', lv: 1 } }, wall: { lv: 1, hp: 300, pts: 0 }, streak: 4 }, {});
   assert(!lose.held, '陣地防線：防線太弱會失守');
+  // v19.29：貢獻依佔比計分
+  const sl2 = { '3,5': { t: 'mg', lv: 2, bh: 'x' }, '4,5': { t: 'light', lv: 2, bh: 'y' }, '3,3': { t: 'fence', lv: 1, bh: 'y', dmg: 1 }, '4,3': { t: 'spike', lv: 1, bh: 'z' } };
+  const sm2 = PSIM.simulate({ day: dayP, slots: sl2, wallLv: 3, base: {}, streak: 0, players: 2, cards: [] });
+  assert(sm2.facDmg['3,5'] > 0 && sm2.facDmg['4,5'] > 0 && sm2.facDmg['4,3'] > 0, '陣地防線：探照燈與尖刺分到輔助戰果');
+  const rk2 = PDS.rankOf([['p1', ['甲', 9000, 0, 0, [], 'x']], ['p2', ['乙', 1000, 1, 0, [], 'y']]], sl2, sm2);
+  const sc2 = Object.fromEntries(rk2.map((x) => [x[0], x]));
+  assert(sc2.x[4][0] === 360 && sc2.y[4][0] === 40 && sc2.y[4][2] === Math.round((2.5 / 4.5) * 400) && Math.abs(rk2.reduce((t, x) => t + x[2], 0) - 1000) <= 3, '陣地防線：捐獻 400、戰果 200、建築 400 依佔比分配，受損的設施算一半');
+  const rk3 = PDS.rankOf([['p1', ['甲', 50, 0, 0, [], 'x']]], {}, { facDmg: {}, cardDmg: {} });
+  assert(rk3[0][2] === 1000, '陣地防線：沒有人有戰果與建築時，捐獻佔全部分數');
   // 存檔遷移
   const mgP = SaveManager.migrate({ version: 58 });
   assert(mgP.pdef && typeof mgP.pdef === 'object', '遷移：陣地防線存檔欄位');
@@ -10384,6 +10393,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(JSON.stringify(ra) === JSON.stringify(rb) && ra.frames.length === ZARENA.phases * ZARENA.ticks + 1 && [...ra.rank].sort((x, y) => x - y).every((x, i) => x === i + 1), '大競技場：兩位玩家算出同樣的過程與名次');
   assert(ra.frames.at(-1).e.every((e, i) => Math.abs(e[7] - ra.pts[i]) <= ZARENA.size), '大競技場：即時積分與最後積分一致');
   // 毒氣圈與指令無關（才能預告下一圈）
+  assert(ra.boxes.map((x) => x.length).join() === '0,2,2,2,2,0' && ra.boxes.every((bs, ph) => bs.every(([x, y]) => { const [zx, zy, r0] = ra.zones[ph]; const d = Math.hypot(x - zx, y - zy) / r0; return d > 0.49 && d < 0.86; })), '大競技場：第 2～5 階段各有 2 箱補給，在安全圈內偏外側');
   const alt = fight(ga[0].list, ga[0].list.map(() => [1, 1, 1, 1, 1, 1]), `ar:${day}:0`, { light: true });
   assert(JSON.stringify(alt.zones) === JSON.stringify(ra.zones), '大競技場：毒氣圈位置不受指令影響');
   assert(ZORDER_KEYS.join() === 'hunt,roam,hold,supply', '大競技場：指令順序不可更動（共用資料存索引）');

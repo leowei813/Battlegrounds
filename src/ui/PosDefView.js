@@ -816,7 +816,7 @@ function buildCard(ui, v, key) {
   const nb = PDEF_COMBOS.filter((x) => x.a === v.fac || x.b === v.fac).map((x) => `<span class="combo">${x.icon} 與${PDEF_FACS[x.a === v.fac ? x.b : x.a].name}相鄰：${x.name}</span>`).join('');
   const why = g.pdef.canBuild(key, v.fac);
   return `<div class="pd-card"><h4>➕ 建造設施${pdHelp('build', '每人每天可以建造 1 座設施，用的是自己倉庫的材料。<br>建造後全服玩家都可以捐獻升級；相鄰的特定設施會觸發組合技。')}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格・今天還能建 <b>${Math.max(0, left)}</b> 座</span></h4>
-  <div class="facs">${facs}</div>${nb}<div class="cost">${costHtml(g, F.cost)}<span>貢獻 +${pointsOf(F.cost)}</span></div>
+  <div class="facs">${facs}</div>${nb}<div class="cost">${costHtml(g, F.cost)}<span>💠 +${pointsOf(F.cost)}</span></div>
   <div class="btns"><button class="btn p" data-action="pdBuild" data-k="${key}" ${why ? 'disabled' : ''}>建造${F.name}</button>${why ? `<span class="mu">${escapeHtml(why)}</span>` : ''}</div></div>`;
 }
 
@@ -824,13 +824,13 @@ function flagsCard(ui) {
   const g = ui.game;
   const fl = g.pdef.flags();
   if (!fl.length) return '';
-  return `<div class="pd-card"><h4>🚩 求援中${pdHelp('flag', `任何人都可以為設施插旗求援。<br>回應求援（修復或為插旗的設施捐獻）多記 ${PDEF.helpBonus} 點貢獻。`)}</h4><div class="help">${fl.map((f) => { const [c, r] = cellOf(f.key); return `<div class="hp1">🚩 <span><b>${PDEF_FACS[f.t].name} Lv${f.lv}</b>・第 ${r + 1} 排第 ${c + 1} 格・${f.fl === 'fix' ? '<span class="bad">需要修復</span>' : '需要升級'}（${escapeHtml(f.fn || '')}）</span><button class="btn sm ${f.fl === 'fix' ? 'r' : 'p'}" data-action="pdSel" data-k="${f.key}">${f.fl === 'fix' ? '🔧 修復' : '⬆ 捐獻'}</button></div>`; }).join('')}</div></div>`;
+  return `<div class="pd-card"><h4>🚩 求援中${pdHelp('flag', `任何人都可以為設施插旗求援。<br>回應求援（修復或為插旗的設施捐獻）多記 ${PDEF.helpBonus} 點捐獻。`)}</h4><div class="help">${fl.map((f) => { const [c, r] = cellOf(f.key); return `<div class="hp1">🚩 <span><b>${PDEF_FACS[f.t].name} Lv${f.lv}</b>・第 ${r + 1} 排第 ${c + 1} 格・${f.fl === 'fix' ? '<span class="bad">需要修復</span>' : '需要升級'}（${escapeHtml(f.fn || '')}）</span><button class="btn sm ${f.fl === 'fix' ? 'r' : 'p'}" data-action="pdSel" data-k="${f.key}">${f.fl === 'fix' ? '🔧 修復' : '⬆ 捐獻'}</button></div>`; }).join('')}</div></div>`;
 }
 
 function myCard(ui) {
   const g = ui.game;
   const td = g.pdef.today();
-  return `<div class="pd-card mine"><b>今天的貢獻</b><span>💠 ${fmt(td.pts)} 點</span><span>🏗️ 建造 ${td.built} / ${PDEF.buildPerDay}</span><span>🃏 預約 ${td.cards.length} / ${g.pdef.heliCards()}</span>${td.dirty ? '<span class="mu">⏳ 同步中</span>' : ''}</div>`;
+  return `<div class="pd-card mine"><b>今天的捐獻</b><span>💠 ${fmt(td.pts)} 點</span><span>🏗️ 建造 ${td.built} / ${PDEF.buildPerDay}</span><span>🃏 預約 ${td.cards.length} / ${g.pdef.heliCards()}</span>${td.dirty ? '<span class="mu">⏳ 同步中</span>' : ''}</div>`;
 }
 
 function buildTab(ui, v) {
@@ -975,8 +975,16 @@ function liveTab(ui, v) {
 
 function rankCard(g, rep) {
   const bh = g.pdef.short();
-  const rows = (rep.rank || []).slice(0, 10).map((r, i) => `<span class="n">${i + 1}</span><span class="${r[0] === bh ? 'me' : ''}">${escapeHtml(r[1])}</span><span class="h">☠ ${fmt(r[3])}</span><span class="${r[0] === bh ? 'me' : ''}">${fmt(r[2])}</span>`).join('');
-  return rows ? `<div class="pd-card"><h4>🏅 貢獻排行${pdHelp('rank', `貢獻＝當天建造、捐獻、修復的點數＋自己建造的設施與戰術卡擊殺 ×${PDEF.killPts}。`)}</h4><div class="rk">${rows}</div></div>` : '';
+  const list = (rep.rank || []).slice(0, 10);
+  const parts = list.some((r) => Array.isArray(r[4])); // 舊戰報只有擊殺數
+  const S = PDEF.share;
+  const rows = list.map((r, i) => {
+    const me = r[0] === bh ? 'me' : '';
+    const mid = parts ? ['💠', '☠', '🏗️'].map((ic, k) => `<span class="h">${ic} ${fmt(r[4]?.[k] || 0)}</span>`).join('') : `<span class="h">☠ ${fmt(r[3])}</span>`;
+    return `<span class="n">${i + 1}</span><span class="nm ${me}">${escapeHtml(r[1])}</span>${mid}<span class="s ${me}">${fmt(r[2])}</span>`;
+  }).join('');
+  const help = `每場總分 ${fmt(S.donate + S.battle + S.build)}，依每個人的佔比分配：<br>💠 <b>捐獻 ${S.donate}</b>：當天捐獻、建造、修復的點數。<br>☠ <b>戰果 ${S.battle}</b>：自己的設施與戰術卡造成的傷害。探照燈分到幫機槍塔多打的傷害；電網、尖刺分到受控殭屍所受傷害的 ${Math.round(PDEF.assist * 100)}%。<br>🏗️ <b>建築 ${S.build}</b>：自己建造、還在場上的設施等級加總，受損算一半。`;
+  return rows ? `<div class="pd-card rkc"><h4>🏅 貢獻排行${pdHelp('rank', help)}</h4><div class="rk ${parts ? 'p3' : ''}">${rows}</div></div>` : '';
 }
 
 // ---------- 操作 ----------

@@ -5,7 +5,7 @@
 export const ZARENA = {
   kind: 'zarena',
   /** 規則版本：戰鬥參數改變時 +1，舊戰報的重播不再提供 */
-  ver: 1,
+  ver: 2,
   size: 24,
   lockAt: 17, // 時（台灣時間）：截止報名、公布名單、開放下注
   betEnd: 21 + 20 / 60,
@@ -44,7 +44,7 @@ export const ZORDERS = {
   hunt: { name: '獵殺', icon: '🦷', color: '#ef5350', desc: '追打最近的敵人', help: '主動追擊附近的敵人，造成的傷害大幅提高。' },
   roam: { name: '游走', icon: '🏃', color: '#26c6da', desc: '跟著安全圈移動', help: '避開敵人、受傷較少、能量累積較快，但出手較少，咬倒的分數不多。' },
   hold: { name: '死守', icon: '🛡️', color: '#42a5f5', desc: '減傷並反擊', help: '留在原地（毒氣來了會走進圈內），受傷較少，被攻擊時反擊。' },
-  supply: { name: '搶補給', icon: '📦', color: '#ffa726', desc: '衝向中央補給', help: '第 2～5 階段圈中央有 1 箱補給，搶到的殭屍回血並補充能量。' },
+  supply: { name: '搶補給', icon: '📦', color: '#ffa726', desc: '衝向最近的補給', help: '第 2～5 階段各有 2 箱補給，位置隨機，並提前一個階段在場上預告。搶到的殭屍回血並補充能量，途中受傷較少。沒有補給時改為追打附近的敵人。' },
 };
 export const ZORDER_KEYS = Object.keys(ZORDERS);
 
@@ -65,10 +65,12 @@ export const ZFIGHT = {
   safe: [1, 0.84, 0.66, 0.49, 0.33, 0.16],
   gas: [0, 0.014, 0.026, 0.042, 0.065, 0.095],
   hp0: 300, hpSta: 7, atk0: 10, atkFer: 0.25, spd0: 0.02, spdK: 0.0004, reach: 0.09, cd: 2,
-  huntOut: 1.56, huntIn: 0.99, roamIn: 0.76, roamCh: 2.3, roamMiss: 0.19, holdIn: 0.75, holdCounter: 0.29,
-  koHeal: 0.12, supHeal: 0.31, supCh: 25, chTick: 0.55, chHit: 3, chBur: 0.012,
+  huntOut: 1.78, huntIn: 1.02, roamIn: 0.78, roamCh: 2.3, roamMiss: 0.09, holdIn: 0.74, holdCounter: 0.2,
+  /** 補給：有補給的階段（0 起算）、箱數、離圈中心的距離（安全圈半徑的比例） */
+  supPh: [1, 2, 3, 4], supN: 2, supR: [0.5, 0.85],
+  koHeal: 0.12, supHeal: 0.25, supCh: 25, supIn: 0.72, chTick: 0.55, chHit: 3, chBur: 0.012,
   power: 0.35,
   form: { walker: 0.967, infected: 0.996, tank: 1.097, berserker: 0.932, climber: 1.019, night: 1.007, mutant: 0.938, armored: 1.054 },
   /** 積分：存活名次（最後 0、第一 23）、咬倒 1 隻、造成傷害（每打掉平均一管血，最多 3 管）、搶到補給 */
-  ptKO: 6, ptDmg: 6, ptDmgMax: 3, ptSup: 1,
+  ptKO: 6, ptDmg: 5, ptDmgMax: 3, ptSup: 1,
 };

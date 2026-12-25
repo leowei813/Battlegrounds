@@ -287,6 +287,13 @@ export class ZombieArenaSystem {
     return { ok: true, msg: `第 ${p + 1} 階段：${ZORDERS[o].icon} ${ZORDERS[o].name}${keep ? '（保留絕招）' : ''}` };
   }
 
+  /** 下一階段的指令有沒有送出：'sending' 傳送中、'ok' 已送出、'' 還沒下令 */
+  orderState(day, p) {
+    const od = this.ord;
+    if (od?.day !== day || !Number.isInteger(od.o[p])) return '';
+    return od.dirty || this.ordBusy ? 'sending' : 'ok';
+  }
+
   pushOrders(now = Date.now()) {
     const od = this.ord;
     const sh = this.game.shared;
