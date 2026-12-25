@@ -111,7 +111,7 @@ export function mevListHtml(panel, now = Date.now()) {
       const g = groups.get(k);
       if (g) g.n += 1; else groups.set(k, { x: x.kind === 'drop' ? { ...x, state: 'landed' } : x, n: 1 });
     });
-    return `<div class="mev-list"><button class="mev-head" data-action="mevFold" aria-label="展開限時清單，共 ${list.length} 項"><b>⏱️ 限時</b>${[...groups.values()].map((g) => `<span><i class="ic">${limitedIcon(g.x, 20)}</i>${g.n}</span>`).join('')} ▴</button></div>`;
+    return `<div class="mev-list"><button class="mev-head" data-action="mevFold" aria-label="展開限時清單，共 ${list.length} 項"><b>⏱️</b>${[...groups.values()].map((g) => `<span><i class="ic">${limitedIcon(g.x, 16)}</i>${g.n}</span>`).join('')} ▴</button></div>`;
   }
   const dist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} 公里` : `${m} 公尺`);
   const rows = list.map((x) => `<button class="mev-row ${panel.mevSel === x.key ? 'sel' : ''}" style="--zc:${zoneAt(x.lat, x.lon).color}" data-action="limitedGo" data-key="${x.key}"><i class="ic">${limitedIcon(x, 24)}</i><b>${x.kind === 'drop' ? '<span class="pre">空投・</span>' : ''}${escapeHtml(x.name)}</b><small>${dist(x.dist)}・${x.time}</small></button>`).join('');

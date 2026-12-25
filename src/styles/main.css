@@ -3140,8 +3140,11 @@ button.za-pill { cursor: pointer; }
 .mev-list .ic img, .mev-list .ic svg { width: auto; height: auto; max-width: 24px; max-height: 24px; }
 .mev-head { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .mev-head span { display: flex; align-items: center; gap: 2px; color: #fff; font-size: 12px; }
-.mev-head .ic img, .mev-head .ic svg { max-width: 20px; max-height: 20px; }
-.mev-list:not(.open) { padding: 3px 9px; }
+.mev-head .ic img, .mev-head .ic svg { max-width: 16px; max-height: 16px; }
+.mev-list:not(.open) { padding: 1px 7px; border-radius: 12px; }
+.mev-list:not(.open) .mev-head { position: relative; gap: 5px; padding: 1px 0; font-size: 11.5px; }
+.mev-list:not(.open) .mev-head::after { content: ''; position: absolute; inset: -9px -8px; } /* 框小，可點範圍放大 */
+.mev-list:not(.open) .mev-head span { font-size: 11.5px; }
 .mev-rows { max-height: 212px; overflow-y: auto; overscroll-behavior: contain; }
 .mev-row { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; min-height: 32px; margin-top: 3px; padding: 2px 6px 2px 4px; border-radius: 7px; border-left: 3px solid var(--zc, #fff3); background: #ffffff08; }
 .mev-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
