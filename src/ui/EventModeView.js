@@ -15,6 +15,7 @@ import { cmPins } from './CommissionView.js';
 import { revPins } from './RoadEventView.js';
 import { iconImg, svIcon, badge } from './itemIcons.js';
 import { zombieImg } from './zombieArt.js';
+import { poiIconImg } from '../map/poiIcons.js';
 
 const left = (ms) => formatDuration(Math.max(0, ms));
 const zoneTag = (lat, lon) => { const z = zoneAt(lat, lon); return `<span class="zone-tag" style="--zc:${z.color}">${z.name}</span>`; };
@@ -69,17 +70,66 @@ export function eventPins(game, now = Date.now()) {
   return out;
 }
 
-/** v17.7：地圖上的限時事件清單（網頁版直接列出，手機版收成小標籤） */
+/** v19.27.1：限時清單的內容：世界王在最前，空投與地圖事件由近到遠（被拿走的空投不列） */
+export function limitedList(game, now = Date.now()) {
+  const sh = game.shelter?.primary?.();
+  const far = (x) => (sh ? Math.round(haversine(sh.lat, sh.lon, x.lat, x.lon)) : 0);
+  const mins = (ms) => `${Math.max(1, Math.ceil(ms / 60000))} 分`;
+  const rest = [];
+  const b = game.worldBoss?.active(now);
+  const boss = b ? [{ key: `boss:${b.id}`, kind: 'boss', id: b.id, lat: b.lat, lon: b.lon, name: b.name, icon: b.icon, art: `wb${Math.max(0, WORLD_BOSS_ROSTER.findIndex((x) => x.name === b.name))}`, time: b.end - now >= 3600000 ? `${Math.floor((b.end - now) / 3600000)} 時` : mins(b.end - now) }] : [];
+  (game.airdrop?.list(now) || []).forEach((d) => {
+    const { state } = game.airdrop.status(d, now);
+    if (state !== 'falling' && state !== 'landed') return;
+    rest.push({ key: `drop:${d.id}`, kind: 'drop', id: d.id, lat: d.lat, lon: d.lon, state, name: zoneAt(d.lat, d.lon).name, time: state === 'falling' ? `${mins(d.landAt - now)}後` : mins(Math.min(d.expireAt, d.npcAt) - now) });
+  });
+  const soon = game.mapEvents?.upcoming?.(now) || [];
+  [...(game.mapEvents?.list(now) || []), ...soon].forEach((e) => {
+    const pos = e.type === 'migrate' && !soon.includes(e) ? game.mapEvents.migratePos(e, now) : e;
+    rest.push({ key: `mev:${e.id}`, kind: 'mev', type: e.type, id: e.id, lat: pos.lat, lon: pos.lon, name: MAP_EVENT_TYPES[e.type].name, icon: MAP_EVENT_TYPES[e.type].icon, time: soon.includes(e) ? `${mins(e.start - now)}後` : game.mapEvents.persists?.(e) ? '直到清除' : mins(e.end - now) });
+  });
+  rest.forEach((x) => { x.dist = far(x); });
+  boss.forEach((x) => { x.dist = far(x); });
+  return [...boss, ...rest.sort((x, y) => x.dist - y.dist)];
+}
+
+function limitedIcon(x, px) {
+  if (x.kind === 'boss') return zombieImg(x.art, px, '#b71c1c');
+  if (x.kind === 'drop') return poiIconImg('drop', x.state === 'falling' ? 'falling' : 'landed', px).html;
+  return badge('mev', x.type, px, x.icon);
+}
+
+/** v17.7：地圖上的限時清單（網頁版直接列出，手機版收成小標籤） */
 export function mevListHtml(panel, now = Date.now()) {
-  const soon = panel.game.mapEvents?.upcoming?.(now) || [];
-  const list = [...(panel.game.mapEvents?.list(now) || []), ...soon];
+  const list = limitedList(panel.game, now);
   if (!list.length) return '';
   const open = panel.mevOpen ?? (typeof window === 'undefined' || window.innerWidth >= 700);
-  const rows = list.map((e) => {
-    const T = MAP_EVENT_TYPES[e.type];
-    return `<button class="mev-row" data-action="openMev" data-id="${e.id}"><span>${badge('mev', e.type, 20, T.icon)} ${T.name}</span><small>${soon.includes(e) ? `⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後` : panel.game.mapEvents.persists?.(e) ? '直到清除' : `${Math.max(1, Math.ceil((e.end - now) / 60000))} 分`}</small></button>`;
-  }).join('');
-  return `<div class="mev-list ${open ? 'open' : ''}"><button class="mev-head" data-action="mevFold">⏱️ 限時事件 ${list.length} ${open ? '▴' : '▾'}</button>${open ? rows : ''}</div>`;
+  if (!open) {
+    const groups = new Map();
+    list.forEach((x) => {
+      const k = x.kind === 'mev' ? x.type : x.kind;
+      const g = groups.get(k);
+      if (g) g.n += 1; else groups.set(k, { x: x.kind === 'drop' ? { ...x, state: 'landed' } : x, n: 1 });
+    });
+    return `<div class="mev-list"><button class="mev-head" data-action="mevFold" aria-label="展開限時清單，共 ${list.length} 項"><b>⏱️</b>${[...groups.values()].map((g) => `<span><i class="ic">${limitedIcon(g.x, 16)}</i>${g.n}</span>`).join('')} ▴</button></div>`;
+  }
+  const dist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} 公里` : `${m} 公尺`);
+  const rows = list.map((x) => `<button class="mev-row ${panel.mevSel === x.key ? 'sel' : ''}" style="--zc:${zoneAt(x.lat, x.lon).color}" data-action="limitedGo" data-key="${x.key}"><i class="ic">${limitedIcon(x, 24)}</i><b>${x.kind === 'drop' ? '<span class="pre">空投・</span>' : ''}${escapeHtml(x.name)}</b><small>${dist(x.dist)}・${x.time}</small></button>`).join('');
+  return `<div class="mev-list open"><button class="mev-head" data-action="mevFold">⏱️ 限時 ${list.length} ▾</button><div class="mev-rows">${rows}</div></div>`;
+}
+
+/** 點清單：第一下把地圖移過去，再點一下打開詳細視窗 */
+export function limitedGo(panel, key) {
+  const x = limitedList(panel.game).find((y) => y.key === key);
+  if (!x) return;
+  if (panel.mevSel !== key) {
+    panel.mevSel = key;
+    panel.service.focus(x.lat, x.lon);
+    return;
+  }
+  if (x.kind === 'boss') openBoss(panel, x.id);
+  else if (x.kind === 'drop') panel.openDrop(x.id);
+  else openMev(panel, x.id);
 }
 
 // ---------- 屍王降臨 ----------

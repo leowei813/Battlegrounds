@@ -13,7 +13,8 @@ import { PoiCanvasLayer } from './PoiCanvasLayer.js';
 import { poiIcon, poiIconImg } from './poiIcons.js';
 import { zombieDataUrl } from '../ui/zombieArt.js';
 import { BaseMapLayer } from './BaseMapLayer.js';
-import { lineRises } from './roads.js';
+import { lineRises, nodeLatLon } from './roads.js';
+import { ZombieSpawnSystem } from '../systems/ZombieSpawnSystem.js';
 import { NPC_BASE } from '../config/npcs.js';
 
 /**
@@ -26,6 +27,8 @@ const SHELTER_W = { small: 52, medium: 60, large: 68, huge: 76 };
 const SHELTER_FLAG = { self: '#ffb300', friend: '#66bb6a', neutral: '#4dd0e1', hostile: '#e53935' };
 const shelterIconCache = new Map();
 /** v18.8 地圖事件圖示的寬度 */
+/** 大型、巨型屍群的圖示放大倍率 */
+const ZOMBIE_SCALE = { big: 1.35, huge: 1.7 };
 const ZOMBIE_W = { normal: 40, elite: 48, boss: 58 };
 const MEV_W = { sos: 52, caravan: 54, nest: 54, crash: 56, migrate: 56 };
 
@@ -63,7 +66,7 @@ export class MapService {
     const b = WORLD_BOUNDS;
     const pad = 0.0025;
     this.map = L.map(this.container, {
-      zoomControl: true, attributionControl: false, minZoom: 14,
+      zoomControl: false, attributionControl: false, minZoom: 14,
       maxBounds: [[b.s - pad, b.w - pad], [b.n + pad, b.e + pad]], maxBoundsViscosity: 1,
     }).setView([lat, lon], 16);
     // v19.23：拉遠時道路事件只顯示小圖示
@@ -178,25 +181,58 @@ export class MapService {
       this.poiLayer.setData(pois.filter((p) => !basePoiIds.has(p.id)), { marked, statusOf: ps ? (p) => ps.view(p) : null });
     }
 
-    const zombieKey = zombieGroups.map((g) => `${g.id}:${g.count}`).join(',');
-    if (zombieKey !== this.zombieKey) this.zombieKey = zombieKey;
-    else return this.renderBases(state, sh);
-    this.layers.zombies.clearLayers();
-    zombieGroups.forEach((g) => {
-      const e = ALL_ENEMIES[g.enemyId];
-      // v18.8：殭屍群改用等距圖示（普通紅光圈、菁英紫光圈、首領戴皇冠），右下角是數量
+    this.renderZombies(zombieGroups);
+    return this.renderBases(state, sh);
+  }
+
+  /** 屍群標記：只更新有變動的（v19.28：屍群會移動、合併，不整批重建） */
+  renderZombies(groups) {
+    this.zombieMarks = this.zombieMarks || new Map();
+    const seen = new Set();
+    let added = false;
+    groups.forEach((g) => {
+      seen.add(g.id);
+      const size = ZombieSpawnSystem.tierOf(g)?.id || '';
+      const key = `${g.count}|${g.boss ? 1 : 0}|${g.elite ? 1 : 0}|${g.enemyId}|${size}`;
+      const old = this.zombieMarks.get(g.id);
+      if (old?.key === key) return;
+      if (old) this.layers.zombies.removeLayer(old.m);
+      // v18.8：等距圖示（普通紅光圈、菁英紫光圈、首領戴皇冠），右下角是數量；大型、巨型屍群放大
       const tier = g.boss ? 'boss' : g.elite ? 'elite' : 'normal';
-      const im = poiIconImg('zombie', tier, ZOMBIE_W[tier]);
+      const im = poiIconImg('zombie', tier, Math.round(ZOMBIE_W[tier] * (ZOMBIE_SCALE[size] || 1)));
       const m = L.marker([g.lat, g.lon], {
         icon: L.divIcon({
-          html: `<div class="zombie-pin ${tier}" title="${escapeHtml(e?.name || '')}">${im.html}<span>${g.count}</span></div>`, className: 'zombie-icon', iconSize: [im.w, im.h], iconAnchor: [im.w / 2, im.ay],
+          html: `<div class="zombie-pin ${tier} ${size}" title="${escapeHtml(ALL_ENEMIES[g.enemyId]?.name || '')}">${im.html}<span>${g.count}</span><i class="zdir"></i></div>`, className: 'zombie-icon', iconSize: [im.w, im.h], iconAnchor: [im.w / 2, im.ay],
         }),
-        zIndexOffset: 500,
+        zIndexOffset: size ? 520 : 500,
       });
       m.on('click', () => bus.emit('ui:openZombie', { groupId: g.id }));
       m.addTo(this.layers.zombies);
+      added = true;
+      this.zombieMarks.set(g.id, { m, key, r: im.w * 0.62, dir: null });
     });
-    return this.renderBases(state, sh);
+    [...this.zombieMarks].forEach(([id, x]) => { if (!seen.has(id)) { this.layers.zombies.removeLayer(x.m); this.zombieMarks.delete(id); } });
+    this.moveZombies(added);
+  }
+
+  /** 屍群沿道路移動：只移動畫面附近的標記，不重畫地圖 */
+  moveZombies(all = false, now = Date.now()) {
+    const z = this.game?.zombies;
+    if (!this.map || !z?.posAt || !this.zombieMarks) return;
+    const box = this.map.getBounds().pad(0.2);
+    this.zombieMarks.forEach((x, id) => {
+      const p = z.posAt(id, now);
+      if (!p || (!all && !box.contains([p.lat, p.lon]) && !box.contains(x.m.getLatLng()))) return;
+      x.m.setLatLng([p.lat, p.lon]);
+      if (!p.leg || x.dir === p.leg.e + p.leg.a) return;
+      const el = x.m.getElement()?.querySelector('.zdir');
+      if (!el) return;
+      const [a, b] = [nodeLatLon(p.leg.a), nodeLatLon(p.leg.b)];
+      const ang = Math.atan2(a.lat - b.lat, (b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180));
+      el.style.transform = `translate(${(Math.cos(ang) * x.r).toFixed(1)}px,${(Math.sin(ang) * x.r).toFixed(1)}px) rotate(${ang.toFixed(3)}rad)`;
+      el.classList.add('on');
+      x.dir = p.leg.e + p.leg.a;
+    });
   }
 
   /**

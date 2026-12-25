@@ -427,7 +427,7 @@ export class InventoryPanel {
     const gear = cat === 'gear';
     const list = this.storeList(cat);
     const tabs = cats.map(([k, n]) => `<button class="chip ${cat === k ? 'active' : ''}" data-action="filter" data-f="${k}">${n} ${this.storeList(k).length}</button>`).join('');
-    const help = `<div>點選物品查看詳細資料與出售。出售價格和黑市回收相同，會隨研究「以物易物」與交易所等級提高。</div><div>同一種材料每 ${STACK_MAX.toLocaleString()} 個佔 1 格；大型裝備會佔 2 格以上。</div><div>快速拆解：拆掉倉庫裡選定品級的裝備，上鎖的不會拆。</div>`;
+    const help = `<div>點選物品查看詳細資料與出售。出售價格和黑市回收相同，會隨研究「以物易物」與交易所等級提高。</div><div>同一種材料每 ${STACK_MAX.toLocaleString()} 個佔 1 格；大型裝備會佔 2 格以上。</div><div>快速拆解：拆掉倉庫與在避難所的倖存者背包裡選定品級的裝備，上鎖、穿戴中的不會拆。</div>`;
     const head = `<div class="cg-head">🗄️ 倉庫 <span class="${used >= cap ? 'neg' : ''}">${used}/${cap}</span>${helpQ(help, 'store')}${gear ? `<span class="cg-r">${this.qdToolHtml()}</span>` : ''}</div>`;
     let body = '<p class="muted">這個分類沒有物品。</p>';
     if (list.length) {
@@ -498,14 +498,14 @@ export class InventoryPanel {
 
   qdTargets() {
     const max = RARITY_ORDER.indexOf(this.qdMax());
-    return this.game.equipment.storeItems().filter((i) => !i.locked && RARITY_ORDER.indexOf(i.rarity) <= max);
+    return this.game.equipment.quickItems().filter((i) => !i.locked && RARITY_ORDER.indexOf(i.rarity) <= max);
   }
 
   qdToolHtml() {
     const cur = this.qdMax();
     const opts = RARITY_ORDER.map((r, i) => `<option value="${r}" ${cur === r ? 'selected' : ''}>${RARITIES[r].name}${i ? '以下' : ''}</option>`).join('');
     const n = this.qdTargets().length;
-    return `<div class="qd-tool"><select class="keep-min qd-max-sel" aria-label="快速拆解的品級">${opts}</select>${btn(`🔨 拆解${n ? ` ${n}` : ''}`, 'qdConfirm', {}, { cls: 'btn-sm btn-danger', disabled: !n, title: n ? `拆解倉庫裡${RARITIES[cur].name}${RARITY_ORDER.indexOf(cur) ? '以下' : ''}的裝備（上鎖的不會拆）` : '倉庫裡沒有符合品級的裝備' })}</div>`;
+    return `<div class="qd-tool"><select class="keep-min qd-max-sel" aria-label="快速拆解的品級">${opts}</select>${btn(`🔨 拆解${n ? ` ${n}` : ''}`, 'qdConfirm', {}, { cls: 'btn-sm btn-danger', disabled: !n, title: n ? `拆解倉庫與在家倖存者背包裡${RARITIES[cur].name}${RARITY_ORDER.indexOf(cur) ? '以下' : ''}的裝備（上鎖的不會拆）` : '倉庫與在家倖存者的背包都沒有符合品級的裝備' })}</div>`;
   }
 
   /** 快速拆解的確認視窗 */
@@ -515,7 +515,8 @@ export class InventoryPanel {
     const items = this.qdTargets();
     if (!items.length) return;
     const gain = eq.dismantlePreview(items.map((i) => i.id));
-    const rows = items.map((it) => `<div class="sr-row"><span>${gearIcon(it, 18, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔', 'ic-inline')} <span style="color:${RARITIES[it.rarity].color}">${RARITIES[it.rarity].name}</span> ${escapeHtml(it.name)} Lv${it.level}</span><span class="muted">戰力 ${it.power}</span></div>`).join('');
+    const who = (it) => { const sv = it.loc && it.loc !== 'store' ? g.survivors.get(it.loc) : null; return sv ? `🎒${escapeHtml(sv.name)}・` : ''; };
+    const rows = items.map((it) => `<div class="sr-row"><span>${gearIcon(it, 18, ITEM_MODELS[it.model]?.icon || ITEM_TYPES[it.type]?.icon || '❔', 'ic-inline')} <span style="color:${RARITIES[it.rarity].color}">${RARITIES[it.rarity].name}</span> ${escapeHtml(it.name)} Lv${it.level}</span><span class="muted">${who(it)}戰力 ${it.power}</span></div>`).join('');
     this.ui.modal.open({
       title: `🔨 確定拆解 ${items.length} 件裝備？`,
       body: `<div class="qd-list">${rows}</div>

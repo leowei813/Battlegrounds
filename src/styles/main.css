@@ -1016,7 +1016,7 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .map-tools .btn.alert-btn.on { background: #c62828; border-color: #ff8a80; box-shadow: 0 0 0 4px #e5393544, 0 0 14px #e53935aa; }
 @keyframes alert-pulse { 50% { box-shadow: 0 0 0 7px #e5393522, 0 0 18px #e53935cc; } }
 .map-overlay.alerting { box-shadow: inset 0 0 0 3px #e53935aa; }
-.map-alert-banner { position: absolute; top: 10px; left: 56px; right: 64px; background: #b71c1cdd; color: #fff; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 700; pointer-events: none; text-align: center; }
+.map-alert-banner { position: absolute; top: 10px; left: 10px; right: 64px; background: #b71c1cdd; color: #fff; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 700; pointer-events: none; text-align: center; }
 .map-alert-banner ~ .siege-banner { top: 46px; }
 /* 分享報告到聊天室 */
 .row-gap { display: inline-flex; gap: 6px; align-items: center; }
@@ -1444,7 +1444,7 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 .dg-cnt.low { color: #ff8a65; font-weight: 700; }
 .dg-cnt.ok { color: #a5d6a7; font-weight: 700; }
 /* 左上角：屍潮資訊、副本資訊、隊伍清單由上往下排，內容多時自動往下推（不重疊） */
-.map-topleft { position: absolute; top: 10px; left: 56px; right: 64px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+.map-topleft { position: absolute; top: 10px; left: 10px; right: 64px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
 .map-topleft > .siege-banner, .map-topleft > .map-feed { position: static; left: auto; right: auto; top: auto; }
 .map-topleft > .siege-banner { width: 100%; }
 .map-hint ~ .map-topleft { top: 64px; }
@@ -3120,3 +3120,39 @@ button.za-pill { cursor: pointer; }
 .lg-ring.foe { border-color: #e53935; }
 .lg-ring.mid { border-color: #26c6da; }
 .lg-ring.ally { border-color: #43a047; }
+/* v19.27.1：離開避難所後分頁列高度仍留著，市場的詳細卡會懸在商品中間 */
+.market-page { --sh-nav-h: -4px; }
+/* v19.27.1：地圖右側按鈕可縮小、手機版陣地防線訊息縮小 */
+.map-tools .mt-fold { align-self: center; display: grid; place-items: center; width: 34px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 1px solid #ffca2888; border-radius: 12px; font-size: 12px; line-height: 1; color: #ffca28; }
+.map-tools .mt-fold.warn { background: #c62828; border-color: #ff8a80; color: #fff; }
+.map-tools.fold .btn-icon:not(:has(.ic-lbl)) { display: none; }
+@media (max-width: 560px) { .map-topleft > .pd-hud { width: auto; padding: 3px 8px; border-radius: 9px; font-size: 11px; gap: 5px; line-height: 1.3; } }
+/* v19.27.1：圈養欄詳細卡固定版面，不因名字、種類、狀態的長短換行 */
+.zp-dt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; } .zp-dt > small { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zp-dl { display: flex; align-items: center; gap: 6px; min-width: 0; } .zp-dl > span { flex: none; } .zp-dl .zp-dn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zp-dt .zp-ops { grid-column: 2; grid-row: 1 / 3; align-self: center; } .zp-ops .btn { white-space: nowrap; }
+/* v19.27.1：收藏冊詳細卡固定高度，有沒有發現、完成套組都一樣高 */
+.cl-gh { min-height: 20px; margin-bottom: 6px; } .cl-it .st { line-height: 16px; } .cl-it small { display: grid; place-items: center; }
+@media (max-width: 700px) { .cl-c { min-height: 36px; } .cl-it { padding: 6px 3px; } .cl-it .ic { margin-bottom: 2px; } .cl-it small { min-height: 28px; margin-top: 0; line-height: 14px; } }
+/* v19.27.1：限時清單（世界王、空投、地圖事件） */
+.mev-list.open { width: 262px; box-sizing: border-box; }
+.mev-list .ic { display: grid; place-items: center; font-style: normal; line-height: 0; }
+.mev-list .ic img, .mev-list .ic svg { width: auto; height: auto; max-width: 24px; max-height: 24px; }
+.mev-head { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.mev-head span { display: flex; align-items: center; gap: 2px; color: #fff; font-size: 12px; }
+.mev-head .ic img, .mev-head .ic svg { max-width: 16px; max-height: 16px; }
+.mev-list:not(.open) { padding: 1px 7px; border-radius: 12px; }
+.mev-list:not(.open) .mev-head { position: relative; gap: 5px; padding: 1px 0; font-size: 11.5px; }
+.mev-list:not(.open) .mev-head::after { content: ''; position: absolute; inset: -9px -8px; } /* 框小，可點範圍放大 */
+.mev-list:not(.open) .mev-head span { font-size: 11.5px; }
+.mev-rows { max-height: 212px; overflow-y: auto; overscroll-behavior: contain; }
+.mev-row { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; min-height: 32px; margin-top: 3px; padding: 2px 6px 2px 4px; border-radius: 7px; border-left: 3px solid var(--zc, #fff3); background: #ffffff08; }
+.mev-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mev-row.sel { background: #ffca2826; box-shadow: 0 0 0 1px #ffca28 inset; }
+@media (max-width: 700px) { .mev-list.open { width: 236px; } .mev-row .pre { display: none; } }
+/* v19.28：遊蕩屍群（移動方向、大型與巨型） */
+.zdir { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; display: none; background: #fff; clip-path: polygon(100% 50%, 15% 0, 38% 50%, 15% 100%); pointer-events: none; }
+.zdir.on { display: block; }
+.zombie-pin.big span { font-size: 13px; border: 1.5px solid #ffb300; color: #ffca28; }
+.zombie-pin.huge span { font-size: 15px; border: 1.5px solid #ff5252; color: #ff8a80; }
+.cl-ic.max { position: relative; } .cl-ic.max::after { content: '★'; position: absolute; right: -3px; bottom: -4px; color: #ffca28; font-size: 12px; line-height: 1; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000; }

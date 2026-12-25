@@ -151,7 +151,7 @@ function detail(ui, P, z, now) {
   }[tab]();
   return `<aside class="zp-detail" style="--rc:${c}">
     <div class="zp-dh"><span class="zp-big">${zombieImg(z.sp, 84, c)}</span><div class="zp-di">
-      <div class="zp-dt"><b class="zp-dn">${escapeHtml(z.name)}</b><span>Lv${z.lv}</span><small class="muted">${zRarityName(z.r)}・${sp.name}</small>${zHelp(ui, 'stats', `${sp.trait.icon} <b>${sp.trait.name}</b>：${sp.trait.desc}<br>字母＝素質（成長速度，D→S）。長條＝目前能力／上限（含訓練 +${ZPEN.trainMax}）。Lv${z.lv} 每項最多訓練 +${tcap}，升級後上限提高。<br>腐化滿了會自然死亡，留下殭屍核心。`)}
+      <div class="zp-dt"><div class="zp-dl"><b class="zp-dn">${escapeHtml(z.name)}</b><span>Lv${z.lv}</span>${zHelp(ui, 'stats', `${sp.trait.icon} <b>${sp.trait.name}</b>：${sp.trait.desc}<br>字母＝素質（成長速度，D→S）。長條＝目前能力／上限（含訓練 +${ZPEN.trainMax}）。Lv${z.lv} 每項最多訓練 +${tcap}，升級後上限提高。<br>腐化滿了會自然死亡，留下殭屍核心。`)}</div><small class="muted">${zRarityName(z.r)}・${sp.name}</small>
         <span class="zp-ops">${btn(z.locked ? '🔒' : '🔓', 'zpLock', { id: z.id }, { cls: `btn-sm ${z.locked ? 'btn-primary' : 'btn-ghost'}`, title: z.locked ? '已上鎖，點一下解除' : '上鎖：不會被吞噬、不能放生' })}${btn('放生', 'zpRelease', { id: z.id }, { cls: 'btn-sm btn-ghost', disabled: !!busy || !!z.locked })}</span></div>
       <div class="zp-stats">${stats}</div></div></div>
     <p class="zp-line">🧪 腐化 ${Math.round(P.decay(z, now) * 100)}%・約 ${Math.ceil(P.daysLeft(z, now))} 天 ${statusTag(P, z, now)}</p>

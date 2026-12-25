@@ -1,3 +1,4 @@
+import { clearFreeMove } from '../systems/freeMove.js';
 import { inWorld, WORLD_CENTER } from '../config/world.js';
 import { FACILITIES } from '../config/facilities.js';
 import { SAVE_KEY, SAVE_VERSION } from '../config/constants.js';
@@ -805,6 +806,16 @@ export class SaveManager {
     }
     if (v < 61) {
       if (!data.zarena || typeof data.zarena !== 'object') data.zarena = {}; // v19.24：屍鬥大競技場（報名、已結算的日期）
+    }
+    if (v < 62) {
+      clearFreeMove(data); // 還沒使用的免費搬家取消；之後改版要再給時用 grantFreeMove（3 天有效）
+      // v19.27.1：補上道路缺口，地點微調位置，據點跟著所在地點移動；屍群位置重算
+      const byId = new Map(generateWorldPois().map((p) => [p.id, p]));
+      (data.bases || []).forEach((b) => {
+        const p = b && byId.get(b.poiId);
+        if (p) { b.lat = p.lat; b.lon = p.lon; }
+      });
+      if (data.map) { data.map.zombieGroups = []; data.map.lastZombieRefresh = 0; }
     }
     data.version = SAVE_VERSION;
     return data;

@@ -1,3 +1,4 @@
+import { freeMoveLeft, clearFreeMove } from './freeMove.js';
 import { BUILD_QUEUE_SIZE } from '../config/constants.js';
 import {
   FACILITIES, FACILITY_MAX_LEVEL, cellarCap, cellarCoins, cellarMatCap, facilityBuildTime, wallMaxHp, OUTPOST_FACILITIES, REPAIR,
@@ -286,7 +287,7 @@ export class ShelterSystem {
    */
   canFreeMove(poi) {
     const sh = this.primary();
-    if (!this.game.state.freeRelocate) return { ok: false, reason: '已經使用過免費重選' };
+    if (!freeMoveLeft(this.game.state)) return { ok: false, reason: this.game.state.freeRelocate ? '免費搬家已過期' : '已經使用過免費重選' };
     if (!sh) return { ok: false, reason: '還沒有避難所' };
     if (!poi || this.baseAtPoi(poi.id)) return { ok: false, reason: '這裡已經是你的避難所' };
     const npc = !poi.npc ? this.game.npcs?.blockerOf?.(poi) : null;
@@ -304,7 +305,7 @@ export class ShelterSystem {
     const from = sh.name;
     Object.assign(sh, { poiId: poi.id, name: poi.name, lat: poi.lat, lon: poi.lon });
     sh.defenses.forEach((d) => { d.garrisonId = d.garrisonId || null; });
-    delete this.game.state.freeRelocate;
+    clearFreeMove(this.game.state);
     this.game.state.map.center = { lat: poi.lat, lon: poi.lon };
     this.game.civilization?.invalidate?.();
     this.game.log(`🏠 免費重新選擇避難所：從「${from}」整座搬到「${poi.name}」，設施、防禦建築與資源全部保留`, 'success');
@@ -314,7 +315,7 @@ export class ShelterSystem {
 
   /** 放棄免費重選（不再提醒） */
   skipFreeMove() {
-    delete this.game.state.freeRelocate;
+    clearFreeMove(this.game.state);
     return { ok: true };
   }
 

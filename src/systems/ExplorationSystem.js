@@ -208,6 +208,13 @@ export class ExplorationSystem {
     (report.collect || []).forEach((col) => report.events.push(col.coins ? `✨ 蒐集品「${col.name}」（已滿星，換成 💰${col.coins.toLocaleString()}）` : `✨ 蒐集品「${col.name}」★${col.star}（已收進收藏冊）`));
   }
 
+  /** 沿道路走 1 公尺（成本）需要的毫秒 */
+  pace(members, vehicleSpeed = 1, at = Date.now()) {
+    const scout = Math.max(0, ...members.map((m) => (this.game.survivors.skillEffects(m).exploreSpeed || 0) + (this.game.survivors.stats(m).exploreSpeed || 0)));
+    const speed = this.game.time.exploreSpeedMul(at) * (1 + scout + this.game.research.bonus('exploreSpeed'));
+    return (MIN_PER_KM_ONE_WAY * 60) / ROADS.roadPerKmDiv / (speed * (vehicleSpeed || 1));
+  }
+
   plan(poi, members, durationMin, at = Date.now(), vehicles = [], {
     avoidHostile = false, from: fromAt = null, routeMode = 'road', avoidHorde = false,
   } = {}) {
@@ -220,7 +227,9 @@ export class ExplorationSystem {
     const ropt = {
       pass: ride.pass, cross: ride.cross, avoidHostile, ignore: this.targetZone(poi), mode: routeMode, vehicle: vehicles.length > 0, avoidHorde,
     };
-    const out = this.game.territory.routeInfo(from, poi, ropt);
+    // 隊伍速度（預估經過各路段的時間，判斷會不會遇到移動中的屍群）
+    const pace = this.pace(members, ride.speed, at);
+    const out = this.game.territory.routeInfo(from, poi, { ...ropt, hordeAt: at, msPerM: pace });
     const { path } = out;
     const distanceM = Math.round(out.lengthM);
     const road = !out.cut;
@@ -251,7 +260,7 @@ export class ExplorationSystem {
     };
     // 回程（不同起點時另外規劃；同一點出發時依原路回去）
     const backFrom = poi;
-    const back = fromAt ? this.game.territory.routeInfo(backFrom, home, ropt) : null;
+    const back = fromAt ? this.game.territory.routeInfo(backFrom, home, { ...ropt, hordeAt: at + travelMs + searchMs, msPerM: pace }) : null;
     if (back) {
       const backPath = back.path;
       const backDistanceM = Math.round(back.lengthM);
@@ -343,7 +352,7 @@ export class ExplorationSystem {
     const queue = (exp.queue || []).map((id) => this.poi(id)).filter(Boolean);
     const members = exp.memberIds.map((id) => this.game.survivors.get(id)).filter(Boolean);
     const vehicles = (exp.vehicleIds || []).map((id) => this.game.vehicles.get(id)).filter(Boolean);
-    // v19：每一段（含回程）沿道路的距離、主幹道、橋與屍群路口
+    // v19：每一段（含回程）沿道路的距離、主幹道、橋與屍群
     const ropt = { routeMode: exp.routeMode || 'road', avoidHorde: !!exp.avoidHorde };
     const legOf = (pl) => ({
       distanceM: pl.distanceM || 0, mainM: pl.mainM || 0, bridges: (pl.bridges || []).length, hordes: (pl.hordes || []).length, cut: ropt.routeMode === 'cut',
@@ -646,8 +655,8 @@ export class ExplorationSystem {
   }
 
   /**
-   * 移動途中遇襲：去程或返程經過屍群佔據的路口時，可能被攻擊（每群只判定一次）。
-   * v19：屍群白天夜晚都在路口（夜晚人數較多）；出發時可選擇避開危險路口。
+   * 移動途中遇襲：去程或返程遇到遊蕩的屍群時，可能被攻擊（每群只判定一次）。
+   * v19：屍群白天夜晚都在道路上移動（夜晚人數較多）；出發時可選擇避開。
    * @returns {object[]} 本次發生的遭遇
    */
   /** 途中遇襲（使用存檔種子） */
@@ -674,7 +683,11 @@ export class ExplorationSystem {
       if (!p || p.phase === 'searching' || !exp.encountered) return;
       groups.forEach((g) => {
         if (!this.list.includes(exp) || exp.encountered.includes(g.id)) return;
-        if (haversine(p.pos.lat, p.pos.lon, g.lat, g.lon) > AMBUSH_RADIUS_M) return;
+        // 屍群會移動：用當時的位置判斷
+        const gp = this.game.zombies.posAt(g.id, now) || g;
+        if (haversine(p.pos.lat, p.pos.lon, gp.lat, gp.lon) > AMBUSH_RADIUS_M) return;
+        // 正要攻擊的屍群（可能已合併）留到抵達時交戰
+        if (exp.kind === 'hunt' && g.ids?.includes(exp.huntTarget?.groupId)) return;
         exp.encountered.push(g.id);
         const members = exp.memberIds.map((id) => this.game.survivors.get(id)).filter(Boolean);
         const evade = Math.max(0, ...members.map((m) => { const f = this.game.survivors.skillEffects(m); return (f.exploreSpeed || 0) + (f.evadePct || 0) / 1.5; }));
@@ -682,12 +695,12 @@ export class ExplorationSystem {
         const zoneMul = this.game.zombies.encounterMul(g.lat, g.lon);
         // 載具特性（安靜、裝甲）降低伏擊機率
         const ride = this.rideTraits(exp, members);
-        // v19：屍群佔據的路口遭遇機率較高；抄捷徑、路口旁的橋上更容易被伏擊
+        // v19：遊蕩屍群的遭遇機率較高；抄捷徑、路口旁的橋上更容易被伏擊
         const base = g.node ? HORDE.ambushChance : AMBUSH_CHANCE;
         const cut = exp.routeMode === 'cut' && !ride.cross ? ROADS.cutAmbush : 1;
         const bridge = g.node && (exp.bridges || []).length && (roadNet().adj.get(g.node) || []).some(({ e }) => e.bridge && exp.bridges.includes(e.id)) ? ROADS.bridgeAmbush : 1;
         if (!chance(Math.min(0.95, base * zoneMul * (1 - evade * 1.5) * Math.max(0.2, 1 - this.game.research.bonus('ambushReduce')) * ride.ambushMul * cut * bridge))) {
-          exp.travelEvents.push(`👣 悄悄避開了${g.node ? '路口的' : '附近的'}${this.game.zombies.groupLabel(g)}`);
+          exp.travelEvents.push(`👣 悄悄避開了${g.node ? '遊蕩的' : '附近的'}${this.game.zombies.groupLabel(g)}`);
           return;
         }
         exp.ambushes = (exp.ambushes || 0) + 1;
@@ -785,17 +798,16 @@ export class ExplorationSystem {
   /** 途中遭遇戰：勝利則消滅殭屍群繼續前進，失敗則全隊撤退、探索結束 */
   ambush(exp, g, members, now) {
     const poi = this.poi(exp.poiId);
-    const enemies = Array.from({ length: g.count }, () => this.game.combat.createEnemy(g.enemyId, g.level, g.elite, this.game.zombies.groupMul(g)));
-    // v19.1：Boss 帶著同區的普通殭屍（和直接攻擊屍群相同）
-    for (let i = 0; i < (g.minions || 0); i += 1) enemies.push(this.game.combat.createEnemy(g.minionId || 'walker', g.minionLv || g.level, false, this.game.zombies.groupMul({ ...g, boss: false, elite: false })));
+    const enemies = this.game.zombies.enemiesOf(g);
     // 載具特性（靈活、裝甲）：伏擊時隊員受傷減少
     const hurt = this.rideTraits(exp, members).hurtMul;
     if (hurt < 1) enemies.forEach((e) => { e.atk = Math.max(1, Math.round(e.atk * hurt)); });
     const result = this.game.combat.simulate(members, enemies, { title: `🧟 途中遭遇 ${this.game.zombies.groupLabel(g)}`, ref: exp });
-    // 血月的屍群：金錢與經驗加成（和直接攻擊相同）
-    if (g.reward) {
-      result.coins = Math.round((result.coins || 0) * g.reward);
-      result.xp = Math.round((result.xp || 0) * g.reward);
+    // 血月、大型屍群：金錢與經驗加成
+    const rw = this.game.zombies.rewardMul(g);
+    if (rw !== 1) {
+      result.coins = Math.round((result.coins || 0) * rw);
+      result.xp = Math.round((result.xp || 0) * rw);
     }
     const xpBefore = Object.fromEntries(members.map((m) => [m.id, this.game.survivors.totalXp(m)]));
     this.game.combat.applyOutcome(members, result, now);
@@ -807,17 +819,18 @@ export class ExplorationSystem {
     if (result.victory) {
       this.game.state.stats.battlesWon += 1;
       if (g.boss) members.forEach((m) => this.game.survivors.pqAdd(m, 'nightBoss'));
-      this.game.zombies.killGroup(g, this.game.state.player.name);
+      this.game.zombies.killGroup(g, this.game.state.player.name, now);
       // v19.1：路口遭遇戰的戰利品和直接攻擊屍群相同（直接放進倉庫），並立刻寫一份戰報
-      const loot = this.game.zombies.victoryLoot(g, result);
+      const loot = this.game.zombies.victoryLoot(g, result, members);
       const coins = Math.round(result.coins * COIN_GAIN_MUL);
       const got = Object.entries(loot.resources || {}).filter(([, v]) => v > 0);
-      const lootTxt = [...got.map(([k, v]) => `${RESOURCES[k]?.name || SUPPLIES[k]?.name || k} ×${v}`), ...loot.items.map((it) => it.name)].join('、');
-      exp.travelEvents.push(`⚔️ ${where}遭遇${label}，擊退！（擊殺 ${result.kills.length}，💰${coins}）${lootTxt ? `，戰利品已送回倉庫：${lootTxt}` : ''}`);
+      const bonusCoins = loot.resources?.coins || 0; // 研究「戰利品搜刮」額外的金錢
+      const lootTxt = [...got.map(([k, v]) => `${k === 'coins' ? '額外金錢' : RESOURCES[k]?.name || SUPPLIES[k]?.name || k} ×${v}`), ...loot.items.filter((it) => it.loc === 'store').map((it) => it.name)].join('、');
+      exp.travelEvents.push(`⚔️ ${where}遭遇${label}，擊退！（擊殺 ${result.kills.length}，💰${coins}）${lootTxt ? `，戰利品已送回倉庫：${lootTxt}` : ''}`, ...loot.notes);
       const rep = {
-        id: uid('rp'), poiName: `🧟 路口遭遇戰：${this.game.zombies.groupLabel(g)}`, poiType: 'military', at: now,
-        events: [`⚔️ 前往「${poi?.name || '目的地'}」的隊伍${where}遭遇${label}，擊退！`, ...(result.refills ? [`💊 ${result.refills.join('；')}`] : []), ...(lootTxt ? [`🎁 戰利品已送回倉庫：${lootTxt}`] : [])],
-        resources: { ...(coins ? { coins } : {}), ...Object.fromEntries(got) }, items: [...loot.items], blueprints: [],
+        id: uid('rp'), poiName: `🧟 途中遭遇戰：${this.game.zombies.groupLabel(g)}`, poiType: 'military', at: now,
+        events: [`⚔️ 前往「${poi?.name || '目的地'}」的隊伍${where}遭遇${label}，擊退！`, ...(result.refills ? [`💊 ${result.refills.join('；')}`] : []), ...(lootTxt ? [`🎁 戰利品已送回倉庫：${lootTxt}`] : []), ...loot.notes],
+        resources: { ...Object.fromEntries(got), ...(coins + bonusCoins ? { coins: coins + bonusCoins } : {}) }, items: [...loot.items], blueprints: [],
         kills: result.kills.length, xp: result.xp, success: true, members: members.map((m) => m.name), battleIds: exp.battleIds?.length ? [exp.battleIds[exp.battleIds.length - 1]] : undefined,
       };
       const xpBy = members.map((m) => ({ n: m.name, d: Math.round(this.game.survivors.totalXp(m) - (xpBefore[m.id] ?? 0)) }));
@@ -1307,7 +1320,19 @@ export class ExplorationSystem {
     const id = `hunt:${groupId}`;
     if (this.list.some((e) => e.poiId === id)) return { ok: false, reason: '已經有隊伍前往攻擊這群殭屍' };
     this.huntCache = this.huntCache || new Map();
-    this.huntCache.set(id, { groupId, lat: g.lat, lon: g.lon, label: `🧟 ${this.game.zombies.groupLabel(g)}` });
+    // 屍群會移動：前往預計會合的位置攔截（反覆估算幾次抵達時間）
+    const now = Date.now();
+    const members = memberIds.map((x) => this.game.survivors.get(x)).filter(Boolean);
+    const vehicles = (opts.vehicleIds || []).map((x) => this.game.vehicles.get(x)).filter(Boolean);
+    let meet = { lat: g.lat, lon: g.lon };
+    for (let i = 0; i < 4 && members.length && this.game.zombies.posAt(groupId, now); i += 1) {
+      const pl = this.plan({ id, ...meet, type: 'military', hunt: true }, members, 0, now, vehicles, { routeMode: opts.routeMode, avoidHorde: opts.avoidHorde, avoidHostile: opts.avoidHostile });
+      const p = this.game.zombies.posAt(groupId, now + pl.travelMs);
+      if (!p) return { ok: false, reason: '隊伍抵達前，屍群就會散去' };
+      if (haversine(p.lat, p.lon, meet.lat, meet.lon) < 5) break;
+      meet = { lat: p.lat, lon: p.lon };
+    }
+    this.huntCache.set(id, { groupId, lat: meet.lat, lon: meet.lon, label: `🧟 ${this.game.zombies.groupLabel(g)}` });
     return this.start(id, memberIds, 0, false, Date.now(), { ...opts, kind: 'hunt' });
   }
 
@@ -1337,7 +1362,7 @@ export class ExplorationSystem {
       items: (loot.items || []).map((it) => ({ name: it.name, rarity: it.rarity })),
       events: [result.victory
         ? `⚔️ 擊退${t.label}！（擊殺 ${result.kills.length}，💰${Math.round(result.coins * COIN_GAIN_MUL)}）`
-        : `💀 攻擊${t.label}失敗，隊伍撤退`],
+        : `💀 攻擊${t.label}失敗，隊伍撤退`, ...(loot.notes || [])],
     };
     if (result.victory) exp.memberIds.forEach((id) => this.game.survivors.pqAdd(this.game.survivors.get(id), 'hunts')); // v16：個人任務
     const msg = result.victory ? `⚔️ 攻擊隊擊退了${t.label}` : `💀 攻擊隊被${t.label}擊退`;
