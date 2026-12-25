@@ -55,11 +55,11 @@ export const HORDE = {
   /** 不會走進比出生地安全超過這個級數的區域 */
   zoneDrop: 1,
   /** 越大越危險：超過 from 隻後，每多 10 隻生命與攻擊 +per10 */
-  crowd: { from: 20, per10: 0 },
+  crowd: { from: 20, per10: 0.2 },
   /** 大小：人數下限、名稱、額外獎勵 */
   tiers: [
-    { id: 'huge', min: 41, name: '巨型屍群', reward: 0.3 },
-    { id: 'big', min: 27, name: '大型屍群', reward: 0.15 },
+    { id: 'huge', min: 41, name: '巨型屍群', reward: 0.8 },
+    { id: 'big', min: 27, name: '大型屍群', reward: 0.3 },
   ],
   /** 每群人數倍率、人數上限、等級加成、生命與攻擊倍率（v19.23） */
   sizeMul: 2.9,

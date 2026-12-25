@@ -2446,7 +2446,7 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   const sz = (count) => ({ id: 'x', node: nk, count, level: 30, enemyId: 'walker', poiId: null });
   assert(!ZS28.tierOf(sz(26)) && ZS28.tierOf(sz(27)).id === 'big' && ZS28.tierOf(sz(41)).id === 'huge' && gz.zombies.rewardMul(sz(50)) > gz.zombies.rewardMul(sz(30)) && gz.zombies.rewardMul(sz(20)) === 1, '大型、巨型屍群的獎勵較高');
   const pw = [20, 30, 40, 60].map((n) => gz.zombies.powerOf(sz(n)));
-  assert(pw.every((x, i) => !i || x / pw[i - 1] >= [0, 1.5, 4 / 3, 1.5][i] - 0.01), `屍群越大建議戰力越高（${pw.map((x) => Math.round(x)).join(' → ')}）`);
+  assert(pw.every((x, i) => !i || x / pw[i - 1] >= [0, 1.5, 4 / 3, 1.5][i] * 1.1) && ZS28.crowdMul(sz(20)) === 1 && Math.abs(ZS28.crowdMul(sz(60)) - 1.8) < 1e-9, `屍群越大，危險度成長越明顯（${pw.map((x) => Math.round(x)).join(' → ')}）`);
   // 派隊攔截：前往預計會合的位置，途中被合併會遇到合併後的屍群
   gz.zombies.refresh();
   const lead = gz.survivors.leader();

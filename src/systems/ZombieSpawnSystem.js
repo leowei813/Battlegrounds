@@ -285,7 +285,8 @@ export class ZombieSpawnSystem {
       const [l1, k1] = POWER_K[i];
       return k0 + ((k1 - k0) * (lv - l0)) / (l1 - l0);
     };
-    return this.enemiesOf(g).reduce((t, e) => t + unitPower(e) * kOf(e.level || g.level), 0);
+    // 大群的總戰力換算會略為低估，另外校準
+    return this.enemiesOf(g).reduce((t, e) => t + unitPower(e) * kOf(e.level || g.level), 0) * (ZombieSpawnSystem.tierOf(g) ? 1.07 : 1);
   }
 
   /** 金錢、經驗與材料的額外倍率（血月、大型屍群） */
