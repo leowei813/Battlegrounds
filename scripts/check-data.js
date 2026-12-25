@@ -2284,7 +2284,8 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   setHour(gh, 23);
   gh.zombies.refresh();
   const grp = gh.state.map.zombieGroups[0];
-  grp.count = 1;
+  Object.assign(grp, { count: 1, elite: false, boss: false, minions: 0, enemyId: 'walker' }); // 固定成一隻弱小殭屍（可能抽到合併或首領的屍群）
+  delete grp.parts;
   grp.level = 1;
   Object.assign(gh.survivors.leader(), { level: 30, hp: null, severe: false });
   const r = gh.exploration.startHunt(grp.id, ['leader']);
@@ -10491,6 +10492,15 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
 }
 
 {
+  // v19.28.1：地圖面板轉呼叫的視窗函式都有匯入（漏匯入時點地圖圖示會沒有反應）
+  const src = (await import('node:fs')).readFileSync(new URL('../src/ui/panels/MapPanel.js', import.meta.url), 'utf8');
+  const used = [...src.matchAll(/^ {4}(open[A-Z]\w*)\(this[,)]/gm)].map((m) => m[1]);
+  const imported = [...src.matchAll(/^import \{([^}]*)\}/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(' as ').pop()));
+  const miss = used.filter((f) => !imported.includes(f) && !src.includes(`function ${f}(`));
+  assert(used.length >= 4 && !miss.length, `地圖圖示的視窗都已接上（${used.length} 個${miss.length ? `，缺 ${miss.join('、')}` : ''}）`);
+}
+
+{
   // v19.27.1：限時清單（世界王、空投、地圖事件）
   const { limitedList } = await import('../src/ui/EventModeView.js');
   const now = 1e12;
@@ -10505,6 +10515,19 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(l.map((x) => x.id).join() === 'b,near,fall,far', '限時清單：世界王在最前，空投由近到遠，被拿走的不列');
   assert(l[0].time === '3 時' && l[1].time === '10 分' && l[2].time === '5 分後', '限時清單：剩餘時間與降落時間');
   assert(limitedList({}, now).length === 0, '限時清單：沒有事件時是空的');
+  // v19.28.1：次數用完的標註已完成、排到最後；隊伍還在路上不算
+  const { mevListHtml } = await import('../src/ui/EventModeView.js');
+  const { MapEventSystem: ME } = await import('../src/systems/MapEventSystem.js');
+  const evs = [at('m1', 0.1, { type: 'migrate' }), at('c1', 0.2, { type: 'caravan' }), at('x1', 0.3, { type: 'crash' })].map((e) => ({ ...e, end: now + 6e5 }));
+  const me = { list: () => evs, migratePos: (e) => e, st: { used: ['m1', 'c1'], tries: { n1: 2 } }, team: null, myTeam(e) { return this.team === e.id; }, triesUsed(e) { return this.st.tries[e.id] || 0; }, usedUp: ME.prototype.usedUp };
+  fake.mapEvents = me;
+  fake.worldBoss.triesLeft = () => 0;
+  const l2 = limitedList(fake, now);
+  assert(l2.slice(-3).map((x) => x.id).join() === 'b,m1,c1' && l2.filter((x) => x.done).length === 3, `限時清單：次數用完的排到最後（${l2.map((x) => x.id).join()}）`);
+  const html = mevListHtml({ game: fake, mevOpen: true }, now);
+  assert(html.includes('限時 4 ') && (html.match(/已完成/g) || []).length === 2 && html.includes('次數用完'), '限時清單：標註已完成，數量只算還能參加的');
+  me.team = 'm1';
+  assert(!me.usedUp(evs[0]) && me.usedUp(evs[1]) && me.usedUp({ id: 'n1', type: 'nest' }) && !me.usedUp({ id: 'n2', type: 'nest' }), '隊伍還在路上不算完成；巢穴用完次數才算');
 }
 
 if (failures) {

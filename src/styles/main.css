@@ -3135,9 +3135,10 @@ button.za-pill { cursor: pointer; }
 .cl-gh { min-height: 20px; margin-bottom: 6px; } .cl-it .st { line-height: 16px; } .cl-it small { display: grid; place-items: center; }
 @media (max-width: 700px) { .cl-c { min-height: 36px; } .cl-it { padding: 6px 3px; } .cl-it .ic { margin-bottom: 2px; } .cl-it small { min-height: 28px; margin-top: 0; line-height: 14px; } }
 /* v19.27.1：限時清單（世界王、空投、地圖事件） */
-.mev-list.open { width: 262px; box-sizing: border-box; }
+.mev-list.open { width: 204px; box-sizing: border-box; padding: 4px 6px; }
+.mev-list.open .mev-head { font-size: 11.5px; padding: 1px 0; }
 .mev-list .ic { display: grid; place-items: center; font-style: normal; line-height: 0; }
-.mev-list .ic img, .mev-list .ic svg { width: auto; height: auto; max-width: 24px; max-height: 24px; }
+.mev-list .ic img, .mev-list .ic svg { width: auto; height: auto; max-width: 19px; max-height: 19px; }
 .mev-head { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .mev-head span { display: flex; align-items: center; gap: 2px; color: #fff; font-size: 12px; }
 .mev-head .ic img, .mev-head .ic svg { max-width: 16px; max-height: 16px; }
@@ -3146,13 +3147,25 @@ button.za-pill { cursor: pointer; }
 .mev-list:not(.open) .mev-head::after { content: ''; position: absolute; inset: -9px -8px; } /* 框小，可點範圍放大 */
 .mev-list:not(.open) .mev-head span { font-size: 11.5px; }
 .mev-rows { max-height: 212px; overflow-y: auto; overscroll-behavior: contain; }
-.mev-row { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; min-height: 32px; margin-top: 3px; padding: 2px 6px 2px 4px; border-radius: 7px; border-left: 3px solid var(--zc, #fff3); background: #ffffff08; }
+.mev-row { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 4px; min-height: 26px; margin-top: 2px; padding: 0 5px 0 3px; font-size: 12px; border-radius: 6px; border-left: 3px solid var(--zc, #fff3); background: #ffffff08; }
 .mev-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mev-row.sel { background: #ffca2826; box-shadow: 0 0 0 1px #ffca28 inset; }
-@media (max-width: 700px) { .mev-list.open { width: 236px; } .mev-row .pre { display: none; } }
+.mev-row small { font-size: 10.5px; }
 /* v19.28：遊蕩屍群（移動方向、大型與巨型） */
 .zdir { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; display: none; background: #fff; clip-path: polygon(100% 50%, 15% 0, 38% 50%, 15% 100%); pointer-events: none; }
 .zdir.on { display: block; }
 .zombie-pin.big span { font-size: 13px; border: 1.5px solid #ffb300; color: #ffca28; }
 .zombie-pin.huge span { font-size: 15px; border: 1.5px solid #ff5252; color: #ff8a80; }
 .cl-ic.max { position: relative; } .cl-ic.max::after { content: '★'; position: absolute; right: -3px; bottom: -4px; color: #ffca28; font-size: 12px; line-height: 1; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000; }
+.mev-row.done { opacity: .5; } .mev-row.done .ic { filter: grayscale(1); } .mev-row.done small { color: #a5d6a7; }
+/* v19.28.1：手機版寵物與車庫固定一排四張 */
+@media (max-width: 520px) {
+  .pet-list, .veh-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  :is(.pet-list, .veh-list) .cg-card { padding: 15px 3px 5px; gap: 1px; border-radius: 8px; }
+  :is(.pet-list, .veh-list) .cg-card > :is(.ic-svg, img, svg) { width: 36px !important; height: 36px !important; }
+  :is(.pet-list, .veh-list) .cg-card b { font-size: 12px; }
+  :is(.pet-list, .veh-list) .cg-card small { font-size: 10.5px; }
+  :is(.pet-list, .veh-list) .cg-card .bar { height: 5px; }
+  :is(.pet-list, .veh-list) :is(.cg-tl, .cg-tr) { top: 3px; padding: 0 4px; font-size: 10px; line-height: 13px; }
+  :is(.pet-list, .veh-list) .cg-tl { left: 3px; } :is(.pet-list, .veh-list) .cg-tr { right: 3px; }
+}

@@ -290,6 +290,13 @@ export class MapEventSystem {
     return this.game.state.expeditions.find((x) => x.kind === 'mev' && x.mev?.id === e.id && !x.mev.done && !x.recalled) || null;
   }
 
+  /** 自己已經沒有次數（隊伍還在路上不算；巢穴每輪重新計算） */
+  usedUp(e, now = Date.now()) {
+    if (!e || this.myTeam(e)) return false;
+    if (e.type === 'caravan' || e.type === 'migrate') return this.st.used.includes(e.id);
+    return e.type === 'nest' && this.triesUsed(e, now) >= NEST.tries;
+  }
+
   // ---------- 出發 ----------
 
   canGo(e, now = Date.now()) {
