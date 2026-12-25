@@ -469,8 +469,15 @@ export class ZombieSpawnSystem {
    * 擊退屍群的戰利品（直接攻擊與路口遭遇戰相同）：裝備、零件與布料（Boss 另有多件裝備與高階材料），直接放進倉庫。
    * @returns {{ items: object[], resources: object }}
    */
-  victoryLoot(g, result) {
-    const loot = { items: [] };
+  victoryLoot(g, result, members = []) {
+    const loot = { items: [], notes: [] };
+    // 倉庫放不下的裝備由隊員裝進背包；都放不下才留下，並如實寫進戰報
+    const keep = (it, source) => {
+      if (!this.game.equipment.addItem(it, source, members)) { loot.notes.push(`📦 倉庫與隊員背包都放不下，「${it.name}」被留下了`); return; }
+      loot.items.push(it);
+      const by = it.loc === 'store' ? null : members.find((m) => m.id === it.loc);
+      if (by) loot.notes.push(`🎒 倉庫已滿，「${it.name}」由${by.name}裝進背包`);
+    };
     const poi = this.game.state.map.pois.find((p) => p.id === g.poiId);
     const dropChance = (g.boss ? 1 : 0.12 * g.count) * (g.elite ? 2 : 1) * NIGHT_GROUP_DROP.chanceMul;
     if (chance(Math.min(1, dropChance))) {
@@ -480,15 +487,14 @@ export class ZombieSpawnSystem {
         boost: (g.boss ? 0.6 : g.elite ? 0.3 : 0.05) + NIGHT_GROUP_DROP.boost + (poi ? zoneAt(poi.lat, poi.lon).rarityBoost : 0),
         minRarity: g.boss ? 'rare' : undefined,
       });
-      this.game.equipment.addItem(item, '戰鬥');
-      loot.items.push(item);
+      keep(item, '戰鬥');
     }
     // Boss 額外掉落：多件裝備與多種高階材料
     if (g.boss) {
       const extra = randInt(1, 2);
       for (let i = 0; i < extra; i += 1) {
         const it = this.game.equipment.generate({ level: g.level, boost: 0.4 + (poi ? zoneAt(poi.lat, poi.lon).rarityBoost : 0), minRarity: 'uncommon' });
-        if (this.game.equipment.addItem(it, 'Boss')) loot.items.push(it);
+        keep(it, 'Boss');
       }
     }
     // 殭屍身上的零碎物品：少量零件與布料（Boss 掉落多種高階材料與藥品）
@@ -516,6 +522,8 @@ export class ZombieSpawnSystem {
     const big = ZombieSpawnSystem.tierOf(g)?.reward || 0;
     if (big) Object.keys(mats).forEach((k) => { if (k !== 'coins') mats[k] = Math.round(mats[k] * (1 + big)); });
     loot.resources = this.game.grant(mats);
+    const short = Object.entries(mats).reduce((t, [k, v]) => t + (SUPPLIES[k] ? Math.max(0, v - (loot.resources[k] || 0)) : 0), 0);
+    if (short) loot.notes.push(`📦 倉庫已滿，${short} 個材料被留下了`);
     return loot;
   }
 
@@ -548,7 +556,7 @@ export class ZombieSpawnSystem {
       // v16.1：指揮官個人任務「打贏一次夜間 Boss 殭屍群」
       if (g.boss) members.forEach((m) => this.game.survivors.pqAdd(m, 'nightBoss'));
       this.killGroup(g, this.game.state.player.name, at);
-      loot = this.victoryLoot(g, result);
+      loot = this.victoryLoot(g, result, members);
     } else {
       this.game.state.stats.battlesLost += 1;
       this.hurtGroup(g, result.kills.length);

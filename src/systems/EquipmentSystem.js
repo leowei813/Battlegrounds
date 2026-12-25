@@ -419,8 +419,9 @@ export class EquipmentSystem {
   addItem(item, source = '', members = []) {
     const loc = this.placeFor(item, members);
     if (!loc) {
-      this.game.log(`📦 倉庫與背包都沒有空間，${source}獲得的「${item.name}」被留下了`, 'danger');
-      this.game.toast(`📦 空間不足，「${item.name}」被留下了（擴充倉庫或攜帶更大的背包）`, 'danger');
+      const full = members.length ? '倉庫與背包都沒有空間' : '倉庫已滿';
+      this.game.log(`📦 ${full}，${source}獲得的「${item.name}」被留下了`, 'danger');
+      this.game.toast(`📦 ${full}，「${item.name}」被留下了（${members.length ? '擴充倉庫或攜帶更大的背包' : '拆解裝備或擴充倉庫'}）`, 'danger');
       return false;
     }
     item.loc = loc;

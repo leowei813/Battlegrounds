@@ -2702,6 +2702,19 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   assert(fights[0]?.result.victory && ga.state.reports.length === r0 + 1 && rep.poiName.includes('途中遭遇戰'), `路口遭遇戰打贏立刻寫入戰報（${rep?.poiName}）`);
   assert(rep.kills === 3 && Object.keys(rep.resources).some((k) => k !== 'coins'), `路口遭遇戰有零件、布料等戰利品（${JSON.stringify(rep.resources)}）`);
   assert(st.exp.travelEvents.some((e) => e.includes('戰利品已送回倉庫')), '探索報告也記下路口遭遇戰的戰利品');
+  // 倉庫滿了：裝備放進隊員背包；背包也滿了才留下，戰報如實說明
+  const cap0 = ga.equipment.storeCap;
+  ga.equipment.storeCap = () => 0;
+  const bossG = { ...ga.state.map.zombieGroups[0], boss: true, count: 1, level: 5 };
+  const l1 = ga.zombies.victoryLoot(bossG, { coins: 0 }, [lead]);
+  assert(l1.items.length >= 1 && l1.items.every((it) => it.loc === lead.id && ga.equipment.getItem(it.id)) && l1.notes.some((x) => x.includes('裝進背包')), '倉庫滿了，戰利品裝備由隊員裝進背包');
+  assert(l1.notes.some((x) => x.includes('個材料被留下')), '倉庫滿了，戰報說明放不下的材料');
+  const slot0 = ga.equipment.bagSlotCap;
+  ga.equipment.bagSlotCap = () => 0;
+  const l2 = ga.zombies.victoryLoot(bossG, { coins: 0 }, [lead]);
+  assert(!l2.items.length && l2.notes.some((x) => x.includes('都放不下')), '倉庫與背包都滿了才留下，且不列入收穫');
+  ga.equipment.storeCap = cap0;
+  ga.equipment.bagSlotCap = slot0;
 }
 
 // ---- 35. v8.18：NPC 傷亡、NPC 抵禦屍群、偵查情報 ----

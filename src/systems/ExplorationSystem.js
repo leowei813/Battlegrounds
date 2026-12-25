@@ -821,15 +821,16 @@ export class ExplorationSystem {
       if (g.boss) members.forEach((m) => this.game.survivors.pqAdd(m, 'nightBoss'));
       this.game.zombies.killGroup(g, this.game.state.player.name, now);
       // v19.1：路口遭遇戰的戰利品和直接攻擊屍群相同（直接放進倉庫），並立刻寫一份戰報
-      const loot = this.game.zombies.victoryLoot(g, result);
+      const loot = this.game.zombies.victoryLoot(g, result, members);
       const coins = Math.round(result.coins * COIN_GAIN_MUL);
       const got = Object.entries(loot.resources || {}).filter(([, v]) => v > 0);
-      const lootTxt = [...got.map(([k, v]) => `${RESOURCES[k]?.name || SUPPLIES[k]?.name || k} ×${v}`), ...loot.items.map((it) => it.name)].join('、');
-      exp.travelEvents.push(`⚔️ ${where}遭遇${label}，擊退！（擊殺 ${result.kills.length}，💰${coins}）${lootTxt ? `，戰利品已送回倉庫：${lootTxt}` : ''}`);
+      const bonusCoins = loot.resources?.coins || 0; // 研究「戰利品搜刮」額外的金錢
+      const lootTxt = [...got.map(([k, v]) => `${k === 'coins' ? '額外金錢' : RESOURCES[k]?.name || SUPPLIES[k]?.name || k} ×${v}`), ...loot.items.filter((it) => it.loc === 'store').map((it) => it.name)].join('、');
+      exp.travelEvents.push(`⚔️ ${where}遭遇${label}，擊退！（擊殺 ${result.kills.length}，💰${coins}）${lootTxt ? `，戰利品已送回倉庫：${lootTxt}` : ''}`, ...loot.notes);
       const rep = {
         id: uid('rp'), poiName: `🧟 途中遭遇戰：${this.game.zombies.groupLabel(g)}`, poiType: 'military', at: now,
-        events: [`⚔️ 前往「${poi?.name || '目的地'}」的隊伍${where}遭遇${label}，擊退！`, ...(result.refills ? [`💊 ${result.refills.join('；')}`] : []), ...(lootTxt ? [`🎁 戰利品已送回倉庫：${lootTxt}`] : [])],
-        resources: { ...(coins ? { coins } : {}), ...Object.fromEntries(got) }, items: [...loot.items], blueprints: [],
+        events: [`⚔️ 前往「${poi?.name || '目的地'}」的隊伍${where}遭遇${label}，擊退！`, ...(result.refills ? [`💊 ${result.refills.join('；')}`] : []), ...(lootTxt ? [`🎁 戰利品已送回倉庫：${lootTxt}`] : []), ...loot.notes],
+        resources: { ...Object.fromEntries(got), ...(coins + bonusCoins ? { coins: coins + bonusCoins } : {}) }, items: [...loot.items], blueprints: [],
         kills: result.kills.length, xp: result.xp, success: true, members: members.map((m) => m.name), battleIds: exp.battleIds?.length ? [exp.battleIds[exp.battleIds.length - 1]] : undefined,
       };
       const xpBy = members.map((m) => ({ n: m.name, d: Math.round(this.game.survivors.totalXp(m) - (xpBefore[m.id] ?? 0)) }));
@@ -1361,7 +1362,7 @@ export class ExplorationSystem {
       items: (loot.items || []).map((it) => ({ name: it.name, rarity: it.rarity })),
       events: [result.victory
         ? `⚔️ 擊退${t.label}！（擊殺 ${result.kills.length}，💰${Math.round(result.coins * COIN_GAIN_MUL)}）`
-        : `💀 攻擊${t.label}失敗，隊伍撤退`],
+        : `💀 攻擊${t.label}失敗，隊伍撤退`, ...(loot.notes || [])],
     };
     if (result.victory) exp.memberIds.forEach((id) => this.game.survivors.pqAdd(this.game.survivors.get(id), 'hunts')); // v16：個人任務
     const msg = result.victory ? `⚔️ 攻擊隊擊退了${t.label}` : `💀 攻擊隊被${t.label}擊退`;
