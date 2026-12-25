@@ -2621,7 +2621,7 @@ body.fx-on .ev-halo::after { animation: ev-halo 2.4s ease-out infinite; }
 .sv-acts2 > .btn { flex: 1 1 84px; justify-content: center; text-align: center; white-space: nowrap; padding: 7px 4px; font-size: 13px; }
 .sv-jobsel { flex: 1.3 1 130px; min-width: 0; display: flex; align-items: center; gap: 5px; }
 .sv-jobsel select { flex: 1; min-width: 0; min-height: 36px; padding: 6px; border-radius: 9px; border: 1px solid #ffffff2a; background: var(--card2); color: var(--text); font: inherit; font-size: 13px; }
-.sv-pane .sv-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sv-pane .sv-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sv-pane .sv-tab { padding-left: 2px; padding-right: 2px; }
 .sg-lay { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 10px; align-items: start; }
 .sg-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
@@ -2643,12 +2643,28 @@ body.fx-on .ev-halo::after { animation: ev-halo 2.4s ease-out infinite; }
 .ab-head { display: flex; align-items: center; gap: 8px; }
 .ab-head small { flex: 1; min-width: 0; }
 .abc-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-.abc { min-width: 0; padding: 6px 8px; border-radius: 9px; border: 1px solid #ffffff14; background: #ffffff0a; }
-.abc small { display: flex; justify-content: space-between; gap: 4px; font-size: 11.5px; color: var(--muted, #b0bec5); white-space: nowrap; }
-.abc small i { font-style: normal; font-size: 10px; }
-.abc > b { display: block; font-size: 16px; }
+.abc { position: relative; min-width: 0; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 0 6px; padding: 5px 8px 7px; border-radius: 9px; border: 1px solid #ffffff14; background: #ffffff0a; overflow: hidden; --qc: #90a4ae; }
+.abc.mid { --qc: #64b5f6; } .abc.hi { --qc: #66bb6a; } .abc.max { --qc: #ffd54f; }
+.abc .ic { grid-row: 1 / 3; display: grid; place-items: center; }
+.abc small { font-size: 11px; line-height: 1.2; color: var(--muted, #b0bec5); white-space: nowrap; }
+.abc small.q { color: var(--qc); font-weight: 700; }
+.abc > b { grid-column: 2 / 4; font-size: 15.5px; line-height: 1.2; }
 .abc.max > b { color: #ffd54f; }
-.abc .ab-bar { height: 4px; margin-top: 3px; background: #0008; }
+.abc > i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--qc); }
+/* v19.27：能力技能合併頁 */
+.sv-ov { display: flex; flex-direction: column; gap: 7px; }
+.skc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.skc { min-width: 0; min-height: 46px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 1px 4px; padding: 5px 8px; border-radius: 9px; border: 1px solid #66bb6a88; background: #66bb6a22; }
+.skc b { font-size: 13px; } .skc em { font-style: normal; font-size: 11px; font-weight: 700; color: #9ccc65; white-space: nowrap; }
+.skc small { grid-column: 1 / 3; font-size: 11.5px; line-height: 1.3; color: #cfd8dc; }
+.skc.lv { border-color: #ffca2866; background: #ffffff0a; } .skc.lv em { color: #ffca28; }
+.skc.no { border-color: #ffffff14; background: #15171a; } .skc.no > * { opacity: .62; } .skc.no em { color: #90a4ae; }
+.trt { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; } .trt > b { font-size: 13px; margin-right: 3px; }
+.trt span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: #7e57c222; border: 1px solid #9575cd66; }
+.pq-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 5px 10px; border-radius: 9px; border: 1px solid #ffca2855; background: var(--card); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pq-row .st { margin-left: auto; display: flex; gap: 4px; } .pq-row .st i { font-style: normal; font-size: 11px; padding: 2px 6px; border-radius: 6px; background: #0006; color: #cfd8dc; white-space: nowrap; }
+.pq-row .st i.ok { background: #2e7d32; color: #fff; } .pq-row.ready { border-color: #ffca28; background: #ffca2822; } .pq-row .st i.go { background: #ffca28; color: #212121; font-weight: 700; }
+@media (max-width: 700px) { .skc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1199px) { .abc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sg-lay { grid-template-columns: 1fr; } .sg-detail { order: -1; min-height: 150px; } }
 @media (max-width: 899px) {
   .sv-acts2.many .sv-jobsel { flex-basis: 100%; }
