@@ -10492,6 +10492,15 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
 }
 
 {
+  // v19.28.1：地圖面板轉呼叫的視窗函式都有匯入（漏匯入時點地圖圖示會沒有反應）
+  const src = (await import('node:fs')).readFileSync(new URL('../src/ui/panels/MapPanel.js', import.meta.url), 'utf8');
+  const used = [...src.matchAll(/^ {4}(open[A-Z]\w*)\(this[,)]/gm)].map((m) => m[1]);
+  const imported = [...src.matchAll(/^import \{([^}]*)\}/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(' as ').pop()));
+  const miss = used.filter((f) => !imported.includes(f) && !src.includes(`function ${f}(`));
+  assert(used.length >= 4 && !miss.length, `地圖圖示的視窗都已接上（${used.length} 個${miss.length ? `，缺 ${miss.join('、')}` : ''}）`);
+}
+
+{
   // v19.27.1：限時清單（世界王、空投、地圖事件）
   const { limitedList } = await import('../src/ui/EventModeView.js');
   const now = 1e12;
