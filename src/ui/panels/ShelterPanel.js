@@ -218,7 +218,7 @@ export class ShelterPanel {
     // 分頁選單：網頁版在左側直排，手機版在上方一列可左右滑動
     const navItem = (id, label, extra = '') => `<button class="sh-nav-item ${tab === id ? 'active' : ''}" data-action="shelterTab" data-t="${id}"><span>${label}</span>${extra ? `<small>${extra}</small>` : ''}</button>`;
     const nav = `<nav class="sh-nav" aria-label="避難所分頁">
-      <div class="sh-base">
+      <div class="sh-base ${tab === 'overview' ? '' : 'sub'}">
         <div class="sh-base-row"><b>${g.shelter.isPrimary(sh) ? '⭐' : '🏴'} ${escapeHtml(sh.name)}</b>${tab === 'overview' ? btn(g.shelter.isPrimary(sh) ? '🚚 搬遷' : '🏚️ 放棄', 'abandon', {}, { cls: 'btn-xs btn-ghost', title: g.shelter.isPrimary(sh) ? '搬遷避難所' : '放棄前哨站' }) : ''}</div>
         ${st.bases.length > 1 ? `<div class="sh-bases">${tabs}</div>` : ''}
       </div>
@@ -229,8 +229,8 @@ export class ShelterPanel {
         ${navItem('storage', `${iconImg('itemStore', 20, '🗄️', 'ic-inline')} 倉庫`, storeN)}
         ${navItem('garage', `${iconImg('car', 20, '🚗', 'ic-inline')} 車庫`, `${st.vehicles.length}/${g.vehicles.garageSize()}`)}
         ${g.shelter.isPrimary(sh) ? navItem('pets', `${iconImg('petHouse', 20, '🐾', 'ic-inline')} 寵物${g.pets.strays().length ? ` <i class="paw-b paw-inline">${pawBadge(g.pets.strays().length)}</i>` : ''}`, g.pets.houseLevel() ? `${g.pets.list.length}/${g.pets.cap()}` : '') : ''}
-        ${g.shelter.isPrimary(sh) ? navItem('zpen', `${iconImg('zombiePen', 20, '🧟', 'ic-inline')} 殭屍${g.zpen.pending().length ? ` <i class="zb-b paw-inline">${zombieBadge(g.zpen.pending().length)}</i>` : ''}`, g.zpen.level() ? `${g.zpen.list.length}/${g.zpen.cap()}` : '') : ''}
-        ${g.shelter.isPrimary(sh) ? navItem('collect', '🏆 收藏冊', (() => { const s = g.collect.summary(); return `${s.found}/${s.total}`; })()) : ''}
+        ${g.shelter.isPrimary(sh) ? navItem('zpen', `${iconImg('zombiePen', 20, '🧟', 'ic-inline')} 圈養欄${g.zpen.pending().length ? ` <i class="zb-b paw-inline">${zombieBadge(g.zpen.pending().length)}</i>` : ''}`, g.zpen.level() ? `${g.zpen.list.length}/${g.zpen.cap()}` : '') : ''}
+        ${g.shelter.isPrimary(sh) ? navItem('collect', '<span class="ic-inline">🏆</span> 收藏冊', (() => { const s = g.collect.summary(); return `${s.found}/${s.total}`; })()) : ''}
       </div>
     </nav>`;
 

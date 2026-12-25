@@ -8979,6 +8979,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const d1 = ga.goal.donate({ [key1]: n1 });
   assert(d1.ok && d1.pts === Math.floor(n1 * v1), `捐材料換算 💠 點數（${d1.pts}）`);
   assert(!ga.goal.donate({ [key1]: Math.ceil(400 / v1) }).ok, `每天最多捐 ${C18.GOAL.dailyCap} 點`);
+  const plAll = ga.goal.donatePlan(1);
+  const plHalf = ga.goal.donatePlan(0.5);
+  const plEx = ga.goal.donatePlan(1, new Set([key1]));
+  const have1 = Object.fromEntries(ga.goal.donatable().map((x) => [x.key, x.have]));
+  assert(plAll.pts > 0 && plAll.pts <= ga.goal.dayLeft() && plHalf.pts <= ga.goal.dayLeft() / 2 && plHalf.pts < plAll.pts && !plEx.mats[key1] && Object.entries(plAll.mats).every(([k, n]) => n <= have1[k]), `無線電塔自動分配材料：不超過額度與庫存、可排除（全部 ${plAll.pts}、一半 ${plHalf.pts}）`);
   const d2 = gb.goal.donate({ [key1]: n1 });
   assert(d2.ok, `第二位玩家捐獻（${d2.reason || ''}）`);
   await gb.goal.queue;

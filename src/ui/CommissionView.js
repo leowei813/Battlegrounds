@@ -98,29 +98,34 @@ export function goalHtml(g, now = Date.now()) {
     <div class="qx-f"><small>我的貢獻 💠 <b>${s.mine.toLocaleString()}</b>${s.mine >= GOAL.minReward ? ' ✓' : `/${GOAL.minReward}`}${s.rank ? `（第 ${s.rank} 名）` : ''}</small>${btn('🏆 排行', 'goalRank', {}, { cls: 'btn-sm btn-ghost' })}${btn(can ? '捐材料' : '今天已捐滿', 'goalDonate', {}, { cls: `btn-sm ${can ? 'btn-primary' : ''}`, disabled: !can, title: can ? '' : '今天的捐獻已達上限，明天再來' })}</div></section>`;
 }
 
-/** 捐材料視窗 */
+/** 捐材料視窗：數量自動分配，點材料可以排除 */
 export function openDonate(ui) {
   const g = ui.game;
+  const ex = new Set();
   const body = () => {
-    const rows = g.goal.donatable().map((x) => `<div class="dn-row"><span>${icoOf(x.key)} ${SUPPLIES[x.key].name}（${x.tier} 階）・倉庫 ${fmtQty(x.have)}</span><small>每個 💠${x.value}</small><input type="number" min="0" max="${x.have}" step="1" value="0" data-key="${x.key}"></div>`).join('');
-    return `<p>捐出的零件、布料依黑市交換的價值換算成 💠 點數（不會退還）。每天最多捐 ${GOAL.dailyCap} 點，今天還能捐 <b>💠${g.goal.dayLeft()}</b>。</p>
-      <div class="dn-list">${rows || '<p class="muted">倉庫裡沒有可以捐的零件或布料。</p>'}</div>
-      <p>合計 <b class="dn-total">💠 0</b></p>
-      <div class="btn-row">${btn('🎁 捐出', 'goalGive', {}, { cls: 'btn-primary' })}${btn('取消', 'close')}</div>`;
+    const left = g.goal.dayLeft();
+    const list = g.goal.donatable().sort((a, b) => b.have * b.value - a.have * a.value || a.key.localeCompare(b.key));
+    const all = g.goal.donatePlan(1, ex);
+    const half = g.goal.donatePlan(0.5, ex);
+    const mats = list.map((x) => {
+      const n = all.mats[x.key] || 0;
+      const off = ex.has(x.key);
+      return `<button class="${off ? 'off' : n ? '' : 'none'}" data-action="goalEx" data-k="${x.key}" aria-pressed="${!off}" title="倉庫 ${fmtQty(x.have)}・每個 💠${x.value}"><i>${icoOf(x.key)}</i><span>${SUPPLIES[x.key].name}</span><b>${off ? '不捐' : fmtQty(n)}</b></button>`;
+    }).join('');
+    return `<div class="gd-top">今天還能捐 <b>💠${left}</b>${helpQ(`捐出的零件、布料依黑市交換的價值換算成 💠 點數（不會退還），每天最多捐 ${GOAL.dailyCap} 點。<br>數量會自動分配，先用庫存最多的材料，最多先捐一半，不夠才捐另一半。<br>點材料可以排除不捐。`, 'goal-give')}</div>
+      ${mats ? `<div class="gd-mats">${mats}</div>` : '<p class="muted">倉庫裡沒有可以捐的零件或布料。</p>'}
+      <div class="rr-go">${btn('捐一半', 'goalGive', { f: 0.5 }, { disabled: !half.pts })}${btn(`🎁 ${all.pts >= left ? '一鍵捐滿' : '全部捐出'} 💠${all.pts}`, 'goalGive', { f: 1 }, { cls: 'btn-primary', disabled: !all.pts })}</div>`;
   };
-  const read = (m) => Object.fromEntries([...m.body.querySelectorAll('input[data-key]')].map((el) => [el.dataset.key, Math.max(0, Math.floor(Number(el.value) || 0))]).filter(([, v]) => v > 0));
-  const m = ui.modal.open({
+  ui.modal.open({
     title: `🎁 捐材料給${GOAL.name}`,
     body: body(),
-    onAction: (action, _d, md) => {
+    live: body,
+    onAction: (action, d, md) => {
+      if (action === 'goalEx') { if (!ex.delete(d.k)) ex.add(d.k); md.update(body()); return; }
       if (action !== 'goalGive') return;
-      const r = ui.result(g.goal.donate(read(md)));
-      if (r.ok) { md.close(); ui.refresh(true); }
+      const r = ui.result(g.goal.donate(g.goal.donatePlan(Number(d.f) || 1, ex).mats));
+      if (r.ok) { if (g.goal.dayLeft() > 0) md.update(body()); else md.close(); ui.refresh(true); }
     },
-  });
-  m.body.addEventListener('input', () => {
-    const t = m.body.querySelector('.dn-total');
-    if (t) t.textContent = `💠 ${GoalSystem.pointsOf(read(m))}`;
   });
 }
 

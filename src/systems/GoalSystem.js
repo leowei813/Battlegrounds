@@ -127,6 +127,21 @@ export class GoalSystem {
     return Math.floor(Object.entries(mats || {}).reduce((s, [k, v]) => s + CommissionSystem.valueOf(k) * Math.max(0, Math.floor(v) || 0), 0));
   }
 
+  /** 自動分配要捐的材料：frac＝用掉今天剩餘額度的比例，ex＝不捐的材料；先各捐一半庫存，不夠再捐另一半 */
+  donatePlan(frac = 1, ex = new Set(), now = Date.now()) {
+    let left = Math.floor(this.dayLeft(now) * frac);
+    const mats = {};
+    const list = this.donatable().filter((x) => !ex.has(x.key)).sort((a, b) => b.have * b.value - a.have * a.value || a.key.localeCompare(b.key));
+    for (const part of [0.5, 1]) {
+      for (const x of list) {
+        const had = mats[x.key] || 0;
+        const n = Math.min(Math.floor(x.have * part) - had, Math.floor(left / x.value + 1e-9));
+        if (n > 0) { mats[x.key] = had + n; left -= n * x.value; }
+      }
+    }
+    return { mats, pts: GoalSystem.pointsOf(mats) };
+  }
+
   /** 捐材料（零件、布料） */
   donate(mats, now = Date.now()) {
     const g = this.game;

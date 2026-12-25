@@ -1,3 +1,4 @@
+import { svPickCard } from './survivorCard.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
 import { btn, metaOf, icoOf, helpQ, helpRow, needHtml, affordable } from './components.js';
@@ -139,11 +140,13 @@ export function hudHtml(g, now = Date.now()) {
   return `<div class="dg-hud multi ${glow}">${head}${html}</div>`;
 }
 
-/** 時程表 */
+/** 時程：截止、鎖定、開打（細節收進問號），目前要等的那一格亮起 */
 function timeline(now) {
   const t = DungeonSystem.times(DungeonSystem.dayStart(now));
-  const row = (at, label, text) => `<b class="${now >= at ? 'past' : ''}">${label}</b><span>${text}${now >= at ? ' ✓' : ''}</span>`;
-  return `<div class="dg-tl">${row(t.open, '00:00', '開放報名')}${row(t.close, '17:40', `報名截止${now < t.close && now >= t.open ? `（剩 ${formatDuration(t.close - now)}）` : ''}`)}${row(t.lock, '17:50', '鎖定倖存者：外出中自動回家、重傷自動用藥治療')}${row(t.depart, '17:55', '出發集結')}${row(t.start, '18:00', `開始攻略，${DG_FLOORS} 層、約 ${Math.round((DG_FLOORS * DG_TIME.floorMs) / 60000)} 分鐘`)}</div>`;
+  const steps = [[t.close, '17:40', '報名截止'], [t.lock, '17:50', '鎖定'], [t.start, '18:00', '開打']];
+  const next = steps.find(([at]) => now < at);
+  const cell = (x) => `<span class="${x === next ? 'n' : now >= x[0] ? 'past' : ''}"><b>${x[1]}</b>${x[2]}${x === next ? `・剩 ${formatDuration(x[0] - now)}` : now >= x[0] ? ' ✓' : ''}</span>`;
+  return `<div class="dg-tm">${steps.map(cell).join('')}${helpQ(`<b>00:00</b> 開放報名<br><b>17:40</b> 報名截止<br><b>17:50</b> 鎖定倖存者：外出中自動回家、重傷自動用藥治療<br><b>17:55</b> 出發集結<br><b>18:00</b> 開始攻略，${DG_FLOORS} 層`, 'dg-time')}</div>`;
 }
 
 const ROLE = ['warrior', 'medic', 'engineer', 'scout', 'farmer'];
@@ -186,7 +189,7 @@ function rosterMiniHtml(g, data, gp) {
 }
 
 /** 報名頁 */
-function signupTab(g, dg, now) {
+function signupTab(g, dg, now, pick) {
   const day = DungeonSystem.dayKey(now);
   const data = g.dungeon.data(dg, day);
   const n = (data?.list || []).length;
@@ -194,26 +197,24 @@ function signupTab(g, dg, now) {
   const ph = DungeonSystem.phase(now);
   const gp = n ? DungeonSystem.groupsOf(data) : null;
   const groups = gp && !gp.cancelled && gp.groups.length > 1 ? `（${gp.groups.map((x, i) => `第 ${i + 1} 團 ${x.length}/${DG_TEAM.max}`).join('、')}）` : '';
-  const svs = g.state.survivors.map((sv) => {
+  const active = rec && !rec.cancelled ? rec : null;
+  const cards = g.state.survivors.map((sv) => {
     const other = g.dungeon.signedDungeon(sv.id, now);
-    const mine = rec && !rec.cancelled && rec.svId === sv.id;
-    let right;
-    let cls = '';
-    if (sv.isLeader) { right = '<span class="muted">指揮官不能參加</span>'; cls = 'off'; } else if (mine) {
-      right = `<span class="pos">✓ 已報名</span>${ph === 'signup' ? btn('取消報名', 'dgCancel', { dg }, { cls: 'btn-xs btn-ghost' }) : ''}`;
-      cls = 'on';
-    } else if (other) right = `<span class="muted">已報名「${escapeHtml(DUNGEONS[other].name)}」</span>`;
-    else if (rec && !rec.cancelled) right = '<span class="muted">今天已派其他倖存者</span>';
-    else if (ph !== 'signup') right = '<span class="muted">不在報名時間</span>';
-    else right = `${sv.severe ? '<small class="neg">🩸 重傷：17:50 會自動用藥治療</small>' : ''}${btn('報名', 'dgSign', { dg, sv: sv.id }, { cls: 'btn-xs btn-primary' })}`;
-    const pw = g.survivors.stats(sv).power;
-    return `<div class="dg-sv ${cls}">${clsIcon(sv.classId)} <b>${escapeHtml(sv.name)}</b> <small class="muted">Lv${sv.level}・戰力 ${fmt(pw)}</small><span class="push">${right}</span></div>`;
+    const mine = active?.svId === sv.id;
+    const sub = sv.isLeader ? '指揮官不能參加' : mine ? '✓ 已報名' : other ? `已報名${escapeHtml(DUNGEONS[other].short)}` : sv.severe ? '🩸 重傷，自動用藥' : '';
+    return svPickCard(g, sv, { action: 'dgPick', sub, sel: mine || (!active && pick === sv.id), off: !mine && (sv.isLeader || !!other || !!active || ph !== 'signup') });
   }).join('');
+  const to = !active && ph === 'signup' ? g.survivors.get(pick) : null;
+  const ok = to && !to.isLeader && !g.dungeon.signedDungeon(to.id, now);
+  const foot = active
+    ? (ph === 'signup' ? btn('取消報名', 'dgCancel', { dg }, { cls: 'btn-ghost' }) : '')
+    : ph === 'signup' ? btn(ok ? `報名：${escapeHtml(to.name)}` : '請選一名倖存者', 'dgSign', { dg, sv: ok ? to.id : '' }, { cls: 'btn-primary', disabled: !ok })
+      : btn('不在報名時間', 'dgSign', {}, { disabled: true });
   return `${timeline(now)}
-    <div class="kv"><span>👥 已報名 <b>${n}</b> 人${groups}</span>${rec && !rec.cancelled ? '<span class="pos">今日已報名 ✓</span>' : ''}</div>
+    <div class="kv"><span>👥 已報名 <b>${n}</b> 人${groups}</span>${active ? '<span class="pos">今日已報名 ✓</span>' : `<small class="muted">選一名倖存者${helpQ('每個副本每天一次；同一名倖存者一天只能參加一個副本。<br>建議：隊伍裡沒有醫生時幾乎無法通關；五種職業都有時全隊攻擊／防禦 +10%。', 'dg-pick')}</small>`}</div>
     ${rosterHtml(g, data, gp)}
     ${g.shared.online ? '' : '<p class="neg">目前沒有連線到伺服器，只能看到自己的報名（不到 3 人無法開打）。</p>'}
-    <small class="muted">選擇一名倖存者</small>${helpQ('每個副本每天一次；同一名倖存者一天只能參加一個副本。<br>建議：隊伍裡沒有醫生時幾乎無法通關；五種職業都有時全隊攻擊／防禦 +10%。')}${svs}`;
+    <div class="svc-grid">${cards}</div>${foot ? `<div class="pick-foot svc-foot">${foot}</div>` : ''}`;
 }
 
 /** 職業說明頁 */
@@ -259,12 +260,13 @@ export function openDungeon(ui, dg, tab0 = 'sign') {
   const g = ui.game;
   let tab = tab0;
   let busy = false;
+  let pick = null;
   const body = () => {
     const now = Date.now();
     const d = DUNGEONS[dg];
     const tabs = [['sign', '報名'], ['cls', '職業說明'], ['reward', '獎勵'], ['today', '今日紀錄']]
       .map(([k, l]) => `<button class="chip ${tab === k ? 'active' : ''}" data-action="dgTab" data-t="${k}">${l}</button>`).join('');
-    const content = tab === 'cls' ? classTab() : tab === 'reward' ? rewardTab(g, dg) : tab === 'today' ? todayTab(g, dg, now) : signupTab(g, dg, now);
+    const content = tab === 'cls' ? classTab() : tab === 'reward' ? rewardTab(g, dg) : tab === 'today' ? todayTab(g, dg, now) : signupTab(g, dg, now, pick);
     // v15.15：上一個／下一個副本（手機版也可以左右滑動）
     const i = DUNGEON_KEYS.indexOf(dg);
     const prev = DUNGEON_KEYS[(i - 1 + DUNGEON_KEYS.length) % DUNGEON_KEYS.length];
@@ -289,7 +291,8 @@ export function openDungeon(ui, dg, tab0 = 'sign') {
     onAction: (action, data, m) => {
       if (action === 'dgNav') { go(m, data.d); return; }
       if (action === 'dgTab') tab = data.t;
-      if (action === 'dgSign' && !busy) {
+      if (action === 'dgPick') pick = data.sv;
+      if (action === 'dgSign' && data.sv && !busy) {
         busy = true;
         g.dungeon.signup(dg, data.sv).then((r) => { busy = false; ui.result(r); m.update(body()); ui.refresh(true); });
       }
