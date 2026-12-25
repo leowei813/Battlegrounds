@@ -337,7 +337,7 @@ export class MapService {
       }
       if (d.kind === 'mev' || d.kind === 'cm') {
         const [t, sz] = d.kind === 'cm' ? ['cm', 'target'] : ['mev', MEV_W[d.type] ? d.type : 'sos'];
-        const im = poiIconImg(t, sz, d.kind === 'cm' ? 38 : MEV_W[sz]);
+        const im = poiIconImg(t, sz, d.kind === 'cm' ? 38 : MEV_W[sz], { dir: d.dir || 0 });
         L.marker([d.lat, d.lon], {
           icon: L.divIcon({ className: d.dim ? 'ev-dim' : '', iconSize: [150, im.h + 20], iconAnchor: [75, im.ay], html: `${halo(d.color, im)}<div class="mev-pin ${d.kind === 'cm' ? 'cm-pin' : ''}" style="--c:${d.color}"><span class="ic">${im.html}</span><i>${escapeHtml(d.label)}</i></div>` }),
           zIndexOffset: 885,

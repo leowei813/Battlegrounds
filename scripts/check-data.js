@@ -9474,6 +9474,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     if (!r || !r.svg.includes('#1E1E24') || !r.svg.includes('<linearGradient') || /<text/.test(r.svg) || !(r.ay > 0 && r.ay <= 1)) bad += `${t}/${sz} `;
   }));
   assert(!bad, `事件圖示和建築同風格：深色外框、漸層、沒有文字（${bad || '全部正常'}）`);
+  const { pathDir } = await import('../src/ui/EventModeView.js');
+  const o0 = { lat: 25, lon: 121 };
+  const dirs = [[0, 1], [-1, 0], [0, -1], [1, 0]].map(([y, x]) => pathDir([o0, { lat: 25 + y * 0.01, lon: 121 + x * 0.01 }]));
+  const pics = new Set([0, 4, 8, 12].map((dir) => poiIconImg('mev', 'migrate', 56, { dir }).html));
+  assert(dirs.join() === '0,4,8,12' && pathDir() === 0 && pics.size === 4, `屍群遷徙的箭頭朝移動方向（東南西北 ${dirs.join('、')}）`);
   const im = poiIconImg('zombie', 'boss', 58);
   assert(im && im.w === 58 && im.h > 0 && im.ay > 0 && im.ay <= im.h && /^<img /.test(im.html), '地圖標記圖片：寬度固定、錨點在地面');
   // NPC 據點：要塞的圍牆是深棕色、旗子是黑色（和玩家據點分開）
