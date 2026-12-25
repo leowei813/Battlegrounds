@@ -426,6 +426,7 @@ function draw(ui, v, t) {
     bindSlots(L.rep, st.slots);
   }
   const open = g.pdef.openRows(st);
+  const noBuild = g.pdef.today(now).built >= PDEF.buildPerDay || v.tab === 'live';
   // 格子
   const diamond = (x, y, h, stroke, fill, dash) => {
     const p = [sc.proj(x - h, y - h), sc.proj(x + h, y - h), sc.proj(x + h, y + h), sc.proj(x - h, y + h)];
@@ -436,10 +437,12 @@ function draw(ui, v, t) {
   ctx.lineWidth = 1;
   COLS.forEach((x, c) => ROWS.forEach((y, r) => {
     const key = `${c},${r}`;
-    if (key === v.sel) { ctx.save(); ctx.lineWidth = 2.2; ctx.shadowColor = '#ffab00'; ctx.shadowBlur = 8 + 5 * Math.sin(t / 250); ctx.lineDashOffset = -t / 60; diamond(x, y, CELL_H + 0.1, '#ffb300', '#ffca2840', [4, 3]); ctx.restore(); return; }
+    if (key === v.sel && v.tab !== 'live') { ctx.save(); ctx.lineWidth = 2.2; ctx.shadowColor = '#ffab00'; ctx.shadowBlur = 8 + 5 * Math.sin(t / 250); ctx.lineDashOffset = -t / 60; diamond(x, y, CELL_H + 0.1, '#ffb300', '#ffca2840', [4, 3]); ctx.restore(); return; }
     if (L) return;
     if (!open.includes(r)) { diamond(x, y, CELL_H, '#ffffff1c', '#0000001f'); return; }
     if (st.slots[key]) { diamond(x, y, CELL_H, '#ffffff40', '#00000038'); return; }
+    // 觀戰中、或今天的建造次數用完：只留淡淡的格線，不亮起
+    if (noBuild) { diamond(x, y, CELL_H, '#ffffff38', '#00000029'); return; }
     // v19.20：可建造的空格（亮綠虛線、淡綠底、中間＋，緩慢呼吸）
     const br = 0.55 + 0.25 * Math.sin(t / 600 + c * 0.7 + r);
     ctx.save(); ctx.lineWidth = 1.6; ctx.shadowColor = '#69f0ae'; ctx.shadowBlur = 6;
@@ -987,7 +990,7 @@ function liveTab(ui, v) {
     const shown = rep.waves.slice(0, pr.w).reduce((s, w) => s + w.kills, 0) + Math.round((W?.kills || 0) * Math.min(1, pr.f));
     const end = pr.done ? `<div class="pd-card ${rep.held ? 'win' : 'lose'}"><h4>${rep.held ? '🎉 守住了！' : '☠️ 防線失守'}</h4><div class="mu">擊殺 ${fmt(rep.kills)} / ${fmt(rep.total)} 隻・獎勵已自動發放（見事件紀錄與報告）</div></div>` : '';
     return `<div class="pd-card status"><div><div class="live"><i></i>${v.replayAt ? '重播' : '直播中'}・第 ${pr.w + 1} / 5 波・${W?.name || ''}</div><small>參與 ${rep.players} 人・擊殺 ${fmt(shown)} 隻</small></div><div style="flex:1;margin-left:10px"><small>防線耐久</small><div class="hpbig"><i style="width:${Math.max(0, (wl / rep.wallMax) * 100)}%"></i><span>${fmt(wl)} / ${fmt(rep.wallMax)}</span></div></div></div>
-    ${end}<div class="pd-card"><h4>📣 戰況</h4><div class="feed">${feed}</div></div>${rankCard(g, rep)}`;
+    ${end}<div class="pd-card"><h4>📣 戰況</h4><div class="feed">${feed}</div></div>${rankCard(g, v, now)}`;
   }
   const t = PosDefSystem.times(PosDefSystem.cycle(now));
   const next = `<div class="pd-card status"><div><b>下一場</b><small>今晚 20:00 開戰・19:55 鎖定戰術卡</small></div><div class="clock">${formatDuration(t.battle - now)}</div></div>`;
@@ -996,22 +999,39 @@ function liveTab(ui, v) {
   return `${next}<div class="pd-card ${last.held ? 'win' : 'lose'}"><h4>${last.held ? '🎉 上一場守住了' : '☠️ 上一場失守'}<span class="lvl">${last.streak + (last.held ? 1 : 0)} 連勝</span></h4>
   <div class="mu">擊殺 ${fmt(last.kills)} / ${fmt(last.total)} 隻・防線剩 ${fmt(last.wallEnd)} / ${fmt(last.wallMax)}・參與 ${last.players} 人${me ? `・你第 ${me.rank} 名（${fmt(me.score)} 點）` : ''}</div>
   <div class="wvr">${last.waves.map((w, i) => `<span>${i + 1} ${w.name}<b>${fmt(w.kills)}/${fmt(w.n)}</b></span>`).join('')}</div>
-  <div class="btns"><button class="btn p" data-action="pdReplay">▶ 重看戰鬥</button></div></div>${rankCard(g, last)}
+  <div class="btns"><button class="btn p" data-action="pdReplay">▶ 重看戰鬥</button></div></div>${rankCard(g, v, now)}
   <div class="pd-card"><h4>🎁 獎勵</h4><div class="mu">參與者（當天建造或捐獻）依貢獻名次獲得：防線補給箱（連勝越高越多）、戰術卡、前 10 名兌換幣，擊殺的殭屍掉落腐肉依貢獻分配。</div></div>`;
 }
 
-function rankCard(g, rep) {
+/** 看的是哪一場：'cur' 這場、'prev' 上一場。戰鬥打完到當天結束前預設看剛打完的那場，重播時看重播的那場 */
+function rankSide(g, v, now) {
+  const ph = g.pdef.phase(now);
+  const key = `${PosDefSystem.cycle(now)}|${ph === 'live' ? 1 : 0}|${v.replayAt ? 1 : 0}`;
+  if (v.rkKey !== key) { v.rkKey = key; v.rk = null; }
+  if (v.rk) return v.rk;
+  const today = Math.floor((now + 8 * 3600000) / 86400000);
+  return ph !== 'live' && (v.replayAt || PosDefSystem.cycle(now) > today) ? 'prev' : 'cur';
+}
+
+function rankCard(g, v, now) {
   const bh = g.pdef.short();
-  const list = (rep.rank || []).slice(0, 10);
+  const on = g.pdef.phase(now) === 'live';
+  const side = rankSide(g, v, now);
+  const day = PosDefSystem.cycle(now) - (on ? 1 : 0) - (side === 'prev' ? 1 : 0);
+  const nxt = side === 'cur' && !on; // 還沒開戰：暫時名次
+  const list = (nxt ? g.pdef.nextRank(now) : g.pdef.report(day)?.rank || []).slice(0, 10);
   const parts = list.some((r) => Array.isArray(r[4])); // 舊戰報只有擊殺數
   const S = PDEF.share;
   const rows = list.map((r, i) => {
     const me = r[0] === bh ? 'me' : '';
-    const mid = parts ? ['💠', '☠', '🏗️'].map((ic, k) => `<span class="h">${ic} ${fmt(r[4]?.[k] || 0)}</span>`).join('') : `<span class="h">☠ ${fmt(r[3])}</span>`;
+    const mid = parts ? ['💠', '☠', '🏗️'].map((ic, k) => `<span class="h">${ic} ${nxt && k === 1 ? '—' : fmt(r[4]?.[k] || 0)}</span>`).join('') : `<span class="h">☠ ${fmt(r[3])}</span>`;
     return `<span class="n">${i + 1}</span><span class="nm ${me}">${escapeHtml(r[1])}</span>${mid}<span class="s ${me}">${fmt(r[2])}</span>`;
   }).join('');
-  const help = `每場總分 ${fmt(S.donate + S.battle + S.build)}，依每個人的佔比分配：<br>💠 <b>捐獻 ${S.donate}</b>：當天捐獻、建造、修復的點數。<br>☠ <b>戰果 ${S.battle}</b>：自己的設施與戰術卡造成的傷害。探照燈分到幫機槍塔多打的傷害；電網、尖刺分到受控殭屍所受傷害的 ${Math.round(PDEF.assist * 100)}%。<br>🏗️ <b>建築 ${S.build}</b>：自己建造、還在場上的設施等級加總，受損算一半。`;
-  return rows ? `<div class="pd-card rkc"><h4>🏅 貢獻排行${pdHelp('rank', help)}</h4><div class="rk ${parts ? 'p3' : ''}">${rows}</div></div>` : '';
+  const help = `每場總分 ${fmt(S.donate + S.battle + S.build)}，依每個人的佔比分配：<br>💠 <b>捐獻 ${S.donate}</b>：當天捐獻、建造、修復的點數。<br>☠ <b>戰果 ${S.battle}</b>：自己的設施與戰術卡造成的傷害。探照燈分到幫機槍塔多打的傷害；電網、尖刺分到受控殭屍所受傷害的 ${Math.round(PDEF.assist * 100)}%。<br>🃏 <b>戰術卡</b>：有發動就另外加戰果分，普通 ${PDEF.cardPts[1]}、稀有 ${PDEF.cardPts[2]}、史詩 ${PDEF.cardPts[3]}。<br>🏗️ <b>建築 ${S.build}</b>：自己建造、還在場上的設施等級加總，受損算一半。`;
+  const more = '<br><b>還沒開戰</b>：顯示目前累積的暫時名次，戰果開戰後才計入。';
+  const d = new Date(day * 86400000);
+  const btn = side === 'cur' ? '<button data-action="pdRk" data-k="prev">‹ 上一場</button>' : '<button data-action="pdRk" data-k="cur">下一場 ›</button>';
+  return `<div class="pd-card rkc"><h4>🏅 貢獻排行${pdHelp('rank', help + more)}<small class="rkd">${d.getUTCMonth() + 1}/${d.getUTCDate()}${nxt ? ' 暫時' : ''}</small><span class="rkt">${btn}</span></h4>${rows ? `<div class="rk ${parts ? 'p3' : ''}">${rows}</div>` : `<div class="mu">${nxt ? '還沒有人捐獻或建造' : '沒有這一場的紀錄'}</div>`}</div>`;
 }
 
 // ---------- 操作 ----------
@@ -1031,6 +1051,7 @@ async function onAction(ui, v, a, d, el) {
     case 'pdBsel': v.bsel = d.k; redo(); return;
     case 'pdEx': g.pdef.toggleEx(d.k); g.save?.(); redo(); return;
     case 'pdCard': v.card = v.card === d.k ? null : d.k; redo(); return;
+    case 'pdRk': v.rk = d.k; redo(); return;
     case 'pdReplay': v.replayAt = Date.now(); v.tab = 'live'; layout(ui, v); return;
     case 'pdFree': toast(g.pdef.claimFree()); redo(); return;
     case 'pdBuy': toast(g.pdef.buyCard(v.card)); redo(); return;

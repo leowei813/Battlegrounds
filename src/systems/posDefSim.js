@@ -145,6 +145,7 @@ export function simulate(input) {
   const waves = [];
   const cardKills = {};
   const cardDmg = {};
+  const cardPts = {}; // 有發動的戰術卡：固定加分
   const cardHit = (pid, d) => { if (pid && d > 0) cardDmg[pid] = (cardDmg[pid] || 0) + d; };
   /** 傷害記給誰（只影響貢獻，不影響戰鬥）：探照燈分到暴擊多打的部分，電網、尖刺分到受控殭屍所受傷害的一部分 */
   const credit = (f, z, d, critPart) => {
@@ -197,6 +198,7 @@ export function simulate(input) {
       list.forEach((cd) => {
         if (fired.has(cd)) return;
         fired.add(cd);
+        if (cd.pid) cardPts[cd.pid] = (cardPts[cd.pid] || 0) + PDEF.cardPts[PDEF_CARDS[cd.k]?.r || 3];
         const i = (kinds[cd.k] = (kinds[cd.k] || 0) + 1) - 1;
         const m = stackMul(list, i);
         const alive = zs.filter((z) => z.hp > 0 && z.y < YW);
@@ -344,7 +346,7 @@ export function simulate(input) {
     return {
       day: input.day, held, total, hpMul: Math.round(hpMul * 1000) / 1000, rating: Math.round(rating * 10) / 10,
       wallMax, wallStart: Math.round(wallStart), wallEnd: Math.max(0, Math.round(wall)),
-      waves, kills, facKills, cardKills, facDmg, cardDmg, smashed: [...smashed], facHp, broke, events, plan: { traits: plan.traits, boss: plan.boss, lanes: plan.lanes },
+      waves, kills, facKills, cardKills, facDmg, cardDmg, cardPts, smashed: [...smashed], facHp, broke, events, plan: { traits: plan.traits, boss: plan.boss, lanes: plan.lanes },
     };
   }
 }

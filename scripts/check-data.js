@@ -8180,6 +8180,13 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(out.filter((r) => r.kind !== 'dungeon').length === RK && out.find((r) => r.kind !== 'dungeon').id === 'e0', '探索報告保留最新 20 筆');
   const many = tr(Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, kind: 'dungeon' })));
   assert(many.length === RK && many[0].id === 'd0', '地下城報告也最多保留最新 20 筆');
+  // v19.30：競賽報告獨立，不佔探索的份數與未讀數
+  const cp = Array.from({ length: 25 }, (_, i) => ({ id: `c${i}`, at: 5, poiName: i % 2 ? '🧟 殭屍競賽・第 3 屆（補發）' : '🏟️ 屍鬥大競技場・12/25' }));
+  const mix = tr([...cp, ...ex, ...dg]);
+  assert(mix.filter((r) => r.id[0] === 'c').length === RK && mix.filter((r) => r.id[0] === 'e').length === RK && mix.filter((r) => r.id[0] === 'd').length === 3, '競賽、探索、地下城報告各自保留 20 筆');
+  const { unreadCounts: uc, unreadCount: ut } = await import('../src/ui/MessageDialog.js');
+  const fk = { state: { msgSeen: { reports: 1 }, defenseLog: [], reports: [...cp.slice(0, 3), { id: 'e', at: 5, poiName: '超市' }] } };
+  assert(uc(fk).comp === 3 && uc(fk).reports === 1 && ut(fk) === 1, '競賽未讀數獨立，不計入探索與地圖戰報按鈕');
 }
 
 // ---- v19.22：全員換裝 ----
@@ -10351,6 +10358,17 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(sc2.x[4][0] === 360 && sc2.y[4][0] === 40 && sc2.y[4][2] === Math.round((2.5 / 4.5) * 400) && Math.abs(rk2.reduce((t, x) => t + x[2], 0) - 1000) <= 3, '陣地防線：捐獻 400、戰果 200、建築 400 依佔比分配，受損的設施算一半');
   const rk3 = PDS.rankOf([['p1', ['甲', 50, 0, 0, [], 'x']]], {}, { facDmg: {}, cardDmg: {} });
   assert(rk3[0][2] === 1000, '陣地防線：沒有人有戰果與建築時，捐獻佔全部分數');
+  // v19.30：戰術卡有發動就加戰果分、下一場暫時名次
+  const cd2 = (k, trig) => PSIM.simulate({ day: dayP, slots: sl2, wallLv: 3, base: {}, streak: 0, players: 2, cards: [{ pid: 'y', k, trig, lane: 'M' }] });
+  assert([['repair', 10], ['flare', 10], ['barrier', 10], ['heli', 15], ['mortar', 15], ['rearm', 15], ['lure', 20], ['gas', 20], ['airmg', 20], ['season', 20]].every(([k, n]) => cd2(k, 'w1').cardPts.y === n), '陣地防線：每種戰術卡發動後都依稀有度加分');
+  const e2 = [['p1', ['甲', 9000, 0, 0, [], 'x']], ['p2', ['乙', 1000, 1, 0, [], 'y']]];
+  const sr = cd2('barrier', 'w1');
+  const rowY = (r) => PDS.rankOf(e2, sl2, r).find((x) => x[0] === 'y');
+  assert(rowY(sr)[4][1] === rowY({ ...sr, cardPts: {} })[4][1] + 10 && rowY(sr)[2] === rowY({ ...sr, cardPts: {} })[2] + 10, '陣地防線：戰術卡加分另外加在戰果與總分');
+  const strong = PSIM.simulate({ day: dayP, slots: {}, wallLv: 20, base: {}, streak: 0, players: 0, cards: [] });
+  assert(!Object.keys(strong.cardPts).length, '陣地防線：沒有發動戰術卡就沒有加分');
+  const nx2 = PDS.rankOf(e2, sl2, {}, {}, false);
+  assert(nx2.every((x) => x[4][1] === 0 && x[2] === x[4][0] + x[4][2] && x[4][0] <= 400), '陣地防線：還沒開戰的暫時名次只算捐獻與建築');
   // 存檔遷移
   const mgP = SaveManager.migrate({ version: 58 });
   assert(mgP.pdef && typeof mgP.pdef === 'object', '遷移：陣地防線存檔欄位');

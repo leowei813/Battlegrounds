@@ -13,21 +13,23 @@ const hhmm = (t) => { const d = new Date(t); return `${String(d.getHours()).padS
 const eventsSeen = (seen) => seen.events ?? seen.base ?? 0;
 
 /** 各分頁的未讀數：探索報告、避難所紀錄（遭襲紀錄）；事件紀錄只做記錄，不計未讀 */
-import { isDgReport } from '../systems/reportList.js';
+import { isDgReport, isCompReport } from '../systems/reportList.js';
 
 export { isDgReport };
-/** 探索報告分頁：不含地下城的報告 */
-const isExploreReport = (r) => !isDgReport(r);
+/** 探索報告分頁：不含地下城與競賽的報告 */
+const isExploreReport = (r) => !isDgReport(r) && !isCompReport(r);
 
 export function unreadCounts(game) {
   const st = game.state;
   const seen = st.msgSeen || {};
   const reports = (st.reports || []).filter((r) => isExploreReport(r) && (r.at || 0) > (seen.reports || 0)).length;
   const dg = (st.reports || []).filter((r) => isDgReport(r) && (r.at || 0) > (seen.dg ?? seen.reports ?? 0)).length;
+  const comp = (st.reports || []).filter((r) => isCompReport(r) && (r.at || 0) > (seen.comp ?? seen.reports ?? 0)).length;
   const base = (st.defenseLog || []).filter((e) => (e.at || 0) > (seen.base || 0)).length;
-  return { reports, dg, base, events: 0 };
+  return { reports, dg, comp, base, events: 0 };
 }
 
+/** 地圖「戰報」按鈕的數字：不含競賽（競賽只在自己的分頁顯示） */
 export function unreadCount(game) {
   const c = unreadCounts(game);
   return c.reports + c.dg + c.base;
@@ -55,6 +57,12 @@ function xpChip(r) {
 function reportsHtml(game, openId, since, openBattle) {
   const list = (game.state.reports || []).filter(isExploreReport).map((r) => reportCardHtml(game, r, { open: openId === r.id, fresh: (r.at || 0) > since, openBattle })).join('');
   return list || '<p class="muted">尚無探索報告。</p>';
+}
+
+/** v19.29.1：競賽分頁：殭屍競賽與大競技場 */
+function compHtml(game, openId, since) {
+  const list = (game.state.reports || []).filter(isCompReport).map((r) => reportCardHtml(game, r, { open: openId === r.id, fresh: (r.at || 0) > since })).join('');
+  return list || '<p class="muted">尚無競賽報告。殭屍競賽與大競技場的名次、獎勵和下注結果都會放在這裡。</p>';
 }
 
 /** v15.15：地下城分頁：副本的戰鬥報告 */
@@ -103,23 +111,24 @@ function eventsHtml(ui, since, openBattle) {
 export function openMessages(ui) {
   const g = ui.game;
   const first = unreadCounts(g);
-  let tab = first.reports ? 'reports' : first.base ? 'base' : first.dg ? 'dg' : 'reports';
+  let tab = first.reports ? 'reports' : first.base ? 'base' : first.dg ? 'dg' : first.comp ? 'comp' : 'reports';
   let openId = null;
   let openBattle = null;
   g.state.msgSeen = g.state.msgSeen || {};
   // 開啟分頁時記下上次已讀的時間，用來標示這次看到的未讀項目
-  const since = { reports: g.state.msgSeen.reports || 0, dg: g.state.msgSeen.dg ?? g.state.msgSeen.reports ?? 0, base: g.state.msgSeen.base || 0, events: eventsSeen(g.state.msgSeen) };
+  const since = { reports: g.state.msgSeen.reports || 0, dg: g.state.msgSeen.dg ?? g.state.msgSeen.reports ?? 0, comp: g.state.msgSeen.comp ?? g.state.msgSeen.reports ?? 0, base: g.state.msgSeen.base || 0, events: eventsSeen(g.state.msgSeen) };
   const markRead = (t) => { g.state.msgSeen[t] = Date.now(); };
   const badge = (n) => (n ? ` <i class="msg-dot">${n}</i>` : '');
   const body = () => {
     const c = unreadCounts(g);
     const tabs = `<div class="seg">
-      <button class="btn ${tab === 'reports' ? 'active' : ''}" data-action="msgTab" data-t="reports">🧭 探索報告${badge(c.reports)}</button>
-      <button class="btn ${tab === 'base' ? 'active' : ''}" data-action="msgTab" data-t="base">🏠 避難所紀錄${badge(c.base)}</button>
+      <button class="btn ${tab === 'reports' ? 'active' : ''}" data-action="msgTab" data-t="reports">🧭 探索${badge(c.reports)}</button>
+      <button class="btn ${tab === 'base' ? 'active' : ''}" data-action="msgTab" data-t="base">🏠 避難所${badge(c.base)}</button>
       <button class="btn ${tab === 'dg' ? 'active' : ''}" data-action="msgTab" data-t="dg">🕳️ 地下城${badge(c.dg)}</button>
-      <button class="btn ${tab === 'events' ? 'active' : ''}" data-action="msgTab" data-t="events">📜 事件紀錄${badge(c.events)}</button></div>
+      <button class="btn ${tab === 'comp' ? 'active' : ''}" data-action="msgTab" data-t="comp">🏆 競賽${badge(c.comp)}</button>
+      <button class="btn ${tab === 'events' ? 'active' : ''}" data-action="msgTab" data-t="events">📜 事件${badge(c.events)}</button></div>
       ${c[tab] ? `<div class="btn-row">${btn('✓ 這頁全部標為已讀', 'markRead', {}, { cls: 'btn-xs btn-ghost' })}</div>` : ''}`;
-    return `<div class="msg-body">${tabs}${tab === 'reports' ? reportsHtml(g, openId, since.reports, openBattle) : tab === 'dg' ? dgHtml(g, openId, since.dg) : tab === 'events' ? eventsHtml(ui, since.events, openBattle) : baseHtml(ui, since.base, openBattle)}</div>`;
+    return `<div class="msg-body">${tabs}${tab === 'reports' ? reportsHtml(g, openId, since.reports, openBattle) : tab === 'dg' ? dgHtml(g, openId, since.dg) : tab === 'comp' ? compHtml(g, openId, since.comp) : tab === 'events' ? eventsHtml(ui, since.events, openBattle) : baseHtml(ui, since.base, openBattle)}</div>`;
   };
   ui.modal.open({
     title: '📜 消息',
