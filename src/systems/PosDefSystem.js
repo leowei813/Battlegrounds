@@ -264,10 +264,10 @@ export class PosDefSystem {
   }
 
   /** 依數量自動挑選要捐的材料（存量越多越先用） */
-  pickDonation(points) {
+  pickDonation(points, reserve = {}) {
     const s = this.game.state;
     const ex = this.st.ex;
-    const list = Object.keys(PDEF_POINTS).filter((k) => !ex.includes(k)).map((k) => ({ k, v: PDEF_POINTS[k], have: Math.floor(amountOf(s, k)) }))
+    const list = Object.keys(PDEF_POINTS).filter((k) => !ex.includes(k)).map((k) => ({ k, v: PDEF_POINTS[k], have: Math.floor(amountOf(s, k)) - (reserve[k] || 0) }))
       .filter((x) => x.have > 0).sort((a, b) => b.have * b.v - a.have * a.v);
     const out = {};
     let left = Math.max(0, Math.floor(points));
@@ -280,7 +280,140 @@ export class PosDefSystem {
         if (n > 0) { out[x.k] = (out[x.k] || 0) + n; left -= n * x.v; }
       }
     }
+    // 零頭湊不齊（剩下的點數比材料單位小）時多出 1 個最小單位，避免差一點點沒升級
+    if (left > 0) {
+      const x = [...list].sort((a, b) => a.v - b.v).find((y) => y.have > (out[y.k] || 0));
+      if (x) out[x.k] = (out[x.k] || 0) + 1;
+    }
     return { use: out, pts: pointsOf(out) };
+  }
+
+  /** 目標到最高等級（防線含補滿耐久）總共還需要的點數 */
+  static totalNeed(target, st) {
+    const rest = (up, from, pts) => { const l = up.slice(from); return l.length ? Math.max(0, l.reduce((a, b) => a + b, 0) - (pts || 0)) : 0; };
+    if (target === 'wall') return PosDefSystem.wallGap(st) + rest(PDEF_WALL.up, st.wall.lv - 1, st.wall.pts);
+    if (PDEF_BASE[target]) return rest(PDEF_BASE[target].up, st.base[target].lv - PDEF_BASE[target].lv0, st.base[target].pts);
+    const s = st.slots[target];
+    return s ? rest(PDEF_FAC_UP, s.lv - 1, s.pts) : 0;
+  }
+
+  /** 補滿防線耐久需要的點數 */
+  static wallGap(st) {
+    return Math.ceil(Math.max(0, (PDEF_WALL.hp[st.wall.lv] || 0) - st.wall.hp) / PDEF_WALL.repairPer);
+  }
+
+  /** 升到下一級還需要的點數（防線含補滿耐久） */
+  static nextNeed(target, st) {
+    const need = PosDefSystem.needOf(target, st);
+    if (!need) return 0;
+    const pts = target === 'wall' ? st.wall.pts : (st.base[target] || st.slots[target])?.pts;
+    return Math.max(0, need - (pts || 0)) + (target === 'wall' ? PosDefSystem.wallGap(st) : 0);
+  }
+
+  /** 試算捐獻結果（不寫入） */
+  previewDonate(target, pts) {
+    const x = PosDefSystem.norm(JSON.parse(JSON.stringify(this.state)));
+    const out = this.applyPts(x, target, pts);
+    return typeof out === 'string' ? {} : { ...out, full: target === 'wall' && !PosDefSystem.wallGap(x) };
+  }
+
+  /** 修好一座受損設施；工兵營 Lv2 順便修好另一座同類受損設施（回傳其位置） */
+  static fixSlot(x, key) {
+    const fix = (s) => { delete s.dmg; delete s.fl; delete s.fn; };
+    const y = x.slots[key];
+    fix(y);
+    if ((x.base.eng.lv || 0) < 2) return null;
+    const extra = Object.keys(x.slots).find((k) => k !== key && x.slots[k].dmg && x.slots[k].t === y.t) || null;
+    if (extra) fix(x.slots[extra]);
+    return extra;
+  }
+
+  /** 一鍵支援的分配：先補滿防線耐久，再依「離下一級最近」逐一升級 */
+  spread(x, pts) {
+    const out = { used: 0, wall: 0, ups: 0, helps: 0 };
+    let left = pts;
+    const gap = Math.min(left, PosDefSystem.wallGap(x));
+    if (gap > 0) { out.wall = this.applyPts(x, 'wall', gap).repaired || 0; left -= gap; }
+    const helped = new Set();
+    while (left > 0) {
+      const near = ['wall', ...PDEF_BASE_KEYS, ...Object.keys(x.slots).filter((k) => !x.slots[k].dmg)]
+        .map((k) => [k, PosDefSystem.nextNeed(k, x)]).filter(([, n]) => n > 0).sort((a, b) => a[1] - b[1])[0];
+      if (!near) break;
+      const n = Math.min(left, near[1]);
+      if (x.slots[near[0]]?.fl === 'up') helped.add(near[0]);
+      if (this.applyPts(x, near[0], n).up) out.ups += 1;
+      left -= n;
+    }
+    out.helps = helped.size;
+    out.used = pts - left;
+    return out;
+  }
+
+  /** 一鍵支援試算：修復受損設施（用原本的修復材料）→ 補滿耐久 → 升級最接近完成的 */
+  assistPlan(points) {
+    const x = PosDefSystem.norm(JSON.parse(JSON.stringify(this.state)));
+    let left = Math.max(0, Math.floor(points));
+    const reserve = {};
+    const fixes = [];
+    let fixed = 0;
+    const order = Object.keys(x.slots).filter((k) => x.slots[k].dmg).sort((a, b) => (x.slots[b].fl === 'fix') - (x.slots[a].fl === 'fix'));
+    for (const key of order) {
+      if (!x.slots[key].dmg) continue;
+      const cost = this.repairCost(key, x);
+      const p = pointsOf(cost);
+      if (p > left || Object.entries(cost).some(([k, n]) => amountOf(this.game.state, k) - (reserve[k] || 0) < n)) continue;
+      Object.entries(cost).forEach(([k, n]) => { reserve[k] = (reserve[k] || 0) + n; });
+      left -= p;
+      fixes.push(key);
+      fixed += PosDefSystem.fixSlot(x, key) ? 2 : 1;
+    }
+    let pick = this.pickDonation(left, reserve);
+    const y = JSON.parse(JSON.stringify(x));
+    const res = this.spread(y, pick.pts);
+    if (res.used < pick.pts) pick = res.used > 0 ? this.pickDonation(res.used, reserve) : { use: {}, pts: 0 };
+    return { fixes, fixed, pick, ...res, total: pointsOf(reserve) + pick.pts };
+  }
+
+  /** 一鍵支援 */
+  async assist(points, now = Date.now()) {
+    const why = this.busy(now);
+    if (why) return { ok: false, reason: why };
+    const plan = this.assistPlan(points);
+    if (!(plan.total > 0)) return { ok: false, reason: '沒有需要支援的地方，或材料不足' };
+    const res = await this.write((x) => {
+      const cost = {};
+      let fixed = 0;
+      let helps = 0;
+      for (const key of plan.fixes) {
+        const s = x.slots[key];
+        if (!s?.dmg) continue;
+        Object.entries(this.repairCost(key, x)).forEach(([k, n]) => { cost[k] = (cost[k] || 0) + n; });
+        if (s.fl === 'fix') helps += 1;
+        fixed += PosDefSystem.fixSlot(x, key) ? 2 : 1;
+      }
+      const sp = this.spread(x, plan.pick.pts);
+      if (!fixed && !sp.used) return '已經沒有需要支援的地方了';
+      return { ...sp, cost, fixed, helps: helps + sp.helps };
+    });
+    if (!res.ok) return { ok: false, reason: res.reason || '支援失敗' };
+    const r = res.result;
+    const use = r.used >= plan.pick.pts ? plan.pick.use : r.used > 0 ? this.pickDonation(r.used, r.cost).use : {};
+    payCost(this.game.state, r.cost);
+    payCost(this.game.state, use);
+    const pts = pointsOf(r.cost) + pointsOf(use);
+    this.addPts(pts + r.helps * PDEF.helpBonus, r.helps, now);
+    const text = PosDefSystem.assistText(r);
+    this.game.log(`🏰 一鍵支援陣地 ${pts} 點${text ? `：${text}` : ''}`, 'info');
+    return { ok: true, msg: `支援 ${pts} 點${text ? `・${text}` : ''}`, pts };
+  }
+
+  static assistText(r) {
+    return [r.fixed ? `修好 ${r.fixed} 座` : '', r.wall ? `耐久 +${r.wall}` : '', r.ups ? `升級 ${r.ups} 次` : ''].filter(Boolean).join('、');
+  }
+
+  /** 一鍵支援最多用得到的點數 */
+  assistMax() {
+    return this.assistPlan(1e9).total;
   }
 
   /** 捐獻時排除／恢復某種材料（v19.19） */
@@ -306,7 +439,7 @@ export class PosDefSystem {
     if (!isWall && !PDEF_BASE[target] && !slot) return { ok: false, reason: '找不到這個目標' };
     const needHp = isWall ? this.wallMax(st) - st.wall.hp : 0;
     if (!needHp && !PosDefSystem.needOf(target, st)) return { ok: false, reason: '已經是最高等級了' };
-    const { use, pts } = this.pickDonation(points);
+    const { use, pts } = this.pickDonation(Math.min(points, PosDefSystem.totalNeed(target, st)));
     if (pts <= 0) return { ok: false, reason: '沒有可以捐的材料（木材、零件類材料）' };
     const flagged = slot?.fl === 'up';
     const res = await this.write((x) => this.applyPts(x, target, pts));
@@ -400,18 +533,11 @@ export class PosDefSystem {
     const cost = this.repairCost(key, st);
     const lack = Object.entries(cost).find(([k, v]) => amountOf(this.game.state, k) < v);
     if (lack) return { ok: false, reason: `${SUPPLIES[lack[0]]?.name || lack[0]}不足（需要 ${lack[1]}）` };
-    const two = (st.base.eng.lv || 0) >= 2;
     const flagged = s.fl === 'fix';
     const res = await this.write((x) => {
       const y = x.slots[key];
       if (!y?.dmg) return '這座設施已經被修好了';
-      delete y.dmg; delete y.fl; delete y.fn;
-      let extra = null;
-      if (two) { // 工兵營 Lv2：順便修好另一座同類受損設施
-        extra = Object.keys(x.slots).find((k) => k !== key && x.slots[k].dmg && x.slots[k].t === y.t);
-        if (extra) { const z = x.slots[extra]; delete z.dmg; delete z.fl; delete z.fn; }
-      }
-      return { extra };
+      return { extra: PosDefSystem.fixSlot(x, key) };
     });
     if (!res.ok) return { ok: false, reason: res.reason || '修復失敗' };
     payCost(this.game.state, cost);

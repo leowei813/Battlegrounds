@@ -113,7 +113,7 @@ export class NotifyStack {
     });
   }
 
-  /** v16：倖存者完成個人任務：跳出轉職二選一（每位只自動跳一次，之後在技能頁選） */
+  /** v16：倖存者完成個人任務：跳出轉職二選一（每位只自動跳一次，之後在能力技能頁選） */
   advRemind() {
     const g = this.game;
     const ui = this.ui;

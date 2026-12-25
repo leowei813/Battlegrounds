@@ -158,21 +158,12 @@ export const BaseMapLayer = L.GridLayer.extend({
       ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.quadraticCurveTo(x, y - 3, x + 4, y); ctx.stroke();
     }
 
-    // ---------- 道路（被河切斷的支線畫到河邊為止） ----------
+    // ---------- 道路 ----------
     const lanes = driveways().filter(([a, b]) => near(a[0], a[1], b[0], b[1]));
     const segs = [];
     net.edges.forEach((e) => {
       const a = net.nodes.get(e.a); const b = net.nodes.get(e.b);
       if (near(a.x, a.y, b.x, b.y)) segs.push({ pts: [[a.x, a.y], [b.x, b.y]], main: e.main, lane: e.lane, e, seed: rhash(a.i, a.j, e.id.endsWith('a') ? 1 : 2) * 1e6 });
-    });
-    net.cut.forEach((c) => {
-      const a = net.nodes.get(c.a); const b = net.nodes.get(c.b);
-      if (!near(a.x, a.y, b.x, b.y)) return;
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      const gap = 30 / len;
-      const at = (t) => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
-      segs.push({ pts: [[a.x, a.y], at(c.t - gap)], main: false, seed: rhash(a.i, a.j, 5) * 1e6 });
-      segs.push({ pts: [at(c.t + gap), [b.x, b.y]], main: false, seed: rhash(a.i, a.j, 6) * 1e6 });
     });
     const mains = segs.filter((s) => s.main);
     const minors = segs.filter((s) => !s.main);

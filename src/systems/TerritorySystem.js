@@ -134,11 +134,12 @@ export class TerritorySystem {
 
   /**
    * v19：沿道路規劃（mode 'road'），或抄捷徑走直線（mode 'cut'）。
-   * 路障、車禍封住的路段會繞開；載具在主幹道較快、損壞路段較慢；avoidHorde 時盡量不經過屍群佔據的路口。
+   * 路障、車禍封住的路段會繞開；載具在主幹道較快、損壞路段較慢；avoidHorde 時盡量避開會遇到屍群的路段（依經過的時間判斷）。
    * @returns {{ path, lengthM, costM, mainM, bridges:string[], hordes:string[], road:boolean, cut?:boolean }}
    */
   routeInfo(from, to, {
     ignore = [], mode = null, routeMode = null, vehicle = false, avoidHorde = false, pass = false, cross = false,
+    hordeAt = Date.now(), msPerM = 50,
   } = {}) {
     const m = mode || routeMode || 'road';
     const avoid = this.zones().filter((z) => !ignore.includes(z.id) && z.relation !== 'friend');
@@ -155,7 +156,7 @@ export class TerritorySystem {
     let blocked = pass ? null : rs.blocked;
     const own = [from?.roadEdge, to?.roadEdge].filter(Boolean);
     if (blocked && own.length) blocked = new Set([...blocked].filter((x) => !own.includes(x)));
-    const hordes = this.game.zombies?.hordeNodes?.() || new Set();
+    const hordes = this.game.zombies?.forecast?.(hordeAt, msPerM) || null;
     return roadRoute(from, to, {
       vehicle, blocked, damaged: cross ? null : rs.damaged, hordes, avoidHorde, avoid,
     });

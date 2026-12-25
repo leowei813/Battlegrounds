@@ -1,7 +1,7 @@
 /**
  * v19：等距斜向路網（純函式、決定性，所有玩家相同）。
  * 以兩組斜向道路為骨架再彎曲、斜切、拿掉部分支線，形成彎路、丁字路口、死巷與大小不一的街廓。
- * 河流由北往南穿過地圖；主幹道跨河一律有橋，支線約 35% 有橋，其餘在河邊中斷。
+ * 河流由北往南穿過地圖；主幹道跨河一律有橋，支線約 35% 有橋，橋距太遠處再補橋；其餘跨河支線不存在（也不畫）。
  * 座標：世界左上角為原點的公尺座標（x 往東、y 往南）。
  */
 import { WORLD_BOUNDS as WB } from '../config/world.js';
@@ -87,9 +87,25 @@ export function roadNet() {
     const jt = main1[i] || main2[j] ? 0.4 : 1;
     nodes.set(key(i, j), { key: key(i, j), i, j, x: p[0] + w[0] + (rhash(i, j, 31) - 0.5) * ROADS.jitter * jt, y: p[1] + w[1] + (rhash(i, j, 32) - 0.5) * ROADS.jitter * jt });
   }));
+  // 落在河裡的路口移到較近的岸邊（路不會沿著河走）
+  nodes.forEach((n) => {
+    if (n.y < 0 || n.y > WORLD_H) return;
+    for (let k = 0; k < 4; k += 1) {
+      let d = Infinity; let c = null;
+      for (let i = 1; i < river.length; i += 1) {
+        const [ax, ay] = river[i - 1]; const dx = river[i][0] - ax; const dy = river[i][1] - ay;
+        const t = Math.max(0, Math.min(1, ((n.x - ax) * dx + (n.y - ay) * dy) / (dx * dx + dy * dy)));
+        const q = [ax + dx * t, ay + dy * t]; const l = Math.hypot(n.x - q[0], n.y - q[1]);
+        if (l < d) { d = l; c = q; }
+      }
+      if (d >= ROADS.bankM - 0.5) break;
+      const u = d > 0.5 ? [(n.x - c[0]) / d, (n.y - c[1]) / d] : [1, 0];
+      n.x = c[0] + u[0] * ROADS.bankM; n.y = c[1] + u[1] * ROADS.bankM;
+    }
+  });
   const edges = new Map();
   const adj = new Map();
-  /** 被河切斷的支線（底圖畫到河邊為止） */
+  /** 被河切斷的支線：補橋的候選，沒補到的就不存在 */
   const cut = [];
   const add = (p, q, id, isMain, lane = false) => {
     const t = crossT([p.x, p.y], [q.x, q.y]);
@@ -120,6 +136,7 @@ export function roadNet() {
     const A = nodes.get(a); const B = nodes.get(b);
     if (A && B) add(A, B, `${p.key}d`, false, true);
   });
+  const gone = [];
   // 拿掉部分支線：形成丁字路口、死巷與大小不一的街廓；拿掉後兩端仍要在 8 段路以內互通
   const unlink = (e) => { [e.a, e.b].forEach((k) => { adj.set(k, adj.get(k).filter((x) => x.e !== e)); }); };
   const near = (from, to, max) => {
@@ -135,8 +152,42 @@ export function roadNet() {
     .sort((a, b) => (a.id < b.id ? -1 : 1)).forEach((e) => {
       const back = [adj.get(e.a), adj.get(e.b)];
       unlink(e);
-      if (near(e.a, e.b, 8)) edges.delete(e.id); else { adj.set(e.a, back[0]); adj.set(e.b, back[1]); }
+      if (near(e.a, e.b, 8)) { edges.delete(e.id); gone.push(e); } else { adj.set(e.a, back[0]); adj.set(e.b, back[1]); }
     });
+  // 兩座橋相距太遠時，在中間挑一條被河切斷的支線補橋
+  const crossY = (e, t) => { const p = nodes.get(e.a); const q = nodes.get(e.b); return p.y + (q.y - p.y) * t; };
+  for (;;) {
+    const ys = [0, ...[...edges.values()].filter((e) => e.bridge).map((e) => crossY(e, e.bt)).sort((a, b) => a - b), WORLD_H];
+    let g = 0;
+    for (let i = 1; i < ys.length - 1; i += 1) if (ys[i + 1] - ys[i] > ys[g + 1] - ys[g]) g = i;
+    if (ys[g + 1] - ys[g] < ROADS.bridgeGapM) break;
+    const mid = (ys[g] + ys[g + 1]) / 2;
+    const c = cut.filter((v) => { const y = crossY(v, v.t); return y > ys[g] + 60 && y < ys[g + 1] - 60 && adj.get(v.a)?.length && adj.get(v.b)?.length; })
+      .sort((a, b) => Math.abs(crossY(a, a.t) - mid) - Math.abs(crossY(b, b.t) - mid))[0];
+    if (!c) break;
+    const p = nodes.get(c.a); const q = nodes.get(c.b);
+    const e = { id: c.id, a: c.a, b: c.b, main: false, bridge: true, lane: false, len: Math.hypot(q.x - p.x, q.y - p.y), bt: c.t };
+    edges.set(e.id, e); adj.get(e.a).push({ to: e.b, e }); adj.get(e.b).push({ to: e.a, e });
+  }
+  // v19.27.1：拿掉支線後兩端要繞太遠的缺口，把原本的支線接回去（最嚴重的先接）
+  const walk = (from, to, max = Infinity) => {
+    const d = new Map([[from, 0]]);
+    const h = [[0, from]];
+    while (h.length) {
+      const [c, k] = heapPop(h);
+      if (k === to) return c;
+      if (c > max) return Infinity;
+      if (c > d.get(k)) continue;
+      (adj.get(k) || []).forEach(({ to: v, e }) => { if (c + e.len < (d.get(v) ?? Infinity)) { d.set(v, c + e.len); heapPush(h, [c + e.len, v]); } });
+    }
+    return Infinity;
+  };
+  gone.map((e) => ({ e, d: walk(e.a, e.b) })).filter((x) => x.d > ROADS.gapM).sort((a, b) => b.d - a.d || (a.e.id < b.e.id ? -1 : 1)).forEach(({ e }) => {
+    if (walk(e.a, e.b, ROADS.gapM) <= ROADS.gapM) return;
+    edges.set(e.id, e);
+    adj.get(e.a).push({ to: e.b, e });
+    adj.get(e.b).push({ to: e.a, e });
+  });
   // 公園（菱形街廓）
   const parks = [];
   for (let i = 0; i < o1.length - 1; i += 1) {
@@ -151,7 +202,7 @@ export function roadNet() {
     }
   }
   NET = {
-    nodes, edges, adj, cut, river, lake, parks, crossT, key, grid: gridOf(nodes, edges),
+    nodes, edges, adj, river, lake, parks, crossT, key, grid: gridOf(nodes, edges),
   };
   return NET;
 }
@@ -264,7 +315,8 @@ export function roadRoute(from, to, opts = {}) {
   const straight = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
   const blocked = opts.blocked || new Set();
   const damaged = opts.damaged || new Set();
-  const hordes = opts.hordes || new Set();
+  /** 屍群預測（HordeForecast）：依經過的時間判斷會不會遇到 */
+  const { hordes } = opts;
   const circles = (opts.avoid || []).map((c) => ({ c: toM(c.lat, c.lon), r: c.r }))
     .filter((c) => c.r > 0 && Math.hypot(P[0] - c.c[0], P[1] - c.c[1]) > c.r && Math.hypot(Q[0] - c.c[0], Q[1] - c.c[1]) > c.r);
   // 沒有道路可走（例如在世界範圍外）：走直線，仍繞開警戒範圍
@@ -301,9 +353,10 @@ export function roadRoute(from, to, opts = {}) {
   // 起點：走到街廓邊上，再沿路段到兩端路口
   const dist = new Map();
   const prev = new Map();
+  const real = new Map(); // 實際走到這裡的成本（不含避開屍群的額外成本）
   const heap = [];
-  const push = (k, c, pv) => {
-    if (c < (dist.get(k) ?? Infinity)) { dist.set(k, c); prev.set(k, pv); heapPush(heap, [c, k]); }
+  const push = (k, c, pv, r = c) => {
+    if (c < (dist.get(k) ?? Infinity)) { dist.set(k, c); real.set(k, r); prev.set(k, pv); heapPush(heap, [c, k]); }
   };
   A.forEach((x) => {
     if (blocked.has(x.edge.id)) return;
@@ -326,12 +379,15 @@ export function roadRoute(from, to, opts = {}) {
     if (c >= best) break;
     const g = goal.get(k);
     if (g && c + g.c < best) { best = c + g.c; bestK = k; }
-    const extra = opts.avoidHorde && hordes.has(k) ? ROADS.hordeAvoidM : 0;
     (net.adj.get(k) || []).forEach(({ to: v, e }) => {
       if (blocked.has(e.id)) return;
       const nv = net.nodes.get(v);
       const nk = net.nodes.get(k);
-      push(v, c + extra + edgeCost(e, e.len, [nk.x, nk.y], [nv.x, nv.y]), { k, e });
+      const r0 = real.get(k);
+      const w = edgeCost(e, e.len, [nk.x, nk.y], [nv.x, nv.y]);
+      const r1 = r0 + e.len / speedOf(e);
+      const meet = opts.avoidHorde && hordes && (hordes.onEdge(e, r0, r1, e.a === k ? 0 : 1, e.a === k ? 1 : 0).length || hordes.near(nv.x, nv.y, r1).length);
+      push(v, c + w + (meet ? ROADS.hordeAvoidM : 0), { k, e }, r1);
     });
   }
   if (bestK == null) return direct();
@@ -361,10 +417,19 @@ export function roadRoute(from, to, opts = {}) {
   let mainM = 0;
   const segs = [[startX.q, xy(keys[0]), startX.edge], ...es.map((e, i) => [xy(keys[i]), xy(keys[i + 1]), e]), [xy(keys[keys.length - 1]), endX.q, endX.edge]];
   let costM = startX.off + endX.off;
+  const met = new Set();
+  let walked = startX.off;
   segs.forEach(([a, b, e]) => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (e.main) mainM += l;
     costM += l / speedOf(e);
+    if (hordes) {
+      const na = net.nodes.get(e.a);
+      const c1 = walked + l / speedOf(e);
+      const f = (q) => Math.min(1, Math.hypot(q[0] - na.x, q[1] - na.y) / e.len);
+      [...hordes.onEdge(e, walked, c1, f(a), f(b)), ...hordes.near(b[0], b[1], c1)].forEach((id) => met.add(id));
+      walked = c1;
+    }
   });
   const path = clean.map(([x, y]) => { const ll = fromM(x, y); return { lat: +ll.lat.toFixed(6), lon: +ll.lon.toFixed(6) }; });
   // 長度以行程進度相同的量測方式計算（與 pathLength 一致），成本依比例換算
@@ -379,7 +444,7 @@ export function roadRoute(from, to, opts = {}) {
     bridges,
     nodes: keys,
     edges: [...new Set(allEdges.map((e) => e.id))],
-    hordes: keys.filter((x) => hordes.has(x)),
+    hordes: [...met],
     road: true,
   };
 }

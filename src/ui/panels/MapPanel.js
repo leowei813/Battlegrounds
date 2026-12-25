@@ -1,3 +1,4 @@
+import { freeMoveLeft } from '../../systems/freeMove.js';
 import { fmtQty } from '../../utils/math.js';
 import { LOCK_ITEM } from '../../config/rebirth.js';
 import { RARITY_ORDER } from '../../config/equipment.js';
@@ -15,6 +16,7 @@ import { ALL_ENEMIES } from '../../config/enemies.js';
 import { BASE_SIZES } from '../../config/civilization.js';
 import { delegateActions, escapeHtml } from '../../utils/dom.js';
 import { haversine, formatDuration } from '../../utils/math.js';
+import { HORDE } from '../../config/roads.js';
 import { POI_SHARE } from '../../systems/PoiShareSystem.js';
 import { EXP_PHASES, phaseIcon, tripProgress } from '../../systems/ExplorationSystem.js';
 import {
@@ -29,7 +31,7 @@ import { AUTO_HOME_LABEL } from '../../systems/AutoHomeSystem.js';
 import { PLASTIC_SPOTS } from '../../systems/LootStock.js';
 import { openRev } from '../RoadEventView.js';
 import {
-  eventPins, openBoss, openBz, mevListHtml, openMev,
+  eventPins, openBoss, openBz, mevListHtml, limitedGo,
 } from '../EventModeView.js';
 import { openTeamPicker } from '../TeamPicker.js';
 import { openMessages, unreadCount } from '../MessageDialog.js';
@@ -52,6 +54,9 @@ function legendIcon(type, p) {
   const it = poiIconUrl(type, 'medium');
   return it ? `<img class="legend-svg" src="${it.src}" width="34" height="${Math.round((34 * it.h) / it.w)}" alt="">` : `<span class="poi-pin" style="--c:${p.color}">${p.icon}</span>`;
 }
+
+/** NPC 據點：偵查各等級多知道什麼（對應 NpcSystem.intelView） */
+const NPC_INTEL = [[1, '得知大約等級'], [3, '得知確切等級、守軍與累積天數'], [5, '得知大約累積物資'], [7, '得知確切物資與戰力'], [9, '得知下次掠奪時間'], [11, '得知圍牆與防禦火力'], [15, '讓掠奪隊行軍變慢']];
 
 export class MapPanel {
   constructor(ui) {
@@ -307,31 +312,33 @@ export class MapPanel {
     const sh = g.shelter.primary();
     const dist = sh ? Math.round(haversine(sh.lat, sh.lon, n.lat, n.lon)) : null;
     const trip = n.trip && n.trip.endAt > now ? n.trip : null;
-    const unknown = '<span class="muted">？？？（需提升偵查）</span>';
-    const garrison = v.garrison
-      ? `${v.garrison.map((e) => `${e.icon}${e.name}`).join('、')}${v.wounded ? `<span class="neg">（${v.wounded} 名守軍傷亡中，約 ${formatDuration(Math.max(0, (n.healAt || now) - now))} 後補回 1 名）</span>` : ''}`
-      : unknown;
-    const loot = v.resources ? `💰${v.coins} ${v.resources.map(([k, x]) => `${icoOf(k)}${x}`).join(' ')}` : unknown;
     const B = NPC_BASE;
+    const cell = (label, val) => `<div>${label}<b>${val ?? '？？？'}</b></div>`;
     const accPct = v.accum != null ? Math.round((v.accum / B.accumDays) * 100) : 0;
+    const next = NPC_INTEL.find(([lv]) => v.lv < lv);
+    const kinds = new Map();
+    for (const e of v.garrison || []) kinds.set(`${e.icon}${e.name}`, (kinds.get(`${e.icon}${e.name}`) || 0) + 1);
+    const help = [
+      kinds.size ? `🛡️ 守軍：${[...kinds].map(([k, c]) => `${k}${c > 1 ? ` ×${c}` : ''}`).join('、')}` : '',
+      '⚔️ 約需 3 位玩家集結；守軍會使用藥品，隊伍帶藥品會更容易打贏（建議戰力不含藥品）',
+      `📦 物資最多累積 ${B.accumDays} 天，消滅時可全部掠奪，依集結規則分配`,
+      `🚫 封鎖範圍：方圓 ${B.blockM} 公尺內的 ${g.npcs.blockedCount(n)} 個建築不能採集`,
+      `🔍 採集範圍：方圓 ${B.gatherM} 公尺`,
+      `♻️ 被消滅後 ${Math.round(B.respawnMs / 3600000)} 小時，會在地圖上其他地方重新出現`,
+      '✨ 集結時每支隊伍各抽一次特殊物品',
+    ].filter(Boolean).join('<br>');
     return `
-      <p>🏴‍☠️ <b>${escapeHtml(n.name)}</b>・${v.level}・<span class="zone-tag" style="--zc:${zone.color}">${zone.name}</span>${dist != null ? `・距避難所 ${dist} 公尺` : ''}</p>
-      <p class="muted">🔭 偵查 Lv${v.lv}：${v.lv >= 15 ? '情報完整，掠奪隊行軍較慢' : v.lv >= 11 ? '可得知圍牆與防禦火力' : v.lv >= 9 ? '可得知下次掠奪時間' : v.lv >= 7 ? '可得知確切累積物資與戰力' : v.lv >= 5 ? '可得知大約累積物資' : v.lv >= 3 ? '可得知確切等級、守軍、傷亡與累積天數' : v.lv >= 1 ? '只知道大約等級' : '只知道名稱'}（研究「偵查」取得更多情報）</p>
-      <p>守軍：${garrison}</p>
-      <div class="npc-box">
-        <p>⚔️ 建議戰力 <b>${v.power != null ? `${fmtPower(v.power)}` : '？？？'}</b> 以上（約需 3 位玩家集結）${helpQ('守軍會使用藥品；隊伍藥品欄帶藥品會更容易打贏，建議戰力不含藥品。')}</p>
-        <p>📦 <b>累積物資</b>（消滅時可全部掠奪，依集結規則分配）</p>
-        ${v.accum != null ? `<div class="npc-acc"><i style="width:${accPct}%"></i></div><p class="muted">已累積 ${(Math.floor(v.accum * 10) / 10).toFixed(1)} 天／最多 ${B.accumDays} 天</p>` : '<p class="muted">累積天數：？？？（偵查 Lv3 可得知）</p>'}
-        <p>${loot}</p>
-        <p class="muted">🚫 封鎖範圍：方圓 ${B.blockM} 公尺內的 ${g.npcs.blockedCount(n)} 個建築不能採集</p>
-        <p class="muted">🔍 採集範圍：方圓 ${B.gatherM} 公尺${trip && trip.kind === 'explore' ? `・正在搜刮「${escapeHtml(trip.target)}」・剩 ${formatDuration(trip.endAt - now)}` : ''}</p>
-        <p class="muted">♻️ 被消滅後 ${Math.round(B.respawnMs / 3600000)} 小時，會在地圖上其他地方重新出現</p>
-      </div>
-      ${v.defense ? `<p class="muted">🧱 圍牆耐久 ${v.defense.wall.toLocaleString()}・防禦火力 ${v.defense.dps.toLocaleString()}/秒（攻打時要先破牆，期間持續受到射擊）</p>` : ''}
-      ${v.nextRaid != null ? `<p class="muted">🏴‍☠️ 下次掠奪約在 ${formatDuration(v.nextRaid)} 後（夜晚不出動）</p>` : ''}
-      ${trip && trip.kind === 'raid' ? `<p class="neg">⚔️ 掠奪隊正前往「${escapeHtml(trip.target)}」・剩 ${formatDuration(trip.endAt - now)}</p>` : ''}
-      <div class="sp-hint">✨ <b>特殊物品</b>：攻陷時 ${Math.round(LOCK_ITEM.npcChance * 100)}% 機率在保險箱找到 🔒「${LOCK_ITEM.name}」×1（集結時每支隊伍各抽一次）</div>
-      <div class="btn-row">${btn('⚔️ 派隊攻打', 'attackNpc', {}, { cls: 'btn-danger', disabled: !g.shelter.hasShelter() })}${(() => {
+      <div class="npc-top">${v.level} <span class="zone-tag" style="--zc:${zone.color}">${zone.name}</span>${dist != null ? `<span class="muted">距避難所 ${dist.toLocaleString()} 公尺</span>` : ''}${helpQ(help, 'npc-info')}</div>
+      <div class="npc-k">${cell('⚔️ 建議戰力', v.power != null ? fmtPower(v.power) : null)}${cell('🛡️ 守軍', v.garrison ? `${v.garrison.length} 名` : null)}${cell('📦 累積物資', v.accum != null ? `${(Math.floor(v.accum * 10) / 10).toFixed(1)}/${B.accumDays} 天` : null)}</div>
+      ${v.accum != null ? `<div class="npc-acc"><i style="width:${accPct}%"></i></div>` : ''}
+      ${v.resources ? `<p class="npc-l">💰${v.coins} ${v.resources.map(([k, x]) => `${icoOf(k)}${x}`).join(' ')}</p>` : ''}
+      ${v.defense ? `<p class="npc-l">🧱 圍牆 ${v.defense.wall.toLocaleString()}・火力 ${v.defense.dps.toLocaleString()}/秒</p>` : ''}
+      ${v.nextRaid != null ? `<p class="npc-l">🏴‍☠️ 下次掠奪約 ${formatDuration(v.nextRaid)} 後（夜晚不出動）</p>` : ''}
+      ${trip && trip.kind === 'explore' ? `<p class="npc-l">🔍 正在搜刮「${escapeHtml(trip.target)}」・剩 ${formatDuration(trip.endAt - now)}</p>` : ''}
+      ${trip && trip.kind === 'raid' ? `<p class="npc-l neg">⚔️ 掠奪隊正前往「${escapeHtml(trip.target)}」・剩 ${formatDuration(trip.endAt - now)}</p>` : ''}
+      <p class="npc-l npc-i">🔭 偵查 Lv${v.lv}：${next ? `研究「偵查」升到 Lv${next[0]} 可${next[1]}` : '情報完整，掠奪隊行軍較慢'}</p>
+      <p class="npc-l">✨ 攻陷時 ${Math.round(LOCK_ITEM.npcChance * 100)}% 機率得到 🔒「${LOCK_ITEM.name}」</p>
+      <div class="btn-row npc-go">${btn('⚔️ 派隊攻打', 'attackNpc', {}, { cls: 'btn-danger', disabled: !g.shelter.hasShelter() })}${(() => {
     const c = g.rally.canStart({ kind: 'npc', id: n.id });
     return btn(`${rallyFlag(16)} 發起集結`, 'rallyNpc', {}, { cls: 'btn-primary', disabled: !c.ok || !n.sid, title: c.reason || (n.sid ? '' : '這個據點不能集結') });
   })()}</div>`;
@@ -376,7 +383,7 @@ export class MapPanel {
   }
 
   renderOverlay() {
-    if (Date.now() - this.lastRender > 5000) this.renderMap(true);
+    if (Date.now() - this.lastRender > 5000) this.renderMap(true); // 屍群也在這裡移動（每 5 秒；離開地圖或畫面關閉時不執行）
     this.renderDrops();
     this.service.renderWallBars(this.game.state.bases);
     this.service.renderEvents(eventPins(this.game));
@@ -384,9 +391,12 @@ export class MapPanel {
     const st = this.game.state;
     const has = this.game.shelter.hasShelter();
     const src = { overpass: 'OpenStreetMap', generated: '隨機地圖', none: '—' }[st.map.source] || st.map.source;
+    // v19.27.1：右側按鈕可以縮小，縮小後只留戰報與聊天
+    const fold = !!st.settings?.mapToolsFold;
     const html = `
-      ${has ? (st.freeRelocate ? '<div class="map-hint reloc">🏠 地圖已重新規劃：點任何區域的建築都可以<b>免費</b>重新選擇避難所（全部保留）</div>' : '') : '<div class="map-hint">👆 點選地圖上<b>安全區</b>的建築，將它設為你的<b>避難所</b></div>'}
-      <div class="map-tools">
+      ${has ? (freeMoveLeft(st) ? `<div class="map-hint reloc">🏠 地圖已重新規劃：點任何區域的建築都可以<b>免費</b>重新選擇避難所（全部保留，剩 ${formatDuration(freeMoveLeft(st))}）</div>` : '') : '<div class="map-hint">👆 點選地圖上<b>安全區</b>的建築，將它設為你的<b>避難所</b></div>'}
+      <div class="map-tools ${fold ? 'fold' : ''}">
+        ${btn(fold ? '▼' : '▲', 'mapToolsFold', {}, { cls: `mt-fold ${fold && this.game.shelter.alert ? 'warn' : ''}`, title: fold ? '展開按鈕' : '縮小：只留戰報與聊天' })}
         ${btn(mapIc('Shelter', '🏰'), 'gotoShelter', {}, { cls: 'btn-icon', disabled: !has, title: '回到避難所' })}
         ${btn(`${mapIc('Alert', '🔔')}<small class="alert-lbl ${this.game.shelter.alert ? 'on' : ''}">${this.game.shelter.alert ? '警戒中' : '正常'}</small>`, 'mapAlert', {}, { cls: `btn-icon alert-btn ${this.game.shelter.alert ? 'on' : ''}`, disabled: !has, title: this.game.shelter.alert ? '警戒中：按一下解除警戒' : '按一下切換警戒（全部倖存者暫時防禦駐守）' })}
         ${btn(`${mapIc('Log', '📜')}<em class="ic-lbl">戰報</em>${unreadCount(this.game) ? `<small class="unread">${unreadCount(this.game)}</small>` : ''}`, 'messages', {}, { cls: 'btn-icon', title: '消息：探索報告與避難所紀錄' })}
@@ -398,12 +408,14 @@ export class MapPanel {
       ${this.scanning ? `<div class="scan-progress">📡 掃描建築中 ${this.scanProgress || ''}</div>` : ''}
       ${this.worldChip()}
       ${mevListHtml(this)}
-      <div class="map-info">建築 ${st.map.pois.length}・屍群路口 ${st.map.zombieGroups.length}・資料：${src}</div>`;
+      <div class="map-info">建築 ${st.map.pois.length}・屍群 ${st.map.zombieGroups.length}・資料：${src}</div>`;
     // 警戒中：地圖外框變紅
     this.overlay.classList.toggle('alerting', has && this.game.shelter.alert);
     if (html !== this.lastOverlay) {
       this.lastOverlay = html;
+      const top = this.overlay.querySelector('.mev-rows')?.scrollTop || 0;
       this.overlay.innerHTML = html;
+      if (top) this.overlay.querySelector('.mev-rows')?.scrollTo(0, top); // 更新剩餘時間時保留捲動位置
     }
   }
 
@@ -682,6 +694,15 @@ export class MapPanel {
     if (action === 'dgStatus') { openStatus(this.ui, data.dg); return; }
     if (action === 'dgOpen') { openDungeon(this.ui, data.dg); return; }
     if (action === 'pdOpen') { openPosDef(this.ui); return; }
+    if (action === 'mapToolsFold') {
+      const st = this.game.state;
+      st.settings = st.settings || {};
+      st.settings.mapToolsFold = !st.settings.mapToolsFold;
+      this.game.requestSave?.();
+      this.lastOverlay = '';
+      this.renderOverlay();
+      return;
+    }
     if (action === 'dgFold') {
       const st = this.game.state;
       st.settings = st.settings || {};
@@ -697,7 +718,11 @@ export class MapPanel {
       this.renderOverlay();
       return;
     }
-    if (action === 'openMev') { openMev(this, data.id); return; }
+    if (action === 'limitedGo') {
+      limitedGo(this, data.key);
+      this.renderOverlay();
+      return;
+    }
     if (action === 'gotoShelter' && sh) this.service.focus(sh.lat, sh.lon);
     if (action === 'messages') openMessages(this.ui);
     if (action === 'chat') this.ui.chatView.toggle();
@@ -785,10 +810,10 @@ export class MapPanel {
         ph = `⏳ 等待空投降落（${arrive > now ? `${m(arrive - now)} 分後抵達，再等 ${m(land - arrive)} 分降落` : `${m(land - now)} 分後降落`}）`;
       }
       const cpDone = ex.cp ? `（檢核點 ${Math.min(ex.cp.total || 1, (ex.cp.done || 0) + (it.phase === 'searching' ? 1 : 0))}/${ex.cp.total || 1}）` : '';
-      // v19：每一段沿道路的資訊（距離、主幹道、橋、屍群路口）
+      // v19：每一段沿道路的資訊（距離、主幹道、橋、屍群）
       const kmOf = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} 公里` : `${Math.round(m)} 公尺`);
       const legTxt = (l) => (!l || !l.distanceM ? '' : l.cut ? `🏃 抄捷徑 ${kmOf(l.distanceM)}`
-        : `🛣️ ${kmOf(l.distanceM)}・${l.mainM / l.distanceM >= 0.5 ? `主幹道 ${Math.round((l.mainM / l.distanceM) * 100)}%` : '支線為主'}${l.bridges ? `・🌉 經過橋 ${l.bridges} 座` : ''}${l.hordes ? `・<span class="neg">🧟 經過 ${l.hordes} 個屍群路口</span>` : ''}`);
+        : `🛣️ ${kmOf(l.distanceM)}・${l.mainM / l.distanceM >= 0.5 ? `主幹道 ${Math.round((l.mainM / l.distanceM) * 100)}%` : '支線為主'}${l.bridges ? `・🌉 經過橋 ${l.bridges} 座` : ''}${l.hordes ? `・<span class="neg">🧟 經過 ${l.hordes} 群屍群</span>` : ''}`);
       const curRow = `<div class="it-step now"><span class="no">▶</span><span><b>${escapeHtml(poi?.name || '未知地點')}</b><small>${status || ph}${it.phase === 'returning' ? '' : cpDone}${it.phase === 'outbound' && legTxt(it.cur) ? `<br>${legTxt(it.cur)}` : ''}</small></span><span class="t">剩 <b>${formatDuration(it.currentMs)}</b></span></div>`;
       const stopRows = it.stops.map((x, i) => `<div class="it-step"><span class="no">${i + 1}</span><span><b>${escapeHtml(x.poi.name)}</b><small>${legTxt(x.leg) ? `${legTxt(x.leg)}<br>` : ''}🚶 移動 ${formatDuration(x.travelMs)}・🔍 搜索 ${formatDuration(x.searchMs)}</small></span><span class="t"><b>${formatDuration(x.totalMs)}</b>${btn('移除', 'dequeue', { i }, { cls: 'btn-xs btn-ghost' })}</span></div>`).join('');
       // v15.8.1：背包滿了先回家：之後的每一站從避難所出發，時間一起算進總計
@@ -802,7 +827,7 @@ export class MapPanel {
       ${this.ui.panels.explore.checkpointHtml(ex)}
       ${this.chainHtml(ex)}
       ${canRecall ? `<p class="muted">${'召回後隊伍會從目前位置走回避難所（需要移動時間），只會帶回已經到過的檢核點找到的物資。'}</p>` : ''}
-      ${ex.kind === 'explore' && ex.routeMode !== 'cut' && (it.stops.length || it.holdStops?.length || it.phase !== 'returning') ? `<label class="rt-avoid"><input type="checkbox" data-action="avoidHorde" ${ex.avoidHorde ? 'checked' : ''}> 🧟 之後的路段（含回程）避開危險路口</label>` : ''}
+      ${ex.kind === 'explore' && ex.routeMode !== 'cut' && (it.stops.length || it.holdStops?.length || it.phase !== 'returning') ? `<label class="rt-avoid"><input type="checkbox" data-action="avoidHorde" ${ex.avoidHorde ? 'checked' : ''}> 🧟 之後的路段（含回程）避開屍群</label>` : ''}
       <div class="btn-row">${canRecall ? btn('↩️ 召回', 'recall', {}, { cls: 'btn-danger' }) : ''}</div>`;
     };
     this.ui.modal.open({
@@ -925,7 +950,7 @@ export class MapPanel {
         if (!ce.ok) establish += `<small class="block neg">🚫 ${escapeHtml(ce.reason)}</small>`;
       }
       // v18：改版後一次免費重新選擇避難所（v18.2：不限區域）
-      if (g.state.freeRelocate) {
+      if (freeMoveLeft(g.state)) {
         const fm = g.shelter.canFreeMove(poi);
         actions.push(btn('🏠 免費搬到這裡', 'freeMove', {}, { cls: 'btn-primary', disabled: !fm.ok, title: fm.reason || '' }));
         if (!fm.ok) establish = `<small class="block muted">🏠 免費重選避難所：${escapeHtml(fm.reason)}</small>`;
@@ -1029,17 +1054,25 @@ export class MapPanel {
 
   zombieBody(gr) {
     const e = ALL_ENEMIES[gr.enemyId];
-    const sample = this.game.combat.createEnemy(gr.enemyId, gr.level, gr.elite);
+    const Z = this.game.zombies;
+    const p = Z.posAt(gr.id);
+    const bonus = Z.rewardMul(gr) - 1;
+    const pw = Z.powerOf(gr);
+    const list = gr.parts || [];
+    const by = new Map();
+    list.forEach((x) => { const k = `${x.elite ? '精英' : ''}${ALL_ENEMIES[x.enemyId].name}`; const v = by.get(k) || { n: 0, lo: 999, hi: 0 }; v.n += x.count; v.lo = Math.min(v.lo, x.level); v.hi = Math.max(v.hi, x.level); by.set(k, v); });
+    const mix = [...by].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${k} ×${v.n}（Lv${v.lo}${v.hi > v.lo ? `～${v.hi}` : ''}）`).join('・');
+    const help = helpQ(`屍群會沿道路緩慢移動，箭頭是目前的方向；兩群靠近時會合併（最多 ${HORDE.mergeMax} 隻），人數越多越危險、獎勵也越高。首領帶隊的屍群不會合併。<br>隊伍路上遇到屍群很可能交戰，出發時可以勾選「避開屍群」。夜晚人數較多。<br>擊退可得經驗、金錢、材料，並有機率掉落裝備。全圖屍群會在 ${formatDuration(Math.max(0, (gr.until || Date.now()) - Date.now()))} 後重新分布。`, 'horde');
     return `
       <div class="poi-detail">
         <div class="poi-big" style="--c:#b71c1c">${e.icon}</div>
         <div>
-          <b>${this.game.zombies.groupLabel(gr)}</b> ${gr.boss ? '<span class="tag tag-red">BOSS</span>' : ''}
-          <div class="muted">單體：生命 ${sample.maxHp}・攻擊 ${sample.atk}・防禦 ${sample.def}</div>
-          <div class="muted">${gr.node ? `🧟 佔據路口・路線經過這裡的隊伍很可能遭遇戰鬥（出發時可勾選「避開危險路口」）・${this.game.time.phase()?.zombies ? '🌙 夜晚人數較多' : '🌙 夜晚人數會增加、可能由首領帶隊'}${gr.until ? `・${formatDuration(Math.max(0, gr.until - Date.now()))} 後移到別的路口` : ''}<br>` : ''}${helpQ('擊退可得經驗、金錢、材料，並有機率掉落裝備；擊退後 30 分鐘會在別的路口重新出現。')}</div>
+          <b>${Z.groupLabel(gr)}</b> ${gr.boss ? '<span class="tag tag-red">BOSS</span>' : ''}${bonus > 0.001 ? `<span class="tag tag-red">獎勵 +${Math.round(bonus * 100)}%</span>` : ''}${help}
+          ${mix ? `<div class="muted">${mix}</div>` : ''}
+          <div>⚔️ 建議戰力 <b>${pw >= 10000 ? `${(pw / 10000).toFixed(1)} 萬` : (Math.ceil(pw / 100) * 100).toLocaleString()}</b>${p?.heading ? `・📍 往${p.heading}移動` : ''}</div>
         </div>
       </div>
-      <div class="btn-row">${btn('⚔️ 派隊攻擊', 'attack', { id: gr.id }, { cls: 'btn-danger', disabled: !this.game.shelter.hasShelter() })}</div>`;
+      <div class="btn-row">${btn(gr.node ? '⚔️ 派隊攔截' : '⚔️ 派隊攻擊', 'attack', { id: gr.id }, { cls: 'btn-danger', disabled: !this.game.shelter.hasShelter() })}</div>`;
   }
 
   /** v15.19：全服空投的地圖圖示（預告倒數、剩餘時間、守衛數；被搶走的顯示誰拿走） */
@@ -1167,7 +1200,7 @@ export class MapPanel {
     const gr = this.game.state.map.zombieGroups.find((z) => z.id === groupId);
     if (!gr) return;
     this.ui.modal.open({
-      title: `${ALL_ENEMIES[gr.enemyId].icon} ${gr.node ? "屍群佔據路口" : "殭屍群"}`,
+      title: `${ALL_ENEMIES[gr.enemyId].icon} ${gr.node ? "遊蕩屍群" : "殭屍群"}`,
       body: this.zombieBody(gr),
       onAction: (action, data) => { if (action === 'attack') this.attackGroup(data.id); },
     });
@@ -1181,7 +1214,7 @@ export class MapPanel {
     const label = g.zombies.groupLabel(gr);
     openTeamPicker(this.ui, {
       title: `⚔️ 攻擊 ${label}`,
-      intro: helpRow('隊伍會沿道路前往屍群佔據的路口，抵達時自動交戰，再返回避難所。倒下的隊員會受傷，需要休養或使用藥品治療。'),
+      intro: helpRow('隊伍會沿道路前往預計會合的位置攔截屍群，遇到時自動交戰，再返回避難所。屍群途中若合併，會遇到變大的那群；若先被別人擊退，隊伍會撲空返回。倒下的隊員會受傷，需要休養或使用藥品治療。'),
       vehicles: true,
       distanceM: sh ? haversine(sh.lat, sh.lon, gr.lat, gr.lon) : 0,
       trip: {

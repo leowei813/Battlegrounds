@@ -316,6 +316,11 @@ export class EquipmentSystem {
     return this.items.filter((i) => (i.loc || 'store') === 'store' && !this.isWorn(i));
   }
 
+  /** 快速拆解的範圍：倉庫＋在避難所的倖存者背包（不含穿戴中的） */
+  quickItems() {
+    return [...this.storeItems(), ...this.game.survivors.list.filter((sv) => this.game.survivors.atShelter(sv)).flatMap((sv) => this.bagItems(sv))];
+  }
+
   /** 物品倉庫已用格數：每件裝備 1 格，每種材料物品每 9999 個 1 格 */
   storeUsed() {
     return this.storeItems().reduce((s, i) => s + itemSize(i), 0) + this.supplySlots();
@@ -419,8 +424,9 @@ export class EquipmentSystem {
   addItem(item, source = '', members = []) {
     const loc = this.placeFor(item, members);
     if (!loc) {
-      this.game.log(`📦 倉庫與背包都沒有空間，${source}獲得的「${item.name}」被留下了`, 'danger');
-      this.game.toast(`📦 空間不足，「${item.name}」被留下了（擴充倉庫或攜帶更大的背包）`, 'danger');
+      const full = members.length ? '倉庫與背包都沒有空間' : '倉庫已滿';
+      this.game.log(`📦 ${full}，${source}獲得的「${item.name}」被留下了`, 'danger');
+      this.game.toast(`📦 ${full}，「${item.name}」被留下了（${members.length ? '擴充倉庫或攜帶更大的背包' : '拆解裝備或擴充倉庫'}）`, 'danger');
       return false;
     }
     item.loc = loc;
@@ -830,9 +836,9 @@ export class EquipmentSystem {
     return total;
   }
 
-  /** 一次拆解多件倉庫裝備（上鎖、穿戴中或不在倉庫的會略過） */
+  /** 一次拆解多件裝備（倉庫與在避難所的倖存者背包；上鎖、穿戴中或外出隊員身上的會略過） */
   dismantleMany(ids) {
-    const store = new Set(this.storeItems().map((i) => i.id));
+    const store = new Set(this.quickItems().map((i) => i.id));
     const list = [...new Set(ids)].map((id) => this.getItem(id)).filter((it) => it && store.has(it.id) && !it.locked && !this.equippedBy(it.id));
     if (!list.length) return { ok: false, reason: '沒有可拆解的裝備' };
     const gain = {};

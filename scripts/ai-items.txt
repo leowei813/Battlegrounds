@@ -81,14 +81,14 @@ barrett: a Barrett M82 .50 caliber sniper rifle, huge black with a big arrow muz
 [lmg]
 dp28: a DP-28 machine gun with a large flat round pan magazine on top, wooden stock and bipod
 mg3: an MG3 machine gun, long perforated barrel shroud, ammo belt and bipod
-rpk: an RPK machine gun, long AK-style with a drum magazine, wooden stock and bipod
+rpk: an RPK machine gun with a big round drum magazine under the receiver, long barrel, wooden stock and bipod
 ultimax: an Ultimax 100 light machine gun, slim black with a round drum magazine and foregrip
 m249: an M249 light machine gun, black with a green ammo box, ammo belt and bipod
-negev: an IWI Negev light machine gun, short compact black with an ammo pouch and foregrip
+negev: an IWI Negev light machine gun, short compact black with a big square fabric ammo pouch hanging under it, a brass ammo belt and foregrip
 pkm: a PKM machine gun with a skeleton wooden stock, ammo belt box and bipod
 m60: an M60 machine gun, chunky black with a long ammo belt and bipod
 mg4: an HK MG4 machine gun, modern black with top rail sight, ammo box and bipod
-m134: an M134 minigun with six rotating barrels, spade handles and an ammo belt
+m134: a rotary gatling minigun, a thick cluster of six long parallel round barrels held by metal rings, boxy electric motor body, two rear spade handles, hanging brass ammo belt, no shoulder stock and no scope
 [helmet]
 cap: a faded dirty blue baseball cap
 bikeHelmet: a red full-face motorcycle helmet with a scratched visor

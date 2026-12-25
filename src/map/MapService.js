@@ -1,3 +1,4 @@
+import { ZOMBIE_ART } from '../ui/zombieArt.js';
 import { formatDuration } from '../utils/math.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -12,7 +13,8 @@ import { PoiCanvasLayer } from './PoiCanvasLayer.js';
 import { poiIcon, poiIconImg } from './poiIcons.js';
 import { zombieDataUrl } from '../ui/zombieArt.js';
 import { BaseMapLayer } from './BaseMapLayer.js';
-import { lineRises } from './roads.js';
+import { lineRises, nodeLatLon } from './roads.js';
+import { ZombieSpawnSystem } from '../systems/ZombieSpawnSystem.js';
 import { NPC_BASE } from '../config/npcs.js';
 
 /**
@@ -25,11 +27,21 @@ const SHELTER_W = { small: 52, medium: 60, large: 68, huge: 76 };
 const SHELTER_FLAG = { self: '#ffb300', friend: '#66bb6a', neutral: '#4dd0e1', hostile: '#e53935' };
 const shelterIconCache = new Map();
 /** v18.8 地圖事件圖示的寬度 */
+/** 大型、巨型屍群的圖示放大倍率 */
+const ZOMBIE_SCALE = { big: 1.35, huge: 1.7 };
 const ZOMBIE_W = { normal: 40, elite: 48, boss: 58 };
 const MEV_W = { sos: 52, caravan: 54, nest: 54, crash: 56, migrate: 56 };
 
 /** v19.21：事件圖示腳下的光圈（顏色跟著事件種類）；放在圖示外層，動畫不會讓圖示陰影重畫 */
 const halo = (color, im, w = 84) => `<span class="ev-halo" style="--c:${color};top:${im.ay}px;width:${w}px;height:${Math.round(w / 2)}px"></span>`;
+
+const SWORD = '<path d="M9 6l5 1 20 21-5 5L8 12z" fill="#eceff1"/><path d="M9 6l24 25-3 2L8 12z" fill="#90a4ae" stroke="none"/><path d="M26 35l9-10 4 4-9 9z" fill="#ffb74d"/><path d="M35 34l7 7-3 3-7-7z" fill="#8d5a3a"/>';
+const SWORDS = `<svg viewBox="0 0 48 48" width="20" height="20"><g stroke="#1b1412" stroke-width="2.4" stroke-linejoin="round"><g>${SWORD}</g><g transform="matrix(-1 0 0 1 48 0)">${SWORD}</g></g></svg>`;
+/** v19.27：據點上方的警示（siege 屍潮、raid 被攻打），小箭頭指著據點；up 為據點中心到圖示頂端的距離 */
+function baseAlertIcon(kind, text, up) {
+  const ic = kind === 'siege' ? `<img src="${ZOMBIE_ART.walker}" alt="">` : SWORDS;
+  return L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="base-alert" style="bottom:${Math.round(up) + 6}px"><span>${ic}</span>${escapeHtml(text)}</div>` });
+}
 
 export class MapService {
   /**
@@ -54,7 +66,7 @@ export class MapService {
     const b = WORLD_BOUNDS;
     const pad = 0.0025;
     this.map = L.map(this.container, {
-      zoomControl: true, attributionControl: false, minZoom: 14,
+      zoomControl: false, attributionControl: false, minZoom: 14,
       maxBounds: [[b.s - pad, b.w - pad], [b.n + pad, b.e + pad]], maxBoundsViscosity: 1,
     }).setView([lat, lon], 16);
     // v19.23：拉遠時道路事件只顯示小圖示
@@ -169,25 +181,58 @@ export class MapService {
       this.poiLayer.setData(pois.filter((p) => !basePoiIds.has(p.id)), { marked, statusOf: ps ? (p) => ps.view(p) : null });
     }
 
-    const zombieKey = zombieGroups.map((g) => `${g.id}:${g.count}`).join(',');
-    if (zombieKey !== this.zombieKey) this.zombieKey = zombieKey;
-    else return this.renderBases(state, sh);
-    this.layers.zombies.clearLayers();
-    zombieGroups.forEach((g) => {
-      const e = ALL_ENEMIES[g.enemyId];
-      // v18.8：殭屍群改用等距圖示（普通紅光圈、菁英紫光圈、首領戴皇冠），右下角是數量
+    this.renderZombies(zombieGroups);
+    return this.renderBases(state, sh);
+  }
+
+  /** 屍群標記：只更新有變動的（v19.28：屍群會移動、合併，不整批重建） */
+  renderZombies(groups) {
+    this.zombieMarks = this.zombieMarks || new Map();
+    const seen = new Set();
+    let added = false;
+    groups.forEach((g) => {
+      seen.add(g.id);
+      const size = ZombieSpawnSystem.tierOf(g)?.id || '';
+      const key = `${g.count}|${g.boss ? 1 : 0}|${g.elite ? 1 : 0}|${g.enemyId}|${size}`;
+      const old = this.zombieMarks.get(g.id);
+      if (old?.key === key) return;
+      if (old) this.layers.zombies.removeLayer(old.m);
+      // v18.8：等距圖示（普通紅光圈、菁英紫光圈、首領戴皇冠），右下角是數量；大型、巨型屍群放大
       const tier = g.boss ? 'boss' : g.elite ? 'elite' : 'normal';
-      const im = poiIconImg('zombie', tier, ZOMBIE_W[tier]);
+      const im = poiIconImg('zombie', tier, Math.round(ZOMBIE_W[tier] * (ZOMBIE_SCALE[size] || 1)));
       const m = L.marker([g.lat, g.lon], {
         icon: L.divIcon({
-          html: `<div class="zombie-pin ${tier}" title="${escapeHtml(e?.name || '')}">${im.html}<span>${g.count}</span></div>`, className: 'zombie-icon', iconSize: [im.w, im.h], iconAnchor: [im.w / 2, im.ay],
+          html: `<div class="zombie-pin ${tier} ${size}" title="${escapeHtml(ALL_ENEMIES[g.enemyId]?.name || '')}">${im.html}<span>${g.count}</span><i class="zdir"></i></div>`, className: 'zombie-icon', iconSize: [im.w, im.h], iconAnchor: [im.w / 2, im.ay],
         }),
-        zIndexOffset: 500,
+        zIndexOffset: size ? 520 : 500,
       });
       m.on('click', () => bus.emit('ui:openZombie', { groupId: g.id }));
       m.addTo(this.layers.zombies);
+      added = true;
+      this.zombieMarks.set(g.id, { m, key, r: im.w * 0.62, dir: null });
     });
-    return this.renderBases(state, sh);
+    [...this.zombieMarks].forEach(([id, x]) => { if (!seen.has(id)) { this.layers.zombies.removeLayer(x.m); this.zombieMarks.delete(id); } });
+    this.moveZombies(added);
+  }
+
+  /** 屍群沿道路移動：只移動畫面附近的標記，不重畫地圖 */
+  moveZombies(all = false, now = Date.now()) {
+    const z = this.game?.zombies;
+    if (!this.map || !z?.posAt || !this.zombieMarks) return;
+    const box = this.map.getBounds().pad(0.2);
+    this.zombieMarks.forEach((x, id) => {
+      const p = z.posAt(id, now);
+      if (!p || (!all && !box.contains([p.lat, p.lon]) && !box.contains(x.m.getLatLng()))) return;
+      x.m.setLatLng([p.lat, p.lon]);
+      if (!p.leg || x.dir === p.leg.e + p.leg.a) return;
+      const el = x.m.getElement()?.querySelector('.zdir');
+      if (!el) return;
+      const [a, b] = [nodeLatLon(p.leg.a), nodeLatLon(p.leg.b)];
+      const ang = Math.atan2(a.lat - b.lat, (b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180));
+      el.style.transform = `translate(${(Math.cos(ang) * x.r).toFixed(1)}px,${(Math.sin(ang) * x.r).toFixed(1)}px) rotate(${ang.toFixed(3)}rad)`;
+      el.classList.add('on');
+      x.dir = p.leg.e + p.leg.a;
+    });
   }
 
   /**
@@ -226,7 +271,7 @@ export class MapService {
     list.forEach((n) => {
       const v = iv(n);
       L.circle([n.lat, n.lon], {
-        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 1.5, opacity: 0.7, fillColor: '#b71c1c', fillOpacity: 0.17, interactive: false,
+        radius: NPC_BASE.blockM, color: '#b71c1c', weight: 1.2, opacity: 0.4, fillColor: '#b71c1c', fillOpacity: 0.06, interactive: false,
       }).addTo(this.layers.npcs);
       // v18.8：深棕色要塞、黑旗
       const im = poiIconImg('npc', 'base', 64);
@@ -376,21 +421,21 @@ export class MapService {
         .on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
         .bindTooltip(`${{ hostile: '⚔️ 敵對', friend: '🤝 友好', neutral: '👤 中立' }[rel]}・${escapeHtml(p.name)}・${escapeHtml(b.name)}`, { direction: 'top', offset: [0, -d / 2] })
         .addTo(this.layers.others);
-      // 友好玩家正遭到屍潮攻擊：顯示 🧟 圖示與狀況，點擊可協防
+      // 友好玩家正遭到屍潮攻擊：據點上方顯示屍潮波次，點擊可協防
       if (rel === 'friend' && b.siege) {
         const s = b.siege;
         L.marker([b.lat, b.lon], {
-          icon: L.divIcon({ className: 'siege-badge', html: '<span>🧟</span>', iconSize: [26, 26], iconAnchor: [d / 2 + 20, d / 2 + 14] }),
+          icon: baseAlertIcon('siege', `屍潮 ${s.wave}/${s.maxWaves}`, d / 2),
           zIndexOffset: 950,
         }).on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
           .bindTooltip(`🧟 ${escapeHtml(p.name)} 正遭到屍潮攻擊：第 ${s.wave}/${s.maxWaves} 波・剩 ${s.left} 隻・圍牆 ${s.wallPct}%${s.helpers ? `・🛡️ ${s.helpers} 位協防中` : ''}（點擊查看）`, { direction: 'top' })
           .addTo(this.layers.others);
       }
-      // 友好玩家正被 NPC 或玩家攻打：顯示 ⚔️ 圖示
+      // 友好玩家正被 NPC 或玩家攻打：據點上方顯示提示
       const raids = rel === 'friend' ? (b.raids || []).filter((r) => r.at > Date.now()) : [];
       if (raids.length) {
         L.marker([b.lat, b.lon], {
-          icon: L.divIcon({ className: 'siege-badge raid-badge', html: '<span>⚔️</span>', iconSize: [26, 26], iconAnchor: [d / 2 + 20, -d / 2 + 6] }),
+          icon: baseAlertIcon('raid', '被攻打', d / 2 + (b.siege ? 32 : 0)), // 同時有屍潮時往上排，不重疊
           zIndexOffset: 950,
         }).on('click', () => bus.emit('ui:openPlayer', { playerId: p.id }))
           .bindTooltip(`⚔️ ${escapeHtml(p.name)} 的據點正被攻打：${raids.map((r) => `${escapeHtml(r.by)}（約 ${Math.max(1, Math.round((r.at - Date.now()) / 60000))} 分鐘後抵達）`).join('、')}`, { direction: 'top' })

@@ -2,6 +2,8 @@ import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { openPosDef } from './PosDefView.js';
 import { openArena, ARENA_BG } from './ZombieArenaView.js';
 import { ZORDERS } from '../config/zombieArena.js';
+import { HORDE } from '../config/roads.js';
+import { poiIconImg } from '../map/poiIcons.js';
 import { zombieImg } from './zombieArt.js';
 
 /**
@@ -9,6 +11,21 @@ import { zombieImg } from './zombieArt.js';
  * 設定頁可以再看。新增玩法時在 INTROS 最前面加一筆。
  */
 export const INTROS = [
+  {
+    id: 'horde',
+    name: '遊蕩屍群',
+    icon: '🧟',
+    go: (ui) => ui.switchTab('map'),
+    goLabel: '前往地圖',
+    pages: () => {
+      const z = (w, n, c) => `<div>${poiIconImg('zombie', 'normal', w).html.replace(/^<(\w+) /, `<$1 style="width:${w}px;height:auto;max-width:none" `)}<br><b style="color:${c}">×${n}</b></div>`;
+      return [
+        ['🧟 屍群開始移動了', `<div class="fi-icons">${z(64, 12, '#fff')}<div><span style="font-size:40px">➜</span></div>${z(64, 18, '#fff')}</div>`, '<p>地圖上的屍群不再停在路口，會<b>沿著道路緩慢移動</b>，白色箭頭是目前的方向。</p><p>隊伍路上遇到就可能交戰，出發時可以勾選「避開屍群」，會依你經過的時間判斷。</p>'],
+        ['⚠️ 碰在一起會合併', `<div class="fi-icons">${z(56, 12, '#fff')}${z(76, 34, '#ffca28')}${z(96, 52, '#ff8a80')}</div>`, `<p>兩群靠近會合成一群，最多 <b>${HORDE.mergeMax} 隻</b>。</p><ul><li><b>大型屍群</b>（${HORDE.tiers[1].min} 隻以上）與<b>巨型屍群</b>（${HORDE.tiers[0].min} 隻以上）越來越危險，獎勵也更高</li><li>趁還小的時候清掉，或等牠變大再挑戰</li></ul>`],
+        ['⚔️ 派隊攔截', '<div class="fi-icons"><div><span style="font-size:56px">🎯</span></div></div>', '<p>點屍群可以看組成、建議戰力與方向，隊伍會直接前往預計會合的位置。</p><p>途中合併會遇到變大的那群；被別人先擊退就會撲空返回。每 4 小時全圖重新分布。</p>'],
+      ];
+    },
+  },
   {
     id: 'zarena',
     name: '屍鬥大競技場',
