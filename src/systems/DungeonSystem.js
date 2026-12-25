@@ -721,7 +721,11 @@ export class DungeonSystem {
       if (sv.dungeon) {
         delete sv.dungeon;
         const busy = g.state.expeditions.some((e) => (e.memberIds || []).includes(sv.id));
-        if (!busy) sv.status = 'idle';
+        if (!busy) {
+          sv.status = 'idle';
+          const unpacked = g.survivors.unpack([sv]);
+          if (unpacked) g.log(unpacked, 'info');
+        }
       }
     };
     if (!mine?.run) {

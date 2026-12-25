@@ -1,7 +1,7 @@
 /** v15.15：地下城（副本）報告放在「🕳️ 地下城」分頁 */
 export const isDgReport = (r) => r.kind === 'dungeon';
-/** v19.29.1：殭屍競賽與大競技場的報告放在「🏆 競賽」分頁，不算探索 */
-export const isCompReport = (r) => !isDgReport(r) && /^(🧟 殭屍競賽|🏟️ 屍鬥大競技場)/.test(String(r.poiName || ''));
+/** v19.29.1：殭屍競賽、大競技場與陣地防線的報告放在「🏆 競賽」分頁，不算探索 */
+export const isCompReport = (r) => !isDgReport(r) && /^(🧟 殭屍競賽|🏟️ 屍鬥大競技場|🏰 陣地防線)/.test(String(r.poiName || ''));
 /** v18：控制點已移除；舊存檔的控制點報告（遷移時刪除）依名稱判斷 */
 export const isOldCpReport = (r) => !!r.cp || /控制點 #\d+/.test(String(r.poiName || ''));
 

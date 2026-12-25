@@ -59,10 +59,10 @@ function reportsHtml(game, openId, since, openBattle) {
   return list || '<p class="muted">尚無探索報告。</p>';
 }
 
-/** v19.29.1：競賽分頁：殭屍競賽與大競技場 */
+/** v19.29.1：競賽分頁：殭屍競賽、大競技場與陣地防線 */
 function compHtml(game, openId, since) {
   const list = (game.state.reports || []).filter(isCompReport).map((r) => reportCardHtml(game, r, { open: openId === r.id, fresh: (r.at || 0) > since })).join('');
-  return list || '<p class="muted">尚無競賽報告。殭屍競賽與大競技場的名次、獎勵和下注結果都會放在這裡。</p>';
+  return list || '<p class="muted">尚無競賽報告。殭屍競賽、大競技場與陣地防線的名次和獎勵都會放在這裡。</p>';
 }
 
 /** v15.15：地下城分頁：副本的戰鬥報告 */

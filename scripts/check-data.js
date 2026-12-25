@@ -8184,9 +8184,49 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const cp = Array.from({ length: 25 }, (_, i) => ({ id: `c${i}`, at: 5, poiName: i % 2 ? '🧟 殭屍競賽・第 3 屆（補發）' : '🏟️ 屍鬥大競技場・12/25' }));
   const mix = tr([...cp, ...ex, ...dg]);
   assert(mix.filter((r) => r.id[0] === 'c').length === RK && mix.filter((r) => r.id[0] === 'e').length === RK && mix.filter((r) => r.id[0] === 'd').length === 3, '競賽、探索、地下城報告各自保留 20 筆');
+  const { isCompReport: icr } = await import('../src/systems/reportList.js');
+  assert(['🏰 陣地防線守住了（2 連勝）・第 1 / 5 名', '🏰 陣地防線失守・第 3 / 5 名'].every((n) => icr({ poiName: n })) && !icr({ poiName: '超市' }), '陣地防線報告也在競賽分頁');
   const { unreadCounts: uc, unreadCount: ut } = await import('../src/ui/MessageDialog.js');
   const fk = { state: { msgSeen: { reports: 1 }, defenseLog: [], reports: [...cp.slice(0, 3), { id: 'e', at: 5, poiName: '超市' }] } };
   assert(uc(fk).comp === 3 && uc(fk).reports === 1 && ut(fk) === 1, '競賽未讀數獨立，不計入探索與地圖戰報按鈕');
+}
+
+// ---- v19.30：回到避難所後背包放回倉庫 ----
+{
+  const gu = Game.newGame({ playerName: 'UP', classId: 'warrior', lat: 25, lon: 121 });
+  gu.state.map.pois = fillPois([], 25, 121);
+  gu.shelter.establish(gu.state.map.pois.find((p) => gu.shelter.canEstablish(p).ok));
+  const sv = gu.survivors.leader();
+  const st = gu.state;
+  st.resources.wood = 10; st.supplies = {};
+  sv.loadout = { ammo: null, med: null };
+  const it = gu.equipment.generate({ level: 1 }); it.loc = sv.id; gu.equipment.items.push(it);
+  const worn = Object.values(sv.equipment).filter(Boolean).join();
+  sv.bag = { wood: 7, nail: 4 };
+  sv.status = 'exploring';
+  assert(gu.survivors.unpack([sv]) === '' && sv.bag.wood === 7, '在外面時背包不會放回倉庫');
+  const txt = gu.exploration.free({ memberIds: [sv.id], vehicleIds: [] });
+  assert(sv.status === 'idle' && st.resources.wood === 17 && st.supplies.nail === 4 && !Object.keys(sv.bag).length && it.loc === 'store' && Object.values(sv.equipment).filter(Boolean).join() === worn && txt.includes('背包放回倉庫'), '回到避難所後，物資、材料、裝備放回倉庫，身上穿的不動');
+  // 實際跑一趟探索：回家後背包清空，報告有列出
+  const poiU = st.map.pois.map((p) => p.id).find((id) => gu.exploration.validate(id, [sv.id]).ok);
+  sv.bag = { nail: 6 };
+  const nl0 = st.supplies.nail;
+  const go = gu.exploration.start(poiU, [sv.id], 10, false, Date.now());
+  assert(go.ok, `背包測試：出發（${go.reason || ''}）`);
+  gu.exploration.update(go.exp.endAt + 1, { silent: true });
+  for (let i = 0; i < 5 && gu.exploration.list.length; i += 1) gu.exploration.update(Math.max(...gu.exploration.list.map((e) => e.endAt)) + 1, { silent: true });
+  assert(sv.status === 'idle' && !Object.keys(gu.survivors.bagOf(sv)).length && st.supplies.nail >= nl0 + 6, '探索回家後背包清空，材料進倉庫');
+  assert(st.reports.some((r) => (r.events || []).some((x) => String(x).includes('背包放回倉庫'))), '探索報告列出放回倉庫的東西');
+  // 倉庫只剩一點空間：放得下的放回去，其餘留在背包，總數不變
+  const cap = gu.resources.storageCap();
+  st.resources.wood = cap - 3; sv.bag = { wood: 10 };
+  const t2 = gu.survivors.unpack([sv]);
+  assert(st.resources.wood === cap && sv.bag.wood === 7 && t2.includes('其餘留在背包'), '倉庫空間不足時，放不下的留在背包');
+  st.resources.wood = cap + 5;
+  assert(gu.survivors.unpack([sv]) === '' && sv.bag.wood === 7, '倉庫超過上限時不動');
+  it.loc = sv.id; gu.equipment.storeCap = () => 0;
+  gu.survivors.unpack([sv]);
+  assert(it.loc === sv.id, '物品倉庫沒有格子時，裝備留在背包');
 }
 
 // ---- v19.22：全員換裝 ----
