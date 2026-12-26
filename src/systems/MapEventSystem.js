@@ -362,13 +362,14 @@ export class MapEventSystem {
     return r;
   }
 
-  /** 還沒抵達就召回：退回商隊貨款與巢穴出擊次數 */
+  /** 還沒抵達就召回：退回商隊貨款、巢穴出擊次數，以及商隊與屍群遷徙的參加資格（可以再派隊） */
   refund(exp) {
     const m = exp?.mev;
     if (!m || m.done) return;
     m.done = true;
     if (m.type === 'caravan' && m.paid) { this.game.state.player.coins += m.paid; m.events = ['↩️ 沒有抵達商隊，貨款全額退回']; }
     if (m.type === 'nest' && this.st.tries[m.tk || m.id] > 0) this.st.tries[m.tk || m.id] -= 1;
+    if (m.type === 'caravan' || m.type === 'migrate') this.st.used = this.st.used.filter((x) => x !== m.id);
   }
 
   /** 商隊今天的貨（依事件固定） */

@@ -8838,6 +8838,17 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const g0 = ga.mapEvents.guardDef(mg, mg.start).power;
   const g1 = ga.mapEvents.guardDef(mg, mg.end - 1).power;
   assert(g1 > g0 && Math.abs(g1 / g0 - MG.migrateGrow) < 0.1, `屍群遷徙越晚越強（${g0} → ${g1}）`);
+  // v19.30：還沒抵達就召回，參加資格要退回，可以再派隊
+  {
+    const r0 = ga.mapEvents.start(mg.id, ids(ga), {}, mg.start + 10000);
+    assert(r0.ok && ga.mapEvents.st.used.includes(mg.id), `屍群遷徙：出發（${r0.reason || ''}）`);
+    assert(ga.exploration.recall(r0.exp.id, mg.start + 20000).ok && !ga.mapEvents.st.used.includes(mg.id) && !ga.mapEvents.usedUp(mg, mg.start + 20000), '屍群遷徙：還沒打就召回，不算參加過');
+    ga.exploration.update(r0.exp.endAt + 1, { silent: true });
+    heal(ga);
+    ga.mapEvents.st.used.push('cvx');
+    ga.mapEvents.refund({ mev: { id: 'cvx', type: 'caravan', paid: 0 } });
+    assert(!ga.mapEvents.st.used.includes('cvx'), '流浪商隊：還沒抵達就召回，可以再派隊');
+  }
   const rm = ga.mapEvents.start(mg.id, ids(ga), {}, mg.start + 60000);
   assert(rm.ok && /@/.test(rm.exp.poiId) && !ga.mapEvents.start(mg.id, ids(ga), {}, mg.start + 60000).ok, '屍群遷徙：自動算出攔截點，每人攔截一次');
   ga.exploration.update(rm.exp.startAt + rm.exp.travelMs + 1, { silent: true });
