@@ -8180,6 +8180,78 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(out.filter((r) => r.kind !== 'dungeon').length === RK && out.find((r) => r.kind !== 'dungeon').id === 'e0', '探索報告保留最新 20 筆');
   const many = tr(Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, kind: 'dungeon' })));
   assert(many.length === RK && many[0].id === 'd0', '地下城報告也最多保留最新 20 筆');
+  // v19.30：競賽報告獨立，不佔探索的份數與未讀數
+  const cp = Array.from({ length: 25 }, (_, i) => ({ id: `c${i}`, at: 5, poiName: i % 2 ? '🧟 殭屍競賽・第 3 屆（補發）' : '🏟️ 屍鬥大競技場・12/25' }));
+  const mix = tr([...cp, ...ex, ...dg]);
+  assert(mix.filter((r) => r.id[0] === 'c').length === RK && mix.filter((r) => r.id[0] === 'e').length === RK && mix.filter((r) => r.id[0] === 'd').length === 3, '競賽、探索、地下城報告各自保留 20 筆');
+  const { isCompReport: icr } = await import('../src/systems/reportList.js');
+  assert(['🏰 陣地防線守住了（2 連勝）・第 1 / 5 名', '🏰 陣地防線失守・第 3 / 5 名'].every((n) => icr({ poiName: n })) && !icr({ poiName: '超市' }), '陣地防線報告也在競賽分頁');
+  const { unreadCounts: uc, unreadCount: ut } = await import('../src/ui/MessageDialog.js');
+  const fk = { state: { msgSeen: { reports: 1 }, defenseLog: [], reports: [...cp.slice(0, 3), { id: 'e', at: 5, poiName: '超市' }] } };
+  assert(uc(fk).comp === 3 && uc(fk).reports === 1 && ut(fk) === 1, '競賽未讀數獨立，不計入探索與地圖戰報按鈕');
+}
+
+// ---- v19.30：其他玩家的隊伍路線與狀態 ----
+{
+  const { shortPath, pathLength: plen } = await import('../src/map/routing.js');
+  const { cleanPlayer: cpl, WorldSync: WSy } = await import('../src/multiplayer/WorldSync.js');
+  const { tripProgress: tpg } = await import('../src/systems/ExplorationSystem.js');
+  const zig = Array.from({ length: 60 }, (_, i) => ({ lat: 25 + i * 0.0002, lon: 121 + (i % 7) * 0.0001 }));
+  const sp = shortPath(zig, 40);
+  assert(sp.length === 40 && sp[0].lat === zig[0].lat && sp[39].lat === zig[59].lat && plen(sp) > plen(zig) * 0.9 && shortPath(zig.slice(0, 5)).length === 5, '路線精簡：保留起點終點與形狀');
+  const gw = Game.newGame({ playerName: 'TP', classId: 'warrior', lat: 25, lon: 121 });
+  gw.state.map.pois = fillPois([], 25, 121);
+  gw.shelter.establish(gw.state.map.pois.find((p) => gw.shelter.canEstablish(p).ok));
+  const ld = gw.survivors.leader();
+  const far = gw.state.map.pois.map((p) => ({ p, n: gw.exploration.plan(p, [ld], 5, Date.now(), []).path.length })).sort((a, b) => b.n - a.n)[0];
+  assert(far.n > 20, `有超過 20 個轉折點的路線（${far.n}）`);
+  const go = gw.exploration.start(far.p.id, [ld.id], 5, false, Date.now());
+  assert(go.ok, `路線測試：出發（${go.reason || ''}）`);
+  const pres = JSON.parse(JSON.stringify(WSy.prototype.presence.call({ game: gw, identity: () => ({ id: 'me', token: 't' }) })));
+  const seen = (tr) => { const c = cpl({ ...pres, id: 'zz', trips: [tr] }).trips[0]; const q = tpg(c, c.startAt + c.travelMs + 1000); return Math.abs(q.pos.lat - far.p.lat) + Math.abs(q.pos.lon - far.p.lon); };
+  assert(seen(pres.trips[0]) < 1e-4, '其他玩家的地圖上，隊伍搜索時就在目的地');
+  assert(seen({ ...pres.trips[0], path: go.exp.path.slice(0, 20) }) < 1e-4, '對方還是舊版（路線被截斷）時也補到目的地');
+  go.exp.kind = 'bz';
+  const pb = WSy.prototype.presence.call({ game: gw, identity: () => ({ id: 'me', token: 't' }) });
+  assert(cpl({ ...pb, id: 'zz' }).trips[0].act === 'bz' && !cpl({ ...pb, id: 'zz' }).trips[0].kind, '封鎖區的隊伍標出正在做什麼');
+}
+
+// ---- v19.30：回到避難所後背包放回倉庫 ----
+{
+  const gu = Game.newGame({ playerName: 'UP', classId: 'warrior', lat: 25, lon: 121 });
+  gu.state.map.pois = fillPois([], 25, 121);
+  gu.shelter.establish(gu.state.map.pois.find((p) => gu.shelter.canEstablish(p).ok));
+  const sv = gu.survivors.leader();
+  const st = gu.state;
+  st.resources.wood = 10; st.supplies = {};
+  sv.loadout = { ammo: null, med: null };
+  const it = gu.equipment.generate({ level: 1 }); it.loc = sv.id; gu.equipment.items.push(it);
+  const worn = Object.values(sv.equipment).filter(Boolean).join();
+  sv.bag = { wood: 7, nail: 4 };
+  sv.status = 'exploring';
+  assert(gu.survivors.unpack([sv]) === '' && sv.bag.wood === 7, '在外面時背包不會放回倉庫');
+  const txt = gu.exploration.free({ memberIds: [sv.id], vehicleIds: [] });
+  assert(sv.status === 'idle' && st.resources.wood === 17 && st.supplies.nail === 4 && !Object.keys(sv.bag).length && it.loc === 'store' && Object.values(sv.equipment).filter(Boolean).join() === worn && txt.includes('背包放回倉庫'), '回到避難所後，物資、材料、裝備放回倉庫，身上穿的不動');
+  // 實際跑一趟探索：回家後背包清空，報告有列出
+  const poiU = st.map.pois.map((p) => p.id).find((id) => gu.exploration.validate(id, [sv.id]).ok);
+  sv.bag = { nail: 6 };
+  const nl0 = st.supplies.nail;
+  const go = gu.exploration.start(poiU, [sv.id], 10, false, Date.now());
+  assert(go.ok, `背包測試：出發（${go.reason || ''}）`);
+  gu.exploration.update(go.exp.endAt + 1, { silent: true });
+  for (let i = 0; i < 5 && gu.exploration.list.length; i += 1) gu.exploration.update(Math.max(...gu.exploration.list.map((e) => e.endAt)) + 1, { silent: true });
+  assert(sv.status === 'idle' && !Object.keys(gu.survivors.bagOf(sv)).length && st.supplies.nail >= nl0 + 6, '探索回家後背包清空，材料進倉庫');
+  assert(st.reports.some((r) => (r.events || []).some((x) => String(x).includes('背包放回倉庫'))), '探索報告列出放回倉庫的東西');
+  // 倉庫只剩一點空間：放得下的放回去，其餘留在背包，總數不變
+  const cap = gu.resources.storageCap();
+  st.resources.wood = cap - 3; sv.bag = { wood: 10 };
+  const t2 = gu.survivors.unpack([sv]);
+  assert(st.resources.wood === cap && sv.bag.wood === 7 && t2.includes('其餘留在背包'), '倉庫空間不足時，放不下的留在背包');
+  st.resources.wood = cap + 5;
+  assert(gu.survivors.unpack([sv]) === '' && sv.bag.wood === 7, '倉庫超過上限時不動');
+  it.loc = sv.id; gu.equipment.storeCap = () => 0;
+  gu.survivors.unpack([sv]);
+  assert(it.loc === sv.id, '物品倉庫沒有格子時，裝備留在背包');
 }
 
 // ---- v19.22：全員換裝 ----
@@ -8322,6 +8394,16 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(gz.state.stats.bzExtracts === 1, '封鎖區撤離成功計入本週目標統計');
   // 21:00 的封鎖區：手動撤離、追擊戰失敗丟一半
   heal();
+  // v19.30：還沒抵達就召回：不算用掉、路上不會搜刮，可以再派
+  {
+    const r0 = bz.start(ids, {}, z21.start + 1000);
+    r0.exp.travelMs = 60 * 60000; // 路程拉長，確認回程不會被當成搜刮
+    r0.exp.endAt = z21.start + 4 * 3600000;
+    assert(r0.ok && gz.exploration.recall(r0.exp.id, z21.start + 40 * 60000).ok && !bz.used(z21) && !bz.myTeam(z21) && bz.canEnter(z21, z21.start + 60000).ok, '封鎖區：還沒抵達就召回，可以再派隊');
+    gz.exploration.update(r0.exp.endAt + 1, { silent: true });
+    assert(!gz.state.expeditions.length && r0.exp.bz.round === 0 && gz.state.reports[0].recalled && !Object.keys(gz.state.reports[0].resources).length, '封鎖區：半路召回的隊伍沒有搜刮收穫');
+    heal();
+  }
   const r2 = bz.start(ids, {}, z21.start + 60000);
   const e2 = r2.exp;
   const a2 = e2.startAt + e2.travelMs;
@@ -8766,6 +8848,17 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const g0 = ga.mapEvents.guardDef(mg, mg.start).power;
   const g1 = ga.mapEvents.guardDef(mg, mg.end - 1).power;
   assert(g1 > g0 && Math.abs(g1 / g0 - MG.migrateGrow) < 0.1, `屍群遷徙越晚越強（${g0} → ${g1}）`);
+  // v19.30：還沒抵達就召回，參加資格要退回，可以再派隊
+  {
+    const r0 = ga.mapEvents.start(mg.id, ids(ga), {}, mg.start + 10000);
+    assert(r0.ok && ga.mapEvents.st.used.includes(mg.id), `屍群遷徙：出發（${r0.reason || ''}）`);
+    assert(ga.exploration.recall(r0.exp.id, mg.start + 20000).ok && !ga.mapEvents.st.used.includes(mg.id) && !ga.mapEvents.usedUp(mg, mg.start + 20000), '屍群遷徙：還沒打就召回，不算參加過');
+    ga.exploration.update(r0.exp.endAt + 1, { silent: true });
+    heal(ga);
+    ga.mapEvents.st.used.push('cvx');
+    ga.mapEvents.refund({ mev: { id: 'cvx', type: 'caravan', paid: 0 } });
+    assert(!ga.mapEvents.st.used.includes('cvx'), '流浪商隊：還沒抵達就召回，可以再派隊');
+  }
   const rm = ga.mapEvents.start(mg.id, ids(ga), {}, mg.start + 60000);
   assert(rm.ok && /@/.test(rm.exp.poiId) && !ga.mapEvents.start(mg.id, ids(ga), {}, mg.start + 60000).ok, '屍群遷徙：自動算出攔截點，每人攔截一次');
   ga.exploration.update(rm.exp.startAt + rm.exp.travelMs + 1, { silent: true });
@@ -9474,6 +9567,11 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
     if (!r || !r.svg.includes('#1E1E24') || !r.svg.includes('<linearGradient') || /<text/.test(r.svg) || !(r.ay > 0 && r.ay <= 1)) bad += `${t}/${sz} `;
   }));
   assert(!bad, `事件圖示和建築同風格：深色外框、漸層、沒有文字（${bad || '全部正常'}）`);
+  const { pathDir } = await import('../src/ui/EventModeView.js');
+  const o0 = { lat: 25, lon: 121 };
+  const dirs = [[0, 1], [-1, 0], [0, -1], [1, 0]].map(([y, x]) => pathDir([o0, { lat: 25 + y * 0.01, lon: 121 + x * 0.01 }]));
+  const pics = new Set([0, 4, 8, 12].map((dir) => poiIconImg('mev', 'migrate', 56, { dir }).html));
+  assert(dirs.join() === '0,4,8,12' && pathDir() === 0 && pics.size === 4, `屍群遷徙的箭頭朝移動方向（東南西北 ${dirs.join('、')}）`);
   const im = poiIconImg('zombie', 'boss', 58);
   assert(im && im.w === 58 && im.h > 0 && im.ay > 0 && im.ay <= im.h && /^<img /.test(im.html), '地圖標記圖片：寬度固定、錨點在地面');
   // NPC 據點：要塞的圍牆是深棕色、旗子是黑色（和玩家據點分開）
@@ -10316,6 +10414,11 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   await pA.pdef.settle(tB);
   const repP = pA.pdef.report(dayP);
   assert(repP && repP.day === dayP && pA.pdef.state.day === dayP && repP.rank.length === 2, '陣地防線：20:00 後第一位上線的玩家寫入戰報');
+  const { battleSlots } = await import('../src/ui/posDefReplay.js');
+  const bs0 = battleSlots(repP, {});
+  const nowSl = { ...pA.pdef.state.slots, '6,0': { t: 'mg', lv: 5 } };
+  assert(Object.keys(bs0).length && Object.keys(bs0).join() === Object.keys(repP.facHp).join() && !battleSlots(repP, nowSl)['6,0'] && Object.entries(bs0).every(([k, f]) => f.t === repP.slots[k][0] && f.lv === repP.slots[k][1]), '陣地防線：重播用開戰當下的設施與等級');
+  assert(!battleSlots({ facHp: repP.facHp }, nowSl)['6,0'], '陣地防線：舊戰報重播排除戰後新建的設施');
   await syncP();
   await pB.pdef.settle(tB);
   assert(JSON.stringify(pB.pdef.report(dayP)) === JSON.stringify(repP), '陣地防線：其他玩家讀到同一份戰報');
@@ -10341,6 +10444,17 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(sc2.x[4][0] === 360 && sc2.y[4][0] === 40 && sc2.y[4][2] === Math.round((2.5 / 4.5) * 400) && Math.abs(rk2.reduce((t, x) => t + x[2], 0) - 1000) <= 3, '陣地防線：捐獻 400、戰果 200、建築 400 依佔比分配，受損的設施算一半');
   const rk3 = PDS.rankOf([['p1', ['甲', 50, 0, 0, [], 'x']]], {}, { facDmg: {}, cardDmg: {} });
   assert(rk3[0][2] === 1000, '陣地防線：沒有人有戰果與建築時，捐獻佔全部分數');
+  // v19.30：戰術卡有發動就加戰果分、下一場暫時名次
+  const cd2 = (k, trig) => PSIM.simulate({ day: dayP, slots: sl2, wallLv: 3, base: {}, streak: 0, players: 2, cards: [{ pid: 'y', k, trig, lane: 'M' }] });
+  assert([['repair', 10], ['flare', 10], ['barrier', 10], ['heli', 15], ['mortar', 15], ['rearm', 15], ['lure', 20], ['gas', 20], ['airmg', 20], ['season', 20]].every(([k, n]) => cd2(k, 'w1').cardPts.y === n), '陣地防線：每種戰術卡發動後都依稀有度加分');
+  const e2 = [['p1', ['甲', 9000, 0, 0, [], 'x']], ['p2', ['乙', 1000, 1, 0, [], 'y']]];
+  const sr = cd2('barrier', 'w1');
+  const rowY = (r) => PDS.rankOf(e2, sl2, r).find((x) => x[0] === 'y');
+  assert(rowY(sr)[4][1] === rowY({ ...sr, cardPts: {} })[4][1] + 10 && rowY(sr)[2] === rowY({ ...sr, cardPts: {} })[2] + 10, '陣地防線：戰術卡加分另外加在戰果與總分');
+  const strong = PSIM.simulate({ day: dayP, slots: {}, wallLv: 20, base: {}, streak: 0, players: 0, cards: [] });
+  assert(!Object.keys(strong.cardPts).length, '陣地防線：沒有發動戰術卡就沒有加分');
+  const nx2 = PDS.rankOf(e2, sl2, {}, {}, false);
+  assert(nx2.every((x) => x[4][1] === 0 && x[2] === x[4][0] + x[4][2] && x[4][0] <= 400), '陣地防線：還沒開戰的暫時名次只算捐獻與建築');
   // 存檔遷移
   const mgP = SaveManager.migrate({ version: 58 });
   assert(mgP.pdef && typeof mgP.pdef === 'object', '遷移：陣地防線存檔欄位');

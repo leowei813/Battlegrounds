@@ -1,6 +1,6 @@
 import { BROADCAST, bcRallyMul } from '../config/broadcast.js';
 import { AssistSystem, ASSIST_TRAVEL_MUL } from './AssistSystem.js';
-import { pathLength, pointAlong } from '../map/routing.js';
+import { pathLength, pointAlong, shortPath } from '../map/routing.js';
 import { uid, pick, randInt } from '../utils/math.js';
 import { haversine, formatDuration } from '../utils/math.js';
 import { NPC_REWARD_MUL, RALLY_SHARE_FLOOR, RALLY_XP } from '../config/npcs.js';
@@ -187,7 +187,7 @@ export class RallySystem {
         this.abort(r.exp);
         return { ok: false, reason: '沒有路可以到集結點' };
       }
-      const path = route?.length > 1 ? route.slice(0, 20) : [from, home];
+      const path = route?.length > 1 ? shortPath(route, 20) : [from, home];
       const dist = Math.round(pathLength(path));
       const rate = r.exp.distanceM > 0 && r.exp.travelMs > 0 ? r.exp.travelMs / r.exp.distanceM : g.exploration.walkRate(r.exp);
       r.exp.rallyHome = { lat: home.lat, lon: home.lon };
@@ -230,7 +230,7 @@ export class RallySystem {
       // v18.4：廣播塔 Lv15 集結全隊戰力加成
       ...(bcRallyMul(this.level()) > 1 ? { boost: 1, boostMul: bcRallyMul(this.level()) } : {}),
       // v12.1：集結點（發起人的避難所）與部隊從集結點前往目標的路線
-      home: { lat: sh.lat, lon: sh.lon }, ...(dep.exp.path?.length > 2 ? { path: dep.exp.path.slice(0, 20) } : {}),
+      home: { lat: sh.lat, lon: sh.lon }, ...(dep.exp.path?.length > 2 ? { path: shortPath(dep.exp.path, 20) } : {}),
       teams: [{ player: me, name: g.state.player.name || '倖存者', units: this.units(memberIds), at: now, travelMs: dep.exp.travelMs || 0, from: { lat: sh.lat, lon: sh.lon }, arriveAt: now }],
     };
     const r = await g.shared.update('rally', id, (d) => (d ? { fail: '編號重複，請再試一次' } : { data }), { lat: sh.lat, lon: sh.lon }).finally(() => this.busy.delete(id));

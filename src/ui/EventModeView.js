@@ -22,6 +22,14 @@ const zoneTag = (lat, lon) => { const z = zoneAt(lat, lon); return `<span class=
 const hm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const wd = (t) => '日一二三四五六'[new Date(t).getDay()];
 
+/** 路線在畫面上的方向（0～15；0＝右、4＝下），給屍群遷徙的箭頭用；沒有路線＝0 */
+export function pathDir(path) {
+  if (!path?.[1]) return 0;
+  const [a, b] = path;
+  const x = (b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180);
+  return (Math.round(Math.atan2(a.lat - b.lat, x) / (Math.PI / 8)) + 16) % 16;
+}
+
 /** 地圖圖示資料：屍王、封鎖區、限時事件（dim：自己的次數用完，圖示變淡；次數恢復後變回原色） */
 export function eventPins(game, now = Date.now()) {
   const out = [];
@@ -53,14 +61,14 @@ export function eventPins(game, now = Date.now()) {
     if (e.type === 'crash' || e.type === 'sos') label = `${T.name}・建議 ${fmtWan(game.mapEvents.guardDef(e, now).power)}・${left}`;
     if (e.type === 'migrate') ({ lat, lon } = game.mapEvents.migratePos(e, now));
     out.push({
-      kind: 'mev', type: e.type, id: e.id, lat, lon, dim: game.mapEvents.usedUp(e, now), icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path } : {}),
+      kind: 'mev', type: e.type, id: e.id, lat, lon, dim: game.mapEvents.usedUp(e, now), icon: T.icon, color: T.color, label, ...(e.path ? { path: e.path, dir: pathDir(e.path) } : {}),
     });
   });
   // v18.4：廣播塔情報：即將出現的事件
   (game.mapEvents?.upcoming?.(now) || []).forEach((e) => {
     const T = MAP_EVENT_TYPES[e.type];
     out.push({
-      kind: 'mev', type: e.type, id: e.id, lat: e.lat, lon: e.lon, icon: T.icon, color: T.color, label: `${T.name}・⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後出現`,
+      kind: 'mev', type: e.type, id: e.id, lat: e.lat, lon: e.lon, dir: pathDir(e.path), icon: T.icon, color: T.color, label: `${T.name}・⏳ ${Math.max(1, Math.ceil((e.start - now) / 60000))} 分後出現`,
     });
   });
   // v18.1：進行中的委託目的地

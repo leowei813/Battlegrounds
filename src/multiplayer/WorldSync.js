@@ -4,6 +4,12 @@ import { bus } from '../core/EventBus.js';
 import { sha256 } from '../utils/sha256.js';
 import { uid } from '../utils/math.js';
 import { MAX_ASSIST_DPS } from '../systems/AssistSystem.js';
+import { shortPath } from '../map/routing.js';
+
+/** 隊伍路線公開的最多點數（超過時精簡，保留起點與終點） */
+const TRIP_PATH_MAX = 40;
+/** 其他玩家看得到隊伍在做什麼（地圖標籤用） */
+const TRIP_ACTS = ['bz', 'drop', 'boss', 'mev', 'rev', 'cm', 'hunt', 'raid', 'infect'];
 
 /** 上傳／下載間隔 */
 const SYNC_MS = 30000;
@@ -21,6 +27,12 @@ export const WORLD_EVT = 'world:updated';
 
 const finite = (v) => Number.isFinite(v);
 const validPoint = (p) => p && finite(p.lat) && finite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+
+/** 對方還沒更新、上傳的路線被截斷時：補上終點，隊伍才不會停在半路 */
+const wholePath = (path, to) => {
+  const e = path[path.length - 1];
+  return Math.abs(e.lat - to.lat) + Math.abs(e.lon - to.lon) > 1e-4 ? [...path, { lat: to.lat, lon: to.lon }] : path;
+};
 
 /** 下載資料也要驗證（Supabase 後端不會替我們清理玩家上傳的內容） */
 /** 屍潮狀況（只有正在被攻擊時才有） */
@@ -132,7 +144,9 @@ export function cleanPlayer(p) {
     && finite(t.startAt) && finite(t.endAt) && t.endAt > t.startAt)
     .map((t) => ({
       from: t.from, to: t.to, startAt: t.startAt, endAt: t.endAt,
-      ...(Array.isArray(t.path) && t.path.length >= 2 && t.path.every(validPoint) ? { path: t.path.slice(0, 20) } : {}),
+      ...(Array.isArray(t.path) && t.path.length >= 2 && t.path.every(validPoint) ? { path: wholePath(t.path.slice(0, TRIP_PATH_MAX), t.to) } : {}),
+      ...(Array.isArray(t.backPath) && t.backPath.length >= 2 && t.backPath.every(validPoint) && finite(t.backMs) ? { backPath: t.backPath.slice(0, TRIP_PATH_MAX), backMs: t.backMs } : {}),
+      ...(TRIP_ACTS.includes(t.act) ? { act: t.act } : {}),
       travelMs: finite(t.travelMs) ? t.travelMs : 0, searchMs: finite(t.searchMs) ? t.searchMs : t.endAt - t.startAt,
       members: finite(t.members) ? Math.min(10, Math.max(1, t.members)) : 1, target: String(t.target || '').slice(0, 40),
       id: String(t.id || '').slice(0, 40), level: finite(t.level) ? Math.min(60, Math.max(1, Math.round(t.level))) : 1,
@@ -304,7 +318,10 @@ export class WorldSync {
           id: ex.id, ...(ex.defeated ? { defeated: true } : {}), level: members.length ? Math.round(members.reduce((s, m) => s + m.level, 0) / members.length) : 1,
           from: ex.from, to: { lat: poi.lat, lon: poi.lon }, startAt: ex.startAt, endAt: ex.endAt,
           travelMs: ex.travelMs, searchMs: ex.searchMs, members: ex.memberIds.length, target: poi.name,
-          ...(ex.path?.length > 2 ? { path: ex.path.slice(0, 20) } : {}),
+          ...(ex.path?.length > 2 ? { path: shortPath(ex.path, TRIP_PATH_MAX) } : {}),
+          // 連續探索：回程直接回避難所，和去程不同路線
+          ...(ex.backPath?.length >= 2 && !ex.defeated ? { backPath: shortPath(ex.backPath, TRIP_PATH_MAX), backMs: ex.backMs || 0 } : {}),
+          ...(TRIP_ACTS.includes(ex.kind) && !ex.defeated ? { act: ex.kind } : {}),
           ...(ex.kind === 'assist' && !ex.defeated ? { kind: 'assist' } : {}),
           ...(ex.kind === 'explore' ? { kind: ex.kind } : {}),
           // 集結：其他玩家依集結的實際交戰時間計算返程（對方離線、還沒結算時也能正確顯示）

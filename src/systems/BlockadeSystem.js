@@ -141,7 +141,7 @@ export class BlockadeSystem {
 
   /** 自己在這個封鎖區的隊伍 */
   myTeam(z) {
-    return this.game.state.expeditions.find((e) => e.kind === 'bz' && e.bz?.id === z.id) || null;
+    return this.game.state.expeditions.find((e) => e.kind === 'bz' && e.bz?.id === z.id && !e.recalled) || null;
   }
 
   canEnter(z, now = Date.now()) {
@@ -315,6 +315,14 @@ export class BlockadeSystem {
     b.exitAt = at;
     b.exitWhy = why;
     b.log.unshift(`🚁 開始撤離：${why}`);
+  }
+
+  /** v19.30：還沒抵達就召回：退回這次開放的派隊機會，路上也不會有搜刮與戰鬥 */
+  refund(exp) {
+    const b = exp?.bz;
+    if (!b || b.done) return;
+    b.done = true;
+    this.st.used = this.st.used.filter((x) => x !== b.id);
   }
 
   /** 手動撤離（召回） */

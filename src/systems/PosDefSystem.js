@@ -722,9 +722,9 @@ export class PosDefSystem {
 
   /**
    * 貢獻名次：每場總分 1,000，捐獻、戰果（設施與戰術卡的傷害）、在場建築（等級加總，受損算一半）各依佔比分配。
-   * 某一項全場都沒有人有分數時，由其他項目按比例補上。每列 [短碼, 名字, 總分, 擊殺, [捐獻, 戰果, 建築]]
+   * 某一項全場都沒有人有分數時，由其他項目按比例補上。有發動的戰術卡另外加固定的戰果分。每列 [短碼, 名字, 總分, 擊殺, [捐獻, 戰果, 建築]]
    */
-  static rankOf(entries, slots, r, killsBy = {}) {
+  static rankOf(entries, slots, r, killsBy = {}, fill = true) {
     const dmg = {};
     const own = {};
     const add = (o, k, n) => { if (k) o[k] = (o[k] || 0) + n; };
@@ -737,7 +737,8 @@ export class PosDefSystem {
     const all = W.reduce((t, w) => t + w, 0);
     const on = W.reduce((t, w, i) => t + (sum[i] > 0 ? w : 0), 0) || 1;
     return rows.map((x) => {
-      const p = x.v.map((n, i) => (sum[i] > 0 ? Math.round((n / sum[i]) * W[i] * (all / on)) : 0));
+      const p = x.v.map((n, i) => (sum[i] > 0 ? Math.round((n / sum[i]) * W[i] * (fill ? all / on : 1)) : 0));
+      p[1] += r.cardPts?.[x.bh] || 0;
       return [x.bh, x.name, p[0] + p[1] + p[2], killsBy[x.bh] || 0, p];
     }).sort((p, q) => q[2] - p[2] || q[4][0] - p[4][0]);
   }
@@ -763,6 +764,8 @@ export class PosDefSystem {
     const out = {
       day, held: r.held, total: r.total, kills: r.kills, wallStart: r.wallStart, wallEnd: r.wallEnd, wallMax: r.wallMax, streak: s.streak,
       players: entries.length, waves: r.waves, facKills: r.facKills, smashed: r.smashed, facHp: r.facHp, broke: r.broke, damaged, plan: r.plan, rank, events: r.events, wallLv: s.wall.lv,
+      // 開戰當下的設施（觀戰與重播用，之後新建、升級的不會混進來）：[種類, 等級, 進化, 受損]
+      slots: Object.fromEntries(Object.entries(s.slots).map(([k, f]) => [k, [f.t, f.lv || 1, f.br || '', f.dmg ? 1 : 0]])),
     };
     while (JSON.stringify(out).length > 15000 && out.events.length > 10) out.events = out.events.filter((e, i) => e[3] === 'boss' || e[3] === 'lose' || i % 2 === 0).slice(0, out.events.length - 5);
     while (JSON.stringify(out).length > 15000 && out.rank.length > 20) out.rank = out.rank.slice(0, out.rank.length - 10);
@@ -810,6 +813,11 @@ export class PosDefSystem {
     } finally {
       this.settling = false;
     }
+  }
+
+  /** 下一場目前的暫時名次：只有捐獻與建築，戰果開戰後才有 */
+  nextRank(now = Date.now()) {
+    return PosDefSystem.rankOf(Object.entries(this.contrib(PosDefSystem.cycle(now))), this.state.slots, {}, {}, false);
   }
 
   /** 我在某晚的名次與分數 */

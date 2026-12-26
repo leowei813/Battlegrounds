@@ -2,7 +2,7 @@ import { AssistSystem } from './AssistSystem.js';
 import { BASE_SIZES } from '../config/civilization.js';
 import { HOME_DEFENSE_DOWN } from '../config/enemies.js';
 import { RESOURCE_KEYS } from '../config/constants.js';
-import { planRoute, crossings, pathLength } from '../map/routing.js';
+import { planRoute, crossings, pathLength, shortPath } from '../map/routing.js';
 import { roadRoute } from '../map/roads.js';
 import { NPC_BASE } from '../config/npcs.js';
 import {
@@ -91,7 +91,7 @@ export class TerritorySystem {
         // 行軍路線與時間：友好玩家的地圖上也會畫出 NPC 部隊
         out.push({
           by: `NPC「${n.name}」`, kind: 'npc', at: t.startAt + t.travelMs, npc: n.name, level: n.level,
-          from: t.from, startAt: t.startAt, ...(t.path?.length >= 2 ? { path: t.path.slice(0, 20) } : {}),
+          from: t.from, startAt: t.startAt, ...(t.path?.length >= 2 ? { path: shortPath(t.path, 20) } : {}),
         });
       }
     });

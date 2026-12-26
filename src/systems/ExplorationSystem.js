@@ -921,6 +921,7 @@ export class ExplorationSystem {
     // v17.3：封鎖區內的隊伍：召回＝撤離（要打追擊戰）；屍王還沒交戰就召回：退回出擊次數
     if (exp.kind === 'bz' && exp.bz && now >= exp.startAt + (exp.travelMs || 0)) return this.game.blockade.extract(exp, now);
     if (exp.kind === 'boss') this.game.worldBoss?.refund(exp);
+    if (exp.kind === 'bz') this.game.blockade?.refund(exp);
     if (exp.kind === 'mev') this.game.mapEvents?.refund(exp);
     if (exp.kind === 'rev') this.game.roadEvents?.refund(exp);
     if (exp.kind === 'cm') this.game.commissions?.refund(exp);
@@ -968,6 +969,12 @@ export class ExplorationSystem {
       const m = this.game.survivors.get(id);
       // 副本中的倖存者（17:50 召回後還在回家路上）不改回在家
       if (m && m.status === 'exploring' && !m.dungeon) m.status = 'idle';
+    });
+    // v19.30：先把背包裡的東西放回倉庫，再自動補給
+    const unpacked = this.game.survivors.unpack(exp.memberIds.map((id) => this.game.survivors.get(id)).filter(Boolean));
+    if (unpacked) this.game.log(unpacked, 'info');
+    exp.memberIds.forEach((id) => {
+      const m = this.game.survivors.get(id);
       // 回到避難所：依自動補給設定從倉庫補貨
       const got = m && this.game.survivors.autoResupply(m);
       if (got) this.game.log(`🔄 ${m.name} 回到避難所，自動補給 ${got}`, 'info');
@@ -975,6 +982,7 @@ export class ExplorationSystem {
     this.game.vehicles.release(exp.vehicleIds || []);
     // 指定給這支小隊的載具：先回到可出車狀態（接著再出門時一起出車；小隊結束則歸還車庫）
     this.game.vehicles.unreserve(exp.nextVehicleIds || []);
+    return unpacked;
   }
 
   /** 小隊下一次出門使用的載具：目前的載具 + 指定的載具 */
@@ -1219,7 +1227,7 @@ export class ExplorationSystem {
         }
         this.game.state.expeditions = this.list.filter((e) => e.id !== exp.id);
         const report = this.game.combat.within(exp, () => (exp.kind === 'rally' ? this.game.rally.report(exp)
-          : exp.kind === 'bz' && !exp.defeated ? this.game.blockade.report(exp)
+          : exp.kind === 'bz' && !exp.defeated && !exp.recalled ? this.game.blockade.report(exp)
           : exp.kind === 'mev' && !exp.defeated && !(exp.recalled && !exp.mev?.ok) ? this.game.mapEvents.report(exp)
           : exp.kind === 'rev' && !exp.defeated && !(exp.recalled && !exp.rev?.ok) ? this.game.roadEvents.report(exp)
           : exp.kind === 'cm' && !exp.defeated && !(exp.recalled && !exp.cm?.ok && !exp.cm?.events) ? this.game.commissions.report(exp)
@@ -1241,7 +1249,8 @@ export class ExplorationSystem {
         this.tagZone(report, exp);
         this.attachXp(report, exp);
         reports.push(report);
-        this.free(exp);
+        const unpacked = this.free(exp);
+        if (unpacked) report.events.push(unpacked);
         // 自動探索：隊員健康且未超過離線上限則再次出發（燃料不足或載具損壞則停止）
         const healthy = exp.memberIds.every((id) => {
           const m = this.game.survivors.get(id);

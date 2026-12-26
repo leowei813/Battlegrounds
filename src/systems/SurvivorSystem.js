@@ -1548,6 +1548,40 @@ export class SurvivorSystem {
     return lost;
   }
 
+  /**
+   * v19.30：回到避難所後，把背包裡的基本物資、材料與裝備放回倉庫；放不下的留在背包。
+   * 彈藥欄、藥品欄與穿在身上的裝備不動。
+   * @returns {string} 說明（沒有東西放回時為空字串）
+   */
+  unpack(members) {
+    const got = {};
+    const eq = this.game.equipment;
+    let items = 0;
+    let left = false;
+    const home = members.filter((sv) => this.atShelter(sv));
+    home.forEach((sv) => {
+      const bag = this.bagOf(sv);
+      Object.keys(bag).forEach((k) => {
+        const n = Math.min(Math.floor(bag[k]), Math.floor(this.storeRoom(k)));
+        if (n > 0) {
+          const pool = this.storePool(k);
+          pool[k] = (pool[k] || 0) + n;
+          bag[k] -= n;
+          got[k] = (got[k] || 0) + n;
+        }
+        if (bag[k] >= 1) left = true;
+        else delete bag[k];
+      });
+    });
+    home.forEach((sv) => eq.bagItems(sv).forEach((it) => {
+      if (eq.moveToStore(it.id).ok) items += 1;
+      else left = true;
+    }));
+    const list = Object.entries(got).map(([k, n]) => `${RESOURCES[k]?.name || SUPPLIES[k]?.name || k}×${n.toLocaleString()}`);
+    if (items) list.push(`裝備 ${items} 件`);
+    return list.length ? `🎒 背包放回倉庫：${list.join('、')}${left ? '（倉庫空間不足，其餘留在背包）' : ''}` : '';
+  }
+
   /** 驅逐隊員（裝備留在背包） */
   dismiss(id) {
     const sv = this.get(id);

@@ -1103,11 +1103,17 @@ B.mev = {
     flame(S, 8, 0, 4, 4, 60);
     smoke(S, 6, -2, 14, 3, 61, '#616161');
   },
-  migrate(S) {
+  /** dir：移動方向（0～15，每格 22.5 度；0＝右、4＝下、8＝左、12＝上，與畫面上的路線一致） */
+  migrate(S, { dir = 0 } = {}) {
     S.k = 1.4;
     const g = S.group(-60);
     const P = (x, y) => S.P(x, y);
-    S.poly(g, [P(-22, 12), P(10, -20), P(6, -24), P(22, -22), P(20, -6), P(16, -10), P(-16, 18)], '#ef5350', { op: 0.8, noOut: true, stroke: '#b71c1c' });
+    const a = (dir * Math.PI) / 8;
+    const [ux, uy] = [Math.cos(a), Math.sin(a)];
+    const [ox, oy] = P(0, -4);
+    const r = 40 - 6 * Math.abs(uy);
+    const at = (f, s) => [ox + ux * f - uy * s, oy + uy * f + ux * s];
+    S.poly(g, [at(-r, -4), at(r - 15, -4), at(r - 15, -10), at(r, 0), at(r - 15, 10), at(r - 15, 4), at(-r, 4)], '#ef5350', { op: 0.8, noOut: true, stroke: '#b71c1c' });
     S.ground.push(P(-22, 12), P(22, -22));
     const c = { skin: '#8bc34a' };
     [[-10, 4, 1.2], [-3, -2, 1.3], [4, -9, 1.2], [-6, -8, 1.1], [1, 5, 1.3], [8, -2, 1.1]].forEach(([x, y, s]) => fig(S, x, y, s, c));
@@ -1276,7 +1282,7 @@ export function poiIconUrl(type, size, o = {}) {
 /** 地圖標記用的圖片 HTML：寬度 w，回傳 { html, w, h, ay }（ay：地面錨點在圖中的高度比例） */
 const imgCache = new Map();
 export function poiIconImg(type, size, w, o = {}) {
-  const key = `${type}|${size}|${o.flag || ''}|${o.wall || ''}|${o.primary ? 1 : 0}`;
+  const key = `${type}|${size}|${o.flag || ''}|${o.wall || ''}|${o.primary ? 1 : 0}|${o.dir || 0}`;
   let it = imgCache.get(key);
   if (!it) {
     const r = poiIcon(type, size, { px: 200, id: `m${key.replace(/[^a-z0-9]/gi, '')}`, ...o });
