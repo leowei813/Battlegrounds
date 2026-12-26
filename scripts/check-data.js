@@ -8394,6 +8394,16 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(gz.state.stats.bzExtracts === 1, '封鎖區撤離成功計入本週目標統計');
   // 21:00 的封鎖區：手動撤離、追擊戰失敗丟一半
   heal();
+  // v19.30：還沒抵達就召回：不算用掉、路上不會搜刮，可以再派
+  {
+    const r0 = bz.start(ids, {}, z21.start + 1000);
+    r0.exp.travelMs = 60 * 60000; // 路程拉長，確認回程不會被當成搜刮
+    r0.exp.endAt = z21.start + 4 * 3600000;
+    assert(r0.ok && gz.exploration.recall(r0.exp.id, z21.start + 40 * 60000).ok && !bz.used(z21) && !bz.myTeam(z21) && bz.canEnter(z21, z21.start + 60000).ok, '封鎖區：還沒抵達就召回，可以再派隊');
+    gz.exploration.update(r0.exp.endAt + 1, { silent: true });
+    assert(!gz.state.expeditions.length && r0.exp.bz.round === 0 && gz.state.reports[0].recalled && !Object.keys(gz.state.reports[0].resources).length, '封鎖區：半路召回的隊伍沒有搜刮收穫');
+    heal();
+  }
   const r2 = bz.start(ids, {}, z21.start + 60000);
   const e2 = r2.exp;
   const a2 = e2.startAt + e2.travelMs;

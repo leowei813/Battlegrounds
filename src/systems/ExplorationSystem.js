@@ -921,6 +921,7 @@ export class ExplorationSystem {
     // v17.3：封鎖區內的隊伍：召回＝撤離（要打追擊戰）；屍王還沒交戰就召回：退回出擊次數
     if (exp.kind === 'bz' && exp.bz && now >= exp.startAt + (exp.travelMs || 0)) return this.game.blockade.extract(exp, now);
     if (exp.kind === 'boss') this.game.worldBoss?.refund(exp);
+    if (exp.kind === 'bz') this.game.blockade?.refund(exp);
     if (exp.kind === 'mev') this.game.mapEvents?.refund(exp);
     if (exp.kind === 'rev') this.game.roadEvents?.refund(exp);
     if (exp.kind === 'cm') this.game.commissions?.refund(exp);
@@ -1226,7 +1227,7 @@ export class ExplorationSystem {
         }
         this.game.state.expeditions = this.list.filter((e) => e.id !== exp.id);
         const report = this.game.combat.within(exp, () => (exp.kind === 'rally' ? this.game.rally.report(exp)
-          : exp.kind === 'bz' && !exp.defeated ? this.game.blockade.report(exp)
+          : exp.kind === 'bz' && !exp.defeated && !exp.recalled ? this.game.blockade.report(exp)
           : exp.kind === 'mev' && !exp.defeated && !(exp.recalled && !exp.mev?.ok) ? this.game.mapEvents.report(exp)
           : exp.kind === 'rev' && !exp.defeated && !(exp.recalled && !exp.rev?.ok) ? this.game.roadEvents.report(exp)
           : exp.kind === 'cm' && !exp.defeated && !(exp.recalled && !exp.cm?.ok && !exp.cm?.events) ? this.game.commissions.report(exp)

@@ -783,7 +783,7 @@ export class MapPanel {
       return;
     }
     // v17.3：封鎖區的隊伍：開封鎖區畫面（威脅值、撤離）
-    const bzExp = g.state.expeditions.find((e) => e.id === expId && e.kind === 'bz' && e.bz);
+    const bzExp = g.state.expeditions.find((e) => e.id === expId && e.kind === 'bz' && e.bz && !e.recalled);
     if (bzExp) {
       openBz(this, bzExp.bz.id);
       return;
