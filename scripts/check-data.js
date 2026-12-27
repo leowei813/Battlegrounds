@@ -8191,6 +8191,17 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(uc(fk).comp === 3 && uc(fk).reports === 1 && ut(fk) === 1, '競賽未讀數獨立，不計入探索與地圖戰報按鈕');
 }
 
+// ---- v19.31：設施、防禦、副本裝備都有手繪圖 ----
+{
+  const { existsSync } = await import('node:fs');
+  const { DG_GEAR: DGG } = await import('../src/config/dungeons.js');
+  const has = (f) => existsSync(new URL(`../src/assets/${f}.webp`, import.meta.url));
+  const { FACILITIES: FC } = await import('../src/config/facilities.js');
+  const { DEFENSES: DF } = await import('../src/config/defenses.js');
+  const miss = [...Object.keys(DGG).map((k) => `gear/${k}`), ...Object.keys(FC).map((k) => `items/fac_${k}`), ...Object.keys(DF).map((k) => `items/def_${k}`)].filter((f) => !has(f));
+  assert(!miss.length, `設施、防禦、副本裝備都有手繪圖（缺：${miss.join('、') || '無'}）`);
+}
+
 // ---- v19.30：其他玩家的隊伍路線與狀態 ----
 {
   const { shortPath, pathLength: plen } = await import('../src/map/routing.js');

@@ -329,8 +329,8 @@ export const svIcon = (game, sv, px = 20, cls = 'ic-inline') => iconImg(game.sur
 /** v18.11：設施、防禦、分頁圖示 */
 const capKey = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** v18.15：設施改用圖庫描邊圖示（沒有時退回原本的圖示） */
-export const facIcon = (id, px = 30, fallback = '', cls = '') => iconImg(BADGES[`fac${capKey(id)}`] ? `fac${capKey(id)}` : id, px, fallback, cls);
-export const defIcon = (type, px = 30, fallback = '', cls = '') => iconImg(BADGES[`dfn${capKey(type)}`] ? `dfn${capKey(type)}` : `def${capKey(type)}`, px, fallback, cls);
+export const facIcon = (id, px = 30, fallback = '', cls = '') => iconImg(ITEM_ART[`fac_${id}`] ? `fac_${id}` : BADGES[`fac${capKey(id)}`] ? `fac${capKey(id)}` : id, px, fallback, cls);
+export const defIcon = (type, px = 30, fallback = '', cls = '') => iconImg(ITEM_ART[`def_${type}`] ? `def_${type}` : BADGES[`dfn${capKey(type)}`] ? `dfn${capKey(type)}` : `def${capKey(type)}`, px, fallback, cls);
 /** 載具圖示（依這台車的配色） */
 export const vehicleColor = (v) => {
   if (Number.isInteger(v?.color)) return ((v.color % 4) + 4) % 4;
@@ -359,4 +359,6 @@ export function gearIconKey(model, type, slot) {
   if (type && ICONS[type]) return type;
   return SLOT_ICON[slot] || SLOT_ICON[type] || null;
 }
-export const gearIcon = (item, px = 24, fallback = '❔', cls = '') => GEAR_ART[item?.model] ? `<img class="ic-svg gear-art ${cls}" src="${GEAR_ART[item.model]}" width="${px}" height="${px}" alt="">` : iconImg(gearIconKey(item?.model, item?.type, item?.slot), px, fallback, cls);
+/** 副本裝備有自己的圖（dg：副本裝備編號），沒有時沿用基礎型號的圖 */
+const gearArt = (item) => GEAR_ART[item?.dg] || GEAR_ART[item?.model];
+export const gearIcon = (item, px = 24, fallback = '❔', cls = '') => gearArt(item) ? `<img class="ic-svg gear-art ${cls}" src="${gearArt(item)}" width="${px}" height="${px}" alt="">` : iconImg(gearIconKey(item?.model, item?.type, item?.slot), px, fallback, cls);
