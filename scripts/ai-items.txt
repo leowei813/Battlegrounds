@@ -259,7 +259,7 @@ dog: a military german shepherd dog sitting, wearing a tactical harness vest, fu
 wolf: a wild grey wolf standing, full body, thick fur, yellow eyes, fierce
 bear: a wild grizzly bear walking on all four paws, side view, natural animal with no clothes and no armor, massive shoulder hump, thick brown fur
 cat: a tabby cat sitting, full body, with a small red bandana around the neck
-eagle: a wild bald eagle perched on a dead branch, side view, natural bird with no clothes and no armor, folded brown wings, white head, sharp talons
+eagle: a single wild bald eagle standing on its own two feet, side view, natural bird, folded brown wings, white head, yellow beak, sharp talons, only the bird, no branch, no perch, no cage, no straps, no clothes
 horse: a brown horse standing sideways, full body, with a saddle and canvas saddlebags
 [facility]
 wall: a long straight fortified barrier wall segment made of concrete slabs and welded steel plates, with a closed steel gate in the middle and barbed wire along the top
