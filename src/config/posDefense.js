@@ -99,8 +99,8 @@ export const PDEF_BRANCH = {
 
 /** 組合技（相鄰觸發）：[a, b, 名稱] */
 export const PDEF_COMBOS = [
-  { a: 'light', b: 'mg', name: '照明暴擊', icon: '🔦', desc: '探照燈照到的機槍塔暴擊提高' },
-  { a: 'fence', b: 'mine', name: '麻痺引爆', icon: '⚡', desc: '地雷傷害 ×2' },
+  { a: 'light', b: 'mg', name: '照明暴擊', icon: '🔦', desc: '機槍塔暴擊提高' },
+  { a: 'fence', b: 'mine', name: '麻痺引爆', icon: '⚡', desc: '地雷傷害兩倍' },
   { a: 'spike', b: 'fire', name: '減速灼燒', icon: '🔥', desc: '火焰傷害 ×1.4' },
 ];
 

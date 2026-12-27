@@ -49,6 +49,8 @@ import { WorldEventSystem } from './WorldEventSystem.js';
 const MIN_PER_KM_ONE_WAY = 1.2;
 /** 搜完整棟建築的經驗倍率（相對建築等級的普通殭屍經驗） */
 const SEARCH_XP_MUL = 0.5;
+/** v19.33：搜索經驗依區域風險的倍率 */
+export const SEARCH_XP_ZONE = { safe: 5, normal: 5, alert: 8, danger: 10, lethal: 12, abyss: 15 };
 
 /** 移動途中，殭屍群在此距離內（公尺）就可能發動襲擊 */
 export const AMBUSH_RADIUS_M = 90;
@@ -157,13 +159,19 @@ export class ExplorationSystem {
     return this.game.state.expeditions;
   }
 
-  /** 搜完整棟建築的經驗：建築殭屍等級的普通殭屍經驗 × 0.5 × 大小倍率（小 1／中 1.25／大 1.5／巨 1.75） */
+  /** 搜完整棟建築的經驗：建築殭屍等級的普通殭屍經驗 × 0.5 × 大小倍率（小 1／中 1.25／大 1.5／巨 1.75）× 區域風險倍率 */
   searchXp(poi) {
     if (!poi) return 0;
     const lv = this.game.zombies.buildingLevel(poi, this.game.time.phase());
     const base = this.game.combat.createEnemy('walker', lv).xp;
     const size = { small: 1, medium: 1.25, large: 1.5, huge: 1.75 }[baseSizeOf(poi)] || 1;
-    return Math.max(1, Math.round(base * SEARCH_XP_MUL * size));
+    return Math.max(1, Math.round(base * SEARCH_XP_MUL * size * (SEARCH_XP_ZONE[zoneAt(poi.lat, poi.lon).id] || 1)));
+  }
+
+  /** 這趟實際搜索的比例：接手搜到一半的建築只算自己搜的檢核點，只撿剩餘物資為 0 */
+  static searchShare(cp) {
+    if (!cp || cp.pickup) return 0;
+    return Math.min(1, cp.done / Math.max(1, cp.allTotal || cp.total || 1));
   }
 
   /** 報告附上每位隊員這趟實際拿到的經驗（出發時與回來時的累計經驗差；重傷扣經驗時為負） */
@@ -1683,6 +1691,7 @@ export class ExplorationSystem {
           total: view?.left ? Math.max(1, (view.left.total || 1) - (view.left.done || 0)) : this.checkpointCount(ctx.poi),
           offset: view?.left ? Math.min(view.left.done || 0, (view.left.total || 1) - 1) : 0,
           allTotal: view?.left ? view.left.total || 1 : this.checkpointCount(ctx.poi),
+          pickup: !!view?.left && view.left.done >= view.left.total,
           gen: view?.gen || 0,
           done: 0, searchMs: exp.searchMs || 0,
           stock: { resources: { ...stock.resources }, itemMul: stock.itemMul, gear: stock.gear, vehicle: stock.vehicle, empty: stock.empty, partial: !!stock.partial },
@@ -2028,9 +2037,10 @@ export class ExplorationSystem {
   markVisited(exp, poi, cp, complete) {
     const members = exp.memberIds.map((id) => this.game.survivors.get(id)).filter(Boolean);
     // 經驗主要來自戰鬥；探索本身只給一點點經驗
-    // 搜完整棟建築：依建築殭屍等級與大小給經驗（普通殭屍經驗 × 0.5 × 大小倍率；少於一場戰鬥）
-    if (cp.done >= cp.total) {
-      const sxp = this.searchXp(poi);
+    // 搜完整棟建築：依建築殭屍等級與大小給經驗，依這趟實際搜索的比例
+    const share = ExplorationSystem.searchShare(cp);
+    if (cp.done >= cp.total && share > 0) {
+      const sxp = Math.max(1, Math.round(this.searchXp(poi) * share));
       members.forEach((m) => this.game.survivors.gainXp(m, sxp));
       cp.searchXp = Math.round(sxp * (1 + this.game.research.bonus('xpPct')));
     }

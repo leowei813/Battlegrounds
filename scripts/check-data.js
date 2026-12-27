@@ -8229,11 +8229,15 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const zig = Array.from({ length: 60 }, (_, i) => ({ lat: 25 + i * 0.0002, lon: 121 + (i % 7) * 0.0001 }));
   const sp = shortPath(zig, 40);
   assert(sp.length === 40 && sp[0].lat === zig[0].lat && sp[39].lat === zig[59].lat && plen(sp) > plen(zig) * 0.9 && shortPath(zig.slice(0, 5)).length === 5, '路線精簡：保留起點終點與形狀');
-  const gw = Game.newGame({ playerName: 'TP', classId: 'warrior', lat: 25, lon: 121 });
-  gw.state.map.pois = fillPois([], 25, 121);
-  gw.shelter.establish(gw.state.map.pois.find((p) => gw.shelter.canEstablish(p).ok));
-  const ld = gw.survivors.leader();
-  const far = gw.state.map.pois.map((p) => ({ p, n: gw.exploration.plan(p, [ld], 5, Date.now(), []).path.length })).sort((a, b) => b.n - a.n)[0];
+  // 避難所位置是隨機的：重抽到有夠長的路線為止
+  let gw; let ld; let far;
+  for (let i = 0; i < 10 && !(far?.n > 20); i += 1) {
+    gw = Game.newGame({ playerName: 'TP', classId: 'warrior', lat: 25, lon: 121 });
+    gw.state.map.pois = fillPois([], 25, 121);
+    gw.shelter.establish(gw.state.map.pois.find((p) => gw.shelter.canEstablish(p).ok));
+    ld = gw.survivors.leader();
+    far = gw.state.map.pois.map((p) => ({ p, n: gw.exploration.plan(p, [ld], 5, Date.now(), []).path.length })).sort((a, b) => b.n - a.n)[0];
+  }
   assert(far.n > 20, `有超過 20 個轉折點的路線（${far.n}）`);
   const go = gw.exploration.start(far.p.id, [ld.id], 5, false, Date.now());
   assert(go.ok, `路線測試：出發（${go.reason || ''}）`);
@@ -10277,7 +10281,7 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(hpR.smashed.length > 0 && hpR.smashed.every((k) => hpR.facHp[k].at(-1) === 0 && hpR.broke[k]) && hpK.filter((k) => !hpR.smashed.includes(k)).every((k) => hpR.facHp[k].at(-1) > 0 || !hpR.broke[k]), '陣地防線：耐久歸 0 的設施當晚停用並記為受損');
   const hpHalf = PSIM.simulate({ ...inp, slots: { ...inp.slots, '3,5': { ...inp.slots['3,5'], dmg: 1 } } });
   assert(hpHalf.facHp['3,5'][0] === 50, '陣地防線：受損的設施以一半耐久開戰');
-  const { facHpAt, wallAt, wavePlan, eventAt, bindSlots, zombieHp, timeAt, placeAt, replayCap } = await import('../src/ui/posDefReplay.js');
+  const { facHpAt, wallAt, wavePlan, eventAt, bindSlots, zombieHp, timeAt, placeAt, replayCap, siegeY, SIEGE_END } = await import('../src/ui/posDefReplay.js');
   const bk = hpR.smashed[0]; const [bw] = hpR.broke[bk];
   const bf = eventAt(hpR, hpR.events.find((e) => e[0] === bw && e[2].includes(`第 ${+bk.split(',')[1] + 1} 排第 ${+bk.split(',')[0] + 1} 格`)));
   assert(facHpAt(hpR, bk, bw, bf) === 0 && facHpAt(hpR, bk, bw, bf - 0.05) > 0 && facHpAt(hpR, hpK[0], 0, 0) === 1 && facHpAt({}, 'x', 0, 0) === null, '陣地防線：重播血條與損壞時間一致，舊戰報不顯示');
@@ -10303,11 +10307,29 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
       });
       if (W.wall < W.wallBefore) {
         walls += 1;
-        const t1 = Math.min(P.bossHit ? P.bossEnd : 9, ...P.wall);
+        const t1 = Math.min(P.bossHit ? P.bossEnd : 9, ...P.wall.map((x) => x[0]));
         if (t1 > 1 || wallAt(rep, w, t1 - 0.001, cap) !== W.wallBefore || Math.abs(wallAt(rep, w, 1, cap) - W.wall) > 1e-6) bad += 1;
       }
     })));
     assert(cells > 20 && walls > 3 && bad === 0 && first > 0.3, `陣地防線：重播時殭屍碰到才扣血（設施 ${cells}、防線 ${walls}，不符 ${bad}，最早 ${first.toFixed(2)}）`);
+    // v19.33：防線守住時，牆前的殭屍由砲塔在這一波結束前打倒（不會自己消失）；被突破時留到最後
+    let sbad = 0; let siege = 0; let sgun = 0;
+    [hpR, r1, thin].forEach((rep) => [600, 120].forEach((cap) => rep.waves.forEach((W, w) => {
+      const by = {};
+      wavePlan(rep, w, cap).zs.filter((z) => !z.dies).forEach((z) => {
+        if (W.wall <= 0) { if (z.siege || z.hit) sbad += 1; return; }
+        siege += 1;
+        const at = z.ph + z.dur;
+        if (!(z.siege > at && z.siege <= SIEGE_END + 1e-9)) sbad += 1;
+        if (!z.gun) return;
+        sgun += 1;
+        const [c, r] = PSIM.cellOf(z.gun);
+        if (z.hit[0] < at - 1e-9 || z.hit[1] !== z.siege || Math.hypot(PSIM.COLS[c] + 14 - z.col * 4, PSIM.ROWS[r] - siegeY(z.i)) > TURR.TURRET_RANGE[inp.slots[z.gun].t]) sbad += 1;
+        (by[z.gun] = by[z.gun] || wavePlan(rep, w, cap).zs.filter((q) => q.dies && q.gun === z.gun).map((q) => q.hit)).push(z.hit);
+      });
+      Object.values(by).forEach((h) => { h.sort((x, y) => x[0] - y[0]); h.forEach((x, i) => { if (i && x[0] < h[i - 1][1]) sbad += 1; }); });
+    })));
+    assert(siege > 10 && sgun > 0 && sbad === 0, `陣地防線：牆前的殭屍會被砲塔打倒（${sgun}/${siege}，不符 ${sbad}）`);
     // 殭屍：血量只在有設施攻擊時下降，且殭屍在射程內、同一座砲塔一次只打一隻
     let zbad = 0; let shot = 0; let all = 0;
     const RG = { ...TURR.TURRET_RANGE, spike: 4, mine: 4, fence: 4 };
@@ -10714,6 +10736,39 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(dims() === 'ne1', `地圖：隊伍還在路上不變淡（${dims()}）`);
   gP.state.expeditions[0].bossResult = { dmg: 1 }; gP.state.expeditions[1].bz.done = true; gP.state.expeditions[2].mev.done = true;
   assert(dims() === 'wb1,bz1,ne1,ca1', '地圖：隊伍打完後變淡');
+}
+
+{
+  // v19.33：搜索經驗依區域風險，並依這趟實際搜索的比例給
+  const { ExplorationSystem: ES, SEARCH_XP_ZONE: SZ } = await import('../src/systems/ExplorationSystem.js');
+  const { zoneAt: zAt } = await import('../src/config/zones.js');
+  const order = ['safe', 'normal', 'alert', 'danger', 'lethal', 'abyss'];
+  assert(order.every((z, i) => SZ[z] > 0 && (i === 0 || SZ[z] >= SZ[order[i - 1]])), '搜索經驗：倍率隨風險不降低');
+  const run = (zone, left) => {
+    const gx = Game.newGame({ playerName: 'SX', classId: 'warrior', lat: 25, lon: 121 });
+    const ex = gx.exploration;
+    const poi = generateWorldPoisSX().find((q) => zAt(q.lat, q.lon).id === zone && ex.checkpointCount(q) >= 2);
+    ex.poi = () => poi;
+    const full = ex.searchXp(poi);
+    const n = ex.checkpointCount(poi);
+    gx.poiShare.blockerAt = () => null;
+    gx.poiShare.view = () => ({ gen: 0, empty: false, until: 0, by: null, occ: [], left: left ? { res: { scrap: 5 }, done: left === 'all' ? n : 1, total: n } : null });
+    const now = Date.now();
+    const exp = { id: 'sx', kind: 'explore', poiId: poi.id, memberIds: ['leader'], startAt: now - 2e6, travelMs: 1000, searchMs: 1000, endAt: now - 1e6 };
+    ex.runCheckpoints(exp, exp.startAt + 1000);
+    const cp = exp.cp;
+    cp.done = cp.total; // 不跑隨機事件，直接算搜完
+    let got = 0;
+    gx.survivors.gainXp = (sv, x) => { got += x; };
+    ex.markVisited(exp, poi, cp, true);
+    return { full, got, n };
+  };
+  const { generateWorldPois: generateWorldPoisSX } = await import('../src/map/WorldGen.js');
+  order.forEach((z) => { const r = run(z); assert(r.got === r.full && r.full > 0, `搜索經驗：${z} 搜完整棟拿全部（${r.got}/${r.full}）`); });
+  const part = run('abyss', 'one');
+  assert(part.got === Math.max(1, Math.round(part.full * ((part.n - 1) / part.n))), `搜索經驗：接手搜到一半只算自己搜的部分（${part.got}/${part.full}）`);
+  assert(run('abyss', 'all').got === 0, '搜索經驗：只撿剩餘物資沒有搜索經驗');
+  assert(ES.searchShare({ done: 2, total: 2 }) === 1, '搜索經驗：更新前出發的隊伍照常結算');
 }
 
 if (failures) {
