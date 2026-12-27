@@ -257,17 +257,17 @@ arrow: a bundle of three arrows with steel tips and feathers
 [pet]
 dog: a military german shepherd dog sitting, wearing a tactical harness vest, full body, alert ears
 wolf: a wild grey wolf standing, full body, thick fur, yellow eyes, fierce
-bear: a large brown bear standing on four legs, full body, massive shoulders
+bear: a wild grizzly bear walking on all four paws, side view, natural animal with no clothes and no armor, massive shoulder hump, thick brown fur
 cat: a tabby cat sitting, full body, with a small red bandana around the neck
-eagle: a bald eagle with wings half spread, full body, sharp talons
+eagle: a wild bald eagle perched on a dead branch, side view, natural bird with no clothes and no armor, folded brown wings, white head, sharp talons
 horse: a brown horse standing sideways, full body, with a saddle and canvas saddlebags
 [facility]
-wall: a short section of a fortified survivor camp wall made of concrete blocks, steel plates and barbed wire on top
+wall: a long straight fortified barrier wall segment made of concrete slabs and welded steel plates, with a closed steel gate in the middle and barbed wire along the top
 warehouse: a rounded corrugated metal quonset hut storehouse with food crates and water barrels at the door
 itemStore: a square concrete storage building with a big steel roller door, tool lockers and stacked cardboard boxes
-watchtower: a big searchlight on a short steel tripod tower shining a yellow beam
+watchtower: a tall wooden guard tower with a small roofed lookout cabin on top, a ladder and a round searchlight lamp
 farm: a small vegetable farm plot with green crop rows, wooden fence and a little shed
-generator: a large diesel generator with a glowing orange coil, exhaust pipe with smoke and thick cables
+generator: a yellow industrial diesel power generator machine with an exhaust pipe, a fuel tank, electric cables and a lightning bolt warning sign
 lumberMill: a small sawmill with a round saw blade, stacked logs and a wooden roof
 dormitory: a two storey survivor bunkhouse with a blue tin roof, stairs and warm lit windows
 exchange: a trading post market stall with a striped red and white awning, crates of goods and a scale
@@ -278,7 +278,7 @@ zombiePen: a rusty iron cage pen with chains and green zombie hands reaching out
 clinic: a small field hospital building with a big red cross sign and an awning
 workbench: a heavy wooden workbench with a vise, hammer, wrench and saw on a tool board
 rebirth: a glass regeneration tank filled with glowing pink liquid with a DNA helix, pipes and a machine base
-researchCenter: a research laboratory building with a glowing blue glass cylinder on the roof and a satellite dish
+researchCenter: a small science laboratory building with big glass windows glowing cyan, a white observatory dome and a satellite dish on the roof
 [defense]
 barricade: a road barricade made of crossed wooden beams, sandbags and barbed wire with yellow and black stripes
 trap: a square floor spike trap with many sharp steel spikes in a wooden frame
