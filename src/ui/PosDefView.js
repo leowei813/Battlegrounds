@@ -9,7 +9,7 @@ import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js'
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { zombieArtCanvas, drawZombie, walkMs } from './zombieArt.js';
 import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame, drawSpot, drawBeam } from './turretArt.js';
-import { wavePlan, facHpAt, wallAt, eventAt, bindSlots, battleSlots, zombieHp, REPLAY_CAP } from './posDefReplay.js';
+import { wavePlan, facHpAt, wallAt, eventAt, bindSlots, battleSlots, zombieHp, placeAt, SIEGE_END, REPLAY_CAP, replayCap } from './posDefReplay.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
@@ -402,6 +402,9 @@ function progress(L, now) {
   return { p, w, f, over: w >= n - 1 && f > 0.98 && !L.rep.held, done: (now - L.t0) >= PDEF.replayMs };
 }
 
+/** 目前重播畫的殭屍數量上限（依設定） */
+let capNow = REPLAY_CAP.full;
+
 function draw(ui, v, t) {
   const g = ui.game;
   const b = v.board;
@@ -484,7 +487,8 @@ function draw(ui, v, t) {
   v.aimT = t;
   const slotGeo = (x, y) => { const [lx, ly] = sc.proj(x - CELL_H, y + CELL_H); const [rx, ry] = sc.proj(x + CELL_H, y - CELL_H); return { tilt: (ry - ly) / (rx - lx), S: (rx - lx) * 0.49 }; };
   const smashed = new Set(pr ? L.rep.smashed || [] : []);
-  const cap = mob ? REPLAY_CAP.mobile : REPLAY_CAP.web;
+  const cap = replayCap(g, mob);
+  capNow = cap;
   const hpNow = (key) => (pr ? facHpAt(L.rep, key, pr.w, pr.f, cap) : null);
   const down = (key) => { const h = hpNow(key); return h === null ? !!pr && smashed.has(key) && pr.w >= 4 : h <= 0; };
   Object.entries(st.slots).forEach(([key, s]) => {
@@ -539,8 +543,6 @@ function draw(ui, v, t) {
   let wallNow = null;
   if (pr && L.rep.waves[pr.w]) {
     const P = wavePlan(L.rep, pr.w, cap);
-    // 正在被啃咬的設施（畫面上碰到的殭屍改播撲咬）
-    const bitten = Object.keys(P.cell).filter((key) => hpNow(key) > 0).map(cellOf);
     for (const z of P.zs) {
       const { i, kind, col, ph, dur, dies, dieAt } = z;
       const sp = ZART[kind] || 'walker';
@@ -549,23 +551,24 @@ function draw(ui, v, t) {
       if (p <= 0) continue;
       const x0 = -14 + col * 4 + Math.sin(t / 700 + i) * 0.4;
       const pp = dies ? Math.min(p, dieAt) : Math.min(p, 1);
-      const yy = Y0 + pp * (YW - Y0);
+      const { y: yy, hit: bite } = placeAt(z, pp);
       if (dies && p >= dieAt) {
         const kk = (p - dieAt) / 0.14;
         if (kk < 1) { const [a, q] = sc.proj(x0, yy); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = Math.min(1, (1 - kk) * 1.8); drawZ(ctx, sp, a, q, zw * 1.1, 'fall', kk * 2.2); ctx.globalAlpha = Math.max(0, 1 - kk * 2.4); ctx.fillStyle = '#b71c1c'; for (let j = 0; j < 6; j += 1) { ctx.beginPath(); ctx.arc(a + Math.cos(j * 1.3) * kk * 12, q - 6 - Math.sin(j * 1.7) * kk * 12, 2.6, 0, 7); ctx.fill(); } ctx.restore(); }]); }
         continue;
       }
       if (!dies && p >= 1) {
-        // 衝到防線：撲上去攻擊一下就消失（同時扣防線耐久）
-        const kk = (p - 1) / 0.05;
-        if (kk < 1) { const [a, q] = sc.proj(x0, YW - 0.5); items.push([x0 + yy, () => { ctx.save(); ctx.globalAlpha = 1 - kk; drawZ(ctx, sp, a, q - kk * 4, zw * 1.1, 'bite', kk); ctx.globalAlpha = (1 - kk) * 0.9; ctx.fillStyle = '#ff5252'; ctx.font = `900 ${Math.round(11 * k + 5)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); ctx.restore(); }]); }
+        // 衝到防線：留在牆前持續攻擊，這一波結束時退場（防線耐久同時下降）
+        const out = Math.max(0, (pr.f - SIEGE_END) / (1 - SIEGE_END));
+        const [a, q] = sc.proj(x0, YW - 0.6 - (i % 4) * 0.55);
+        const bp = (t / 800 + i * 0.37) % 1;
+        items.push([x0 + YW - 0.6 - (i % 4) * 0.55, () => { ctx.save(); ctx.globalAlpha = 1 - out; drawZ(ctx, sp, a, q, zw * 1.1, 'bite', bp); if (bp > 0.45 && bp < 0.6 && i % 3 === 0) { ctx.font = `900 ${Math.round(8 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); } ctx.restore(); }]);
         continue;
       }
       // 血條只在被設施攻擊的這段時間下降
       const hp = zombieHp(z, pr.f);
       const [a, q] = sc.proj(x0, yy);
       const bob = 0;
-      const bite = bitten.some(([c, r]) => Math.floor(col) === c && Math.abs(ROWS[r] - yy) <= 2);
       items.push([x0 + yy, () => {
         drawZ(ctx, sp, a, q + bob, zw * 1.1, bite ? 'bite' : 'walk', bite ? (t / 700 + i * 0.37) % 1 : t / walkMs(sp) + i * 0.37);
         if (hp < 1) {
@@ -581,13 +584,12 @@ function draw(ui, v, t) {
     v.wallNow = wallNow;
     if (pr.w === 4) {
       const B = L.rep.plan.boss;
-      const bp = Math.min(1, pr.f * 1.1);
-      const bk = P.bossHit ? 1 : 0.8;
-      if (bp < bk || L.rep.held === false) {
+      const bp = Math.min(1, pr.f / P.bossEnd);
+      if (P.bossHit || bp < 0.8 || L.rep.held === false) {
         const bx = COLS[(L.rep.plan.lanes[4] || [2])[0] + 1] || 0;
         const by = Y0 + Math.min(bp, 1) * (YW - Y0);
         const [ba, bb] = sc.proj(bx, Math.min(by, YW - 0.5));
-        items.push([bx + by, () => { drawZ(ctx, PDEF_BOSS[B]?.art || 'tank', ba, bb, zw * 2.3, 'walk', t / 1300); }]);
+        items.push([bx + by, () => { drawZ(ctx, PDEF_BOSS[B]?.art || 'tank', ba, bb, zw * 2.3, bp >= 1 ? 'bite' : 'walk', bp >= 1 ? (t / 1100) % 1 : t / 1300); }]);
       }
     }
   } else if (v.tab !== 'live' || !L) {
@@ -679,12 +681,12 @@ function draw(ui, v, t) {
   else if (b.banners.innerHTML) b.banners.innerHTML = '';
 }
 
-const evT = (rep, e) => eventAt(rep, e, mobileNow() ? REPLAY_CAP.mobile : REPLAY_CAP.web);
+const evT = (rep, e) => eventAt(rep, e, capNow);
 
 function waveWall(rep, pr) {
   const W = rep.waves[pr.w];
   if (!W) return rep.wallEnd;
-  return wallAt(rep, pr.w, pr.f, mobileNow() ? REPLAY_CAP.mobile : REPLAY_CAP.web);
+  return wallAt(rep, pr.w, pr.f, capNow);
 }
 
 function banners(v, L, pr) {

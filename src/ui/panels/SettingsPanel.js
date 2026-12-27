@@ -153,6 +153,7 @@ export class SettingsPanel {
       <div class="toggle-row"><label class="toggle"><input type="checkbox" data-setting="fx" ${st.settings.fx ? 'checked' : ''}> ✨ 畫面特效</label>${helpQ('閃爍、呼吸光、按鈕發光、路線流動。預設關閉（全部靜態、較省電）；打開後恢復全部特效，較耗電。')}</div>
       <label class="toggle"><input type="checkbox" data-setting="autoMoveStar" ${st.settings.autoMoveStar ? 'checked' : ''}> ⭐ 快速換裝時自動轉移星級（花費金錢）</label>
       <div class="map-fps-row">🗺️ 地圖更新頻率${helpQ('地圖上隊伍移動、屍潮圖層的重畫次數。有屍潮或射擊特效時一律每秒 60 次。')} <span class="chips">${MAP_FPS_OPTIONS.map((f) => `<button class="chip ${(st.settings.mapFps || MAP_FPS_DEFAULT) === f ? 'active' : ''}" data-action="mapFps" data-fps="${f}">每秒 ${f} 次${f === MAP_FPS_DEFAULT ? '（省電）' : f === 60 ? '（流暢）' : ''}</button>`).join('')}</span></div>
+      <div class="map-fps-row">🏰 陣地防線殭屍${helpQ('觀戰時畫出的殭屍數量。完整＝和實際數量相同；精簡＝畫一半，手機較省電。只影響畫面，不影響戰鬥結果。')} <span class="chips">${[['', '完整'], ['1', '精簡']].map(([k, n]) => `<button class="chip ${!!st.settings.pdLite === !!k ? 'active' : ''}" data-action="pdLite" data-on="${k}">${n}</button>`).join('')}</span></div>
       <h3>統計</h3>
       <div class="stat-grid">${stats}</div>
       ${accessGateEnabled() ? `<h3>通行碼</h3><div class="btn-row">${btn('🔒 鎖定此裝置（下次需重新輸入通行碼）', 'lockDevice', {}, { cls: 'btn-ghost' })}</div>` : ''}
@@ -184,6 +185,7 @@ export class SettingsPanel {
       if (MAP_FPS_OPTIONS.includes(f)) { g.state.settings.mapFps = f; g.changed(); this.ui.refresh?.(true); }
       return;
     }
+    if (action === 'pdLite') { g.state.settings.pdLite = !!data.on; g.changed(); this.ui.refresh?.(true); return; }
     if (action === 'changelog') {
       showChangelog(this.ui);
       return;

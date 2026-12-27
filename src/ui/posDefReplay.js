@@ -8,11 +8,40 @@ import { COLS, ROWS, Y0, YW, cellOf } from '../systems/posDefSim.js';
 
 const MIX = Object.keys(PDEF_ZT);
 const LEN = YW - Y0;
-/** 首領走到防線的波內進度 */
-const BOSS_END = 1 / 1.1;
+/** 首領走到防線的波內進度（會撞上防線時早一點到，留時間攻擊） */
+export const bossEnd = (hit) => (hit ? 0.8 : 1 / 1.1);
+/** 衝到防線的殭屍留在牆前攻擊到這個進度 */
+export const SIEGE_END = 0.97;
+/** 停下來攻擊每座設施的秒數，以及停下來的時間最多占整段路程多少 */
+const HIT_SEC = 1.4;
+const STOP_MAX = 0.4;
+/** 停在設施前多遠攻擊 */
+const REACH = 1.4;
 /** 設施前後多遠算碰到（與戰鬥模擬相同） */
 const TOUCH = 2;
-export const REPLAY_CAP = { web: 250, mobile: 120 };
+/** 完整：照實際數量畫（上限只是保險）；精簡：畫一半，且手機最多 120 隻、網頁最多 250 隻 */
+export const REPLAY_CAP = { full: 600, web: 250, mobile: 120 };
+export const replayCap = (g, mobile) => (g.state.settings?.pdLite ? REPLAY_CAP[mobile ? 'mobile' : 'web'] : REPLAY_CAP.full);
+
+/** 殭屍走到某個位置（y）的行進進度；中途會停下來攻擊設施 */
+export function timeAt(z, y, after = false) {
+  const st = z.stops || [];
+  const walk = 1 - st.length * (z.stop || 0);
+  const n = st.filter((s) => (after ? s <= y : s < y)).length;
+  return ((y - Y0) / LEN) * walk + n * (z.stop || 0);
+}
+
+/** 行進進度 p（0～1）時的位置與是否正在攻擊設施 */
+export function placeAt(z, p) {
+  const st = z.stops || [];
+  const walk = 1 - st.length * (z.stop || 0);
+  for (let i = 0; i < st.length; i += 1) {
+    const a = timeAt(z, st[i]);
+    if (p < a) return { y: Y0 + ((p - i * z.stop) / walk) * LEN, hit: false };
+    if (p < a + z.stop) return { y: st[i], hit: true };
+  }
+  return { y: Math.min(YW, Y0 + ((p - st.length * (z.stop || 0)) / walk) * LEN), hit: false };
+}
 
 const cache = new WeakMap();
 const slotsOf = new WeakMap();
@@ -47,11 +76,11 @@ const TURN_SEC = 0.25;
  * 安排每隻會倒下的殭屍由哪座設施打倒：hit＝開始與結束被攻擊的波內進度，血條只在這段時間下降。
  * 一座砲塔同時只打一隻；附近沒有空的設施時延後倒下，真的排不到就直接倒下（不顯示血條）。
  */
-function assignGuns(rep, w, zs) {
+function assignGuns(rep, w, zs, touch) {
   const guns = Object.entries(slotsOf.get(rep)?.slots || {}).filter(([key, s]) => s.t !== 'light' && (rep.facHp?.[key]?.[w] ?? 100) > 0).map(([key, s]) => {
     const [c, r] = cellOf(key);
     // 這一波會被打壞的設施：只安排在殭屍可能碰到它之前
-    const until = rep.broke?.[key]?.[0] === w ? ((ROWS[r] - TOUCH - Y0) / LEN) * 0.736 : 1;
+    const until = rep.broke?.[key]?.[0] === w ? touch(c, r) : 1;
     return { key, x: COLS[c], y: ROWS[r], tur: s.t in TURRET_RANGE, range: TURRET_RANGE[s.t] || TRAP, until, busy: [] };
   });
   if (!guns.length) return;
@@ -70,8 +99,8 @@ function assignGuns(rep, w, zs) {
         const dx = Math.abs(g.x - x);
         if (dx >= g.range - 0.5) return;
         const half = Math.sqrt((g.range - 0.5) ** 2 - dx * dx);
-        const a = Math.max(T(0.02), T((g.y - half - Y0) / LEN)); // 進入射程
-        const b = Math.min(T(hi), T((g.y + half - Y0) / LEN), g.until); // 離開射程
+        const a = Math.max(T(0.02), T(timeAt(z, g.y - half))); // 進入射程
+        const b = Math.min(T(hi), T(timeAt(z, Math.min(YW, g.y + half), true)), g.until); // 離開射程
         const d = (g.tur ? sec : TRAP_SEC) / WAVE_SEC;
         const e0 = Math.max(a + d, T(lo));
         if (e0 > b) return;
@@ -94,7 +123,7 @@ function assignGuns(rep, w, zs) {
 const clamp = (x) => Math.max(0, Math.min(1, x));
 
 /** 一波的走位：zs 每隻殭屍、cell 各設施的接觸時段、wall 衝到防線的時間 */
-export function wavePlan(rep, w, cap = REPLAY_CAP.web) {
+export function wavePlan(rep, w, cap = REPLAY_CAP.full) {
   const W = rep?.waves?.[w];
   if (!W) return null;
   if (!cache.has(rep)) cache.set(rep, new Map());
@@ -102,37 +131,45 @@ export function wavePlan(rep, w, cap = REPLAY_CAP.web) {
   const store = cache.get(rep);
   if (store.has(id)) return store.get(id);
   const R = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7 + w * 17.3) * 43758.5453; return s - Math.floor(s); };
-  const N = Math.max(6, Math.min(cap, Math.round(W.n / 2)));
+  const N = cap >= REPLAY_CAP.full ? Math.max(1, Math.min(cap, W.n)) : Math.max(6, Math.min(cap, Math.round(W.n / 2)));
   const lanes = rep.plan?.lanes?.[w] || [0, 6];
-  const killRate = W.n ? W.kills / W.n : 1;
   const zs = Array.from({ length: N }, (_, i) => {
     const ph = R(i, 2) * 0.25;
     return {
       i, kind: MIX[Math.floor(R(i, 7) * (w === 2 ? 3 : w === 1 ? 2 : 4))] || 'walker', col: lanes[0] + R(i, 1) * (lanes[1] - lanes[0] + 1),
-      ph, dur: (0.92 - ph) * (0.8 + R(i, 3) * 0.2), dies: R(i, 4) < killRate, dieAt: 0.45 + R(i, 5) * 0.5,
+      ph, dur: (0.92 - ph) * (0.8 + R(i, 3) * 0.2), dies: true, dieAt: 0.45 + R(i, 5) * 0.5,
     };
   });
   const evs = (rep.events || []).filter((e) => e[0] === w && e[3] === 'boss');
   const bossHit = w === 4 && evs.some((e) => e[2].includes('衝到防線'));
   const lost = W.wallBefore - W.wall;
   const bossDmg = bossHit ? Math.min(Math.max(0, lost), PDEF_BOSS[rep.plan?.boss]?.wall || 0) : 0;
-  // 防線有受損：至少畫出一隻衝到防線的殭屍
-  if (lost > bossDmg && !zs.some((z) => !z.dies)) zs[0].dies = false;
+  // 衝到防線的數量與戰報相同（防線被突破時，沒被擊倒的都算）
+  const last = W.wall <= 0 ? W.n - W.kills : W.leak - (bossHit ? 1 : 0);
+  const reach = Math.min(N, Math.max(lost > bossDmg ? 1 : 0, Math.round((last * N) / Math.max(1, W.n))));
+  zs.map((z) => [R(z.i, 4), z]).sort((a, b) => b[0] - a[0]).slice(0, reach).forEach(([, z]) => { z.dies = false; z.dur = (0.82 - z.ph) * (0.8 + R(z.i, 3) * 0.2); });
   // 有設施受損的列：至少安排兩隻走過整列（不會還沒碰到就扣血）
   const hurt = Object.entries(rep.facHp || {}).filter(([, h]) => h[w] != null && h[w + 1] != null && h[w + 1] < h[w]).map(([key]) => { const [c, r] = cellOf(key); return { key, c, r }; });
   const cols = [...new Set(hurt.map((h) => h.c))];
   const spare = zs.filter((z) => z.dies);
   cols.forEach((c) => { for (let n = 0; n < 2 && spare.length; n += 1) { const z = spare.shift(); z.col = c + 0.3 + n * 0.4; z.dieAt = 0.975; z.keep = true; } });
-  assignGuns(rep, w, zs);
+  // 經過會受損的設施時停下來攻擊
+  zs.forEach((z) => {
+    z.stops = hurt.filter((h) => h.c === Math.floor(z.col)).map((h) => ROWS[h.r] - REACH).sort((a, b) => a - b);
+    z.stop = z.stops.length ? Math.min(HIT_SEC / WAVE_SEC / z.dur, STOP_MAX / z.stops.length) : 0;
+  });
+  const end = bossEnd(bossHit);
+  const touch = (c, r) => Math.min(w === 4 && c === lanes[0] + 1 ? ((ROWS[r] - TOUCH - Y0) / LEN) * end : 1, ...zs.filter((z) => Math.floor(z.col) === c).map((z) => z.ph + timeAt(z, ROWS[r] - TOUCH) * z.dur));
+  assignGuns(rep, w, zs, touch);
   const cell = {};
   hurt.forEach(({ key, c, r }) => {
     const p0 = (ROWS[r] - TOUCH - Y0) / LEN; const p1 = (ROWS[r] + TOUCH - Y0) / LEN;
-    const hits = zs.filter((z) => Math.floor(z.col) === c && (!z.dies || z.dieAt >= p1)).map((z) => [z.ph + p0 * z.dur, z.ph + p1 * z.dur]);
-    if (w === 4 && c === lanes[0] + 1 && (bossHit || !hits.length)) hits.push([p0 * BOSS_END, p1 * BOSS_END]);
+    const hits = zs.filter((z) => Math.floor(z.col) === c).map((z) => [z, timeAt(z, ROWS[r] - REACH)]).filter(([z, a]) => !z.dies || z.dieAt >= a + z.stop).map(([z, a]) => [z.ph + a * z.dur, z.ph + (a + z.stop) * z.dur]);
+    if (w === 4 && c === lanes[0] + 1 && (bossHit || !hits.length)) hits.push([p0 * end, p1 * end]);
     cell[key] = hits;
   });
   const wall = zs.filter((z) => !z.dies).map((z) => z.ph + z.dur);
-  const out = { zs, cell, wall, bossHit, bossDmg, lost };
+  const out = { zs, cell, wall, bossHit, bossDmg, lost, bossEnd: end };
   store.set(id, out);
   return out;
 }
@@ -148,20 +185,21 @@ export function facHpAt(rep, key, w, f, cap) {
   return Math.max(0, h[w] + (to - h[w]) * (p > 0.9999 ? 1 : p)) / 100;
 }
 
-/** 重播到目前時間點的防線耐久：每有一隻衝到才扣 */
+/** 重播到目前時間點的防線耐久：殭屍在牆前攻擊時逐漸下降 */
 export function wallAt(rep, w, f, cap) {
   const W = rep?.waves?.[w];
   if (!W) return rep?.wallEnd ?? 0;
   const P = wavePlan(rep, w, cap);
   if (P.lost <= 0) return W.wallBefore - P.lost * clamp(f);
-  const boss = P.bossHit && f >= BOSS_END ? P.bossDmg : 0;
+  const hit = (x) => clamp((f - x) / (SIEGE_END - x));
+  const boss = P.bossHit ? P.bossDmg * hit(P.bossEnd) : 0;
   const n = P.wall.length;
-  return W.wallBefore - boss - (n ? ((P.lost - P.bossDmg) * P.wall.filter((x) => f >= x).length) / n : 0);
+  return W.wallBefore - boss - (n ? ((P.lost - P.bossDmg) * P.wall.reduce((s, x) => s + hit(x), 0)) / n : 0);
 }
 
 /** 事件在重播中出現的時間：設施被打壞、首領撞防線要對上畫面 */
 export function eventAt(rep, e, cap) {
-  if (e[3] === 'boss' && e[2].includes('衝到防線')) return BOSS_END;
+  if (e[3] === 'boss' && e[2].includes('衝到防線')) return bossEnd(true);
   const m = /第 (\d+) 排第 (\d+) 格/.exec(e[2]);
   const hits = m && wavePlan(rep, e[0], cap)?.cell[`${m[2] - 1},${m[1] - 1}`];
   return hits?.length ? Math.max(...hits.map((x) => x[1])) : e[1];
