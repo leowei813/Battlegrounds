@@ -122,6 +122,43 @@ function assignGuns(rep, w, zs, touch) {
 }
 const clamp = (x) => Math.max(0, Math.min(1, x));
 
+/** 牆前的殭屍站的位置 */
+export const siegeY = (i) => YW - 0.6 - (i % 4) * 0.55;
+/** 在牆前至少攻擊多久才會被打倒（波內進度） */
+const SIEGE_MIN = 1.2 / WAVE_SEC;
+
+/**
+ * 衝到防線、防線守住時：砲塔繼續射擊牆前的殭屍，在這一波結束前一隻隻打倒（siege＝倒下的波內進度）。
+ * 砲塔排不過來的，由守軍在同一段時間內打倒（不顯示血條）。
+ */
+function assignSiege(rep, w, zs, R) {
+  const guns = Object.entries(slotsOf.get(rep)?.slots || {}).filter(([key, s]) => s.t in TURRET_RANGE && s.t !== 'light' && (rep.facHp?.[key]?.[w + 1] ?? 100) > 0).map(([key, s]) => {
+    const [c, r] = cellOf(key);
+    return { key, x: COLS[c], y: ROWS[r], range: TURRET_RANGE[s.t], busy: zs.filter((z) => z.gun === key).map((z) => z.hit) };
+  });
+  const gap = TURN_SEC / WAVE_SEC;
+  zs.filter((z) => !z.dies).sort((a, b) => (a.ph + a.dur) - (b.ph + b.dur)).forEach((z) => {
+    const at = z.ph + z.dur;
+    const from = Math.min(SIEGE_END, at + SIEGE_MIN);
+    z.siege = from + (SIEGE_END - from) * (0.35 + R(z.i, 9) * 0.65);
+    const x = -14 + z.col * 4;
+    let best = null;
+    for (const sec of [0.9, 0.45, 0.2]) {
+      const d = sec / WAVE_SEC;
+      guns.filter((g) => Math.hypot(g.x - x, g.y - siegeY(z.i)) < g.range - 0.5).forEach((g) => {
+        [Math.max(from, at + d), z.siege, SIEGE_END, ...g.busy.map(([, v]) => v + gap + d)].forEach((e) => {
+          if (e < from || e - d < at || e > SIEGE_END || g.busy.some(([u, v]) => e > u - gap + 1e-9 && e - d < v + gap - 1e-9)) return;
+          if (!best || e < best.e) best = { g, s: e - d, e };
+        });
+      });
+      if (best) break;
+    }
+    if (!best) return;
+    best.g.busy.push([best.s, best.e]);
+    z.gun = best.g.key; z.hit = [best.s, best.e]; z.siege = best.e;
+  });
+}
+
 /** 一波的走位：zs 每隻殭屍、cell 各設施的接觸時段、wall 衝到防線的時間 */
 export function wavePlan(rep, w, cap = REPLAY_CAP.full) {
   const W = rep?.waves?.[w];
@@ -161,6 +198,7 @@ export function wavePlan(rep, w, cap = REPLAY_CAP.full) {
   const end = bossEnd(bossHit);
   const touch = (c, r) => Math.min(w === 4 && c === lanes[0] + 1 ? ((ROWS[r] - TOUCH - Y0) / LEN) * end : 1, ...zs.filter((z) => Math.floor(z.col) === c).map((z) => z.ph + timeAt(z, ROWS[r] - TOUCH) * z.dur));
   assignGuns(rep, w, zs, touch);
+  if (W.wall > 0) assignSiege(rep, w, zs, R);
   const cell = {};
   hurt.forEach(({ key, c, r }) => {
     const p0 = (ROWS[r] - TOUCH - Y0) / LEN; const p1 = (ROWS[r] + TOUCH - Y0) / LEN;
@@ -168,7 +206,7 @@ export function wavePlan(rep, w, cap = REPLAY_CAP.full) {
     if (w === 4 && c === lanes[0] + 1 && (bossHit || !hits.length)) hits.push([p0 * end, p1 * end]);
     cell[key] = hits;
   });
-  const wall = zs.filter((z) => !z.dies).map((z) => z.ph + z.dur);
+  const wall = zs.filter((z) => !z.dies).map((z) => [z.ph + z.dur, z.siege || SIEGE_END]);
   const out = { zs, cell, wall, bossHit, bossDmg, lost, bossEnd: end };
   store.set(id, out);
   return out;
@@ -191,10 +229,10 @@ export function wallAt(rep, w, f, cap) {
   if (!W) return rep?.wallEnd ?? 0;
   const P = wavePlan(rep, w, cap);
   if (P.lost <= 0) return W.wallBefore - P.lost * clamp(f);
-  const hit = (x) => clamp((f - x) / (SIEGE_END - x));
+  const hit = (x, end = SIEGE_END) => clamp((f - x) / (end - x));
   const boss = P.bossHit ? P.bossDmg * hit(P.bossEnd) : 0;
   const n = P.wall.length;
-  return W.wallBefore - boss - (n ? ((P.lost - P.bossDmg) * P.wall.reduce((s, x) => s + hit(x), 0)) / n : 0);
+  return W.wallBefore - boss - (n ? ((P.lost - P.bossDmg) * P.wall.reduce((s, [a, b]) => s + hit(a, b), 0)) / n : 0);
 }
 
 /** 事件在重播中出現的時間：設施被打壞、首領撞防線要對上畫面 */

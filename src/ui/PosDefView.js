@@ -9,7 +9,7 @@ import { COLS, ROWS, Y0, YW, LANE_NAMES, cellOf } from '../systems/posDefSim.js'
 import { fieldScene, facIcon, baseIcon, PD_BG } from '../map/defenseArt.js';
 import { zombieArtCanvas, drawZombie, walkMs } from './zombieArt.js';
 import { REST, TURRET_RANGE, isTurret, turretKey, angleTo, turnTo, pickTarget, muzzleAt, drawTurret, drawGunfire, drawFlame, drawSpot, drawBeam } from './turretArt.js';
-import { wavePlan, facHpAt, wallAt, eventAt, bindSlots, battleSlots, zombieHp, placeAt, SIEGE_END, REPLAY_CAP, replayCap } from './posDefReplay.js';
+import { wavePlan, facHpAt, wallAt, eventAt, bindSlots, battleSlots, zombieHp, placeAt, siegeY, SIEGE_END, REPLAY_CAP, replayCap } from './posDefReplay.js';
 import { helpQ } from './components.js';
 import { escapeHtml } from '../utils/dom.js';
 import { formatDuration } from '../utils/math.js';
@@ -539,6 +539,11 @@ function draw(ui, v, t) {
   });
   // 殭屍
   const zw = (mob ? 15 : 20) * k * (mob ? 1.3 : 1);
+  const hpBar = (a, q, hp) => {
+    const bw = zw * 0.55; const by = q - zw * 1.02;
+    ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, by - 0.6, bw + 1.2, 2.8);
+    ctx.fillStyle = hp < 0.35 ? '#ff5252' : '#ffb300'; ctx.fillRect(a - bw / 2, by, bw * hp, 1.6);
+  };
   const fx = [];
   let wallNow = null;
   if (pr && L.rep.waves[pr.w]) {
@@ -559,10 +564,19 @@ function draw(ui, v, t) {
       }
       if (!dies && p >= 1) {
         // 衝到防線：留在牆前持續攻擊，這一波結束時退場（防線耐久同時下降）
-        const out = Math.max(0, (pr.f - SIEGE_END) / (1 - SIEGE_END));
-        const [a, q] = sc.proj(x0, YW - 0.6 - (i % 4) * 0.55);
+        // 守住時由砲塔與守軍一隻隻打倒；防線被突破時才在最後退場
+        const sy = siegeY(i);
+        const [a, q] = sc.proj(x0, sy);
+        if (z.siege && pr.f >= z.siege) {
+          const kk = (pr.f - z.siege) / 0.03;
+          if (kk < 1) items.push([x0 + sy, () => { ctx.save(); ctx.globalAlpha = Math.min(1, (1 - kk) * 1.8); drawZ(ctx, sp, a, q, zw * 1.1, 'fall', kk * 2.2); ctx.restore(); }]);
+          continue;
+        }
+        const out = z.siege ? 0 : Math.max(0, (pr.f - SIEGE_END) / (1 - SIEGE_END));
         const bp = (t / 800 + i * 0.37) % 1;
-        items.push([x0 + YW - 0.6 - (i % 4) * 0.55, () => { ctx.save(); ctx.globalAlpha = 1 - out; drawZ(ctx, sp, a, q, zw * 1.1, 'bite', bp); if (bp > 0.45 && bp < 0.6 && i % 3 === 0) { ctx.font = `900 ${Math.round(8 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); } ctx.restore(); }]);
+        const hp = zombieHp(z, pr.f);
+        items.push([x0 + sy, () => { ctx.save(); ctx.globalAlpha = 1 - out; drawZ(ctx, sp, a, q, zw * 1.1, 'bite', bp); if (bp > 0.45 && bp < 0.6 && i % 3 === 0) { ctx.font = `900 ${Math.round(8 * k + 4)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('💥', a, q - zw * 0.6); } if (hp < 1) hpBar(a, q, hp); ctx.restore(); }]);
+        foes.push({ id: `${pr.w}:${i}`, x: x0, y: sy, hp, z });
         continue;
       }
       // 血條只在被設施攻擊的這段時間下降
@@ -571,11 +585,7 @@ function draw(ui, v, t) {
       const bob = 0;
       items.push([x0 + yy, () => {
         drawZ(ctx, sp, a, q + bob, zw * 1.1, bite ? 'bite' : 'walk', bite ? (t / 700 + i * 0.37) % 1 : t / walkMs(sp) + i * 0.37);
-        if (hp < 1) {
-          const bw = zw * 0.55; const by = q + bob - zw * 1.02;
-          ctx.fillStyle = '#000c'; ctx.fillRect(a - bw / 2 - 0.6, by - 0.6, bw + 1.2, 2.8);
-          ctx.fillStyle = hp < 0.35 ? '#ff5252' : '#ffb300'; ctx.fillRect(a - bw / 2, by, bw * hp, 1.6);
-        }
+        if (hp < 1) hpBar(a, q + bob, hp);
       }]);
       foes.push({ id: `${pr.w}:${i}`, x: x0, y: yy, hp, z });
       if (hp < 1 && st.slots[z.gun] && !isTurret(st.slots[z.gun].t)) { const [c, r] = cellOf(z.gun); fx.push([{ t: st.slots[z.gun].t, x: COLS[c], y: ROWS[r] }, x0, yy, i]); }
@@ -585,11 +595,19 @@ function draw(ui, v, t) {
     if (pr.w === 4) {
       const B = L.rep.plan.boss;
       const bp = Math.min(1, pr.f / P.bossEnd);
-      if (P.bossHit || bp < 0.8 || L.rep.held === false) {
+      // 首領也會被砲塔鎖定；沒撞上防線、或守住防線時，最後倒下
+      const down1 = !P.bossHit && L.rep.held !== false ? 0.8 * P.bossEnd : P.bossHit && L.rep.waves[4].wall > 0 ? SIEGE_END : 2;
+      const kk = (pr.f - down1) / 0.03;
+      if (kk < 1) {
         const bx = COLS[(L.rep.plan.lanes[4] || [2])[0] + 1] || 0;
-        const by = Y0 + Math.min(bp, 1) * (YW - Y0);
-        const [ba, bb] = sc.proj(bx, Math.min(by, YW - 0.5));
-        items.push([bx + by, () => { drawZ(ctx, PDEF_BOSS[B]?.art || 'tank', ba, bb, zw * 2.3, bp >= 1 ? 'bite' : 'walk', bp >= 1 ? (t / 1100) % 1 : t / 1300); }]);
+        const by = Math.min(Y0 + Math.min(kk > 0 ? down1 / P.bossEnd : bp, 1) * (YW - Y0), YW - 0.5);
+        const [ba, bb] = sc.proj(bx, by);
+        const art = PDEF_BOSS[B]?.art || 'tank';
+        if (kk > 0) items.push([bx + by, () => { ctx.save(); ctx.globalAlpha = Math.min(1, (1 - kk) * 1.8); drawZ(ctx, art, ba, bb, zw * 2.3, 'fall', kk * 2.2); ctx.restore(); }]);
+        else {
+          items.push([bx + by, () => { drawZ(ctx, art, ba, bb, zw * 2.3, bp >= 1 ? 'bite' : 'walk', bp >= 1 ? (t / 1100) % 1 : t / 1300); }]);
+          foes.push({ id: 'boss', x: bx, y: by, hp: 1, z: {} });
+        }
       }
     }
   } else if (v.tab !== 'live' || !L) {
@@ -634,7 +652,7 @@ function draw(ui, v, t) {
     const mine = foes.filter((f) => f.z.gun === key).sort((m, n) => m.z.hit[1] - n.z.hit[1])[0];
     const near = mine && pr.f > mine.z.hit[0] - 0.05 ? mine : null;
     const z = near || pickTarget(foes, gx, gy, TURRET_RANGE[s.t], A.tid, taken);
-    const firing = !!near && pr.f >= near.z.hit[0];
+    const firing = near ? pr.f >= near.z.hit[0] : z?.id === 'boss';
     A.tid = z?.id || null;
     if (!z) { [A.a] = turnTo(A.a, REST + Math.sin(t / 1700 + c * 1.3 + r) * 0.5, adt * 1.2); return; }
     taken[z.id] = (taken[z.id] || 0) + 1;
@@ -816,7 +834,7 @@ function facDetail(ui, v, key) {
   const rep = g.pdef.report(st.day);
   const kills = rep?.facKills?.[key] || 0;
   const im = facIcon(s.t, Math.min(3, s.lv)).src;
-  const cb = combosOf(st.slots).filter(([a, b]) => a === key || b === key).map(([, , x]) => `<span class="combo">${x.icon} ${x.name}：${x.desc}</span>`).join('');
+  const cb = combosOf(st.slots).filter(([a, b]) => a === key || b === key).map(([, , x]) => `<span class="combo">${x.icon} ${x.name}，${x.desc}</span>`).join('');
   const br = PDEF_BRANCH[s.t];
   let vote = '';
   if (s.lv === 2 && !s.br) {
@@ -845,7 +863,7 @@ function buildCard(ui, v, key) {
   const left = PDEF.buildPerDay - td.built;
   const F = PDEF_FACS[v.fac];
   const facs = PDEF_FAC_KEYS.map((k) => `<button class="fc ${v.fac === k ? 'sel' : ''}" data-action="pdFac" data-f="${k}"><img src="${facIcon(k, 1).src}" alt="">${PDEF_FACS[k].name}<small>${PDEF_FACS[k].desc}</small></button>`).join('');
-  const nb = PDEF_COMBOS.filter((x) => x.a === v.fac || x.b === v.fac).map((x) => `<span class="combo">${x.icon} 與${PDEF_FACS[x.a === v.fac ? x.b : x.a].name}相鄰：${x.name}</span>`).join('');
+  const nb = PDEF_COMBOS.filter((x) => x.a === v.fac || x.b === v.fac).map((x) => `<span class="combo">${x.icon} 與${PDEF_FACS[x.a === v.fac ? x.b : x.a].name}相鄰：${x.name}，${x.desc}</span>`).join('');
   const why = g.pdef.canBuild(key, v.fac);
   return `<div class="pd-card"><h4>➕ 建造設施${pdHelp('build', '每人每天可以建造 1 座設施，用的是自己倉庫的材料。<br>建造後全服玩家都可以捐獻升級；相鄰的特定設施會觸發組合技。')}<span class="lvl">第 ${r + 1} 排・第 ${c + 1} 格・今天還能建 <b>${Math.max(0, left)}</b> 座</span></h4>
   <div class="facs">${facs}</div>${nb}<div class="cost">${costHtml(g, F.cost)}<span>💠 +${pointsOf(F.cost)}</span></div>
