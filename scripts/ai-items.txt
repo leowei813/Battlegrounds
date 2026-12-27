@@ -293,6 +293,10 @@ broadcast: a tall red and white radio broadcast tower with antennas and a satell
 cellar: an underground bunker entrance with open steel doors and stairs leading down into the dark
 petHouse: a big wooden dog house with a red roof, a food bowl and a paw shaped sign
 zombiePen: a rusty iron cage pen with chains and green zombie hands reaching out between the bars
+zombiePenA: one big green skinned zombie standing behind a low wooden fence, upper body and head clearly visible above the fence, arms reaching forward, simple bold readable icon shape, thick black outlines, few details, isometric game building icon, single object, plain background
+zombiePenB: a small square wooden corral pen seen from above at an angle, two green zombies standing inside, open top, brown wooden fence, simple bold readable icon shape, thick black outlines, few details, isometric game building icon, single object, plain background
+zombiePenC: a big green zombie head with glowing yellow eyes looking out between two thick steel bars of a prison cell window, simple bold readable icon shape, thick black outlines, few details, isometric game building icon, single object, plain background
+zombiePenD: a small open top fenced pen with grey chain link fence and wooden posts, one large green zombie standing in the middle, clearly visible, simple bold readable icon shape, thick black outlines, few details, isometric game building icon, single object, plain background
 clinic: a small field hospital building with a big red cross sign and an awning
 workbench: a heavy wooden workbench with a vise, hammer, wrench and saw on a tool board
 rebirth: a glass regeneration tank filled with glowing pink liquid with a DNA helix, pipes and a machine base
