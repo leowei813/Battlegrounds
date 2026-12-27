@@ -128,10 +128,10 @@ export class GoalSystem {
   }
 
   /** 自動分配要捐的材料：frac＝用掉今天剩餘額度的比例，ex＝不捐的材料；先各捐一半庫存，不夠再捐另一半 */
-  donatePlan(frac = 1, ex = new Set(), now = Date.now()) {
+  donatePlan(frac = 1, now = Date.now()) {
     let left = Math.floor(this.dayLeft(now) * frac);
     const mats = {};
-    const list = this.donatable().filter((x) => !ex.has(x.key)).sort((a, b) => b.have * b.value - a.have * a.value || a.key.localeCompare(b.key));
+    const list = this.donatable().filter((x) => this.givePicked(x.key)).sort((a, b) => b.have * b.value - a.have * a.value || a.key.localeCompare(b.key));
     for (const part of [0.5, 1]) {
       for (const x of list) {
         const had = mats[x.key] || 0;
@@ -140,6 +140,22 @@ export class GoalSystem {
       }
     }
     return { mats, pts: GoalSystem.pointsOf(mats) };
+  }
+
+  /** v19.31：這種材料是否選為要捐（give 是選好的清單，沒有設定時全部都捐） */
+  givePicked(key) {
+    return !Array.isArray(this.st.give) || this.st.give.includes(key);
+  }
+
+  /** 選或取消一種材料（存檔記住） */
+  toggleGive(key) {
+    const now = Array.isArray(this.st.give) ? this.st.give : this.donatable().map((x) => x.key);
+    this.st.give = now.includes(key) ? now.filter((k) => k !== key) : [...now, key];
+  }
+
+  /** 全選（之後取得的新材料也算）或全不選 */
+  giveAll(on) {
+    if (on) delete this.st.give; else this.st.give = [];
   }
 
   /** 捐材料（零件、布料） */

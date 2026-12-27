@@ -56,7 +56,7 @@ function repairHelp(g, e) {
   return `<div>${escapeHtml(ROAD_EVENT_TYPES[e.type].desc)}</div>
     <div>距避難所 ${rv.distanceTo(e).toLocaleString()} 公尺，經過速度：載具 <b>×${ROAD_EVENT.damageSpeed}</b>、步行 <b>×${ROAD_EVENT.damageWalk}</b></div>
     <div>每份獎勵：${Object.entries(ROAD_REPAIR.coinPer).map(([k, n]) => `${rv.nameOf(k)} 💰${n}`).join('、')}；修好時每位捐獻者再得 💰${ROAD_REPAIR.done.coins.toLocaleString()}</div>
-    <div>點材料可以排除不捐；倉庫不夠時有多少捐多少。你已捐 <b>${st.mine.toLocaleString()}</b> 份</div>${rank}`;
+    <div>點材料可以排除不捐，下次會記住；倉庫不夠時有多少捐多少。你已捐 <b>${st.mine.toLocaleString()}</b> 份</div>${rank}`;
 }
 
 function repairBody(g, e, ex) {
@@ -83,7 +83,6 @@ export function openRev(panel, id) {
   if (!e) return;
   const T = ROAD_EVENT_TYPES[e.type];
   const damage = e.type === 'damage';
-  const ex = new Set();
   let busy = false;
   let el = null;
   // 標題列：區域標籤與說明（內容隨進度更新，不影響展開狀態）
@@ -98,7 +97,7 @@ export function openRev(panel, id) {
     if (!cur) return '<p class="muted">這個道路事件已經結束了。</p>';
     if (cur.type !== 'damage') return clearBody(g, cur);
     head(cur);
-    return repairBody(g, cur, ex);
+    return repairBody(g, cur, g.roadEvents.skipped());
   };
   const m0 = ui.modal.open({
     title: `${T.icon} ${T.name}`,
@@ -110,14 +109,15 @@ export function openRev(panel, id) {
         const cur = g.roadEvents.get(id);
         if (busy || !cur) return;
         busy = true;
-        g.roadEvents.donateMany(id, g.roadEvents.donatePlan(cur, Number(data.f) || 1, ex).use).then((r) => {
+        g.roadEvents.donateMany(id, g.roadEvents.donatePlan(cur, Number(data.f) || 1, g.roadEvents.skipped()).use).then((r) => {
           ui.result(r);
           m.update(body());
         }).finally(() => { busy = false; });
         return;
       }
       if (action === 'revEx') {
-        if (ex.has(data.k)) ex.delete(data.k); else ex.add(data.k);
+        g.roadEvents.toggleSkip(data.k);
+        g.changed?.();
         m.update(body());
         return;
       }

@@ -3052,7 +3052,8 @@ button.za-pill { cursor: pointer; }
 .gd-mats { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; margin: 9px 0; max-height: 48vh; overflow-y: auto; }
 .gd-mats button { display: grid; justify-items: center; gap: 1px; min-width: 0; padding: 6px 2px; border-radius: 9px; border: 1.5px solid #8bc34a; background: #8bc34a1a; color: var(--text); font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
 .gd-mats i { font-style: normal; } .gd-mats span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gd-mats b { color: #ffca28; font-size: 13px; }
-.gd-mats .none { border-color: #ffffff2e; background: #0004; } .gd-mats .off { border-color: #ffffff1f; background: #0005; opacity: .5; } .gd-mats .off b, .gd-mats .none b { color: inherit; }
+.gd-mats .off { border-color: #ffffff2e; background: #0004; } .gd-mats .off i, .gd-mats .off span, .gd-mats .off b { opacity: .6; }
+.gd-mats b { color: inherit; font-size: 12px; } .gd-mats em { font-style: normal; color: #ffca28; font-size: 13px; } .gd-top .btn { margin: -6px 0 -6px auto; }
 .svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 8px 0; }
 .svc { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 0 5px; min-height: 44px; min-width: 0; padding: 5px 8px; border-radius: 9px; border: 1.5px solid #ffffff1f; background: var(--card); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .svc b, .svc small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .svc small { grid-column: 2 / 4; color: #b0bec5; font-size: 11px; } .svc em { font-style: normal; font-weight: 700; font-size: 12px; color: #ffca28; }

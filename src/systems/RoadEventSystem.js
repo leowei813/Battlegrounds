@@ -269,6 +269,17 @@ export class RoadEventSystem {
     return RESOURCES[key]?.icon || SUPPLIES[key]?.icon || '🔩';
   }
 
+  /** v19.31：排除不捐的材料（存檔記住，下一段路也沿用） */
+  skipped() {
+    return new Set(Array.isArray(this.st.skip) ? this.st.skip : []);
+  }
+
+  toggleSkip(key) {
+    const s = this.skipped();
+    if (!s.delete(key)) s.add(key);
+    this.st.skip = [...s];
+  }
+
   /** 一鍵捐獻的內容：每種材料還差多少、倉庫有多少就捐多少；frac 為比例，ex 為排除的材料 */
   donatePlan(e, frac = 1, ex = new Set()) {
     const { got } = this.repair(e);
