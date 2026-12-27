@@ -255,19 +255,37 @@ ammo308: three long .308 sniper cartridges
 arrow: a bundle of three arrows with steel tips and feathers
 
 [pet]
-dog: a military german shepherd dog sitting, wearing a tactical harness vest, full body, alert ears
-wolf: a wild grey wolf standing, full body, thick fur, yellow eyes, fierce
-bear: a large brown bear standing on four legs, full body, massive shoulders
-cat: a tabby cat sitting, full body, with a small red bandana around the neck
-eagle: a bald eagle with wings half spread, full body, sharp talons
-horse: a brown horse standing sideways, full body, with a saddle and canvas saddlebags
+dog1: a black and tan german shepherd dog sitting, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+dog2: a siberian husky dog sitting, grey and white fur, bright blue eyes, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+dog3: a golden retriever dog sitting, long golden fur, friendly face, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+dog4: a dalmatian dog sitting in side view, white short fur with black spots, black ears, one thin tail, intricate ink shading, heavy black outlines, natural animal, full body, only the animal, no clothes, no collar
+wolf1: a grey timber wolf standing, yellow eyes, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+wolf2: a pure white arctic wolf standing, pale blue eyes, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+wolf3: a black wolf standing, glossy black fur with grey highlights, glowing amber eyes, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+wolf4: a reddish brown wolf standing, rust colored fur with cream chest, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+bear1: a brown grizzly bear walking on four legs, side view, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+bear2: a black bear walking on four legs, side view, black fur with grey highlights, tan muzzle, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+bear3: a white polar bear walking on four legs, side view, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+bear4: a giant panda bear walking on four legs, side view, black and white fur, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+cat1: an orange tabby cat sitting, green eyes, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+cat2: a black cat sitting, glossy black fur with grey highlights, bright yellow eyes, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+cat3: a calico cat sitting, white fur with orange and black patches, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+cat4: a siamese cat sitting, cream fur with dark brown face, ears and paws, blue eyes, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+eagle1: a wild bald eagle standing on the ground, highly detailed individual feathers with rich ink hatching and deep shadows, brown and golden layered wing feathers, fierce golden eye, big sharp talons, only the bird, no branch, no perch, no clothes
+eagle2: a golden eagle standing with folded wings, dark brown body, golden nape feathers, intricate layered feather texture, heavy black ink shading, natural bird, full body, only the bird, no branch, no perch, no clothes
+eagle3: a white gyrfalcon bird of prey standing with folded wings, snow white feathers with dark speckles, hooked beak, small falcon head, intricate layered feather texture, heavy black ink shading, natural bird, full body, only the bird, no branch, no perch, no clothes
+eagle4: a dark grey harpy eagle standing with folded wings, white belly, raised feather crest, intricate layered feather texture, heavy black ink shading, natural bird, full body, only the bird, no branch, no perch, no clothes
+horse1: a brown bay horse standing sideways, black mane and tail, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+horse2: a black horse standing sideways, glossy black coat with grey highlights, long mane, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+horse3: a white horse standing sideways, light grey mane and tail, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
+horse4: a pinto horse standing sideways, white coat with large brown patches, intricate layered fur texture, heavy black ink shading, natural animal, full body, only the animal, no clothes, no armor, no collar
 [facility]
-wall: a short section of a fortified survivor camp wall made of concrete blocks, steel plates and barbed wire on top
+wall: a long straight fortified barrier wall segment made of concrete slabs and welded steel plates, with a closed steel gate in the middle and barbed wire along the top
 warehouse: a rounded corrugated metal quonset hut storehouse with food crates and water barrels at the door
 itemStore: a square concrete storage building with a big steel roller door, tool lockers and stacked cardboard boxes
-watchtower: a big searchlight on a short steel tripod tower shining a yellow beam
+watchtower: a huge round military searchlight lamp on a short sturdy steel tripod base, the big glowing yellow lens facing the viewer, no light beam
 farm: a small vegetable farm plot with green crop rows, wooden fence and a little shed
-generator: a large diesel generator with a glowing orange coil, exhaust pipe with smoke and thick cables
+generator: a yellow industrial diesel power generator machine with an exhaust pipe, a fuel tank, electric cables and a lightning bolt warning sign
 lumberMill: a small sawmill with a round saw blade, stacked logs and a wooden roof
 dormitory: a two storey survivor bunkhouse with a blue tin roof, stairs and warm lit windows
 exchange: a trading post market stall with a striped red and white awning, crates of goods and a scale
@@ -275,10 +293,14 @@ broadcast: a tall red and white radio broadcast tower with antennas and a satell
 cellar: an underground bunker entrance with open steel doors and stairs leading down into the dark
 petHouse: a big wooden dog house with a red roof, a food bowl and a paw shaped sign
 zombiePen: a rusty iron cage pen with chains and green zombie hands reaching out between the bars
+zombiePenA: one big green skinned zombie standing behind a low wooden fence, upper body and head clearly visible above the fence, arms reaching forward, simple bold readable icon shape, thick black outlines, few details, isometric game building icon, single object, plain background
+zombiePenB: a small square wooden corral pen seen from above at an angle, two green zombies standing inside, open top, brown wooden fence, simple bold readable icon shape, thick black outlines, few details, isometric game building icon, single object, plain background
+zombiePenC: a big green zombie head with glowing yellow eyes looking out between two thick steel bars of a prison cell window, simple bold readable icon shape, thick black outlines, few details, isometric game building icon, single object, plain background
+zombiePenD: a small open top fenced pen with grey chain link fence and wooden posts, one large green zombie standing in the middle, clearly visible, simple bold readable icon shape, thick black outlines, few details, isometric game building icon, single object, plain background
 clinic: a small field hospital building with a big red cross sign and an awning
 workbench: a heavy wooden workbench with a vise, hammer, wrench and saw on a tool board
 rebirth: a glass regeneration tank filled with glowing pink liquid with a DNA helix, pipes and a machine base
-researchCenter: a research laboratory building with a glowing blue glass cylinder on the roof and a satellite dish
+researchCenter: a small science laboratory building with big glass windows glowing cyan, a white observatory dome and a satellite dish on the roof
 [defense]
 barricade: a road barricade made of crossed wooden beams, sandbags and barbed wire with yellow and black stripes
 trap: a square floor spike trap with many sharp steel spikes in a wooden frame
@@ -288,7 +310,7 @@ flameTower: a flamethrower turret tower with fuel tanks shooting orange fire to 
 emTower: a tesla coil tower with copper rings and blue electric arcs
 watchPost: a tall wooden watchtower lookout post with a ladder and small roof
 [dungeon]
-drain_weapon: side view of a long suppressed sniper rifle with a big scope, color theme dark teal and black with glowing cyan details
+drain_weapon: side view of a full length sniper rifle with a very long barrel and a thick silencer, a scope and a shoulder stock, color theme dark teal and black with glowing cyan details
 drain_melee: a curved hunting knife with a serrated back, color theme dark teal and black with glowing cyan details
 drain_helmet: a helmet with four-lens night vision goggles, color theme dark teal and black with glowing cyan details
 drain_armor: a hooded stealth body suit torso with straps, color theme dark teal and black with glowing cyan details
@@ -301,7 +323,7 @@ greenhouse_weapon: a crossbow with wide curved limbs overgrown with vines and a 
 greenhouse_melee: a curved farming sickle with a wooden handle, color theme moss green and brown with glowing yellow-green spores and vines
 greenhouse_helmet: a gas mask with two round filters and leaves, color theme moss green and brown with glowing yellow-green spores and vines
 greenhouse_armor: a chest armor woven from thick vines and wood plates, color theme moss green and brown with glowing yellow-green spores and vines
-greenhouse_legs: a pair of waterproof waders leg guards, color theme moss green and brown with glowing yellow-green spores and vines
+greenhouse_legs: a pair of waterproof cargo trousers with wooden knee pads wrapped in vines, trousers only, no boots, color theme moss green and brown with glowing yellow-green spores and vines
 greenhouse_gloves: a pair of thick gardening gloves, color theme moss green and brown with glowing yellow-green spores and vines
 greenhouse_boots: a pair of tall rubber rain boots, color theme moss green and brown with glowing yellow-green spores and vines
 greenhouse_backpack: a wicker and canvas gathering backpack filled with herbs, color theme moss green and brown with glowing yellow-green spores and vines
@@ -315,7 +337,7 @@ depot_gloves: a pair of thick insulated electrician gloves, color theme industri
 depot_boots: a pair of heavy magnetic boots with glowing soles, color theme industrial orange and dark steel with electric blue sparks
 depot_backpack: a tool backpack with wrenches and cables, color theme industrial orange and dark steel with electric blue sparks
 depot_accessory: a chunky multi-function wrist watch with a digital screen, color theme industrial orange and dark steel with electric blue sparks
-bunker_weapon: side view of a heavy belt-fed machine gun with a thick barrel, color theme army olive and dark red with heavy riveted steel
+bunker_weapon: side view of a heavy machine gun on a bipod, long perforated steel barrel, big ammo box and a hanging belt of brass bullets, color theme army olive and dark red with heavy riveted steel
 bunker_melee: a huge breaching battle axe, color theme army olive and dark red with heavy riveted steel
 bunker_helmet: a riveted steel combat helmet, color theme army olive and dark red with heavy riveted steel
 bunker_armor: a heavy plated body armor chest piece, color theme army olive and dark red with heavy riveted steel
@@ -323,13 +345,13 @@ bunker_legs: a pair of thick armored leg plates, color theme army olive and dark
 bunker_gloves: a pair of iron fist gauntlets, color theme army olive and dark red with heavy riveted steel
 bunker_boots: a pair of heavy steel-toe war boots, color theme army olive and dark red with heavy riveted steel
 bunker_backpack: an ammunition backpack with bullet belts, color theme army olive and dark red with heavy riveted steel
-bunker_accessory: a metal war banner badge medal, color theme army olive and dark red with heavy riveted steel
+bunker_accessory: a military war medal, a golden star hanging from a dark red ribbon, color theme army olive and dark red with heavy riveted steel
 lab_weapon: side view of a disinfectant spray gun with a tank of glowing liquid, color theme clean white and pale blue with glowing magenta liquid
 lab_melee: a surgical bone saw with a round blade, color theme clean white and pale blue with glowing magenta liquid
 lab_helmet: a full-face biohazard hood with a clear visor, color theme clean white and pale blue with glowing magenta liquid
 lab_armor: a sealed hazmat protective suit torso with hoses, color theme clean white and pale blue with glowing magenta liquid
 lab_legs: a pair of sterile padded leg guards, color theme clean white and pale blue with glowing magenta liquid
-lab_gloves: a pair of medical gloves with blue cuffs, color theme clean white and pale blue with glowing magenta liquid
+lab_gloves: one single empty thick rubber lab glove standing upright with a pale blue cuff, clean, no drips, color theme clean white and pale blue with glowing magenta liquid
 lab_boots: a pair of white cleanroom boots, color theme clean white and pale blue with glowing magenta liquid
 lab_backpack: a first aid backpack with a red cross and vials, color theme clean white and pale blue with glowing magenta liquid
 lab_accessory: a vital signs monitor wrist device with a heartbeat line, color theme clean white and pale blue with glowing magenta liquid

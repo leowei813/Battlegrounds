@@ -4,6 +4,7 @@
  * 介面用 iconImg() 取得 <img>（data URL，同一個圖示只產生一次）。
  */
 import { BADGES, badgeSvg } from './badgeIcons.js';
+import { petLook } from '../config/pets.js';
 const OUT = '#1E1E24';
 const hex = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const mix = (c, to, t) => { const a = hex(c); const b = hex(to); return `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')}`; };
@@ -329,8 +330,8 @@ export const svIcon = (game, sv, px = 20, cls = 'ic-inline') => iconImg(game.sur
 /** v18.11：設施、防禦、分頁圖示 */
 const capKey = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** v18.15：設施改用圖庫描邊圖示（沒有時退回原本的圖示） */
-export const facIcon = (id, px = 30, fallback = '', cls = '') => iconImg(BADGES[`fac${capKey(id)}`] ? `fac${capKey(id)}` : id, px, fallback, cls);
-export const defIcon = (type, px = 30, fallback = '', cls = '') => iconImg(BADGES[`dfn${capKey(type)}`] ? `dfn${capKey(type)}` : `def${capKey(type)}`, px, fallback, cls);
+export const facIcon = (id, px = 30, fallback = '', cls = '') => iconImg(ITEM_ART[`fac_${id}`] ? `fac_${id}` : BADGES[`fac${capKey(id)}`] ? `fac${capKey(id)}` : id, px, fallback, cls);
+export const defIcon = (type, px = 30, fallback = '', cls = '') => iconImg(ITEM_ART[`def_${type}`] ? `def_${type}` : BADGES[`dfn${capKey(type)}`] ? `dfn${capKey(type)}` : `def${capKey(type)}`, px, fallback, cls);
 /** 載具圖示（依這台車的配色） */
 export const vehicleColor = (v) => {
   if (Number.isInteger(v?.color)) return ((v.color % 4) + 4) % 4;
@@ -340,7 +341,8 @@ export const vehicleIcon = (v, px = 24, fallback = '', cls = '') => iconImg(ICON
 /** 寵物圖示（描邊徽章，顏色依稀有度）；沒有稀有度時用「一般」 */
 export const petIcon = (p, px = 24, fallback = '', cls = '') => {
   const key = `pet${capKey(p?.species || '')}${capKey(p?.rarity || 'common')}`;
-  return iconImg(BADGES[key] ? key : p?.species, px, fallback, cls);
+  const art = `pet_${p?.species}${petLook(p)}`;
+  return iconImg(ITEM_ART[art] ? art : BADGES[key] ? key : p?.species, px, fallback, cls);
 };
 export const tabIcon = (id, px = 26, fallback = '', cls = '') => iconImg(`tab${capKey(id)}`, px, fallback, cls);
 
@@ -359,4 +361,6 @@ export function gearIconKey(model, type, slot) {
   if (type && ICONS[type]) return type;
   return SLOT_ICON[slot] || SLOT_ICON[type] || null;
 }
-export const gearIcon = (item, px = 24, fallback = '❔', cls = '') => GEAR_ART[item?.model] ? `<img class="ic-svg gear-art ${cls}" src="${GEAR_ART[item.model]}" width="${px}" height="${px}" alt="">` : iconImg(gearIconKey(item?.model, item?.type, item?.slot), px, fallback, cls);
+/** 副本裝備有自己的圖（dg：副本裝備編號），沒有時沿用基礎型號的圖 */
+const gearArt = (item) => GEAR_ART[item?.dg] || GEAR_ART[item?.model];
+export const gearIcon = (item, px = 24, fallback = '❔', cls = '') => gearArt(item) ? `<img class="ic-svg gear-art ${cls}" src="${gearArt(item)}" width="${px}" height="${px}" alt="">` : iconImg(gearIconKey(item?.model, item?.type, item?.slot), px, fallback, cls);

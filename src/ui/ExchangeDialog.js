@@ -5,15 +5,15 @@ import {
   MAX_LISTING_QTY, MAX_LISTING_PRICE, listingEnd, goodName, goodIcon, listingName, isSingle,
 } from '../systems/MarketSystem.js';
 import { formatDuration, formatNumber } from '../utils/math.js';
-import { DG_CORES, DG_CORE_KEYS } from '../config/dungeons.js';
+import { DG_CORES, DG_CORE_KEYS, DG_GEAR } from '../config/dungeons.js';
 import {
   btn, metaOf, itemCard, helpQ,
 } from './components.js';
-import { iconImg, petIcon } from './itemIcons.js';
+import { iconImg, petIcon, gearIcon } from './itemIcons.js';
 import {
   subTabs, catChips, cellBox, goodCell, gearCell, goodMeta, itemIc, detailTop, emptyDetail, qtyRow, syncQty, pickOf,
 } from './marketParts.js';
-import { RARITIES, ITEM_TYPES } from '../config/equipment.js';
+import { RARITIES, ITEM_TYPES, ITEM_MODELS } from '../config/equipment.js';
 import { PET_SPECIES, petRarityColor, petRarityName } from '../config/pets.js';
 import { amountOf } from '../systems/costUtils.js';
 import { TRADE_POST } from '../config/broadcast.js';
@@ -29,6 +29,12 @@ const line = ({
 }) => `<div class="mq-r ${cls}"${info ? ` data-action="exInfo" data-id="${info}"` : ''}>${icon}<span class="mq-nm"><b${color ? ` style="color:${color}"` : ''}>${name}</b><small>${sub}</small></span><span class="mq-p">${price}${per ? `<small>${per}</small>` : ''}</span><span class="mq-ra">${act}</span></div>`;
 
 /** 刊登內容的圖示、名稱、顏色、補充說明 */
+/** 設計圖：顯示要製作的裝備，右下角加上 📜 */
+const bpIc = (bp) => {
+  const dg = DG_GEAR[bp.model];
+  const md = ITEM_MODELS[bp.model];
+  return `<span class="mq-bp">${gearIcon(dg ? { dg: bp.model, slot: dg.slot } : { model: bp.model, type: md?.type }, 32, '📜')}<i>📜</i></span>`;
+};
 function goodsOf(g, d) {
   if (d.item) {
     const r = RARITIES[d.item.rarity] || RARITIES.common;
@@ -36,7 +42,7 @@ function goodsOf(g, d) {
   }
   if (d.bp) {
     const i = g.equipment.blueprintInfo(d.bp) || { name: d.bpName || '設計圖', label: '', color: '#90a4ae' };
-    return { icon: '<i class="mq-em">📜</i>', name: escapeHtml(i.name), color: i.color, note: escapeHtml(i.label) };
+    return { icon: bpIc(d.bp), name: escapeHtml(i.name), color: i.color, note: escapeHtml(i.label) };
   }
   if (d.pet) {
     const sp = PET_SPECIES[d.pet.species];

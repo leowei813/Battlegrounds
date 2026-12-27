@@ -2575,6 +2575,10 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   // 一鍵捐獻：依缺口與倉庫計算、可排除材料、一次捐滿
   const half = gr.roadEvents.donatePlan(dm, 0.5, new Set(['rebar']));
   assert(half.use.wood === 250 && half.use.scrap === 100 && !half.use.rebar, '修路捐一半並可排除材料');
+  gr.roadEvents.toggleSkip('rebar');
+  assert(JSON.parse(JSON.stringify(gr.state.rev)).skip.join() === 'rebar' && gr.roadEvents.skipped().has('rebar'), '修路排除的材料存在存檔');
+  gr.roadEvents.toggleSkip('rebar');
+  assert(!gr.roadEvents.skipped().size, '修路可以取消排除');
   gr.state.resources.wood = 30;
   assert(gr.roadEvents.donatePlan(dm).use.wood === 30, '倉庫不夠時有多少捐多少');
   gr.state.resources.wood = 4900;
@@ -8191,6 +8195,32 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(uc(fk).comp === 3 && uc(fk).reports === 1 && ut(fk) === 1, '競賽未讀數獨立，不計入探索與地圖戰報按鈕');
 }
 
+// ---- v19.31：設施、防禦、副本裝備都有手繪圖 ----
+{
+  const { existsSync } = await import('node:fs');
+  const { DG_GEAR: DGG } = await import('../src/config/dungeons.js');
+  const has = (f) => existsSync(new URL(`../src/assets/${f}.webp`, import.meta.url));
+  const { FACILITIES: FC } = await import('../src/config/facilities.js');
+  const { DEFENSES: DF } = await import('../src/config/defenses.js');
+  const miss = [...Object.keys(DGG).map((k) => `gear/${k}`), ...Object.keys(FC).map((k) => `items/fac_${k}`), ...Object.keys(DF).map((k) => `items/def_${k}`)].filter((f) => !has(f));
+  assert(!miss.length, `設施、防禦、副本裝備都有手繪圖（缺：${miss.join('、') || '無'}）`);
+
+  // 寵物：每種 4 款外觀，收養、刊登、交易後都不變；舊寵物依名字固定一款
+  const { PET_SPECIES_KEYS: PK, PET_LOOKS, petLook } = await import('../src/config/pets.js');
+  const { PetSystem } = await import('../src/systems/PetSystem.js');
+  const pm = PK.flatMap((k) => Array.from({ length: PET_LOOKS }, (_, i) => `items/pet_${k}${i + 1}`)).filter((f) => !has(f));
+  const pg = { state: { pets: { list: [], strays: [] }, resources: { food: 1e9 }, stats: {}, facilities: {} }, log() {}, changed() {} };
+  const ps = new PetSystem(pg);
+  ps.houseLevel = () => 5; ps.room = () => 9; ps.keeps = () => true;
+  const seen = new Set(Array.from({ length: 200 }, () => ps.roll('normal').look));
+  const stray = ps.addStray({ ...ps.roll('normal'), look: 3 });
+  const got = ps.adopt(stray.id).pet;
+  const out = ps.takeForListing(got.id).pet;
+  const back = ps.put(JSON.parse(JSON.stringify(out)), true);
+  const old = { species: 'dog', name: '阿福' };
+  assert(!pm.length && seen.size === PET_LOOKS && [stray, got, out, back].every((x) => petLook(x) === 3) && petLook(old) === petLook({ ...old }) && petLook(old) >= 1 && petLook(old) <= PET_LOOKS, `寵物 4 款外觀都有圖且會隨機出現，收養與交易後不變（缺：${pm.join('、') || '無'}）`);
+}
+
 // ---- v19.30：其他玩家的隊伍路線與狀態 ----
 {
   const { shortPath, pathLength: plen } = await import('../src/map/routing.js');
@@ -9166,7 +9196,15 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(!ga.goal.donate({ [key1]: Math.ceil(400 / v1) }).ok, `每天最多捐 ${C18.GOAL.dailyCap} 點`);
   const plAll = ga.goal.donatePlan(1);
   const plHalf = ga.goal.donatePlan(0.5);
-  const plEx = ga.goal.donatePlan(1, new Set([key1]));
+  ga.goal.toggleGive(key1);
+  const plEx = ga.goal.donatePlan(1);
+  ga.goal.giveAll(false);
+  const plNone = ga.goal.donatePlan(1);
+  ga.goal.toggleGive(key1);
+  const saved = JSON.parse(JSON.stringify(ga.state.goal.give));
+  const plOne = ga.goal.donatePlan(1);
+  assert(plNone.pts === 0 && saved.length === 1 && saved[0] === key1 && Object.keys(plOne.mats).join() === key1, '無線電塔：全不選後只捐點選的材料，選擇存在存檔');
+  ga.goal.giveAll(true);
   const have1 = Object.fromEntries(ga.goal.donatable().map((x) => [x.key, x.have]));
   assert(plAll.pts > 0 && plAll.pts <= ga.goal.dayLeft() && plHalf.pts <= ga.goal.dayLeft() / 2 && plHalf.pts < plAll.pts && !plEx.mats[key1] && Object.entries(plAll.mats).every(([k, n]) => n <= have1[k]), `無線電塔自動分配材料：不超過額度與庫存、可排除（全部 ${plAll.pts}、一半 ${plHalf.pts}）`);
   const d2 = gb.goal.donate({ [key1]: n1 });

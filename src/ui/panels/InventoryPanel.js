@@ -327,7 +327,7 @@ export class InventoryPanel {
       if (info.dungeon) {
         const dg = dgCraftInfo(g, bp.model);
         const s = dg.lock ? this.craftState({ ok: false, reason: dg.lock }, {}) : dg.lacks ? { st: 'lack', text: `缺 ${dg.lacks} 種` } : { st: dg.check.ok ? 'ok' : 'lack', text: dg.check.ok ? '可製作' : '空間不足' };
-        const icon = (px) => iconImg(gearIconKey(null, null, DG_GEAR[bp.model].slot), px, '📜');
+        const icon = (px) => gearIcon({ dg: bp.model, slot: DG_GEAR[bp.model].slot }, px, '📜');
         return {
           ...base, name: info.name.split('・').pop(), st: s.st, sub: s.text, icon: icon(38), tl: n, tr: '副本',
           detail: () => `${this.craftTop(icon(50), `<span class="dg-name">${escapeHtml(info.name)}</span>`, dg.sub, slotTag(null, DG_GEAR[bp.model].slot))}
