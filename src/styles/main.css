@@ -2467,9 +2467,9 @@ body.fx-on .ev-halo::after { animation: ev-halo 2.4s ease-out infinite; }
 .fdr-top b { flex: none; color: var(--accent); } .fdr-top > .help-q { margin-left: auto; }
 .fdr-chips, .fdr-line { display: flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .fdr-line > span + span { padding-left: 9px; margin-left: 4px; border-left: 1px solid #ffffff33; } .fdr-wave { overflow: hidden; text-overflow: ellipsis; }
-.fdr-q { flex: 0 1 auto; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 9px; border: 1px solid var(--line); background: linear-gradient(90deg, #42a5f538 var(--p, 0%), var(--card) var(--p, 0%)); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-.fdr-q span { overflow: hidden; text-overflow: ellipsis; } .fdr-q em { flex: none; font-style: normal; color: #90caf9; }
-.fdr-q.e { flex: none; border-style: dashed; background: none; color: var(--muted); cursor: default; }
+.fdr-q { flex: 1 1 0; min-width: 0; max-width: 92px; height: 34px; display: grid; align-content: center; justify-items: center; padding: 0 2px; line-height: 14px; border-radius: 9px; border: 1px solid var(--line); background: linear-gradient(90deg, #42a5f538 var(--p, 0%), var(--card) var(--p, 0%)); color: var(--text); font-family: inherit; font-size: 11px; cursor: pointer; }
+.fdr-q span { max-width: 100%; overflow: hidden; text-overflow: clip; } .fdr-q em { font-size: 10.5px; font-style: normal; color: #90caf9; } .fdr-top.fdr-mb { min-height: 34px; } .fdr-mb .fdr-chips { gap: 4px; } .fdr-q { overflow: hidden; } .fdr-q em { white-space: nowrap; } .fdr-q i { font-style: normal; } .fdr-chips:has(> :nth-child(4)) .fdr-q i, .fdr-top:has(.fdr-chips > :nth-child(4)) > b i { display: none; } .fdr-chips:has(> :nth-child(4)) .fdr-q { font-size: 10.5px; padding: 0; } .fdr-top > b i { font-style: normal; }
+.fdr-chips .fdr-q.e { flex: 0 0 28px; padding: 0; border-style: dashed; background: none; color: var(--muted); cursor: default; }
 .fdr-two { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
 .fdr-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; position: sticky; top: 16px; }
 .fdr-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }

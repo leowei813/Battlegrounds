@@ -18,10 +18,13 @@ const SHORT_NAME = { warehouse: '消耗倉庫', rebirth: '重生器' };
 
 const ratio = (startAt, endAt) => Math.min(1, Math.max(0, (Date.now() - startAt) / Math.max(1, endAt - startAt)));
 
-/** 佇列小膠囊（手機版一行）；data 為點選時的操作 */
+/** 剩餘時間：第二個單位在佇列項目多時由樣式隱藏 */
+const shortLeft = (ms) => formatDuration(ms).replace(/ (.+)$/, '<i> $1</i>');
+
+/** 佇列小膠囊（手機版一行）：上面名稱、下面剩餘時間（排隊中顯示等級）；data 為點選時的操作 */
 export const queueChip = (name, item, action, data) => {
   const attrs = Object.entries(data).map(([k, v]) => ` data-${k}="${v}"`).join('');
-  return `<button class="fdr-q" data-action="${action}"${attrs} style="--p:${item ? Math.round(ratio(item.startAt, item.endAt) * 100) : 0}%"><span>${name}</span>${item ? `<em>${formatDuration(item.endAt - Date.now())}</em>` : ''}</button>`;
+  return `<button class="fdr-q" data-action="${action}"${attrs} style="--p:${item ? Math.round(ratio(item.startAt, item.endAt) * 100) : 0}%"><span>${name.replace(/ Lv\d+$/, '').replace(/(.{3,})精通$/, '$1')}</span><em>${item ? shortLeft(item.endAt - Date.now()) : `排 ${name.match(/Lv\d+$/)?.[0] || ''}`}</em></button>`;
 };
 /** 佇列清單列（網頁版右側） */
 export const queueLine = (name, item, action, data, note = '') => {
