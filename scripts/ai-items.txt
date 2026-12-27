@@ -315,7 +315,7 @@ depot_gloves: a pair of thick insulated electrician gloves, color theme industri
 depot_boots: a pair of heavy magnetic boots with glowing soles, color theme industrial orange and dark steel with electric blue sparks
 depot_backpack: a tool backpack with wrenches and cables, color theme industrial orange and dark steel with electric blue sparks
 depot_accessory: a chunky multi-function wrist watch with a digital screen, color theme industrial orange and dark steel with electric blue sparks
-bunker_weapon: side view of a heavy belt-fed machine gun with a thick barrel, color theme army olive and dark red with heavy riveted steel
+bunker_weapon: side view of a heavy machine gun on a bipod, long perforated steel barrel, big ammo box and a hanging belt of brass bullets, color theme army olive and dark red with heavy riveted steel
 bunker_melee: a huge breaching battle axe, color theme army olive and dark red with heavy riveted steel
 bunker_helmet: a riveted steel combat helmet, color theme army olive and dark red with heavy riveted steel
 bunker_armor: a heavy plated body armor chest piece, color theme army olive and dark red with heavy riveted steel
@@ -323,13 +323,13 @@ bunker_legs: a pair of thick armored leg plates, color theme army olive and dark
 bunker_gloves: a pair of iron fist gauntlets, color theme army olive and dark red with heavy riveted steel
 bunker_boots: a pair of heavy steel-toe war boots, color theme army olive and dark red with heavy riveted steel
 bunker_backpack: an ammunition backpack with bullet belts, color theme army olive and dark red with heavy riveted steel
-bunker_accessory: a metal war banner badge medal, color theme army olive and dark red with heavy riveted steel
+bunker_accessory: a military war medal, a golden star hanging from a dark red ribbon, color theme army olive and dark red with heavy riveted steel
 lab_weapon: side view of a disinfectant spray gun with a tank of glowing liquid, color theme clean white and pale blue with glowing magenta liquid
 lab_melee: a surgical bone saw with a round blade, color theme clean white and pale blue with glowing magenta liquid
 lab_helmet: a full-face biohazard hood with a clear visor, color theme clean white and pale blue with glowing magenta liquid
 lab_armor: a sealed hazmat protective suit torso with hoses, color theme clean white and pale blue with glowing magenta liquid
 lab_legs: a pair of sterile padded leg guards, color theme clean white and pale blue with glowing magenta liquid
-lab_gloves: a pair of medical gloves with blue cuffs, color theme clean white and pale blue with glowing magenta liquid
+lab_gloves: one single empty thick rubber lab glove standing upright with a pale blue cuff, clean, no drips, color theme clean white and pale blue with glowing magenta liquid
 lab_boots: a pair of white cleanroom boots, color theme clean white and pale blue with glowing magenta liquid
 lab_backpack: a first aid backpack with a red cross and vials, color theme clean white and pale blue with glowing magenta liquid
 lab_accessory: a vital signs monitor wrist device with a heartbeat line, color theme clean white and pale blue with glowing magenta liquid
