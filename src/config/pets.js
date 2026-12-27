@@ -97,6 +97,13 @@ export const PET_SPECIES = {
 };
 export const PET_SPECIES_KEYS = Object.keys(PET_SPECIES);
 
+/** v19.31：每種動物有 4 種品種或毛色（只影響外觀）；舊寵物沒有紀錄時依名字固定分配 */
+export const PET_LOOKS = 4;
+export const petLook = (p) => {
+  if (Number.isInteger(p?.look) && p.look >= 1 && p.look <= PET_LOOKS) return p.look;
+  return ([...String(p?.name || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % PET_LOOKS) + 1;
+};
+
 function pct(v) {
   return `${+(v * 100).toFixed(1)}%`;
 }

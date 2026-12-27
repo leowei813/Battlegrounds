@@ -8200,6 +8200,21 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const { DEFENSES: DF } = await import('../src/config/defenses.js');
   const miss = [...Object.keys(DGG).map((k) => `gear/${k}`), ...Object.keys(FC).map((k) => `items/fac_${k}`), ...Object.keys(DF).map((k) => `items/def_${k}`)].filter((f) => !has(f));
   assert(!miss.length, `設施、防禦、副本裝備都有手繪圖（缺：${miss.join('、') || '無'}）`);
+
+  // 寵物：每種 4 款外觀，收養、刊登、交易後都不變；舊寵物依名字固定一款
+  const { PET_SPECIES_KEYS: PK, PET_LOOKS, petLook } = await import('../src/config/pets.js');
+  const { PetSystem } = await import('../src/systems/PetSystem.js');
+  const pm = PK.flatMap((k) => Array.from({ length: PET_LOOKS }, (_, i) => `items/pet_${k}${i + 1}`)).filter((f) => !has(f));
+  const pg = { state: { pets: { list: [], strays: [] }, resources: { food: 1e9 }, stats: {}, facilities: {} }, log() {}, changed() {} };
+  const ps = new PetSystem(pg);
+  ps.houseLevel = () => 5; ps.room = () => 9; ps.keeps = () => true;
+  const seen = new Set(Array.from({ length: 200 }, () => ps.roll('normal').look));
+  const stray = ps.addStray({ ...ps.roll('normal'), look: 3 });
+  const got = ps.adopt(stray.id).pet;
+  const out = ps.takeForListing(got.id).pet;
+  const back = ps.put(JSON.parse(JSON.stringify(out)), true);
+  const old = { species: 'dog', name: '阿福' };
+  assert(!pm.length && seen.size === PET_LOOKS && [stray, got, out, back].every((x) => petLook(x) === 3) && petLook(old) === petLook({ ...old }) && petLook(old) >= 1 && petLook(old) <= PET_LOOKS, `寵物 4 款外觀都有圖且會隨機出現，收養與交易後不變（缺：${pm.join('、') || '無'}）`);
 }
 
 // ---- v19.30：其他玩家的隊伍路線與狀態 ----

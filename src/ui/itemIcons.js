@@ -4,6 +4,7 @@
  * 介面用 iconImg() 取得 <img>（data URL，同一個圖示只產生一次）。
  */
 import { BADGES, badgeSvg } from './badgeIcons.js';
+import { petLook } from '../config/pets.js';
 const OUT = '#1E1E24';
 const hex = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const mix = (c, to, t) => { const a = hex(c); const b = hex(to); return `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')}`; };
@@ -340,7 +341,8 @@ export const vehicleIcon = (v, px = 24, fallback = '', cls = '') => iconImg(ICON
 /** 寵物圖示（描邊徽章，顏色依稀有度）；沒有稀有度時用「一般」 */
 export const petIcon = (p, px = 24, fallback = '', cls = '') => {
   const key = `pet${capKey(p?.species || '')}${capKey(p?.rarity || 'common')}`;
-  return iconImg(BADGES[key] ? key : p?.species, px, fallback, cls);
+  const art = `pet_${p?.species}${petLook(p)}`;
+  return iconImg(ITEM_ART[art] ? art : BADGES[key] ? key : p?.species, px, fallback, cls);
 };
 export const tabIcon = (id, px = 26, fallback = '', cls = '') => iconImg(`tab${capKey(id)}`, px, fallback, cls);
 
