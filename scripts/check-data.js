@@ -10716,6 +10716,39 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(dims() === 'wb1,bz1,ne1,ca1', '地圖：隊伍打完後變淡');
 }
 
+{
+  // v19.33：搜索經驗依區域風險，並依這趟實際搜索的比例給
+  const { ExplorationSystem: ES, SEARCH_XP_ZONE: SZ } = await import('../src/systems/ExplorationSystem.js');
+  const { zoneAt: zAt } = await import('../src/config/zones.js');
+  const order = ['safe', 'normal', 'alert', 'danger', 'lethal', 'abyss'];
+  assert(order.every((z, i) => SZ[z] > 0 && (i === 0 || SZ[z] >= SZ[order[i - 1]])), '搜索經驗：倍率隨風險不降低');
+  const run = (zone, left) => {
+    const gx = Game.newGame({ playerName: 'SX', classId: 'warrior', lat: 25, lon: 121 });
+    const ex = gx.exploration;
+    const poi = generateWorldPoisSX().find((q) => zAt(q.lat, q.lon).id === zone && ex.checkpointCount(q) >= 2);
+    ex.poi = () => poi;
+    const full = ex.searchXp(poi);
+    const n = ex.checkpointCount(poi);
+    gx.poiShare.blockerAt = () => null;
+    gx.poiShare.view = () => ({ gen: 0, empty: false, until: 0, by: null, occ: [], left: left ? { res: { scrap: 5 }, done: left === 'all' ? n : 1, total: n } : null });
+    const now = Date.now();
+    const exp = { id: 'sx', kind: 'explore', poiId: poi.id, memberIds: ['leader'], startAt: now - 2e6, travelMs: 1000, searchMs: 1000, endAt: now - 1e6 };
+    ex.runCheckpoints(exp, exp.startAt + 1000);
+    const cp = exp.cp;
+    cp.done = cp.total; // 不跑隨機事件，直接算搜完
+    let got = 0;
+    gx.survivors.gainXp = (sv, x) => { got += x; };
+    ex.markVisited(exp, poi, cp, true);
+    return { full, got, n };
+  };
+  const { generateWorldPois: generateWorldPoisSX } = await import('../src/map/WorldGen.js');
+  order.forEach((z) => { const r = run(z); assert(r.got === r.full && r.full > 0, `搜索經驗：${z} 搜完整棟拿全部（${r.got}/${r.full}）`); });
+  const part = run('abyss', 'one');
+  assert(part.got === Math.max(1, Math.round(part.full * ((part.n - 1) / part.n))), `搜索經驗：接手搜到一半只算自己搜的部分（${part.got}/${part.full}）`);
+  assert(run('abyss', 'all').got === 0, '搜索經驗：只撿剩餘物資沒有搜索經驗');
+  assert(ES.searchShare({ done: 2, total: 2 }) === 1, '搜索經驗：更新前出發的隊伍照常結算');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);
