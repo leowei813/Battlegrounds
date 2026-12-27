@@ -147,7 +147,7 @@ export class ResearchPanel {
       ...rs.queue.map((q) => fn(`${RESEARCH[q.id].name} Lv${q.level}`, null, 'rsSel', { id: q.id }, note)),
     ].join('');
     const free = slots - rs.used();
-    const top = `<div class="fdr-top fdr-mb"><b>🔬 Lv${lab}・${rs.used()}/${slots}</b><span class="fdr-chips">${line(queueChip)}${free > 0 ? `<span class="fdr-q e">＋ 空位${free > 1 ? ` ${free}` : ''}</span>` : ''}</span>${help('fdr-rs-m')}</div>`;
+    const top = `<div class="fdr-top fdr-mb"><b><i>🔬 </i>Lv${lab}・${rs.used()}/${slots}</b><span class="fdr-chips">${line(queueChip)}${free > 0 ? `<span class="fdr-q e"><span>＋</span><em>空${free > 1 ? free : ''}</em></span>` : ''}</span>${help('fdr-rs-m')}</div>`;
     const queue = `<section class="fdr-d fdr-qs"><h3>🔬 研究佇列 ${rs.used()}/${slots}</h3>${line(queueLine, '排隊中')}${free > 0 ? `<small class="muted">還有 ${free} 格空位</small>` : ''}</section>`;
 
     const branches = Object.entries(RESEARCH_BRANCHES).map(([bid, b]) => {
