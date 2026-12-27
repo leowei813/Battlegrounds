@@ -265,7 +265,7 @@ horse: a brown horse standing sideways, full body, with a saddle and canvas sadd
 wall: a long straight fortified barrier wall segment made of concrete slabs and welded steel plates, with a closed steel gate in the middle and barbed wire along the top
 warehouse: a rounded corrugated metal quonset hut storehouse with food crates and water barrels at the door
 itemStore: a square concrete storage building with a big steel roller door, tool lockers and stacked cardboard boxes
-watchtower: a tall wooden guard tower with a small roofed lookout cabin on top, a ladder and a round searchlight lamp
+watchtower: a huge round military searchlight lamp on a short sturdy steel tripod base, the big glowing yellow lens facing the viewer, no light beam
 farm: a small vegetable farm plot with green crop rows, wooden fence and a little shed
 generator: a yellow industrial diesel power generator machine with an exhaust pipe, a fuel tank, electric cables and a lightning bolt warning sign
 lumberMill: a small sawmill with a round saw blade, stacked logs and a wooden roof
