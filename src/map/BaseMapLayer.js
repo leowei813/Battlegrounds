@@ -20,7 +20,6 @@ const ROAD_ALPHA = { main: 0.68, minor: 0.36, lane: 0.24 };
 const PARK = '#9ccc65';
 const GROUND = ['#bcd88a', '#cdd690', '#e3d49b', '#e0b98f', '#c3a6b9', '#8f7c8c'].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, t))));
-const rgb = (a) => `rgb(${a[0]},${a[1]},${a[2]})`;
 const groundAt = (d) => { const i = Math.min(4, Math.floor(d)); return mix(GROUND[i], GROUND[i + 1], d - i); };
 const inWorld = (lat, lon) => lat <= WB.n && lat >= WB.s && lon >= WB.w && lon <= WB.e;
 
@@ -48,10 +47,24 @@ const densify = (pts, step = 30) => pts.flatMap(([x, y], i) => {
   return Array.from({ length: n }, (_, k) => [x0 + ((x - x0) * (k + 1)) / n, y0 + ((y - y0) * (k + 1)) / n]);
 });
 
+/** 每一幀最多花多少時間補畫底圖（毫秒）：一次畫完一整排會讓拖動地圖卡住 */
+const TILE_BUDGET_MS = 6;
+
+/** 重複使用的暫存畫布（每次清空），不必每格重新建立 */
+const scratch = {};
+function tempCanvas(name, w, h) {
+  const cv = scratch[name] || (scratch[name] = document.createElement('canvas'));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const c = cv.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, w, h);
+  return [cv, c];
+}
+
 export const BaseMapLayer = L.GridLayer.extend({
   options: { tileSize: 256, updateWhenZooming: false, keepBuffer: 3, className: 'book-tiles' },
 
-  createTile(coords) {
+  createTile(coords, done) {
     const size = this.getTileSize();
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const cv = L.DomUtil.create('canvas', 'leaflet-tile');
@@ -59,11 +72,30 @@ export const BaseMapLayer = L.GridLayer.extend({
     cv.height = size.y * dpr;
     cv.style.width = `${size.x}px`;
     cv.style.height = `${size.y}px`;
-    try { this.draw(cv.getContext('2d'), coords, size, dpr); } catch { /* 繪製失敗時留白 */ }
+    (this.queue = this.queue || []).push({ cv, coords, size, dpr, done });
+    if (!this.pumping) { this.pumping = true; requestAnimationFrame(() => this.pump()); }
     return cv;
   },
 
-  draw(ctx, coords, size, dpr) {
+  /** 分幀補畫底圖（離中心近的先畫）；已經移出畫面的不畫 */
+  pump() {
+    const t0 = performance.now();
+    while (this.queue.length && performance.now() - t0 < TILE_BUDGET_MS) {
+      const q = this.queue[0];
+      if (!this._map || this._tiles[this._tileCoordsToKey(q.coords)]?.el !== q.cv) { this.queue.shift(); continue; }
+      let end = true;
+      try {
+        q.job = q.job || this.steps(q.cv.getContext('2d'), q.coords, q.size, q.dpr);
+        end = q.job.next().done;
+      } catch { /* 繪製失敗時留白 */ }
+      if (end) { this.queue.shift(); q.done(null, q.cv); }
+    }
+    this.pumping = this.queue.length > 0;
+    if (this.pumping) requestAnimationFrame(() => this.pump());
+  },
+
+  /** 畫一格底圖：分成幾段，段與段之間可以先讓出時間給畫面 */
+  * steps(ctx, coords, size, dpr) {
     ctx.scale(dpr, dpr);
     const map = this._map;
     const z = coords.z;
@@ -72,6 +104,9 @@ export const BaseMapLayer = L.GridLayer.extend({
     const ox = coords.x * W;
     const oy = coords.y * H;
     const toLL = (x, y) => map.unproject([ox + x, oy + y], z);
+    // 經度只跟 x 有關、緯度只跟 y 有關：先算好每一欄、每一列，不必逐格換算
+    const lonAt = (n, step, off) => Array.from({ length: n }, (_, i) => toLL(i * step + off, 0).lng);
+    const latAt = (n, step, off) => Array.from({ length: n }, (_, i) => toLL(0, i * step + off).lat);
     const P = (mx, my) => { const ll = fromM(mx, my); const p = map.project([ll.lat, ll.lon], z); return [p.x - ox, p.y - oy]; };
     const mid = toLL(W / 2, H / 2);
     const mPerPx = (156543.03392 * Math.cos((mid.lat * Math.PI) / 180)) / 2 ** z;
@@ -89,9 +124,15 @@ export const BaseMapLayer = L.GridLayer.extend({
     // ---------- 地面：依危險度漸變，紙張色斑與深淵暗紅斑 ----------
     const B = 4;
     const dGrid = [];
-    for (let y = 0; y < H; y += B) {
-      for (let x = 0; x < W; x += B) {
-        const ll = toLL(x + B / 2, y + B / 2);
+    const gw = Math.ceil(W / B);
+    const gh = Math.ceil(H / B);
+    const gLon = lonAt(gw, B, B / 2);
+    const gLat = latAt(gh, B, B / 2);
+    const [gcv, gctx] = tempCanvas('ground', gw, gh);
+    const img = gctx.createImageData(gw, gh);
+    for (let gy = 0; gy < gh; gy += 1) {
+      for (let gx = 0; gx < gw; gx += 1) {
+        const ll = { lat: gLat[gy], lng: gLon[gx] };
         if (!inWorld(ll.lat, ll.lng)) { dGrid.push(-1); continue; }
         const [mx, my] = toM(ll.lat, ll.lng);
         const d = dangerAt(ll.lat, ll.lng);
@@ -106,10 +147,16 @@ export const BaseMapLayer = L.GridLayer.extend({
           const blot = Math.sin(mx / 37 + Math.cos(my / 29) * 2) * 0.5 + 0.5;
           c = mix(c, [92, 46, 52], k * (0.35 + blot * 0.2));
         }
-        ctx.fillStyle = rgb(c);
-        ctx.fillRect(x, y, B, B);
+        const o = (gy * gw + gx) * 4;
+        [img.data[o], img.data[o + 1], img.data[o + 2]] = c;
+        img.data[o + 3] = 255;
       }
     }
+    gctx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(gcv, 0, 0, gw * B, gh * B);
+    ctx.imageSmoothingEnabled = true;
+    yield;
 
     const net = roadNet();
     /** 目前的畫布：道路先畫在另一張畫布，再整層以透明度疊上（重疊處不會變深） */
@@ -120,9 +167,8 @@ export const BaseMapLayer = L.GridLayer.extend({
       c2.strokeStyle = color; c2.lineWidth = w; path(pts); c2.stroke(); c2.setLineDash([]);
     };
     const layer = (alpha, fn) => {
-      const cv = document.createElement('canvas');
-      cv.width = W * dpr; cv.height = H * dpr;
-      c2 = cv.getContext('2d');
+      const [cv, c] = tempCanvas('road', Math.floor(W * dpr), Math.floor(H * dpr));
+      c2 = c;
       c2.scale(dpr, dpr);
       fn();
       c2 = ctx;
@@ -158,6 +204,8 @@ export const BaseMapLayer = L.GridLayer.extend({
       ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.quadraticCurveTo(x, y - 3, x + 4, y); ctx.stroke();
     }
 
+    yield;
+
     // ---------- 道路 ----------
     const lanes = driveways().filter(([a, b]) => near(a[0], a[1], b[0], b[1]));
     const segs = [];
@@ -179,6 +227,7 @@ export const BaseMapLayer = L.GridLayer.extend({
       minors.filter((s) => !s.lane).forEach((s) => stroke(s.pts, px(11), ROAD));
       cutMain();
     });
+    yield;
     layer(ROAD_ALPHA.main, () => {
       mains.forEach((s) => stroke(s.pts, px(17), ROAD));
       mains.forEach((s) => {
@@ -204,6 +253,8 @@ export const BaseMapLayer = L.GridLayer.extend({
       }
       [-1, 1].forEach((sg) => stroke(deck.map(([x, y]) => [x + n[0] * w * sg, y + n[1] * w * sg]), Math.max(1.4, px(2)), '#6d4c33'));
     });
+
+    yield;
 
     // ---------- 裝飾：草叢、花、石頭、枯樹、裂縫、骨頭 ----------
     const cell = 22;
@@ -249,15 +300,18 @@ export const BaseMapLayer = L.GridLayer.extend({
       }
     }
 
+    yield;
+
     // ---------- 區域邊界（紅色點線） ----------
     const E = 3;
     const cols = Math.ceil(W / E) + 2;
     const rows = Math.ceil(H / E) + 2;
     const zg = new Int8Array(cols * rows);
+    const zLon = lonAt(cols, E, 0);
+    const zLat = latAt(rows, E, 0);
     for (let j = 0; j < rows; j += 1) {
       for (let i = 0; i < cols; i += 1) {
-        const ll = toLL(i * E, j * E);
-        zg[j * cols + i] = inWorld(ll.lat, ll.lng) ? zoneIndexAt(ll.lat, ll.lng) : -1;
+        zg[j * cols + i] = inWorld(zLat[j], zLon[i]) ? zoneIndexAt(zLat[j], zLon[i]) : -1;
       }
     }
     ctx.fillStyle = 'rgba(160,50,40,.8)';
@@ -271,6 +325,8 @@ export const BaseMapLayer = L.GridLayer.extend({
         if ((ox + oy + (i + j) * E) % 10 < 5) ctx.fillRect(i * E, j * E, 1.6, 1.6);
       }
     }
+
+    yield;
 
     // ---------- 深淵霧氣、紙張紋理 ----------
     const F = 12;

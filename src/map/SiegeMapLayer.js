@@ -63,7 +63,7 @@ export const SiegeMapLayer = L.Layer.extend({
     this.canvas = L.DomUtil.create('canvas', 'siege-canvas leaflet-zoom-hide');
     map.getPane('siegePane').appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
-    map.on('resize move zoomend viewreset', this.reset, this);
+    map.on('resize moveend zoomend viewreset', this.reset, this);
     this.unsubs = [
       bus.on('siege:fx', (events) => this.onFx(events)),
       bus.on('siege:breach', ({ baseId }) => this.pulses.push({ baseId, t: 0, ttl: 1.6 })),
@@ -73,7 +73,7 @@ export const SiegeMapLayer = L.Layer.extend({
 
   onRemove(map) {
     this.stop();
-    map.off('resize move zoomend viewreset', this.reset, this);
+    map.off('resize moveend zoomend viewreset', this.reset, this);
     this.unsubs.forEach((u) => u());
     this.canvas.remove();
   },
@@ -81,13 +81,14 @@ export const SiegeMapLayer = L.Layer.extend({
   reset() {
     const size = this.map.getSize();
     const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = size.x * dpr;
-    this.canvas.height = size.y * dpr;
-    this.canvas.style.width = `${size.x}px`;
-    this.canvas.style.height = `${size.y}px`;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    L.DomUtil.setPosition(this.canvas, this.map.containerPointToLayerPoint([0, 0]));
-    // 改變大小會清空畫布：一律立刻重畫（拖曳地圖時不會出現空白或錯位）
+    // 大小沒變就不重建畫布（重建很慢，拖動地圖會卡）
+    if (this.canvas.width !== Math.floor(size.x * dpr) || this.canvas.height !== Math.floor(size.y * dpr)) {
+      this.canvas.width = size.x * dpr;
+      this.canvas.height = size.y * dpr;
+      this.canvas.style.width = `${size.x}px`;
+      this.canvas.style.height = `${size.y}px`;
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     this.draw(0);
   },
 
@@ -140,6 +141,8 @@ export const SiegeMapLayer = L.Layer.extend({
   draw(dt) {
     const ctx = this.ctx;
     const size = this.map.getSize();
+    // 拖動時畫布跟著地圖一起移動，每次重畫才對齊畫面
+    L.DomUtil.setPosition(this.canvas, this.map.containerPointToLayerPoint([0, 0]));
     ctx.clearRect(0, 0, size.x, size.y);
     const { state, shelter, siege } = this.game;
     const frames = new Map();
