@@ -355,3 +355,6 @@ lab_gloves: one single empty thick rubber lab glove standing upright with a pale
 lab_boots: a pair of white cleanroom boots, color theme clean white and pale blue with glowing magenta liquid
 lab_backpack: a first aid backpack with a red cross and vials, color theme clean white and pale blue with glowing magenta liquid
 lab_accessory: a vital signs monitor wrist device with a heartbeat line, color theme clean white and pale blue with glowing magenta liquid
+appIconA: close up of a snarling green zombie face filling the frame, glowing red eyes, torn skin, dark olive and blood red background, full bleed square illustration, simple bold readable shape, thick black outlines, no text, no frame
+appIconB: a lone watchtower shelter behind a barricade at night with a huge full moon, black silhouettes of zombie hands reaching up from below, dark teal and orange light, full bleed square illustration, simple bold readable shapes, thick black outlines, no text, no frame
+appIconC: a survivor wearing a black gas mask with glowing orange lenses, hood, front view portrait filling the frame, dark red background, full bleed square illustration, simple bold readable shape, thick black outlines, no text, no frame
