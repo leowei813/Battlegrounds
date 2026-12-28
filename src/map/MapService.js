@@ -72,6 +72,10 @@ export class MapService {
     // v19.23：拉遠時道路事件只顯示小圖示
     const farClass = () => this.container.classList.toggle('map-far', this.map.getZoom() < 17);
     this.map.on('zoomend', farClass);
+    // 拖動中：標記動畫暫停、疊層資訊先不更新，放開後恢復
+    const pan = (on) => { this.panAt = on ? Date.now() : 0; this.container.classList.toggle('map-pan', on); };
+    this.map.on('dragstart', () => pan(true));
+    this.map.on('moveend', () => pan(false));
     farClass();
     // v19：繪本插畫風底圖（路網、河流、危險度地面），取代 OpenStreetMap 與區域底色
     this.baseLayer = new BaseMapLayer({ bounds: [[b.s, b.w], [b.n, b.e]], maxZoom: 19 }).addTo(this.map);
@@ -140,6 +144,11 @@ export class MapService {
     listen();
   }
 
+
+  /** 正在拖動地圖（最多算 3 秒，避免一直不更新） */
+  panning() {
+    return !!this.panAt && Date.now() - this.panAt < 3000;
+  }
 
   /** 地圖可見時才逐幀繪製屍潮 */
   setLive(on) {

@@ -383,6 +383,7 @@ export class MapPanel {
   }
 
   renderOverlay() {
+    if (this.service.panning()) return;
     if (Date.now() - this.lastRender > 5000) this.renderMap(true); // 屍群也在這裡移動（每 5 秒；離開地圖或畫面關閉時不執行）
     this.renderDrops();
     this.service.renderWallBars(this.game.state.bases);

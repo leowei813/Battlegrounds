@@ -1639,6 +1639,7 @@ textarea.export { width: 100%; height: 140px; background: #0006; color: var(--te
 body.fx-on .res.empty, body.fx-on .blink, body.fx-on .starve-badge, body.fx-on .cloud-badge.st-syncing, body.fx-on .siege-chip.danger { animation: pulse 1s infinite; }
 body.fx-on .map-hint, body.fx-on .world-chip.invite { animation: pulse 1.6s infinite; }
 body.fx-on .zombie-pin { animation: pulse 1.5s infinite; }
+body.fx-on #map-root.map-pan .leaflet-marker-pane * { animation-play-state: paused; }
 body.fx-on .scan-progress { animation: pulse 1.4s infinite; }
 body.fx-on .feed-chip.danger { animation: pulse 1.2s infinite; }
 body.fx-on .route-line { animation: dash 1s linear infinite; }
