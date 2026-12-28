@@ -43,14 +43,13 @@ export function statusOf(g, rec, now = Date.now()) {
   };
   if (rec.settled && rec.excluded === 'nomed') return { ...base, floor: '—', tag: '無法出擊', cls: 't-fail', sub: '重傷且倉庫沒有藥品，今天無法參加' };
   if (rec.excluded === 'nomed') return { ...base, floor: '—', tag: '無法出擊', cls: 't-fail', sub: '重傷且倉庫沒有藥品，今天無法參加' };
-  // 報名人數：不到 3 人橘紅色、3 人以上綠色
-  const short = `<span class="dg-cnt ${n < DG_TEAM.min ? 'low' : 'ok'}">👥 ${n} 人</span>`;
+  const short = cntHtml(n, now);
   if (now < t.close) return { ...base, floor: short, tag: '已報名', cls: 't-sign', sub: `目前 ${n} 人報名・17:40 截止，18:00 開打` };
   if (now < t.lock) return { ...base, floor: short, tag: '已截止', cls: 't-sign', sub: `${n} 人報名・17:50 鎖定、18:00 開打` };
   if (now < t.start) {
     const gp = DungeonSystem.groupsOf(data);
     const me = g.dungeon.myId();
-    if (gp.cancelled) return { ...base, floor: '—', tag: '人數不足', cls: 't-cancel', sub: `報名 ${gp.list?.length || 0} 人（至少 ${DG_TEAM.min} 人），開打時取消` };
+    if (gp.cancelled) return { ...base, floor: '—', tag: '無法出擊', cls: 't-cancel', sub: '沒有人可以出擊，開打時取消' };
     const gi = gp.groups.findIndex((x) => x.some((e) => e.p === me));
     const size = gi >= 0 ? gp.groups[gi].length : 0;
     // 超過 8 人（分成兩團以上）才顯示第幾團
@@ -60,7 +59,7 @@ export function statusOf(g, rec, now = Date.now()) {
   }
   const mine = g.dungeon.myRun(rec);
   if (!mine) return { ...base, tag: '同步中', cls: 't-sign', sub: '正在讀取副本資料…' };
-  if (mine.cancelled) return { ...base, floor: '—', tag: '今日取消', cls: 't-cancel', sub: `報名人數不足（至少 ${DG_TEAM.min} 人）・倖存者已回到避難所，沒有扣除任何東西` };
+  if (mine.cancelled) return { ...base, floor: '—', tag: '今日取消', cls: 't-cancel', sub: '沒有人可以出擊・倖存者已回到避難所，沒有扣除任何東西' };
   if (mine.out || mine.missing) return { ...base, floor: '—', tag: '無法出擊', cls: 't-fail', sub: '鎖定時重傷且藥品不足，今天無法參加' };
   const { run, i } = mine;
   const shown = DungeonSystem.revealed(run, now);
@@ -94,8 +93,8 @@ export function statusOf(g, rec, now = Date.now()) {
 /** 資訊框是否展開（v13.2：預設展開；記在設定裡） */
 export const hudOpen = (g) => g.state.settings?.dgHudOpen !== false;
 const foldBtn = (open) => `<span class="dg-fold" data-action="dgFold" role="button" title="${open ? '收起' : '展開'}">${open ? '▾' : '▸'}</span>`;
-/** 報名人數：0 人灰色、不到 3 人橘紅色、3 人以上綠色 */
-const cntHtml = (n) => `<span class="dg-cnt ${n === 0 ? 'zero' : n < DG_TEAM.min ? 'low' : 'ok'}">👥 ${n} 人</span>`;
+/** 報名人數：0 人灰色、報名中不到 3 人橘紅色、3 人以上或已截止（NPC 補滿）綠色 */
+const cntHtml = (n, now = Date.now()) => `<span class="dg-cnt ${n === 0 ? 'zero' : n < DG_TEAM.min && DungeonSystem.phase(now) === 'signup' ? 'low' : 'ok'}">👥 ${n} 人</span>`;
 
 /**
  * 地圖左上角的資訊框（v13.2：一直顯示、預設展開，列出全部地下城；沒報名的顯示報名人數，0 人也顯示）。
@@ -119,12 +118,12 @@ export function hudHtml(g, now = Date.now()) {
     const icon = clsIcon(DUNGEONS[dg].cls);
     if (ph === 'run') {
       // 沒報名的副本也依實際戰況顯示：全部的團都打完（通關或失敗）就顯示今日已結束，不要一直顯示攻略中到 21:00
-      const res = n >= DG_TEAM.min ? g.dungeon.results(dg, day) : null;
-      if (res?.cancelled || n < DG_TEAM.min) return { dg, icon, tag: '今日休息', cls: 't-cancel', right: cntHtml(n), done: true };
+      const res = n ? g.dungeon.results(dg, day) : null;
+      if (res?.cancelled || !n) return { dg, icon, tag: '今日休息', cls: 't-cancel', right: cntHtml(n), done: true };
       if (res?.runs?.length && res.runs.every((r) => now >= r.endAt)) return { dg, icon, tag: '今日已結束', cls: 't-cancel', right: cntHtml(n), done: true };
       return { dg, icon, tag: '攻略中', cls: 't-run', right: cntHtml(n) };
     }
-    if (ph === 'after') return { dg, icon, tag: n >= DG_TEAM.min ? '今日已結束' : '今日休息', cls: 't-cancel', right: cntHtml(n) };
+    if (ph === 'after') return { dg, icon, tag: n ? '今日已結束' : '今日休息', cls: 't-cancel', right: cntHtml(n) };
     return { dg, icon, tag: ph === 'signup' || ph === 'before' ? '未報名' : '未參加', cls: 't-none', right: cntHtml(n) };
   });
   const sts = rows.filter((r) => r.st).map((r) => r.st);
@@ -160,9 +159,15 @@ function lamps(list, mini = false) {
   }).join('');
 }
 
+/** 名單：報名的玩家，加上不足 3 人時補位的 NPC（17:40 截止後才補，排在最後） */
+function withNpc(data, gp, now = Date.now()) {
+  const list = (data?.list || []).filter((e) => e && e.c && CLASSES[e.c]).sort((a, b) => (a.at || 0) - (b.at || 0));
+  return DungeonSystem.phase(now) === 'signup' ? list : [...list, ...(gp?.groups || []).flat().filter((e) => e.npc)];
+}
+
 /** 報名名單：職業燈號＋名單（超過 8 人分成兩團以上才依團分開） */
 function rosterHtml(g, data, gp) {
-  const list = (data?.list || []).filter((e) => e && e.c && CLASSES[e.c]);
+  const list = withNpc(data, gp);
   if (!list.length) return '';
   const me = g.dungeon.myId();
   const miss = ROLE.filter((c) => !list.some((e) => e.c === c));
@@ -170,21 +175,22 @@ function rosterHtml(g, data, gp) {
   const groups = gp && !gp.cancelled && gp.groups.length > 1
     ? gp.groups.map((x, i) => `<div class="dg-grp"><h5>第 ${i + 1} 團・${x.length} 人<span class="dg-mini">${lamps(x, true)}</span></h5><div class="dg-who">${x.map(who).join('')}</div></div>`).join('')
       + (gp.out.length ? `<div class="dg-grp"><h5>無法出擊</h5><div class="dg-who">${gp.out.map(who).join('')}</div></div>` : '')
-    : `<div class="dg-who">${[...list].sort((a, b) => (a.at || 0) - (b.at || 0)).map(who).join('')}</div>`;
+    : `<div class="dg-who">${list.filter((e) => !e.npc).map(who).join('')}</div>`;
+  const npcs = list.filter((e) => e.npc);
   return `<div class="dg-roster"><div class="dg-lamps">${lamps(list)}</div>
-    <small class="muted">${miss.length ? `目前缺：${miss.map((c) => `${clsIcon(c)} ${CLASSES[c].name}`).join('、')}` : `五職業到齊 ✓（全隊攻擊／防禦 +${DG_RULES.all5 * 100}%）`}</small>
+    <small class="muted">${npcs.length ? `🤖 NPC 補位：${npcs.map((e) => `${clsIcon(e.c)} ${e.sn}`).join('、')}・戰力 ${fmt(npcs[0].pw)}` : miss.length ? `目前缺：${miss.map((c) => `${clsIcon(c)} ${CLASSES[c].name}`).join('、')}` : `五職業到齊 ✓（全隊攻擊／防禦 +${DG_RULES.all5 * 100}%）`}</small>
     ${groups}${gp && !gp.cancelled && gp.groups.length > 1 ? helpRow('分團依目前報名順序預估，17:40 截止時才確定；鎖定時無法出擊的人會被移出。', '分團說明') : ''}</div>`;
 }
 
 /** 副本資訊視窗的參與狀況（精簡）：職業燈號＋小標籤（職業・倖存者・等級・玩家），超過 8 人時依團分排 */
 function rosterMiniHtml(g, data, gp) {
-  const list = (data?.list || []).filter((e) => e && e.c && CLASSES[e.c]);
+  const list = withNpc(data, gp);
   if (!list.length) return '';
   const me = g.dungeon.myId();
-  const chip = (e) => `<span class="dg-chip ${e.p === me ? 'me' : ''}">${clsIcon(e.c)} <b>${escapeHtml(e.sn || '')}</b> <small class="muted">Lv${e.lv || '?'}・${escapeHtml(e.n || '')}${e.p === me ? '（我）' : ''}</small></span>`;
+  const chip = (e) => `<span class="dg-chip ${e.p === me ? 'me' : e.npc ? 'npc' : ''}">${clsIcon(e.c)} <b>${escapeHtml(e.sn || '')}</b> <small class="muted">Lv${e.lv || '?'}・${escapeHtml(e.n || '')}${e.p === me ? '（我）' : ''}</small></span>`;
   const rows = gp && !gp.cancelled && gp.groups.length > 1
     ? gp.groups.map((x, i) => `<div class="dg-chips"><small class="dg-gl">第 ${i + 1} 團</small>${x.map(chip).join('')}</div>`).join('')
-    : `<div class="dg-chips">${[...list].sort((a, b) => (a.at || 0) - (b.at || 0)).map(chip).join('')}</div>`;
+    : `<div class="dg-chips">${list.map(chip).join('')}</div>`;
   return `<div class="dg-roster mini"><div class="dg-lamps">${lamps(list)}</div>${rows}</div>`;
 }
 
@@ -211,9 +217,9 @@ function signupTab(g, dg, now, pick) {
     : ph === 'signup' ? btn(ok ? `報名：${escapeHtml(to.name)}` : '請選一名倖存者', 'dgSign', { dg, sv: ok ? to.id : '' }, { cls: 'btn-primary', disabled: !ok })
       : btn('不在報名時間', 'dgSign', {}, { disabled: true });
   return `${timeline(now)}
-    <div class="kv"><span>👥 已報名 <b>${n}</b> 人${groups}</span>${active ? '<span class="pos">今日已報名 ✓</span>' : `<small class="muted">選一名倖存者${helpQ('每個副本每天一次；同一名倖存者一天只能參加一個副本。<br>建議：隊伍裡沒有醫生時幾乎無法通關；五種職業都有時全隊攻擊／防禦 +10%。', 'dg-pick')}</small>`}</div>
+    <div class="kv"><span>👥 已報名 <b>${n}</b> 人${groups}</span>${active ? '<span class="pos">今日已報名 ✓</span>' : `<small class="muted">選一名倖存者${helpQ('每個副本每天一次；同一名倖存者一天只能參加一個副本。<br>17:40 截止時不足 3 人，由 NPC 補滿 3 人：職業隨機、能力是參賽隊員的平均。<br>建議：隊伍裡沒有醫生時幾乎無法通關；五種職業都有時全隊攻擊／防禦 +10%。', 'dg-pick')}</small>`}</div>
     ${rosterHtml(g, data, gp)}
-    ${g.shared.online ? '' : '<p class="neg">目前沒有連線到伺服器，只能看到自己的報名（不到 3 人無法開打）。</p>'}
+    ${g.shared.online ? '' : '<p class="neg">目前沒有連線到伺服器，只能看到自己的報名。</p>'}
     <div class="svc-grid">${cards}</div>${foot ? `<div class="pick-foot svc-foot">${foot}</div>` : ''}`;
 }
 
@@ -452,8 +458,8 @@ export function dungeonReportHtml(g, r, open, fresh, NEW, hhmm) {
     const rows = run.members.map((m, i) => {
       const st = S[i] || run.stat[i];
       const rw = run.rewards[i];
-      const dp = snap?.drop?.[i] || { bp: rw.bps.length, core: Object.values(rw.cores).reduce((a, b) => a + b, 0) };
-      return `<tr class="${i === r.me ? 'me' : ''}"><td>${escapeHtml(m.n)}・${clsIcon(m.c)} ${escapeHtml(m.sn)}</td><td>${fmt(st.dealt)}</td><td>${fmt(st.taken)}</td><td>${st.healed ? fmt(st.healed) : '—'}</td><td>${st.obs}</td><td class="hide-m">${st.downs ? `${st.downs} 次` : '0'}</td><td>+${fmt(st.xp)}</td><td class="hide-m">${dp.bp ? '📜' : ''}${dp.core ? `🧬${dp.core}` : ''}</td></tr>`;
+      const dp = m.npc ? { bp: 0, core: 0 } : snap?.drop?.[i] || { bp: rw.bps.length, core: Object.values(rw.cores).reduce((a, b) => a + b, 0) };
+      return `<tr class="${i === r.me ? 'me' : ''}"><td>${escapeHtml(m.n)}・${clsIcon(m.c)} ${escapeHtml(m.sn)}</td><td>${fmt(st.dealt)}</td><td>${fmt(st.taken)}</td><td>${st.healed ? fmt(st.healed) : '—'}</td><td>${st.obs}</td><td class="hide-m">${st.downs ? `${st.downs} 次` : '0'}</td><td>${m.npc ? '—' : `+${fmt(st.xp)}`}</td><td class="hide-m">${dp.bp ? '📜' : ''}${dp.core ? `🧬${dp.core}` : ''}</td></tr>`;
     }).join('');
     const tbl = `<table class="dg-tbl"><tr><th>玩家・倖存者</th><th>輸出</th><th>承傷</th><th>治療</th><th>障礙</th><th class="hide-m">重傷</th><th>經驗</th><th class="hide-m">掉落</th></tr>${rows}</table>`;
     const fin = run.final[r.me];
