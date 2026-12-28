@@ -15,6 +15,9 @@ import {
 } from '../utils/math.js';
 
 const DAY_MS = 24 * 3600 * 1000;
+const ROLES = ['warrior', 'medic', 'engineer', 'scout', 'farmer'];
+/** 補位 NPC 的名字（依職業） */
+const DG_NPC_NAMES = { warrior: '傭兵', medic: '軍醫', engineer: '技師', scout: '斥候', farmer: '農友' };
 const pad = (n) => String(n).padStart(2, '0');
 /** 字串雜湊（亂數種子） */
 export function dgHash(s) {
@@ -263,7 +266,9 @@ export class DungeonSystem {
       .sort((a, b) => (a.at || 0) - (b.at || 0) || String(a.p).localeCompare(String(b.p))).slice(0, DG_MAX_SIGNUPS);
     const out = list.filter((e) => e.x || (e.sev && !e.med));
     const ready = list.filter((e) => !out.includes(e));
-    if (ready.length < DG_TEAM.min) return { groups: [], out, cancelled: true, list };
+    if (!ready.length) return { groups: [], out, cancelled: true, list };
+    // 不足 3 人：NPC 補滿
+    for (let k = 0, real = [...ready]; ready.length < DG_TEAM.min; k += 1) ready.push(DungeonSystem.npcEntry(data, real, k));
     const n = ready.length;
     const G = Math.ceil(n / DG_TEAM.max);
     const base = Math.floor(n / G);
@@ -277,6 +282,29 @@ export class DungeonSystem {
     }
     return {
       groups, out, cancelled: false, list,
+    };
+  }
+
+  /**
+   * 補位的 NPC：職業依「副本＋日期＋第幾位」固定隨機（所有玩家相同），能力是參賽隊員的平均。
+   * @param {object[]} real 可以出擊的玩家隊員
+   */
+  static npcEntry(data, real, k) {
+    const avg = (f, d = 0) => +(real.reduce((s, e) => s + (Number(f(e)) || 0), 0) / real.length).toFixed(d);
+    const h = dgHash(`npc${k}|${data.dg}|${data.day}`);
+    const c = ROLES[h % ROLES.length];
+    const u = {
+      maxHp: avg((e) => e.u.maxHp), atk: avg((e) => e.u.atk), def: avg((e) => e.u.def),
+      crit: avg((e) => e.u.crit, 3), critDmg: avg((e) => e.u.critDmg, 2), dodge: avg((e) => e.u.dodge, 3), atkSpeed: avg((e) => e.u.atkSpeed, 2),
+    };
+    const keys = [...new Set(real.flatMap((e) => Object.keys(e.u.skills || {})))].sort();
+    if (keys.length) u.skills = Object.fromEntries(keys.map((x) => [x, avg((e) => e.u.skills?.[x], 3)]));
+    const ls = avg((e) => e.u.ls, 3);
+    if (ls) u.ls = ls;
+    const qty = avg((e) => e.u.meds?.qty);
+    if (qty > 0) u.meds = { qty, heal: avg((e) => e.u.meds?.heal) };
+    return {
+      p: `npc:${k}`, n: 'NPC', s: `npc${k}`, sn: DG_NPC_NAMES[c], c, lv: avg((e) => e.lv), u, bpm: 1, pw: avg((e) => DungeonSystem.powerOf(e)), npc: true,
     };
   }
 
@@ -321,7 +349,7 @@ export class DungeonSystem {
     run.group = gi;
     run.seed = seed;
     run.members = members.map((m) => ({
-      p: m.p, n: m.n, s: m.s, sn: m.sn, c: m.c, lv: m.lv, bpm: m.bpm,
+      p: m.p, n: m.n, s: m.s, sn: m.sn, c: m.c, lv: m.lv, bpm: m.bpm, ...(m.npc ? { npc: true } : {}),
     }));
     run.rewards = members.map((m, i) => withOwnSeed(dgHash(`${seed}|r${i}`), () => this.memberRewards(dg, run, i, m)));
     return run;
@@ -731,7 +759,7 @@ export class DungeonSystem {
     if (!mine?.run) {
       release();
       if (!mine?.cancelled && !mine?.out) rec.noRun = true; // 之後找到自己的團時補發（v15.9.1）
-      const why = mine?.cancelled ? `報名人數不足（至少 ${DG_TEAM.min} 人）` : mine?.out || rec.excluded === 'nomed' ? '鎖定時重傷且藥品不足，無法出擊' : '沒有分配到隊伍';
+      const why = mine?.cancelled ? '沒有人可以出擊' : mine?.out || rec.excluded === 'nomed' ? '鎖定時重傷且藥品不足，無法出擊' : '沒有分配到隊伍';
       this.pushReport({
         kind: 'dungeon', dg: rec.dg, day: rec.day, status: mine?.cancelled ? 'cancel' : 'out', why, svName: rec.svName, at: now,
       });

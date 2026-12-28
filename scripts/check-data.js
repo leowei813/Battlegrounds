@@ -5928,7 +5928,20 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
   // 分團：依報名先後平均分配，每團 3～8 人
   const fakeList = (n) => ({ list: Array.from({ length: n }, (_, i) => ({ p: `p${i}`, s: `s${i}`, c: 'warrior', at: 1000 - i, u: { maxHp: 100 } })) });
   const sizes = (n) => DungeonSystem.groupsOf(fakeList(n)).groups.map((x) => x.length).join('+');
-  assert(DungeonSystem.groupsOf(fakeList(2)).cancelled && sizes(3) === '3' && sizes(8) === '8' && sizes(9) === '9' && sizes(12) === '12' && sizes(16) === '12', `不再分團：最多 12 人同一團（9→${sizes(9)}、12→${sizes(12)}、16→${sizes(16)}）、不到 3 人取消`);
+  assert(DungeonSystem.groupsOf(fakeList(0)).cancelled && sizes(1) === '3' && sizes(2) === '3' && sizes(3) === '3' && sizes(8) === '8' && sizes(9) === '9' && sizes(12) === '12' && sizes(16) === '12', `不再分團：最多 12 人同一團（9→${sizes(9)}、12→${sizes(12)}、16→${sizes(16)}）、不到 3 人取消`);
+  // v19.34：不足 3 人由 NPC 補滿：職業固定隨機、能力是隊員平均
+  {
+    const L = (d, us) => ({ dg: 'lab', day: `2099${d}`, list: us.map((u, i) => ({ p: `p${i}`, s: `s${i}`, c: 'warrior', lv: 10 + i * 10, pw: 100 + i * 100, at: i, u })) });
+    const U = [{ maxHp: 100, atk: 10, def: 5, crit: 0.1, critDmg: 1.5, dodge: 0, atkSpeed: 1, skills: { lifesteal: 0.1 } }, { maxHp: 300, atk: 30, def: 15, crit: 0.3, critDmg: 2.5, dodge: 0.1, atkSpeed: 2 }];
+    const [a, b, n] = DungeonSystem.groupsOf(L(1001, U)).groups[0];
+    assert(!a.npc && !b.npc && n.npc && n.lv === 15 && n.pw === 150 && n.u.maxHp === 200 && n.u.atk === 20 && n.u.crit === 0.2 && n.u.skills.lifesteal === 0.05, '地下城：NPC 的能力是參賽隊員的平均');
+    assert(DungeonSystem.groupsOf(L(1001, U.slice(0, 1))).groups[0].filter((e) => e.npc).length === 2 && !DungeonSystem.groupsOf(L(1001, [...U, U[0]])).groups[0].some((e) => e.npc), '地下城：NPC 只補到 3 人，滿 3 人就沒有 NPC');
+    const x = L(1001, U); x.list[0].x = 'nomed'; x.list[1].x = 'nomed';
+    assert(DungeonSystem.groupsOf(x).cancelled, '地下城：沒有玩家可以出擊時不開打');
+    const cnt = {}; let same = 0;
+    for (let i = 0; i < 1000; i += 1) { const [, p, q] = DungeonSystem.groupsOf(L(1000 + i, U.slice(0, 1))).groups[0]; cnt[p.c] = (cnt[p.c] || 0) + 1; same += p.c === q.c; }
+    assert(Object.keys(cnt).length === 5 && Object.values(cnt).every((v) => v > 140 && v < 260) && same > 130 && same < 270, `地下城：NPC 職業隨機（${JSON.stringify(cnt)}，兩名相同 ${same}）`);
+  }
   assert(DGC.DG_MAX_SIGNUPS === 12, '副本每天報名上限 12 人');
   assert(DungeonSystem.groupsOf(fakeList(9)).groups[0][0].p === 'p8', '分團依報名先後（最早報名的在第 1 團）');
   const ex = fakeList(4);
@@ -6106,14 +6119,17 @@ assert(migrated.version === SAVE_VERSION_NOW && migrated.bases.length === 1 && m
     const rp = lone.g.state.reports[0];
     assert(rp?.kind === 'dungeon' && (rp.status === 'clear' || rp.status === 'fail') && !lone.sv.dungeon, `離線的玩家上線後補算並結算（${rp?.status}）`);
   }
-  // 人數不足：取消、倖存者回家
+  // v19.34：只有 2 人報名：NPC 補滿 3 人照常開打，兩人算出的結果相同；只有玩家拿獎勵
   {
     const s4 = new MemoryObjects();
     const two = ['warrior', 'medic'].map((c, i) => mkP(`TW${i}`, c));
     two.forEach((p) => { p.g.shared.backend = s4; });
     for (const p of two) await p.g.dungeon.signup('depot', p.sv.id, at);
     for (const t of [T.lock + 1000, T.depart + 1000, T.start + 1000]) for (const p of two) { await p.g.shared.list('dg', 5); p.g.dungeon.update(t); }
-    assert(two.every((p) => p.g.state.reports[0]?.status === 'cancel' && p.sv.status === 'idle' && !p.sv.dungeon), '報名不到 3 人：今日取消、倖存者回家、不扣任何東西');
+    const rs = two.map((p) => p.g.dungeon.results('depot', DungeonSystem.dayKey(at)));
+    assert(rs.every((x) => !x.cancelled && x.runs[0].members.length === 3 && x.runs[0].members[2].npc) && JSON.stringify(rs[0].runs) === JSON.stringify(rs[1].runs), '報名 2 人：NPC 補滿 3 人開打，每個人看到的結果相同');
+    for (const p of two) p.g.dungeon.update(T.end + 1000);
+    assert(two.every((p) => ['clear', 'fail'].includes(p.g.state.reports[0]?.status) && !p.sv.dungeon), '報名 2 人：打完照常結算、倖存者回家');
   }
   // 鎖定時重傷：有藥治療後出擊；沒有藥無法出擊
   {
