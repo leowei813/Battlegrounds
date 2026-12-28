@@ -8810,9 +8810,12 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   // 避開之前（不會一直存在的舊制）巢穴在 500 公尺內的情況，否則附近殭屍群本來就會增加（依日期隨機，偶爾會碰到）
   const { haversine: hv } = await import('../src/utils/math.js');
   const nearOld = (e) => { for (let k = e.slot - 6; k < e.slot; k += 1) { if (ga.mapEvents.slotEvents(k).some((x) => x.type === 'nest' && hv(x.lat, x.lon, e.lat, e.lon) <= NS.burst.radiusM + 50)) return true; } return false; };
-  const ns2 = (() => { for (let k = 0; k < 200; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e && !nearOld(e)) return e; } return null; })();
+  const nextNest = (n) => { for (let k = 1; k < 40; k += 1) { const e = ga.mapEvents.slotEvents(n.slot + k).find((x) => x.type === 'nest'); if (e) return e; } return null; };
+  // 巢穴輪替每週一重新起算：挑下一個巢穴也在同一週的
+  const sameWeek = (n) => { const e = nextNest(n); return e && MES.weekSlot(e.start + ME.slotMs) === MES.weekSlot(n.start); };
+  const ns2 = (() => { for (let k = 0; k < 200; k += 1) { const e = ga.mapEvents.slotEvents(s0 + 70 + k).find((x) => x.type === 'nest'); if (e && !nearOld(e) && sameWeek(e)) return e; } return null; })();
   MES.persistFrom = ns2.slot * ME.slotMs;
-  const later = (() => { for (let k = 1; k < 40; k += 1) { const e = ga.mapEvents.slotEvents(ns2.slot + k).find((x) => x.type === 'nest'); if (e) return e; } return null; })();
+  const later = nextNest(ns2);
   const t2 = later.start + 60000;
   assert(ga.mapEvents.status(ns2, t2).state === 'active' && ga.mapEvents.status(later, t2).state === 'gone' && ga.mapEvents.list(t2).filter((x) => x.type === 'nest').length === 1, '巢穴沒打掉會一直存在，期間不會出現新的巢穴');
   assert(ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.start + 60000) === 1 && ga.mapEvents.burstMul(ns2.lat, ns2.lon, ns2.end + 60000) === NS.burst.count && ga.mapEvents.burstMul(ns2.lat, ns2.lon, t2) === NS.burst.count, '巢穴存在超過 45 分鐘，附近殭屍群數量增加');
