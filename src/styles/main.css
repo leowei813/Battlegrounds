@@ -3167,3 +3167,13 @@ button.za-pill { cursor: pointer; }
 }
 /* 地圖上次數用完的事件變淡 */
 .ev-dim { opacity: .55; } .ev-dim .ev-halo::after { animation: none; }
+
+/* 安裝 App */
+.app-ins { display: flex; align-items: center; justify-content: space-between; }
+.app-ins .btn { flex: none; margin: -8px 0; }
+.ap-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.ap-head img { width: 56px; height: 56px; border-radius: 13px; }
+.ap-steps { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.ap-steps li { display: flex; align-items: center; gap: 10px; }
+.ap-steps i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent, #ffb300); color: #14170f; font-style: normal; font-weight: 700; display: grid; place-items: center; }
+.ap-key { display: inline-block; padding: 1px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); }

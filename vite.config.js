@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -11,8 +11,18 @@ const versionFile = () => ({
   },
 });
 
+/** v19.35：輸出 sw.js（App 快取）；每次發版填入版本與這一版的檔案清單，用來清掉舊檔案 */
+const serviceWorker = () => ({
+  name: 'service-worker',
+  apply: 'build',
+  writeBundle({ dir }) {
+    const src = readFileSync(new URL('./src/pwa/sw.js', import.meta.url), 'utf8');
+    writeFileSync(`${dir}/sw.js`, src.replace('__SW_VERSION__', pkg.version).replace('__SW_FILES__', JSON.stringify(readdirSync(`${dir}/assets`))));
+  },
+});
+
 export default defineConfig({
-  plugins: [versionFile()],
+  plugins: [versionFile(), serviceWorker()],
   // 版本號注入前端（顯示於首頁、狀態列與更新內容）
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
