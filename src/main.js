@@ -1,3 +1,4 @@
+import { setupApp } from './ui/AppInstall.js';
 import { APP_VERSION } from './config/version.js';
 import Phaser from 'phaser';
 import './styles/main.css';
@@ -162,6 +163,7 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 async function boot() {
+  setupApp();
   // 通行碼（建置時設定 VITE_ACCESS_HASH 才會啟用）
   await requireAccess($('#gate-root'));
 

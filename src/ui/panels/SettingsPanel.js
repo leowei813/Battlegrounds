@@ -1,4 +1,5 @@
 import { NET } from '../../cloud/netStats.js';
+import { isApp, openInstall } from '../AppInstall.js';
 import { openGuide } from '../GuideDialog.js';
 import { INTROS, openFeatureIntro } from '../FeatureIntro.js';
 import { GAME_TITLE, MAP_FPS_OPTIONS, MAP_FPS_DEFAULT } from '../../config/constants.js';
@@ -139,7 +140,7 @@ export class SettingsPanel {
     const st = this.game.state;
     const stats = Object.entries(STAT_NAMES).map(([k, n]) => `<div><small>${n}</small><b>${formatNumber(st.stats[k] || 0)}</b></div>`).join('');
     return `<div class="panel-inner">
-      <h2>⚙️ 設定</h2>
+      <h2 class="app-ins">⚙️ 設定${isApp() ? '' : btn('📲 安裝 App', 'appInstall', {}, { cls: 'btn-sm btn-primary' })}</h2>
       <div class="card">
         <b>${escapeHtml(st.player.name)}</b> 的避難所・建立於 ${new Date(st.createdAt).toLocaleString()}
         <small class="muted block">上次存檔：${new Date(st.lastSaveAt).toLocaleTimeString()}（自動存到雲端，離開頁面時也會存檔）</small>
@@ -178,6 +179,7 @@ export class SettingsPanel {
 
   onAction(action, data = {}) {
     const g = this.game;
+    if (action === 'appInstall') { openInstall(this.ui); return; }
     if (action === 'guide') { openGuide(this.ui); return; }
     if (action === 'featureIntro') { openFeatureIntro(this.ui, data.id); return; }
     if (action === 'mapFps') {

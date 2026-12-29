@@ -10790,6 +10790,36 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(ES.searchShare({ done: 2, total: 2 }) === 1, '搜索經驗：更新前出發的隊伍照常結算');
 }
 
+// v19.35：網頁版 App：安裝設定、圖示、快取程式
+{
+  const { readFileSync: rf, existsSync: ex } = await import('node:fs');
+  const at = (f) => new URL(`../${f}`, import.meta.url);
+  const mf = JSON.parse(rf(at('public/manifest.webmanifest'), 'utf8'));
+  const size = (f) => { const b = rf(at(`public/${f}`)); return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`; };
+  assert(mf.display === 'standalone' && mf.start_url === './' && mf.icons.every((i) => ex(at(`public/${i.src}`)) && size(i.src) === i.sizes) && ['192x192', '512x512'].every((z) => mf.icons.some((i) => i.sizes === z && i.purpose === 'any')), 'App：安裝設定與圖示尺寸正確');
+  const { deviceOs } = await import('../src/ui/AppInstall.js');
+  assert(deviceOs({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }) === 'ios' && deviceOs({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 5 }) === 'ios' && deviceOs({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 0 }) === 'pc' && deviceOs({ userAgent: 'Mozilla/5.0 (Linux; Android 15)' }) === 'android', 'App：安裝說明切到玩家的裝置');
+  // 快取程式：只處理頁面與 assets，頁面一律先連線
+  const on = {}; const store = new Map(); const asked = []; let net = true;
+  const cache = { match: async (k) => store.get(k), put: async (k, v) => { store.set(k, v); }, keys: async () => [...store.keys()].map((url) => ({ url })), delete: async (r) => store.delete(r.url) };
+  const scope = { location: 'https://x.test/g/sw.js', addEventListener: (n, f) => { on[n] = f; }, skipWaiting() {}, clients: { claim: async () => {} } };
+  const get = async (u) => { asked.push(u.url || u); if (!net) throw new Error('offline'); return { ok: true, status: 200, type: 'basic', n: asked.length, clone() { return this; } }; };
+  const code = rf(at('src/pwa/sw.js'), 'utf8').replace('__SW_VERSION__', 't').replace('__SW_FILES__', '["a.js"]');
+  // eslint-disable-next-line no-new-func
+  new Function('self', 'caches', 'fetch', code)(scope, { open: async () => cache }, get);
+  const ask = async (url, mode = 'cors', method = 'GET') => { let out = null; const w = []; on.fetch({ request: { url, mode, method, headers: { has: () => false } }, respondWith: (x) => { out = x; }, waitUntil: (x) => w.push(x) }); const r = await out; await Promise.all(w); return r; };
+  await ask('https://x.test/g/assets/a.js'); await ask('https://x.test/g/assets/a.js');
+  assert(asked.length === 1, 'App：圖片與程式存過就不再下載');
+  await ask('https://x.test/g/', 'navigate'); await ask('https://x.test/g/', 'navigate');
+  assert(asked.length === 3, 'App：每次開啟都先向伺服器拿最新的頁面');
+  net = false;
+  assert((await ask('https://x.test/g/', 'navigate'))?.ok, 'App：連不上時使用上次的頁面');
+  assert(await ask('https://x.test/g/version.json?t=1') === null && await ask('https://db.test/rest/v1/saves') === null && await ask('https://x.test/g/assets/a.js', 'cors', 'POST') === null, 'App：版本檢查、存檔與多人資料不快取');
+  store.set('https://x.test/g/assets/old.js', {});
+  let act; on.activate({ waitUntil: (x) => { act = x; } }); await act;
+  assert(!store.has('https://x.test/g/assets/old.js') && store.has('https://x.test/g/assets/a.js') && store.has('https://x.test/g/'), 'App：更新後清掉舊版檔案');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);

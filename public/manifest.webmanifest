@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "絕地求生",
+  "short_name": "絕地求生",
+  "description": "在真實地圖上建立避難所的放置型殭屍生存策略 RPG",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14170f",
+  "theme_color": "#14170f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
