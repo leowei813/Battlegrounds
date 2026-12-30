@@ -413,8 +413,9 @@ export class WorldSync {
       g.territory.pruneGone?.(this.others);
       // 其他玩家送來的事件（攻擊、友好請求…）
       if (this.provider.worldInbox && this.shared) {
-        const events = await this.provider.worldInbox(id, token).catch(() => []);
-        if (events.length) g.territory.handleEvents(events);
+        const events = await this.provider.worldInbox(id, token).catch(() => null);
+        if (events?.length) g.territory.handleEvents(events);
+        if (events) await g.territory.syncFriends?.();
       }
       // 共用世界物件（NPC、殭屍群、黑市、市場、集結…）
       if (this.shared && g.shared) await g.shared.poll();

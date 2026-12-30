@@ -7021,12 +7021,49 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   assert(r.players.F1 && r.requestsIn.Q1, '只消失一次（可能剛好沒同步到）先不移除');
   gf.territory.pruneGone(others);
   assert(!r.players.F1 && !r.requestsIn.Q1 && r.players.F2?.status === 'friend' && r.players.H1, '連續兩次不在名單：解除好友、移除友好請求；還在線的好友與敵對關係不受影響');
-  assert(gf.state.log.some((l) => /「老朋友」太久沒上線，已從好友中移除/.test(l.msg)), '事件紀錄寫出移除的好友');
+  assert(gf.state.log.some((l) => /「老朋友」太久沒上線，暫時從好友名單隱藏/.test(l.msg)), '事件紀錄寫出隱藏的好友');
   r.players.F3 = { status: 'friend', name: 'F3' };
   gf.territory.pruneGone(others);
   gf.territory.pruneGone([...others, { id: 'F3' }]);
   gf.territory.pruneGone(others);
   assert(r.players.F3, '中間有回來過就重新計算');
+  // v19.35.1：好友回來後自動恢復，雙方的關係一致
+  const mail = {}; const box = {};
+  const mk = (id, epoch) => {
+    const x = Game.newGame({ playerName: id, classId: 'warrior', lat: 25, lon: 121 }); mail[id] = []; x.epoch0 = epoch;
+    x.territory.send = async (to, type, data = {}) => { mail[to]?.push({ from: id, fromName: id, type, data }); return true; };
+    box[id] = x; return x;
+  };
+  const read = async (id, now) => { box[id].territory.handleEvents(mail[id].splice(0)); await box[id].territory.syncFriends(now); };
+  const seen = (id, epoch = 1) => ({ id, name: id, epoch });
+  const see = (id, list) => { box[id].territory.checkEpochs(list); box[id].territory.pruneGone(list); };
+  const rels = () => `${box.A.territory.relation('B')}/${box.B.territory.relation('A')}`;
+  const T0 = Date.now(); const D3 = 3.5 * 86400000;
+  mk('A'); mk('B'); const X = seen('X');
+  const pair = () => { ['A', 'B'].forEach((k) => { const o = k === 'A' ? 'B' : 'A'; box[k].state.relations = { players: { [o]: { status: 'friend', name: o, epoch: 1 } }, requestsIn: {}, requestsOut: {}, seenAt: T0 }; mail[k].length = 0; }); };
+  const gone = () => { see('A', [X]); see('A', [X]); };
+  pair(); gone();
+  assert(rels() === 'neutral/friend' && box.A.state.relations.away.B, '好友離線超過三天：先隱藏');
+  see('A', [X, seen('B')]);
+  assert(rels() === 'friend/friend' && !box.A.state.relations.away.B, '好友回來後自動恢復，雙方都是好友');
+  pair(); gone(); see('A', [X, seen('B', 2)]);
+  assert(rels().startsWith('neutral/'), '對方刪除進度重新開始：不恢復');
+  pair(); gone(); await box.B.territory.removeFriend('A'); await read('A', T0); see('A', [X, seen('B')]);
+  assert(rels() === 'neutral/neutral', '離線期間對方主動解除：不恢復');
+  pair(); gone(); box.A.territory.setHostile('B', 'B'); see('A', [X, seen('B')]);
+  assert(box.A.territory.relation('B') === 'hostile', '變成敵對：不恢復');
+  // 舊版已經錯亂（甲沒有紀錄、乙還是好友）：乙核對後恢復
+  pair(); delete box.A.state.relations.players.B; delete box.B.state.relations.seenAt;
+  await read('B', T0); await read('A', T0);
+  assert(rels() === 'friend/friend', '舊版造成的單方面好友：更新後自動修復');
+  await read('B', T0 + 60000); assert(!mail.A.length, '平常不重複核對');
+  await read('B', T0 + D3); assert(mail.A.length === 1, '離線超過 2 天回來時核對一次'); await read('A', T0 + 60000);
+  // 主動解除但對方沒收到通知：核對後雙方都是中立
+  pair(); await box.A.territory.removeFriend('B'); mail.B.length = 0;
+  await read('B', T0 + D3); await read('A', T0); await read('B', T0 + D3 + 60000);
+  assert(rels() === 'neutral/neutral', '主動解除過的好友：核對後雙方都解除');
+  await box.A.territory.acceptFriend('B', 'B'); await read('B', T0 + D3 + 120000);
+  assert(rels() === 'friend/friend' && !box.A.state.relations.cut.B, '重新加好友後恢復正常');
 }
 
 // ---- v15.11：夜間地圖殭屍群強度依區域、Boss 加強、獎勵依區域 ----
@@ -7327,13 +7364,16 @@ assert(hashAccessCode('  密碼 test ') === ref, '通行碼雜湊與 Node crypto
   const rankA = res.order.indexOf(iA) + 1;
   const rankB = res.order.indexOf(iB) + 1;
   const odds = gA.zrace.odds(day, 0);
-  const expect = ZP.zRaceReward(rankA).coins + (rankB === 1 ? Math.floor(1000 * odds[iB].win) : 0) + (rankA <= 3 ? Math.floor(500 * odds[iA].top3) : 0);
+  // 名次獎勵發金錢、押中的獎金發代幣（1 代幣＝1000 金錢）
+  const expect = ZP.zRaceReward(rankA).coins;
+  const expectTok = ((rankB === 1 ? 1000 * odds[iB].win : 0) + (rankA <= 3 ? 500 * odds[iA].top3 : 0)) / 1000;
   const c0 = gA.state.player.coins;
+  const k0 = gA.state.player.tokens || 0;
   const xp0 = zA.xpTot || 0;
   gA.zrace.settle(T.end + 1000);
   const rp = gA.state.reports[0];
   assert(rp?.zr && rp.poiName.includes('殭屍競賽') && rp.events.some((e) => e.includes(`第 ${rankA} 名`)), '結算：戰報列出名次，附重播資料');
-  assert(gA.state.player.coins - c0 === expect, `名次獎勵＋下注一起入帳（第 ${rankA} 名、押的殭屍第 ${rankB} 名）`);
+  assert(gA.state.player.coins - c0 === expect && Math.abs((gA.state.player.tokens || 0) - k0 - expectTok) < 0.01, `名次獎勵＋下注一起入帳（第 ${rankA} 名、押的殭屍第 ${rankB} 名）`);
   assert(res.dead.includes(iA) || ((zA.xpTot || 0) > xp0 && gA.zpen.restDays(zA, T.end + 1000) >= 1), '參賽殭屍得到經驗並開始休息');
   assert(gA.zrace.lockedId() === null && gA.zrace.st.done.includes(day), '結算後解除鎖定，不會重複結算');
   gA.zrace.settle(T.end + 5000);

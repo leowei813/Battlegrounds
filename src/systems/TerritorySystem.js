@@ -37,6 +37,9 @@ export const GUARD_UNITS_MAX = 20;
 
 const powerOf = (units) => units.reduce((t, u) => t + unitPower(u), 0);
 
+/** v19.35.1：超過這麼久沒上線，回來時跟好友核對一次關係（3 天沒上線會被對方收起來，提早核對） */
+const FRIEND_SYNC_MS = 2 * 86400000;
+
 /**
  * 領地與外交：
  *  - 每個據點（玩家與 NPC）都有警戒範圍。
@@ -288,6 +291,7 @@ export class TerritorySystem {
   setHostile(playerId, name) {
     if (!playerId) return;
     this.rel.players[playerId] = { status: 'hostile', name, since: Date.now() };
+    delete this.rel.away?.[playerId]; // 變成敵對：對方回來後不恢復好友
     delete this.rel.requestsIn[playerId];
     delete this.rel.requestsOut[playerId];
     this.game.bus.emit('relations:changed');
@@ -311,6 +315,13 @@ export class TerritorySystem {
     }
   }
 
+  /** 建立友好（v19.35.1：同時清掉請求、離線與已解除的紀錄） */
+  befriend(playerId, name, extra = {}) {
+    const r = this.rel;
+    r.players[playerId] = { status: 'friend', name: name || '', since: Date.now(), ...extra };
+    ['requestsIn', 'requestsOut', 'away', 'cut'].forEach((k) => { delete r[k]?.[playerId]; });
+  }
+
   async requestFriend(playerId, name) {
     if (this.relation(playerId) === 'friend') return { ok: false, reason: '已經是友好關係' };
     const sent = await this.send(playerId, 'friendRequest');
@@ -324,9 +335,7 @@ export class TerritorySystem {
 
   async acceptFriend(playerId, name) {
     await this.send(playerId, 'friendAccept');
-    this.rel.players[playerId] = { status: 'friend', name: name || this.rel.requestsIn[playerId]?.name || '', since: Date.now() };
-    delete this.rel.requestsIn[playerId];
-    delete this.rel.requestsOut[playerId];
+    this.befriend(playerId, name || this.rel.requestsIn[playerId]?.name);
     this.game.log(`🤝 與「${this.rel.players[playerId].name}」建立友好關係`, 'success');
     this.game.bus.emit('relations:changed');
     return { ok: true, msg: '已建立友好關係' };
@@ -341,17 +350,21 @@ export class TerritorySystem {
   async removeFriend(playerId) {
     await this.send(playerId, 'friendRemove');
     delete this.rel.players[playerId];
+    this.rel.cut = { ...this.rel.cut, [playerId]: Date.now() }; // 主動解除：對方核對時不恢復
     this.game.bus.emit('relations:changed');
     return { ok: true, msg: '已解除友好，回到中立' };
   }
 
   /**
    * v15.10：太久沒上線（超過 3 天）的玩家會從共用世界的玩家名單消失：
-   * 連續兩次同步都不在名單裡的好友與友好請求一併移除（名單整個是空的時候不判斷，避免連線異常誤刪）。
+   * 連續兩次同步都不在名單裡的友好請求移除（名單整個是空的時候不判斷，避免連線異常誤刪）。
+   * v19.35.1：好友改成先收進 away，對方重新上線後自動恢復。以前直接刪除又沒有通知對方，
+   * 對方回來後會變成單方面的好友。
    */
   pruneGone(others = []) {
     const r = this.rel;
     if (!r || !others.length) return 0;
+    this.restoreAway(others);
     const alive = new Set(others.map((o) => o.id));
     const ids = new Set([
       ...Object.entries(r.players || {}).filter(([, p]) => p.status === 'friend').map(([pid]) => pid),
@@ -365,8 +378,9 @@ export class TerritorySystem {
       if (r.gone[pid] < 2) return;
       const name = r.players?.[pid]?.name || r.requestsIn?.[pid]?.name || r.requestsOut?.[pid]?.name || '玩家';
       if (r.players?.[pid]?.status === 'friend') {
+        r.away = { ...r.away, [pid]: { name, epoch: r.players[pid].epoch || 0, at: Date.now() } };
         delete r.players[pid];
-        this.game.log(`🤝「${name}」太久沒上線，已從好友中移除`, 'info');
+        this.game.log(`🤝「${name}」太久沒上線，暫時從好友名單隱藏，回來後自動恢復`, 'info');
       }
       delete r.requestsIn?.[pid];
       delete r.requestsOut?.[pid];
@@ -378,13 +392,50 @@ export class TerritorySystem {
     return removed;
   }
 
+  /** v19.35.1：太久沒上線的好友回來了：恢復好友（對方刪除進度重新開始的不恢復） */
+  restoreAway(others = []) {
+    const r = this.rel;
+    if (!Object.keys(r.away || {}).length) return;
+    others.forEach((p) => {
+      const a = r.away[p.id];
+      if (!a) return;
+      delete r.away[p.id];
+      if (r.players[p.id] || (a.epoch && p.epoch && a.epoch !== p.epoch)) return;
+      this.befriend(p.id, p.name || a.name, p.epoch ? { epoch: p.epoch } : {});
+      this.game.log(`🤝 好友「${p.name || a.name}」回來了，已恢復友好關係`, 'success');
+      this.game.bus.emit('relations:changed');
+    });
+  }
+
+  /**
+   * v19.35.1：核對好友：第一次更新、或超過 2 天沒上線後回來時，告訴每位好友「我這邊還是好友」，
+   * 對方若因為我太久沒上線而移除過，就會恢復。必須在讀完信箱之後呼叫（先處理對方送來的解除）。
+   */
+  async syncFriends(now = Date.now()) {
+    const r = this.rel;
+    const last = r.seenAt || 0;
+    r.seenAt = now;
+    if (now - last < FRIEND_SYNC_MS) return;
+    const ids = Object.entries(r.players).filter(([, p]) => p.status === 'friend').map(([pid]) => pid);
+    await Promise.allSettled(ids.map((pid) => this.send(pid, 'friendAccept', { sync: 1 })));
+  }
+
+  /** 對方核對好友：這邊沒有紀錄就恢復；敵對或主動解除過則請對方也解除 */
+  onFriendSync(from, name) {
+    const st = this.relation(from);
+    if (st === 'friend') return;
+    if (st === 'hostile' || this.rel.cut?.[from]) { this.send(from, 'friendRemove'); return; }
+    this.befriend(from, name);
+    this.game.log(`🤝 已恢復與「${name}」的友好關係`, 'success');
+  }
+
   /** 刪除進度時：通知所有好友與提出過友好請求的玩家解除關係 */
   async leaveAll() {
     const r = this.rel;
     if (!r) return;
     const ids = new Set([
       ...Object.entries(r.players || {}).filter(([, p]) => p.status === 'friend').map(([pid]) => pid),
-      ...Object.keys(r.requestsOut || {}),
+      ...Object.keys(r.requestsOut || {}), ...Object.keys(r.away || {}),
     ]);
     await Promise.allSettled([...ids].map((pid) => this.send(pid, 'friendRemove')));
   }
@@ -487,15 +538,15 @@ export class TerritorySystem {
         }
       } else if (e.type === 'friendRequest') {
         if (this.rel.requestsOut[e.from]) {
-          this.rel.players[e.from] = { status: 'friend', name, since: Date.now() };
-          delete this.rel.requestsOut[e.from];
+          this.befriend(e.from, name);
         } else {
           this.rel.requestsIn[e.from] = { name, at: e.at || Date.now() };
           g.toast(`🤝 玩家「${name}」想與你建立友好關係`, 'info');
         }
+      } else if (e.type === 'friendAccept' && e.data?.sync) {
+        this.onFriendSync(e.from, name);
       } else if (e.type === 'friendAccept') {
-        this.rel.players[e.from] = { status: 'friend', name, since: Date.now() };
-        delete this.rel.requestsOut[e.from];
+        this.befriend(e.from, name);
         g.log(`🤝 「${name}」接受了友好請求`, 'success');
       } else if (e.type === 'intercept') {
         g.intercept.handleIntercept(e);
@@ -505,8 +556,7 @@ export class TerritorySystem {
         const wasFriend = this.relation(e.from) === 'friend';
         if (wasFriend) delete this.rel.players[e.from];
         // 對方取消請求（或刪除進度）：收到的友好請求也一併移除
-        delete this.rel.requestsIn[e.from];
-        delete this.rel.requestsOut[e.from];
+        ['requestsIn', 'requestsOut', 'away'].forEach((k) => { delete this.rel[k]?.[e.from]; });
         if (wasFriend) g.log(`「${name}」解除了友好關係`, 'info');
       }
     });
