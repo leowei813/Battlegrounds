@@ -836,6 +836,7 @@ function facDetail(ui, v, key) {
   const im = facIcon(s.t, Math.min(3, s.lv)).src;
   const cb = combosOf(st.slots).filter(([a, b]) => a === key || b === key).map(([, , x]) => `<span class="combo">${x.icon} ${x.name}，${x.desc}</span>`).join('');
   const br = PDEF_BRANCH[s.t];
+  const canDel = !g.pdef.canDemolish(key);
   let vote = '';
   if (s.lv === 2 && !s.br) {
     const my = g.pdef.myVote(key, st);
@@ -851,7 +852,7 @@ function facDetail(ui, v, key) {
   ${need ? `<div class="pd-bar"><i style="width:${Math.min(100, ((s.pts || 0) / need) * 100)}%"></i><span>升級 Lv${s.lv + 1}：${fmt(s.pts || 0)} / ${fmt(need)}</span></div>` : '<div class="pd-sub">已達最高等級</div>'}
   ${vote}${repair}
   ${need && !s.dmg ? donateBox(ui, v, key, need) : ''}
-  ${s.fl ? '' : `<div class="btns"><button class="btn" data-action="pdFlag" data-k="${key}">🚩 插旗求援</button></div>`}</div>`;
+  ${s.fl && !canDel ? '' : `<div class="btns">${s.fl ? '' : `<button class="btn" data-action="pdFlag" data-k="${key}">🚩 插旗求援</button>`}${canDel ? `<button class="btn" data-action="pdDemolish" data-k="${key}">🔨 拆除</button>` : ''}</div>`}</div>`;
 }
 
 function buildCard(ui, v, key) {
@@ -937,7 +938,7 @@ function baseTab(ui, v) {
   const s = st.streak;
   const mul = (d) => Math.min(PDEF_REWARD.streakMax, 1 + PDEF_REWARD.streakStep * d);
   const dots = Array.from({ length: 7 }, (_, i) => `<i class="${i < Math.min(s, 6) ? 'on' : i === Math.min(s, 6) ? 'nx' : ''}"></i>`).join('');
-  const streak = `<div class="pd-card bt-streak"><b>🔥 ${s} 連勝</b><span class="dots">${dots}</span><span>今晚守住補給箱 <b class="gold">×${mul(s + 1).toFixed(1)}</b></span>${pdHelp('streak', '每守住一晚連勝 +1：屍潮變強、補給箱倍率也提高（最多 ×2）。<br>失守時連勝歸零、防線剩一半耐久、部分設施受損，補給箱只剩 3 成且沒有戰術卡與兌換幣。')}</div>`;
+  const streak = `<div class="pd-card bt-streak"><b>🔥 ${s} 連勝</b><span class="mu">🔄 ${Math.max(1, Math.ceil((g.pdef.seasonInfo().end - Date.now()) / 86400000))} 天後重置</span><span class="dots">${dots}</span><span>今晚守住補給箱 <b class="gold">×${mul(s + 1).toFixed(1)}</b></span>${pdHelp('streak', '每守住一晚連勝 +1：屍潮變強、補給箱倍率也提高（最多 ×2）。<br>失守時連勝歸零、防線剩一半耐久、部分設施受損，補給箱只剩 3 成且沒有戰術卡與兌換幣。')}</div>`;
   return `<div class="bt-tiles">${tiles}</div>${det}${streak}`;
 }
 
@@ -1086,8 +1087,9 @@ async function onAction(ui, v, a, d, el) {
     case 'pdUnbook': toast(g.pdef.unbook(Number(d.i))); redo(); return;
     default: break;
   }
-  if (!['pdBuild', 'pdDonate', 'pdAssist', 'pdRepair', 'pdVote', 'pdFlag'].includes(a)) return;
+  if (!['pdBuild', 'pdDonate', 'pdAssist', 'pdRepair', 'pdVote', 'pdFlag', 'pdDemolish'].includes(a)) return;
   if (v.busy) return;
+  if (a === 'pdDemolish' && !window.confirm('拆除這座設施？不會退回材料，也不會增加今天的建造次數。')) return;
   v.busy = true;
   if (el) el.disabled = true;
   try {
@@ -1098,6 +1100,7 @@ async function onAction(ui, v, a, d, el) {
     if (a === 'pdRepair') r = await g.pdef.repair(d.k);
     if (a === 'pdVote') r = await g.pdef.vote(d.k, d.s);
     if (a === 'pdFlag') r = await g.pdef.flag(d.k);
+    if (a === 'pdDemolish') { r = await g.pdef.demolish(d.k); if (r?.ok) v.sel = null; }
     toast(r);
     if (r?.ok) g.requestSave?.();
   } finally {

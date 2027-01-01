@@ -265,6 +265,30 @@ export class PosDefSystem {
     return { ok: true, msg: `${F.icon} 建造了${F.name}（第 ${r + 1} 排第 ${c + 1} 格）` };
   }
 
+  /** v19.36：拆除自己蓋的 Lv1～Lv2 設施（不退材料、不退今天的建造次數） */
+  canDemolish(key, now = Date.now(), st = this.state) {
+    const s = st.slots[key];
+    if (!s) return '這格沒有設施';
+    if (s.bh !== this.short()) return '只能拆除自己蓋的設施';
+    if (s.lv > PDEF.demolishLv) return `只能拆除 Lv${PDEF.demolishLv} 以下的設施`;
+    if (this.phase(now) !== 'build') return '開戰前後不能拆除';
+    return this.busy(now);
+  }
+
+  async demolish(key, now = Date.now()) {
+    const why = this.canDemolish(key, now);
+    if (why) return { ok: false, reason: why };
+    const res = await this.write((x) => {
+      const bad = this.canDemolish(key, now, x);
+      if (bad) return bad;
+      const t = x.slots[key].t;
+      delete x.slots[key];
+      return { t };
+    });
+    if (!res.ok) return { ok: false, reason: res.reason || '拆除失敗' };
+    return { ok: true, msg: `已拆除${PDEF_FACS[res.result.t].name}` };
+  }
+
   /** 依數量自動挑選要捐的材料（存量越多越先用） */
   pickDonation(points, reserve = {}) {
     const s = this.game.state;

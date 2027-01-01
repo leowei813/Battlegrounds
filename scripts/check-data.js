@@ -10579,6 +10579,12 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
     assert(gr.state.resources.wood - w0 === 400 && gr.pdef.today(t1).built === 0 && gr.pdef.today(t1).pts === 1050, `每月重置：第一次補償當天付出並可重新建造（木材 +${gr.state.resources.wood - w0}）`);
     gr.pdef.refundReset(t1); await gr.pdef.checkReset(t1);
     assert(gr.state.resources.wood - w0 === 400 && s0 >= 0, '每月重置：只補償一次');
+    // 拆除：只能拆自己蓋的 Lv2 以下，開戰前後不能拆
+    const mine = gr.pdef.short();
+    await gr.pdef.write((x) => { x.slots['2,5'] = { t: 'mg', lv: 2, bh: mine }; x.slots['3,5'] = { t: 'mg', lv: 3, bh: mine }; x.day = day1; return true; });
+    const no = [await gr.pdef.demolish('1,4', t1), await gr.pdef.demolish('3,5', t1), await gr.pdef.demolish('2,5', at('2027-01-01T19:57:00'))];
+    assert(no.every((x) => !x.ok), '拆除：別人的、Lv3 以上、開戰前後都不能拆');
+    assert((await gr.pdef.demolish('2,5', t1)).ok && !gr.pdef.state.slots['2,5'] && gr.pdef.state.slots['3,5'], '拆除：自己蓋的 Lv2 以下可以拆');
     // 下個月：只退當天建造的材料
     const t2 = at('2027-02-01T00:10:00');
     await gr.pdef.write((x) => { x.day = PDS.cycle(t2) - 1; x.streak = 3; return true; });
@@ -10899,6 +10905,19 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   store.set('https://x.test/g/assets/old.js', {});
   let act; on.activate({ waitUntil: (x) => { act = x; } }); await act;
   assert(!store.has('https://x.test/g/assets/old.js') && store.has('https://x.test/g/assets/a.js') && store.has('https://x.test/g/'), 'App：更新後清掉舊版檔案');
+}
+
+// v19.36：槍械製造上限 9，超過的退還材料
+{
+  const { researchCost: rcG, RESEARCH: RG } = await import('../src/config/research.js');
+  const d = JSON.parse(JSON.stringify(Game.newGame({ playerName: 'GC', classId: 'warrior', lat: 25, lon: 121 }).state));
+  const w0 = d.resources.wood; d.version = 62; d.research.levels.c_gun = 11;
+  d.research.active = { id: 'c_gun', level: 12, startAt: 0, endAt: Date.now() + 1e7, cost: rcG('c_gun', 12) };
+  d.research.queue = [{ id: 'c_gun', level: 13, cost: rcG('c_gun', 13) }, { id: 'c_cost', level: 1, cost: rcG('c_cost', 1) }];
+  const m = SaveManager.migrate(d);
+  const want = [10, 11, 12, 13].reduce((a, l) => a + rcG('c_gun', l).wood, 0);
+  assert(RG.c_gun.maxLevel === 9 && m.research.levels.c_gun === 9 && !m.research.active && m.research.queue.length === 1, '存檔 63：槍械製造降回 Lv9，進行中與排隊的取消');
+  assert(Math.abs(m.resources.wood - w0 - want) <= 2, `存檔 63：槍械製造多升的材料全額退還（木材 ${m.resources.wood - w0} / ${want}）`);
 }
 
 // v19.36：收藏冊與車庫的 N（還沒查看）
