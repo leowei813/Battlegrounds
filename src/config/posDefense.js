@@ -16,6 +16,8 @@ export const PDEF = {
   rows: 6,
   /** 每人每天可以建造幾座 */
   buildPerDay: 1,
+  /** 可以拆除的最高等級（只能拆自己蓋的） */
+  demolishLv: 2,
   /** 求援：回應（修復或為插旗的設施捐獻）多記的協力點數 */
   helpBonus: 50,
   /** 每日自然修復城牆（最大耐久的比例） */
@@ -164,6 +166,12 @@ export const PDEF_TRAITS = {
   rush: { name: '疾奔潮', icon: '💨', desc: '疾奔殭屍 +50%' },
 };
 
+/**
+ * v19.36：每月重置（每月 1 日 00:00）。每列保留等級最高的 1 座並降為 Lv1，防線與基地建築降 down 級，連勝歸零；
+ * 當天已建造的退回材料並可重新建造。first：第一次重置（沒有預告）連同當天捐獻一起補償，refund 是補償材料的點數比例。
+ */
+export const PDEF_RESET = { down: 2, first: '2027-01', refund: { wood: 0.4, scrap: 0.3, nail: 0.3 } };
+
 /** 屍潮數量與強度 */
 export const PDEF_HORDE = {
   base: 500,
@@ -221,12 +229,14 @@ export const PDEF_TRIGGERS = {
 
 /** 獎勵 */
 export const PDEF_REWARD = {
-  /** 防線補給箱：材料份數（約每日物資箱的 6 成）、連勝倍率（每連勝 +10%，最多 ×2）、附裝備機率 */
-  boxRolls: 3, streakStep: 0.1, streakMax: 2, gearP: 0.1,
+  /** 防線補給箱：材料份數（與每日物資箱相當）、連勝倍率（每連勝 +10%，最多 ×2）、附裝備機率 */
+  boxRolls: 5, streakStep: 0.1, streakMax: 2, gearP: 0.2,
+  /** v19.36：守住時補給箱依名次加成（[名次以內, 倍率]） */
+  rankMul: [[3, 1.5], [10, 1.25]],
   /** 失守時補給箱的比例 */
   loseMul: 0.3,
   /** 兌換幣：名次上限與數量 */
-  tokens: [[1, 15], [3, 10], [10, 5]],
+  tokens: [[1, 15], [3, 10], [10, 5], [Infinity, 2]],
   /** 腐肉：擊殺 × 0.05，依貢獻比例分配 */
   meatPerKill: 0.05,
 };

@@ -87,6 +87,16 @@ export class VehicleSystem {
     };
   }
 
+  /** v19.36：新取得、還沒查看的台數 */
+  freshCount() {
+    return this.list.filter((v) => v.isNew).length;
+  }
+
+  view(id) {
+    const v = this.list.find((x) => x.id === id);
+    if (v) delete v.isNew;
+  }
+
   /** v19.23：探索找到時要保留的載具種類（null = 全部保留） */
   keepTypes() {
     const k = this.game.state.vehKeep;
@@ -132,6 +142,7 @@ export class VehicleSystem {
       return true;
     }
     if (this.isFull()) return false;
+    v.isNew = 1; // v19.36：還沒查看，點選後取消
     this.list.push(v);
     this.game.log(`🚗 獲得載具 ${this.def(v).icon} ${this.def(v).name}${source ? `（${source}）` : ''}`, 'success');
     this.game.bus.emit('vehicles:changed');

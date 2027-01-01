@@ -83,13 +83,13 @@ function removeOutposts(data, rs) {
  * v19.7：研究等級上限降低（每一級都有效果）：超過新上限的等級降回上限，
  * 多升的等級與進行中／排隊中超過上限的研究，材料全額退還
  */
-export function clampResearchLevels(data) {
+export function clampResearchLevels(data, ids = ['v_garage', 'c_level', 'r_level']) {
   const rs = data.research;
   if (!rs || typeof rs !== 'object') return;
   const refund = {};
   const add = (cost) => Object.entries(cost || {}).forEach(([k, n]) => { if (Number.isFinite(n)) refund[k] = (refund[k] || 0) + n; });
   const names = [];
-  ['v_garage', 'c_level', 'r_level'].forEach((id) => {
+  ids.forEach((id) => {
     const max = RESEARCH[id].maxLevel;
     const lv = rs.levels?.[id] || 0;
     if (lv > max) {
@@ -817,6 +817,7 @@ export class SaveManager {
       });
       if (data.map) { data.map.zombieGroups = []; data.map.lastZombieRefresh = 0; }
     }
+    if (v < 63) clampResearchLevels(data, ['c_gun']); // v19.36：槍械製造 Lv10 起沒有效果，上限改 9，材料全額退還
     data.version = SAVE_VERSION;
     return data;
   }

@@ -10553,6 +10553,53 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(!repP.held || pA.pdef.handCount() > 0, '陣地防線：守住後抽戰術卡');
   pA.pdef.claim(PDS.times(dayP).end + 2000);
   assert(pA.pdef.st.done.filter((d) => d === dayP).length === 1 && (pA.state.resources.meat || 0) >= meat0, '陣地防線：獎勵只發一次');
+  // v19.36：每月重置、補償與名次加成
+  {
+    const { SharedWorld: SWr } = await import('../src/multiplayer/SharedWorld.js').catch(() => ({}));
+    assert(Boolean(SWr), '陣地防線：共用資料模組存在');
+    const at = (iso) => Date.parse(`${iso}+08:00`);
+    const t1 = at('2027-01-01T11:00:00');
+    const gr = Game.newGame({ playerName: 'RS', classId: 'warrior', lat: 25, lon: 121 });
+    const day1 = PDS.cycle(t1);
+    const old = { ...PDS.fresh(), wall: { lv: 5, hp: 900, pts: 50 }, streak: 7, day: day1 - 1,
+      slots: { '0,5': { t: 'mg', lv: 2, pts: 9, bh: 'x' }, '0,1': { t: 'fire', lv: 4, pts: 3, br: 'jet', dmg: 1, bh: 'y', bn: 'Y' }, '1,3': { t: 'light', lv: 1 }, '1,4': { t: 'spike', lv: 1 } } };
+    old.base.radar = { lv: 6, pts: 1 }; old.base.ammo = { lv: 1, pts: 1 };
+    await gr.shared.update(PCFG.PDEF.kind, 's', () => ({ data: old }), { lat: null, lon: null });
+    gr.pdef.st.today = { day: day1, pts: 1050, built: 1, help: 1, cards: [] };
+    gr.pdef.st.season = '2027-01';
+    await gr.pdef.checkReset(at('2027-01-01T19:57:00'));
+    assert(gr.pdef.state.streak === 7, '每月重置：開戰前後不重置');
+    const w0 = gr.state.resources.wood; const s0 = gr.state.inventory.supplies?.scrap ?? 0;
+    await gr.pdef.checkReset(t1);
+    const r1 = gr.pdef.state;
+    assert(r1.streak === 0 && r1.wall.lv === 3 && r1.wall.hp === PCFG.PDEF_WALL.hp[3] && r1.base.radar.lv === 4 && r1.base.ammo.lv === 0, '每月重置：連勝歸零，防線與基地降 2 級');
+    const open1 = gr.pdef.openRows(r1);
+    assert(Object.keys(r1.slots).length === 2 && Object.values(r1.slots).every((s) => s.lv === 1 && !s.dmg && !s.br && !s.pts) && Object.entries(r1.slots).some(([k, s]) => k[0] === '0' && s.t === 'fire' && s.bn === 'Y') && r1.slots['1,4'] && Object.keys(r1.slots).every((k) => open1.includes(Number(k.split(',')[1]))), '每月重置：每列留等級最高的 1 座降為 Lv1，且在開放的排');
+    gr.pdef.refundReset(t1);
+    assert(gr.state.resources.wood - w0 === 400 && gr.pdef.today(t1).built === 0 && gr.pdef.today(t1).pts === 1050, `每月重置：第一次補償當天付出並可重新建造（木材 +${gr.state.resources.wood - w0}）`);
+    gr.pdef.refundReset(t1); await gr.pdef.checkReset(t1);
+    assert(gr.state.resources.wood - w0 === 400 && s0 >= 0, '每月重置：只補償一次');
+    // 拆除：只能拆自己蓋的 Lv2 以下，開戰前後不能拆
+    const mine = gr.pdef.short();
+    await gr.pdef.write((x) => { x.slots['2,5'] = { t: 'mg', lv: 2, bh: mine }; x.slots['3,5'] = { t: 'mg', lv: 3, bh: mine }; x.day = day1; return true; });
+    const no = [await gr.pdef.demolish('1,4', t1), await gr.pdef.demolish('3,5', t1), await gr.pdef.demolish('2,5', at('2027-01-01T19:57:00'))];
+    assert(no.every((x) => !x.ok), '拆除：別人的、Lv3 以上、開戰前後都不能拆');
+    assert((await gr.pdef.demolish('2,5', t1)).ok && !gr.pdef.state.slots['2,5'] && gr.pdef.state.slots['3,5'], '拆除：自己蓋的 Lv2 以下可以拆');
+    // 下個月：只退當天建造的材料
+    const t2 = at('2027-02-01T00:10:00');
+    await gr.pdef.write((x) => { x.day = PDS.cycle(t2) - 1; x.streak = 3; return true; });
+    gr.pdef.st.today = { day: PDS.cycle(t2), pts: 9000, built: 1, bl: ['mg'], help: 0, cards: [] };
+    const w1 = gr.state.resources.wood;
+    await gr.pdef.checkReset(t2); gr.pdef.refundReset(t2);
+    assert(gr.pdef.state.streak === 0 && gr.pdef.state.wall.lv === 1 && gr.state.resources.wood - w1 === PCFG.PDEF_FACS.mg.cost.wood, '每月重置：之後只退回當天建造的材料');
+    // 前一晚還沒結算時先等結算
+    await gr.pdef.write((x) => { x.sn = '2027-01'; x.streak = 2; x.day = PDS.cycle(t2) - 2; return true; });
+    await gr.pdef.checkReset(t2);
+    assert(gr.pdef.state.streak === 2, '每月重置：前一晚沒結算前先不重置');
+    const box = (rank, held) => { let n = 0; for (let i = 0; i < 300; i += 1) { const o = gr.grant; gr.grant = (x) => { Object.entries(x).forEach(([k, v]) => { if (k !== 'x') n += v; }); return {}; }; gr.pdef.grantReward(30000 + i, { day: 30000 + i, held, streak: 0, kills: 10, total: 10 }, { rank, n: 20, score: 1, kills: 1, share: 0.1 }); gr.grant = o; } return n; };
+    const [b1, b15, bl] = [box(1, true), box(15, true), box(1, false)];
+    assert(b1 > b15 * 1.2 && bl < b15 * 0.5, '陣地防線：補給箱依名次加成，失守較少');
+  }
   // 失守：防線剩一半、部分設施受損
   const lose = pA.pdef.computeReport(dayP + 1, { ...PDS.fresh(), slots: { '0,5': { t: 'light', lv: 1 }, '1,5': { t: 'fence', lv: 1 } }, wall: { lv: 1, hp: 300, pts: 0 }, streak: 4 }, {});
   assert(!lose.held, '陣地防線：防線太弱會失守');
@@ -10858,6 +10905,39 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   store.set('https://x.test/g/assets/old.js', {});
   let act; on.activate({ waitUntil: (x) => { act = x; } }); await act;
   assert(!store.has('https://x.test/g/assets/old.js') && store.has('https://x.test/g/assets/a.js') && store.has('https://x.test/g/'), 'App：更新後清掉舊版檔案');
+}
+
+// v19.36：槍械製造上限 9，超過的退還材料
+{
+  const { researchCost: rcG, RESEARCH: RG } = await import('../src/config/research.js');
+  const d = JSON.parse(JSON.stringify(Game.newGame({ playerName: 'GC', classId: 'warrior', lat: 25, lon: 121 }).state));
+  const w0 = d.resources.wood; d.version = 62; d.research.levels.c_gun = 11;
+  d.research.active = { id: 'c_gun', level: 12, startAt: 0, endAt: Date.now() + 1e7, cost: rcG('c_gun', 12) };
+  d.research.queue = [{ id: 'c_gun', level: 13, cost: rcG('c_gun', 13) }, { id: 'c_cost', level: 1, cost: rcG('c_cost', 1) }];
+  const m = SaveManager.migrate(d);
+  const want = [10, 11, 12, 13].reduce((a, l) => a + rcG('c_gun', l).wood, 0);
+  assert(RG.c_gun.maxLevel === 9 && m.research.levels.c_gun === 9 && !m.research.active && m.research.queue.length === 1, '存檔 63：槍械製造降回 Lv9，進行中與排隊的取消');
+  assert(Math.abs(m.resources.wood - w0 - want) <= 2, `存檔 63：槍械製造多升的材料全額退還（木材 ${m.resources.wood - w0} / ${want}）`);
+}
+
+// v19.36：收藏冊與車庫的 N（還沒查看）
+{
+  const gn = Game.newGame({ playerName: 'NN', classId: 'warrior', lat: 25, lon: 121 });
+  const { COLLECTIBLES: CN, COLLECT: CC } = await import('../src/config/collectibles.js');
+  const C = gn.collect; const ids = Object.keys(CN);
+  const a = ids[0]; const b = ids.find((i) => CN[i].building !== CN[a].building);
+  C.st[a] = 1;
+  assert(C.fresh().length === 0, 'N：更新前就有的蒐集品不標');
+  C.add(a); C.add(b); C.add(b);
+  assert(C.fresh().join() === [a, b].join() && C.fresh(CN[b].building).join() === b, 'N：新發現與升星都標，同一件只算一次');
+  assert(C.view(CN[a].building).join() === a && C.fresh().join() === b, 'N：點開那種建築後取消，其他的保留');
+  C.view(CN[b].building); C.st[b] = CC.maxStar; C.add(b);
+  assert(C.fresh().length === 0, 'N：滿星換成金錢不標');
+  const vs = gn.vehicles; const n0 = vs.freshCount(); const v = vs.create('bicycle');
+  vs.isFull = () => false; vs.add(v);
+  assert(n0 === 0 && vs.freshCount() === 1, 'N：新取得的載具標 N');
+  vs.view(v.id);
+  assert(vs.freshCount() === 0 && !('isNew' in v), 'N：點選載具後取消');
 }
 
 if (failures) {

@@ -1,6 +1,6 @@
 import {
   PDEF, PDEF_POINTS, PDEF_FACS, PDEF_FAC_UP, PDEF_BRANCH, PDEF_WALL, PDEF_BASE, PDEF_BASE_KEYS,
-  PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_SEASON_CARD, PDEF_REWARD, PDEF_TRIGGERS,
+  PDEF_CARDS, PDEF_CARD_KEYS, PDEF_CARD, PDEF_SEASON_CARD, PDEF_REWARD, PDEF_TRIGGERS, PDEF_RESET,
 } from '../config/posDefense.js';
 import { SUPPLIES } from '../config/supplies.js';
 import { ITEM_TYPES, RARITY_ORDER } from '../config/equipment.js';
@@ -25,7 +25,7 @@ export function pointsOf(cost = {}) {
 /**
  * v19.18：陣地防線（全服一起蓋防禦設施，每晚 20:00 守一波屍潮）。
  * 共用物件（kind pdef，全服一份）：
- *   s       陣地：{ wall:{lv,hp,pts}, base:{radar:{lv,pts}…}, slots:{'列,排':{t,lv,pts,br,va,vb,dmg,bn,bh,fl,fn}}, streak, day }
+ *   s       陣地：{ wall:{lv,hp,pts}, base:{radar:{lv,pts}…}, slots:{'列,排':{t,lv,pts,br,va,vb,dmg,bn,bh,fl,fn}}, streak, day, sn（最近一次重置的月份） }
  *   c<日>   當天貢獻：{ e:{ [玩家]: [名字, 點數, 建造, 求援, [[卡,時機,位置]…], 短碼] } }
  *   r<日>   戰報：第一位在 20:00 後上線的玩家算出並寫入，所有人看同一份
  * 存檔 state.pdef = { hand:{卡:張}, season, free, today:{day,pts,built,help,cards,dirty}, votes, done:[日] }
@@ -211,6 +211,7 @@ export class PosDefSystem {
     if (!sh) return { ok: false, reason: '沒有連線' };
     const res = await sh.update(PDEF.kind, 's', (cur) => {
       const x = PosDefSystem.norm(cur);
+      if (!cur) x.sn = this.season(); // 新陣地從這個月開始算
       const out = fn(x);
       if (typeof out === 'string') return { fail: out };
       return { data: x, result: out };
@@ -257,10 +258,35 @@ export class PosDefSystem {
     payCost(this.game.state, F.cost);
     const td = this.today(now);
     td.built += 1;
+    td.bl = [...(td.bl || []), t];
     this.addPts(pointsOf(F.cost), 0, now);
     const [c, r] = cellOf(key);
     this.game.log(`🏰 在陣地第 ${r + 1} 排第 ${c + 1} 格建造了${F.name}`, 'info');
     return { ok: true, msg: `${F.icon} 建造了${F.name}（第 ${r + 1} 排第 ${c + 1} 格）` };
+  }
+
+  /** v19.36：拆除自己蓋的 Lv1～Lv2 設施（不退材料、不退今天的建造次數） */
+  canDemolish(key, now = Date.now(), st = this.state) {
+    const s = st.slots[key];
+    if (!s) return '這格沒有設施';
+    if (s.bh !== this.short()) return '只能拆除自己蓋的設施';
+    if (s.lv > PDEF.demolishLv) return `只能拆除 Lv${PDEF.demolishLv} 以下的設施`;
+    if (this.phase(now) !== 'build') return '開戰前後不能拆除';
+    return this.busy(now);
+  }
+
+  async demolish(key, now = Date.now()) {
+    const why = this.canDemolish(key, now);
+    if (why) return { ok: false, reason: why };
+    const res = await this.write((x) => {
+      const bad = this.canDemolish(key, now, x);
+      if (bad) return bad;
+      const t = x.slots[key].t;
+      delete x.slots[key];
+      return { t };
+    });
+    if (!res.ok) return { ok: false, reason: res.reason || '拆除失敗' };
+    return { ok: true, msg: `已拆除${PDEF_FACS[res.result.t].name}` };
   }
 
   /** 依數量自動挑選要捐的材料（存量越多越先用） */
@@ -718,6 +744,66 @@ export class PosDefSystem {
     }
   }
 
+  // ---------- 每月重置 ----------
+
+  /** 重置後的陣地 */
+  static resetState(x, key) {
+    const D = PDEF_RESET.down;
+    x.wall = { lv: Math.max(1, x.wall.lv - D), pts: 0 };
+    x.wall.hp = PDEF_WALL.hp[x.wall.lv];
+    PDEF_BASE_KEYS.forEach((k) => { x.base[k] = { lv: Math.max(PDEF_BASE[k].lv0, x.base[k].lv - D), pts: 0 }; });
+    const front = PDEF.rows - PDEF_WALL.rows[x.wall.lv]; // 開放建造的最前排
+    const keep = {};
+    for (let c = 0; c < PDEF.cols; c += 1) {
+      // 同等級時留靠近防線的
+      const best = Object.keys(x.slots).filter((k) => cellOf(k)[0] === c).sort((a, b) => x.slots[b].lv - x.slots[a].lv || cellOf(b)[1] - cellOf(a)[1])[0];
+      if (best) { const s = x.slots[best]; keep[`${c},${Math.max(front, cellOf(best)[1])}`] = { t: s.t, lv: 1, pts: 0, bn: s.bn, bh: s.bh }; }
+    }
+    x.slots = keep;
+    x.streak = 0;
+    x.sn = key;
+    return x;
+  }
+
+  /** 換月後由第一位上線的玩家重置；戰鬥前後不動，前一晚還沒結算時先等結算 */
+  async checkReset(now = Date.now()) {
+    const sh = this.game.shared;
+    const cur = sh?.get(PDEF.kind, 's');
+    const key = this.season(now);
+    if (!cur || this.resetting || (cur.sn && cur.sn >= key) || this.phase(now) !== 'build' || this.busy(now)) return;
+    const prev = now >= PosDefSystem.times(twDay(now)).battle ? twDay(now) : twDay(now) - 1;
+    if ((Number(cur.day) || 0) < prev && (Object.keys(cur.slots || {}).length || Object.keys(this.contrib(prev)).length)) return;
+    this.resetting = true;
+    try {
+      await this.write((x) => (x.sn && x.sn >= key ? '已重置' : Boolean(PosDefSystem.resetState(x, key))));
+    } finally {
+      this.resetting = false;
+    }
+  }
+
+  /** 重置後：今天已經蓋的退回材料，並可以重新建造（貢獻保留） */
+  refundReset(now = Date.now()) {
+    const p = this.st;
+    const sn = this.game.shared?.get(PDEF.kind, 's')?.sn;
+    if (!sn || p.rs === sn) return;
+    p.rs = sn;
+    const t = p.today;
+    if (!t || t.day !== PosDefSystem.cycle(now) || sn !== this.season(now)) return;
+    const back = {};
+    if (sn === PDEF_RESET.first) {
+      // 第一次重置沒有預告：當天的建造與捐獻（求援加分不算）都依點數補償
+      const pts = Math.max(0, t.pts - (t.help || 0) * PDEF.helpBonus);
+      if (pts) Object.entries(PDEF_RESET.refund).forEach(([k, r]) => { back[k] = Math.ceil((pts * r) / PDEF_POINTS[k]); });
+    } else (t.bl || []).forEach((f) => Object.entries(PDEF_FACS[f]?.cost || {}).forEach(([k, v]) => { back[k] = (back[k] || 0) + v; }));
+    t.bl = [];
+    t.built = 0;
+    this.touch(t, now);
+    if (!Object.keys(back).length) return;
+    this.game.grant(back, true);
+    const txt = Object.entries(back).map(([k, v]) => `${SUPPLIES[k]?.name || ({ wood: '木材', fuel: '燃油' })[k] || k}×${v}`).join('、');
+    this.game.log(`🏰 陣地防線每月重置：今天的付出已補償 ${txt}，可以重新建造`, 'loot');
+  }
+
   // ---------- 每晚結算 ----------
 
   /**
@@ -849,7 +935,7 @@ export class PosDefSystem {
   grantReward(day, rep, me) {
     const g = this.game;
     const rnd = rngOf(`pdefrw:${day}:${this.short()}`);
-    const mul = rep.held ? Math.min(PDEF_REWARD.streakMax, 1 + PDEF_REWARD.streakStep * (rep.streak + 1)) : PDEF_REWARD.loseMul;
+    const mul = rep.held ? Math.min(PDEF_REWARD.streakMax, 1 + PDEF_REWARD.streakStep * (rep.streak + 1)) * (PDEF_REWARD.rankMul.find(([top]) => me.rank <= top) || [0, 1])[1] : PDEF_REWARD.loseMul;
     // 防線補給箱
     const weights = QuestSystem.supplyWeights();
     const sup = {};
@@ -910,6 +996,8 @@ export class PosDefSystem {
       this.settleAt = now;
       this.settle(now);
       this.claim(now);
+      this.checkReset(now);
+      this.refundReset(now);
     }
   }
 }
