@@ -10860,6 +10860,26 @@ const pointsOfCost = (c) => Object.entries(c).reduce((n, [k, v]) => n + ({ wood:
   assert(!store.has('https://x.test/g/assets/old.js') && store.has('https://x.test/g/assets/a.js') && store.has('https://x.test/g/'), 'App：更新後清掉舊版檔案');
 }
 
+// v19.36：收藏冊與車庫的 N（還沒查看）
+{
+  const gn = Game.newGame({ playerName: 'NN', classId: 'warrior', lat: 25, lon: 121 });
+  const { COLLECTIBLES: CN, COLLECT: CC } = await import('../src/config/collectibles.js');
+  const C = gn.collect; const ids = Object.keys(CN);
+  const a = ids[0]; const b = ids.find((i) => CN[i].building !== CN[a].building);
+  C.st[a] = 1;
+  assert(C.fresh().length === 0, 'N：更新前就有的蒐集品不標');
+  C.add(a); C.add(b); C.add(b);
+  assert(C.fresh().join() === [a, b].join() && C.fresh(CN[b].building).join() === b, 'N：新發現與升星都標，同一件只算一次');
+  assert(C.view(CN[a].building).join() === a && C.fresh().join() === b, 'N：點開那種建築後取消，其他的保留');
+  C.view(CN[b].building); C.st[b] = CC.maxStar; C.add(b);
+  assert(C.fresh().length === 0, 'N：滿星換成金錢不標');
+  const vs = gn.vehicles; const n0 = vs.freshCount(); const v = vs.create('bicycle');
+  vs.isFull = () => false; vs.add(v);
+  assert(n0 === 0 && vs.freshCount() === 1, 'N：新取得的載具標 N');
+  vs.view(v.id);
+  assert(vs.freshCount() === 0 && !('isNew' in v), 'N：點選載具後取消');
+}
+
 if (failures) {
   console.error(`\n${failures} 項檢查失敗`);
   process.exit(1);

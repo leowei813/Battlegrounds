@@ -3177,3 +3177,11 @@ button.za-pill { cursor: pointer; }
 .ap-steps li { display: flex; align-items: center; gap: 10px; }
 .ap-steps i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent, #ffb300); color: #14170f; font-style: normal; font-weight: 700; display: grid; place-items: center; }
 .ap-key { display: inline-block; padding: 1px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); }
+
+/* v19.36：新取得、還沒查看的 N */
+.new-n { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #e53935; color: #fff; font: 800 10px/1 system-ui, sans-serif; box-shadow: 0 0 0 1.5px #10150f; flex: none; }
+.sh-nav-item .new-n { margin-left: 6px; vertical-align: 1px; }
+.cl-ic.fresh, .cg-card.veh { position: relative; }
+.cl-ic .new-n { position: absolute; left: -6px; top: -6px; z-index: 1; }
+.cg-card.veh > .new-n { position: absolute; left: -4px; top: -4px; z-index: 1; }
+@media (max-width: 700px) { .sh-nav-item { position: relative; } .sh-nav-item .new-n { position: absolute; right: -3px; top: -4px; margin: 0; } }

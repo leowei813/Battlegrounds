@@ -9,7 +9,7 @@ import { escapeHtml } from '../../utils/dom.js';
 import { battlesSectionHtml } from '../BattleLog.js';
 import {
   btn, progressBar, metaOf, icoOf, pawBadge, zombieBadge,
-  helpQ,
+  helpQ, NEW_N,
 } from '../components.js';
 import { formatDuration, formatNumber, haversine } from '../../utils/math.js';
 import { BROADCAST, BROADCAST_LEVELS } from '../../config/broadcast.js';
@@ -227,10 +227,10 @@ export class ShelterPanel {
         ${navItem('facilities', `${iconImg('wall', 20, '🏗️', 'ic-inline')} 設施`, `施工 ${sh.buildQueue.length}/${BUILD_QUEUE_SIZE}`)}
         ${navItem('defense', `${iconImg('defMachineGun', 20, '🛡️', 'ic-inline')} 防禦`)}
         ${navItem('storage', `${iconImg('itemStore', 20, '🗄️', 'ic-inline')} 倉庫`, storeN)}
-        ${navItem('garage', `${iconImg('car', 20, '🚗', 'ic-inline')} 車庫`, `${st.vehicles.length}/${g.vehicles.garageSize()}`)}
+        ${navItem('garage', `${iconImg('car', 20, '🚗', 'ic-inline')} 車庫${g.vehicles.freshCount() ? NEW_N : ''}`, `${st.vehicles.length}/${g.vehicles.garageSize()}`)}
         ${g.shelter.isPrimary(sh) ? navItem('pets', `${iconImg('petHouse', 20, '🐾', 'ic-inline')} 寵物${g.pets.strays().length ? ` <i class="paw-b paw-inline">${pawBadge(g.pets.strays().length)}</i>` : ''}`, g.pets.houseLevel() ? `${g.pets.list.length}/${g.pets.cap()}` : '') : ''}
         ${g.shelter.isPrimary(sh) ? navItem('zpen', `${iconImg('zombiePen', 20, '🧟', 'ic-inline')} 圈養欄${g.zpen.pending().length ? ` <i class="zb-b paw-inline">${zombieBadge(g.zpen.pending().length)}</i>` : ''}`, g.zpen.level() ? `${g.zpen.list.length}/${g.zpen.cap()}` : '') : ''}
-        ${g.shelter.isPrimary(sh) ? navItem('collect', '<span class="ic-inline">🏆</span> 收藏冊', (() => { const s = g.collect.summary(); return `${s.found}/${s.total}`; })()) : ''}
+        ${g.shelter.isPrimary(sh) ? navItem('collect', `<span class="ic-inline">🏆</span> 收藏冊${g.collect.fresh().length ? NEW_N : ''}`, (() => { const s = g.collect.summary(); return `${s.found}/${s.total}`; })()) : ''}
       </div>
     </nav>`;
 

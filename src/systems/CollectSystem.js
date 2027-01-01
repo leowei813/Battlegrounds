@@ -23,6 +23,18 @@ export class CollectSystem {
     return Math.max(0, Math.min(COLLECT.maxStar, Number(this.st[id]) || 0));
   }
 
+  /** v19.36：新發現或升星、還沒查看的蒐集品（building：只看某種建築） */
+  fresh(building) {
+    return (this.game.state.collectNew || []).filter((id) => COLLECTIBLES[id] && (!building || COLLECTIBLES[id].building === building));
+  }
+
+  /** 查看某種建築：取消這些蒐集品的 N，回傳剛剛是新的編號 */
+  view(building) {
+    const ids = this.fresh(building);
+    if (ids.length) this.game.state.collectNew = this.fresh().filter((id) => !ids.includes(id));
+    return ids;
+  }
+
   /** 收藏數、總星數、完成套組數 */
   summary() {
     const ids = Object.keys(COLLECTIBLES);
@@ -108,6 +120,7 @@ export class CollectSystem {
       return { id, name: c.name, tier: c.tier, star: s, coins };
     }
     this.st[id] = s + 1;
+    g.state.collectNew = [...new Set([...(g.state.collectNew || []), id])]; // 新發現或升星、還沒查看
     g.log(`✨ 發現蒐集品「${c.name}」（★${s + 1}）：${collectFxText(c, s + 1)}`, 'success');
     g.toast?.(`✨ 發現蒐集品：${c.name}（★${s + 1}）`, 'success');
     g.bus?.emit?.('collect:found', { id, star: s + 1 });

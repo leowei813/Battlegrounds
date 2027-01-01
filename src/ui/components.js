@@ -306,6 +306,9 @@ const helpKey = (html) => {
 export const lockIc = (x) => (x?.locked ? '<i class="lk-ic" title="已上鎖">🔒</i>' : '');
 
 /** 說明問號：html＝點開後顯示的說明；key 不給時依說明文字（忽略數字）自動產生 */
+/** v19.36：新取得、還沒查看的小標記 */
+export const NEW_N = '<i class="new-n" title="有新的，還沒查看">N</i>';
+
 export function helpQ(html, key = '', label = '') {
   const k = key || helpKey(html);
   const open = HELP.key === k;

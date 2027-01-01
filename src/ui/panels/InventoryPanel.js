@@ -8,7 +8,7 @@ import { escapeHtml } from '../../utils/dom.js';
 import { formatNumber } from '../../utils/math.js';
 import {
   btn, itemCard, needHtml, progressBar, statRangeLine, affordable, metaOf, icoOf,
-  helpQ, weaponTag, lockIc,
+  helpQ, weaponTag, lockIc, NEW_N,
 } from '../components.js';
 import { VEHICLES, VEHICLE_CATS, VEHICLE_TRAITS } from '../../config/vehicles.js';
 import {
@@ -239,7 +239,7 @@ export class InventoryPanel {
       const r = v.durability / vs.maxDurability(v);
       const st = v.status === 'out' ? ['出勤', 'out'] : v.status === 'reserved' ? ['已指定', 'rsv'] : vs.isBroken(v) ? ['損壞', 'bad'] : null;
       return `<button class="cg-card veh ${v === sel ? 'sel' : ''} ${vs.isBroken(v) ? 'dim' : ''}" data-action="vehSel" data-id="${v.id}">
-        ${v.star || v.locked ? `<span class="cg-tl">${lockIc(v)}${starTag(v.star)}</span>` : ''}${st ? `<span class="cg-tr ${st[1]}">${st[0]}</span>` : ''}
+        ${v.isNew ? NEW_N : ''}${v.star || v.locked ? `<span class="cg-tl">${lockIc(v)}${starTag(v.star)}</span>` : ''}${st ? `<span class="cg-tr ${st[1]}">${st[0]}</span>` : ''}
         ${vehicleIcon(v, 44, def.icon)}<b>${def.name}</b>${progressBar(r, barCls(r))}</button>`;
     }).join('');
     return `<div class="cg">${head}<div class="cg-lay"><div class="cg-list veh-list">${cards}</div>${this.vehicleDetail(sel, barCls)}</div></div>`;
@@ -609,7 +609,7 @@ export class InventoryPanel {
       case 'toStore': this.ui.result(g.equipment.moveToStore(data.id)); break;
       case 'toBag': this.pickSurvivor(data.id, 'carry'); break;
       case 'repair': this.ui.result(g.vehicles.repair(data.id)); break;
-      case 'vehSel': this.vehSel = data.id; break;
+      case 'vehSel': this.vehSel = data.id; g.vehicles.view(data.id); break;
       case 'repairAll': this.openRepairAll(); break;
       case 'vehKeep': openVehicleKeep(this.ui); return;
       case 'vehLock': this.ui.result(g.vehicles.toggleLock(data.id)); break;
